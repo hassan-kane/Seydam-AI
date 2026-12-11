@@ -17,7 +17,8 @@ Planches : `systeme-marques.svg` (famille sur fond bleu nuit), `ecran-demarrage.
 
 | Nom | Hex | Rôle |
 |---|---|---|
-| Orange | `#F5A623` | tuile des icônes, accent principal (boutons, sélection, mode actif) |
+| Orange | `#F5A623` | marque Seydam Group : tuile des icônes, logo, écran de démarrage |
+| Vert Seydam AI | `#0F766E` (clair) · `#2DD4BF` (sombre) | interface de la filiale : boutons, sélection, mode actif, graphiques |
 | Bleu nuit | `#1B1A2E` | tracés, nœuds, texte ; fonds sombres |
 | Bleu | `#1E88E5` | anneaux, soulignement de la signature, accent secondaire (liens, focus) |
 | Blanc cassé | `#FAFAF5` | fond clair |

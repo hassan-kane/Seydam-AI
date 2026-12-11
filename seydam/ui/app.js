@@ -14,6 +14,7 @@ const ICONS = {
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2.6 21.4Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="2.6"/>',
   sheet: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M12 11v8"/>',
   word: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
@@ -1106,6 +1107,14 @@ function refreshTabLive() { if (['models', 'docs', 'voice'].includes(currentTab)
 
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
+  if (currentTab === 'about') {  // filiale du groupe Seydam
+    B.innerHTML = `<div class="about"><div class="about-head"><div class="logo about-logo">${$('.brand .logo').innerHTML}</div><div><h3>Seydam AI</h3>
+      <p class="sub">Version ${esc(s.version || '—')} · une société du groupe Seydam</p></div></div>
+      <p>Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.</p>
+      <p class="sub">Seydam AI est la filiale IA du groupe Seydam. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles).</p>
+      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="Le groupe Seydam et ses filiales"></div></div>`;
+    return;
+  }
   if (currentTab === 'models') {
     const cat = await api('/api/catalog');
     const installed = s.models || [];

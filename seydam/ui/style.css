@@ -946,3 +946,12 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ft-sheet { color: #4ade80; } :root:not([data-theme="light"]) .ft-word { color: #60a5fa; } :root:not([data-theme="light"]) .ft-slides { color: #fb923c; } :root:not([data-theme="light"]) .ft-pdf { color: #f87171; } }
 .chip .ft svg.i, .att .ft svg.i { color: inherit; }
 .att > .ft svg.i { width: 36px; height: 36px; padding: 9px; border-radius: var(--r-sm); background: var(--accent-soft); }
+
+/* marque : filiale du groupe Seydam */
+.group-note { font-size: 10.5px; color: var(--faint); padding: 0 10px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.about-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.about-head h3 { margin: 0; }
+.about-logo { width: 52px; height: 52px; border-radius: 15px; }
+.about-logo svg { width: 34px; height: 34px; }
+.about-brands { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.about-brands img { display: block; width: 100%; height: auto; }

@@ -234,7 +234,7 @@ def status():
     hw, eng, i = st.get("hardware") or {}, st.get("engine") or {}, RT.info
     p, m = i["plan"] or {}, i["model"] or {}
     return {
-        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"],
+        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "version": __import__("seydam").__version__,
         "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj"))},
         "plan": p and {k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates")},
         "engine": {k: eng.get(k) for k in ("build", "backend", "cuda")},

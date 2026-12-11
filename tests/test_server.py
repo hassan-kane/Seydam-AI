@@ -288,3 +288,13 @@ def test_brand_files_served():
     assert c.get("/ui/brand/favicon.svg").status_code == 200
     assert c.get("/favicon.ico").status_code == 200
     assert c.get("/ui/brand/..%2Fapp.js").status_code == 404
+
+
+def test_status_reports_version_and_group_brand():
+    from fastapi.testclient import TestClient
+    from seydam import __version__
+    from seydam.server import app
+    c = TestClient(app)
+    assert c.get("/api/status").json()["version"] == __version__
+    assert c.get("/ui/brand/systeme-marques.svg").status_code == 200
+    assert c.get("/ui/brand/groupe-horizontal-clair.svg").status_code == 200

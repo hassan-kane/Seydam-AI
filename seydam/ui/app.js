@@ -754,6 +754,7 @@ function setWorkspace(ws) {
   const b = $('#wsBtn'); b.classList.toggle('on', !!ws); b.setAttribute('aria-pressed', String(!!ws));
   $('#wsLabel').textContent = ws ? ws.name : 'Dossier';
   b.title = ws ? `Mode agent dans ${ws.path}` : 'Mode agent : Seydam travaille dans un dossier de ton choix';
+  window.IDE?.onWorkspace(ws);
   $('#input').placeholder = ws ? `Que dois-je faire dans « ${ws.name} » ?` : S.mode === 'atelier' ? 'Choisis d\'abord un dossier de travail' : (S.deep ? 'Quel sujet veux-tu explorer en profondeur ?' : 'Pose ta question à Seydam AI');
 }
 function renderWsMenu() {
@@ -807,6 +808,7 @@ function setMode(mode, { keep = false } = {}) {
   $('#newChatLbl').textContent = mode === 'atelier' ? 'Nouvelle tâche' : mode === 'studio' ? 'Nouvelle conversation' : 'Nouvelle discussion';
   if (mode !== 'atelier') setWorkspace(null);
   if (mode === 'studio') window.Studio?.enter(); else if (was) window.Studio?.leave();
+  window.IDE?.onMode(mode);
   if (!keep) { S.conv = null; renderMessages(); }
   renderConvs();
   if (mode === 'atelier' && !S.ws) $('#input').placeholder = 'Choisis d\'abord un dossier de travail';

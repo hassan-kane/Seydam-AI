@@ -55,6 +55,14 @@ class H(BaseHTTPRequestHandler):
             for i in range(0, len(reply), 20):
                 chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 20]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"predicted_n": 10, "predicted_per_second": 40}})
+        elif last["role"] == "user" and "remplace exactement ces lignes" in text:  # éditeur : proposition de correction d'une sélection
+            import re as _re
+            m = _re.search(r"```(\w*)\n(.*?)\n```", text, _re.S)
+            code = (m.group(2) if m else "x = 1").replace("a - b", "a + b")
+            reply = f"Le signe était inversé.\n\n```{m.group(1) if m else ''}\n{code}\n```"
+            for i in range(0, len(reply), 12):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 12]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and "outil connecté" in text.lower() and any(t.startswith("mcp__") for t in tools):
             name = sorted(t for t in tools if t.startswith("mcp__") and t.endswith("__echo"))[0]
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "m1", "function": {"name": name, "arguments": json.dumps({"texte": "bonjour"})}}]}}]})

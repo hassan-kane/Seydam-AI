@@ -215,6 +215,7 @@
     renderTabs();
     const B = $('#stPanel'), st = ST.cur;
     if (ST.tab !== 'code' && ST.editor) { ST.editor.destroy(); ST.editor = null; }
+    if (ST.tab !== 'code' && $('#stIde')) { window.IDE.unmount(); $('#studio').classList.remove('ide-wide'); }
     if (ST.tab === 'preview') {
       const url = ST.mock ? null : st.preview;
       B.innerHTML = `${pvBarHTML()}
@@ -222,6 +223,11 @@
           : `<div class="pv-empty">${icon('eye')}<p>${st.meta.stack?.preview === 'run' ? 'Ce projet s\'ouvre dans sa propre fenêtre : utilise l\'onglet <b>Sortie</b> → Lancer.' : 'L\'aperçu apparaît dès qu\'il y a quelque chose à montrer : maquettes (étape 4) ou page du projet.'}</p></div>`}</div>`;
       if (ST.mock) api('/api/studio/mockup', { json: { path: P(), file: ST.mock } }).then((r) => { const f = $('#pvFrame'); if (f) f.src = r.url; });
       else if (url) $('#pvFrame').src = url;
+    } else if (ST.tab === 'code' && window.IDE) { // éditeur intégré (Monaco) : explorateur, recherche, Git, exécution
+      if (!($('#stIde') && IDE.mounted && IDE.root === P())) {
+        B.innerHTML = '<div class="st-ide" id="stIde"></div>';
+        IDE.mount($('#stIde'), { root: P(), ctx: 'studio', title: st.meta.name, onWide: (on) => $('#studio').classList.toggle('ide-wide', on) });
+      }
     } else if (ST.tab === 'code') {
       B.innerHTML = `<div class="ed-bar"><span class="ed-name">${ST.file ? `${icon('file')}<b>${esc(ST.file.name)}</b>${ST.file.dirty ? '<i class="dirty" title="Modifié, non enregistré"></i>' : ''}` : '<span class="muted">Choisis un fichier à gauche</span>'}</span>
         <span class="spacer"></span>${ST.file ? `<button type="button" class="btn sm" id="edSave" ${ST.file.dirty ? '' : 'disabled'}>${icon('save')} Enregistrer <kbd>Ctrl S</kbd></button>` : ''}</div><div class="ed-host" id="edHost"></div>`;
@@ -242,6 +248,7 @@
     }
   }
   async function openFile(name) {
+    if (window.IDE) { ST.tab = 'code'; renderPanel(); return IDE.openFile(name); }
     if (ST.file?.dirty && !confirm(`${ST.file.name} a des modifications non enregistrées. Les abandonner ?`)) return;
     try {
       const r = await api('/api/studio/file', { json: { path: P(), file: name } });
@@ -327,7 +334,7 @@
     }
     if (t.dataset.tab) { if (ST.tab === 'code' && t.dataset.tab !== 'code' && ST.file?.dirty && !confirm('Modifications non enregistrées : les abandonner ?')) return;
       if (t.dataset.tab !== 'code' && ST.file?.dirty) ST.file.dirty = false;
-      ST.tab = t.dataset.tab; if (ST.tab === 'code') await loadCM().catch(() => {}); renderPanel(); return; }
+      ST.tab = t.dataset.tab; if (ST.tab === 'code' && !window.IDE) await loadCM().catch(() => {}); renderPanel(); return; }
     if (t.dataset.device) { ST.device = t.dataset.device; renderPanel(); return; }
     if (t.id === 'pvReload') { const f = $('#pvFrame'); if (f) f.src = f.src; return; }
     if (t.id === 'pvOpen') { const f = $('#pvFrame'); if (f?.src) window.open(f.src, '_blank', 'noopener'); return; }
@@ -368,7 +375,7 @@
     onChange(change) {
       clearTimeout(ST.refreshT);
       ST.refreshT = setTimeout(async () => {
-        await refresh(); loadTree();
+        await refresh(); loadTree(); window.IDE?.onExternalChange(change?.path);
         if (change && ST.file && change.path === ST.file.name && !ST.file.dirty) {
           try { const r = await api('/api/studio/file', { json: { path: P(), file: ST.file.name } }); ST.file.content = r.content; if (ST.editor) ST.editor.setDoc(r.content); } catch {}
         }

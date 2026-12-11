@@ -122,6 +122,8 @@ def job(kind: str, label: str, fn) -> dict:
 
 # ── Application ───────────────────────────────────────────────────────────────
 app = FastAPI(title="Seydam AI", docs_url=None, redoc_url=None)
+from . import ide as _ide  # éditeur de code intégré et « Ouvrir dans… »
+app.include_router(_ide.router)
 auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
 
 

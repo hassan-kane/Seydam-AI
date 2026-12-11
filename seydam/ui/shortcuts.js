@@ -76,6 +76,8 @@
     const c = fromEvent(e); if (!c) return;
     const d = DEFS.find((x) => comboOf(x[0]) === c); if (!d) return;
     const [id, , , , run, inInput] = d;
+    // dans l'éditeur de code (Monaco), ses propres raccourcis passent avant (Ctrl+K, Ctrl+/, Alt+↑…) ; seuls les modes et le terminal restent globaux
+    if (e.target.closest?.('.monaco-editor, .ide-qo, .ide-modal') && !['chat', 'atelier', 'studio', 'terminal'].includes(id)) return;
     if (id === 'stop') { if (!S.streaming || overlayOpen()) return; } // Échap ferme d'abord les fenêtres
     else if (overlayOpen() && id !== 'help') return;
     if (typing() && !inInput) return;

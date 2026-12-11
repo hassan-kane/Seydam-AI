@@ -245,6 +245,33 @@ async def _ws_exec(ws, name: str, args: dict) -> tuple[str, dict]:
         return f"Erreur : {e}", {"summary": f"erreur : {e}"}
 
 
+async def _connected_tool(name: str, args: dict, always: set[str]):
+    """Outil connecté (MCP ou API) : accord de l'utilisateur selon le niveau choisi pour la source, puis appel.
+    Produit les événements d'accord, puis le couple (texte pour le modèle, événement de fin)."""
+    from . import mcp as mcpmod
+    try:
+        ask = name not in always and await asyncio.to_thread(mcpmod.MANAGER.needs_approval, name)
+        preview = await asyncio.to_thread(mcpmod.MANAGER.preview, name, args) if ask else None
+    except mcpmod.MCPError as e:
+        yield (f"Erreur : {e}", {"summary": str(e)}); return
+    if ask:
+        import uuid
+        aid = uuid.uuid4().hex[:12]
+        PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+        yield {"type": "approval", "id": aid, "name": name, "args": args, "preview": preview}
+        try:
+            await asyncio.wait_for(PENDING[aid]["event"].wait(), timeout=1800)
+        except asyncio.TimeoutError:
+            pass
+        r = PENDING.pop(aid)
+        yield {"type": "approval_done", "id": aid, "ok": r["ok"]}
+        if not r["ok"]:
+            yield REFUSED; return
+        if r["always"]:
+            always.add(name)
+    yield await asyncio.to_thread(mcpmod.MANAGER.call, name, args)
+
+
 REFUSED = ("L'utilisateur a REFUSÉ cette action. Ne la refais pas ; propose une autre approche ou demande-lui ce qu'il souhaite.",
            {"summary": "refusé par l'utilisateur", "refused": True})
 
@@ -362,6 +389,12 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if not settings.get("voice"):
         from . import office
         tools.append(office.TOOL)  # créer un .docx ou un .xlsx à télécharger
+    if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools"):
+        from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
+        extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))
+        if extra:
+            tools = tools + extra
+            messages[0]["content"] += "\n\n" + mcpmod.SYSTEM_HINT
     # Mode agent : Seydam travaille dans un dossier choisi (lire, écrire, exécuter), avec accord de l'utilisateur
     ws, policy, rounds = None, "ask", MAX_ROUNDS
     wcfg = settings.get("workspace") or conv.get("workspace") or {}
@@ -422,6 +455,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
     nudged, wrote, used_tool = False, False, False
     smeta_step = smeta["step"] if smeta else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
+    mcp_always: set[str] = set()  # outils connectés autorisés « pour la suite de cette réponse »
     async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as client:
         for _ in range(rounds):
             body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": float(settings.get("temperature", 0.7)),
@@ -504,6 +538,13 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         ev = {"summary": "appel incomplet, relancé" if cut else "arguments invalides, relancé"}
                     elif blocked:
                         out, ev = f"Refusé : {blocked}", {"summary": "refusé à cette étape du Studio", "refused": True}
+                    elif name.startswith(("mcp__", "api__")):
+                        out, ev = None, None
+                        async for item in _connected_tool(name, args, mcp_always):
+                            if isinstance(item, tuple):
+                                out, ev = item
+                            else:
+                                yield item
                     elif ws and name == "verifier_apercu":
                         from . import studio
                         out = await asyncio.to_thread(studio.check_preview, studio.load(ws.root) or {}, ws.root)

@@ -7,7 +7,9 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171615" media="(prefers-color-scheme: dark)">
 <title>Seydam AI</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="/ui/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/ui/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/ui/brand/apple-touch-icon-180.png">
 <script>
   // Thème appliqué avant le premier rendu (évite le flash) : « clair », « sombre » ou celui du système.
   (function () { try { var t = localStorage.getItem('seydam.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
@@ -22,7 +24,7 @@
   <aside class="sidebar" id="sidebar" aria-label="Historique des conversations">
     <div class="side-head">
       <div class="brand">
-        <div class="logo"><svg viewBox="0 0 32 32"><path d="M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></div>
+        <div class="logo"><svg viewBox="6 6 20 20" aria-hidden="true"><path d="M21.08 9.46A5.6 4.6 0 1 0 16 16a5.6 4.6 0 1 1-5.08 6.54" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="21.08" cy="9.46" r="2.25" fill="currentColor"/><circle cx="10.92" cy="22.54" r="2.25" fill="currentColor"/></svg></div>
         <span class="brand-name">Seydam AI</span>
       </div>
       <button class="icon-btn" id="sideClose" title="Masquer la barre latérale" aria-label="Masquer la barre latérale" data-icon="sidebar"></button>
@@ -47,7 +49,7 @@
         <span class="pill" id="modelPill">…</span>
       </div>
       <div class="mode-switch" role="tablist" aria-label="Mode">
-        <button type="button" role="tab" id="modeChat" data-mode="chat" aria-selected="true"><span data-icon="msg"></span><span>Discussion</span></button>
+        <button type="button" role="tab" id="modeChat" data-mode="chat" aria-selected="true"><span data-icon="chat"></span><span>Discussion</span></button>
         <button type="button" role="tab" id="modeAtelier" data-mode="atelier" aria-selected="false"><span data-icon="hammer"></span><span>Atelier</span></button>
         <button type="button" role="tab" id="modeStudio" data-mode="studio" aria-selected="false"><span data-icon="code"></span><span>Studio</span></button>
         <i class="mode-thumb" aria-hidden="true"></i>
@@ -75,7 +77,7 @@
         </div>
         <div class="vm-hint">Parle naturellement · une pause termine ta phrase · touche le cercle ou Espace pour interrompre · Échap pour quitter</div>
       </div>
-      <div class="dropzone" id="dropzone"><div><span data-icon="upload"></span>Dépose tes fichiers ici<small>images, CSV, PDF, documents texte</small></div></div>
+      <div class="dropzone" id="dropzone"><div><span data-icon="upload"></span>Dépose tes fichiers ici<small>images, PDF, Word, Excel, PowerPoint, CSV, texte</small></div></div>
       <form class="composer" id="composer">
         <div class="box">
           <div class="attachments" id="attachments"></div>

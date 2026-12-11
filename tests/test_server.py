@@ -279,3 +279,12 @@ def test_no_orphan_engine_after_hard_kill(srv):
         except httpx.HTTPError:
             return
     pytest.fail("le moteur répond encore après l'arrêt brutal de Seydam")
+
+
+def test_brand_files_served():
+    from fastapi.testclient import TestClient
+    from seydam.server import app
+    c = TestClient(app)
+    assert c.get("/ui/brand/favicon.svg").status_code == 200
+    assert c.get("/favicon.ico").status_code == 200
+    assert c.get("/ui/brand/..%2Fapp.js").status_code == 404

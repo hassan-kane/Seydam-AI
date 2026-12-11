@@ -14,6 +14,11 @@ const ICONS = {
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2.6 21.4Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="2.6"/>',
+  sheet: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M12 11v8"/>',
+  word: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  slides: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><rect x="8" y="12" width="8" height="6" rx="1"/>',
+  pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 18v-6h2a2 2 0 0 1 0 4H9"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
@@ -265,12 +270,15 @@ const TOOL_LABEL = { research_plan: ['sparkles', 'Plan de recherche'], research_
   make_chart: ['chart', 'Graphique'], remember: ['database', 'Mémorisation'],
   list_files: ['folder', 'Exploration du dossier'], read_file: ['file', 'Lecture'], search_files: ['book', 'Recherche dans le dossier'],
   write_file: ['pencil', 'Écriture'], edit_file: ['pencil', 'Modification'], move_path: ['folder', 'Déplacement'],
-  delete_path: ['trash', 'Mise à la corbeille'], run_command: ['terminal', 'Commande'] };
+  delete_path: ['trash', 'Mise à la corbeille'], run_command: ['terminal', 'Commande'], create_document: ['word', 'Création de document'] };
+// Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
+const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
+const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
 
 function userHTML(m) {
   const files = (m.attachments || []).map((a) => a.kind === 'image'
     ? `<img src="/api/uploads/${a.id}/${encodeURIComponent(a.name)}" alt="${esc(a.name)}">`
-    : `<span class="chip">${icon(a.kind === 'data' ? 'chart' : 'file')}${esc(a.name)}</span>`).join('');
+    : `<span class="chip">${fileIcon(a)}${esc(a.name)}</span>`).join('');
   return `${files ? `<div class="user-files">${files}</div>` : ''}${m.content ? `<div class="bubble">${esc(m.content)}</div>` : ''}`;
 }
 const CHEV = () => `<span class="chev">${icon('chevron')}</span>`;
@@ -616,7 +624,7 @@ $('#input').addEventListener('input', autosize);
 // ── Pièces jointes ────────────────────────────────────────────────────────────
 async function addFiles(files) {
   for (const f of files) {
-    const item = { name: f.name, kind: /^image\//.test(f.type) ? 'image' : /\.(csv|tsv)$/i.test(f.name) ? 'data' : 'doc', loading: true, preview: /^image\//.test(f.type) ? URL.createObjectURL(f) : null };
+    const item = { name: f.name, kind: /^image\//.test(f.type) ? 'image' : /\.(csv|tsv|xlsx|xlsm|xls|ods)$/i.test(f.name) ? 'data' : 'doc', loading: true, preview: /^image\//.test(f.type) ? URL.createObjectURL(f) : null };
     if (item.kind === 'image' && S.status && !S.status.model?.vision) {
       if (!(S.status.models || []).some((x) => x.vision)) toast('Aucun modèle installé ne voit les images : installe un modèle Qwen3-VL (Réglages → Modèles).', { error: true, ms: 6000 });
       else if (S.status.autoModel !== false) api('/api/prewarm', { json: { image: true } }).catch(() => {}); // le modèle de vision charge pendant que tu écris
@@ -629,7 +637,7 @@ async function addFiles(files) {
   }
 }
 function renderPending() {
-  $('#attachments').innerHTML = S.pending.map((a, i) => `<div class="att ${a.loading ? 'loading' : ''}">${a.preview ? `<img src="${a.preview}">` : icon(a.kind === 'data' ? 'chart' : 'file')}
+  $('#attachments').innerHTML = S.pending.map((a, i) => `<div class="att ${a.loading ? 'loading' : ''}">${a.preview ? `<img src="${a.preview}">` : fileIcon(a)}
     <span>${esc(a.name)}</span><button type="button" data-rm="${i}">${icon('x')}</button></div>`).join('');
 }
 $('#attachments').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { S.pending.splice(+b.dataset.rm, 1); renderPending(); } });

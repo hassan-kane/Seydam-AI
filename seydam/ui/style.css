@@ -938,3 +938,11 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 .msg-wait{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;padding:6px 0}
 .msg-wait svg{width:16px;height:16px;color:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
+
+/* icônes des fichiers joints par type */
+.ft { display: inline-flex; flex: none; }
+.ft-sheet { color: #15803d; } .ft-word { color: #2563eb; } .ft-slides { color: #c2410c; } .ft-pdf { color: #b91c1c; }
+[data-theme="dark"] .ft-sheet { color: #4ade80; } [data-theme="dark"] .ft-word { color: #60a5fa; } [data-theme="dark"] .ft-slides { color: #fb923c; } [data-theme="dark"] .ft-pdf { color: #f87171; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ft-sheet { color: #4ade80; } :root:not([data-theme="light"]) .ft-word { color: #60a5fa; } :root:not([data-theme="light"]) .ft-slides { color: #fb923c; } :root:not([data-theme="light"]) .ft-pdf { color: #f87171; } }
+.chip .ft svg.i, .att .ft svg.i { color: inherit; }
+.att > .ft svg.i { width: 36px; height: 36px; padding: 9px; border-radius: var(--r-sm); background: var(--accent-soft); }

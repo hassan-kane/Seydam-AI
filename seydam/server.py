@@ -196,6 +196,19 @@ async def terminal_ws(ws: WebSocket, shell: str = "", path: str = "", cols: int 
         terminal.SESSIONS.pop(sid, None)
 
 
+@app.get("/favicon.ico")
+def favicon():
+    return FileResponse(UI / "brand" / "seydam.ico", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/ui/brand/{name}")
+def brand_file(name: str):
+    f = (UI / "brand" / name).resolve()
+    if f.parent != (UI / "brand").resolve() or not f.is_file():
+        raise HTTPException(404)
+    return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+
+
 @app.get("/ui/{name}")
 def ui_file(name: str):
     f = (UI / name).resolve()

@@ -91,11 +91,19 @@ def sheets(name: str, data: bytes) -> list[tuple[str, list[list]]]:
         return [(Path(name).stem, list(csv.reader(io.StringIO(text), dialect)))]
     if ext in (".xlsx", ".xlsm"):
         import openpyxl
+        # valeurs calculées par Excel ; une formule jamais calculée (fichier créé par un programme) est montrée telle quelle
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        wf = openpyxl.load_workbook(io.BytesIO(data), read_only=True)
         try:
-            return [(ws.title, [list(r) for r in ws.iter_rows(values_only=True)]) for ws in wb.worksheets]
+            out = []
+            for ws, fs in zip(wb.worksheets, wf.worksheets):
+                rows = []
+                for rv, rf in zip(ws.iter_rows(values_only=True), fs.iter_rows(values_only=True)):
+                    rows.append([f if v is None and isinstance(f, str) and f.startswith("=") else v for v, f in zip(rv, rf)])
+                out.append((ws.title, rows))
+            return out
         finally:
-            wb.close()
+            wb.close(); wf.close()
     if ext == ".xls":
         import xlrd
         wb = xlrd.open_workbook(file_contents=data)
@@ -152,7 +160,7 @@ def _pptx(data: bytes) -> str:
         title = s.shapes.title.text.strip() if s.shapes.title is not None and s.shapes.title.has_text_frame else ""
         parts = [f"## Diapositive {i}" + (f" — {title}" if title else "")]
         for sh in s.shapes:
-            if sh.has_text_frame and sh is not s.shapes.title:
+            if sh.has_text_frame and (s.shapes.title is None or sh.shape_id != s.shapes.title.shape_id):
                 t = "\n".join(p.text for p in sh.text_frame.paragraphs if p.text.strip())
                 if t:
                     parts.append(t)

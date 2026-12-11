@@ -226,21 +226,6 @@ def test_agent_mode_asks_before_writing_and_can_undo(srv, tmp_path):
     assert not (root / "notes" / "hello.txt").exists()
 
 
-def test_no_orphan_engine_after_hard_kill(srv):
-    """Le moteur ne doit pas survivre à Seydam (sinon il bloque la VRAM jusqu'au redémarrage du PC)."""
-    httpx.get(f"http://127.0.0.1:{srv['eport']}/health", timeout=2)  # le moteur tourne
-    srv["proc"].kill()
-    srv["proc"].wait(10)
-    for _ in range(20):
-        try:
-            httpx.get(f"http://127.0.0.1:{srv['eport']}/health", timeout=0.5)
-            time.sleep(0.25)
-        except httpx.HTTPError:
-            return
-    pytest.fail("le moteur répond encore après l'arrêt brutal de Seydam")
-
-
-
 def _upload(base, name, data):
     return httpx.post(f"{base}/api/upload", files={"file": (name, data)}, timeout=30)
 
@@ -279,3 +264,18 @@ def test_create_document_tool_gives_download(srv):
     assert o["name"] == "note.docx"
     r = httpx.get(f"{srv['base']}/api/uploads/{o['id']}/{o['name']}")
     assert r.status_code == 200 and r.content[:2] == b"PK"
+
+
+
+def test_no_orphan_engine_after_hard_kill(srv):
+    """Le moteur ne doit pas survivre à Seydam (sinon il bloque la VRAM jusqu'au redémarrage du PC)."""
+    httpx.get(f"http://127.0.0.1:{srv['eport']}/health", timeout=2)  # le moteur tourne
+    srv["proc"].kill()
+    srv["proc"].wait(10)
+    for _ in range(20):
+        try:
+            httpx.get(f"http://127.0.0.1:{srv['eport']}/health", timeout=0.5)
+            time.sleep(0.25)
+        except httpx.HTTPError:
+            return
+    pytest.fail("le moteur répond encore après l'arrêt brutal de Seydam")

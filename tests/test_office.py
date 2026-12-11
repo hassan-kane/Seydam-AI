@@ -27,7 +27,7 @@ def test_docx_headings_lists_tables():
 
 def test_xlsx_sheets_summary_and_csv():
     t = office.read("v.xlsx", S.xlsx())
-    assert "Feuille « Ventes » — 5 lignes, 2 colonnes" in t and "En-têtes : Mois, Montant" in t and "| M2 | 20 |" in t and "Feuille « Notes »" in t
+    assert "Feuille « Ventes » — 5 lignes, 2 colonnes" in t and "En-têtes : Mois, Montant" in t and "| M2 | 20 |" in t and "=SUM(B2:B4)" in t and "Feuille « Notes »" in t
     p = office.data_profile("v.xlsx", S.xlsx(100))
     assert "2 feuille(s)" in p and "aperçu des 30 premières lignes sur 102" in p and "pd.read_excel" in p
     c = office.read("c.csv", "a;b\n1;2\n".encode())
@@ -41,7 +41,7 @@ def test_big_sheet_is_truncated():
 
 def test_pptx_odf_rtf():
     p = office.read("s.pptx", S.pptx())
-    assert "## Diapositive 1 — Stratégie 2027" in p and "Ouvrir deux magasins" in p and "Notes : Parler du budget" in p
+    assert "## Diapositive 1 — Stratégie 2027" in p and p.count("Stratégie 2027") == 1 and "Ouvrir deux magasins" in p and "Notes : Parler du budget" in p
     assert "## Compte rendu" in office.read("c.odt", S.odt()) and "Réunion du lundi." in office.read("c.odt", S.odt())
     o = office.read("b.ods", S.ods())
     assert "Feuille « Budget »" in o and "| Loyer | 800 |" in o

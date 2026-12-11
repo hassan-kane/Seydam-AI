@@ -80,6 +80,30 @@ Dans **Réglages → Outils connectés**, Seydam se branche sur tout outil compa
 - **Secrets** : rangés à part, masqués dans l'interface et dans les journaux.
 
 Toutes les façons de piloter des outils, et leurs risques : [docs/pilotage-outils.md](docs/pilotage-outils.md).
+## Tâches programmées
+
+Seydam peut travailler seul à heure fixe : un point chaque matin, une veille sur un sujet, un rapport chaque vendredi…
+Barre latérale → **Tâches programmées**, ou directement dans la discussion (« tous les jours à 8 h, fais-moi un point sur… ») :
+le modèle propose la tâche avec l'outil `programmer_tache`, et rien n'est créé sans ta confirmation.
+
+- **Quand** : une fois, toutes les N minutes ou heures, chaque jour à HH:MM, certains jours de la semaine, expression cron à 5 champs
+  (avec l'aperçu des 5 prochaines exécutions), ou au démarrage de Seydam. Heure locale ; le changement d'heure est géré.
+- **Où** : en Discussion, ou dans l'Atelier sur un dossier. Personne n'étant là pour approuver, une tâche de l'Atelier ne fait que
+  **lire** par défaut ; modifier des fichiers ou exécuter des commandes doit être autorisé explicitement pour cette tâche.
+- **Résultat** : chaque exécution crée une conversation « [Tâche] nom — date », avec statut, durée et historique (50 dernières).
+  Notification dans l'interface, et du navigateur si tu l'autorises.
+- **Partage du moteur** : une seule tâche à la fois ; une tâche attend que tu aies fini d'utiliser le modèle et ne déclenche pas
+  de long changement de modèle pendant que tu travailles.
+- **Rattrapage** : si Seydam était arrêté à l'heure prévue, la tâche s'exécute une fois au redémarrage, ou est ignorée (au choix).
+
+**Limite** : les tâches ne tournent que lorsque Seydam est lancé. Pour qu'il démarre à l'ouverture de ta session Windows, tu peux
+créer toi-même une tâche dans le Planificateur de tâches de Windows (Seydam ne le fait pas à ta place) :
+
+```powershell
+schtasks /Create /TN "Seydam AI" /SC ONLOGON /RL LIMITED /TR "\"C:\chemin\vers\seydam-ai\seydam.cmd\" serve --no-browser"
+```
+
+(remplace le chemin par celui de ton dossier Seydam ; pour la retirer : `schtasks /Delete /TN "Seydam AI" /F`).
 
 ## Ta machine
 

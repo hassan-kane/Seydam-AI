@@ -167,6 +167,7 @@ def main(argv=None) -> None:
     ap.add_argument("-y", "--yes", action="store_true"); ap.add_argument("--no-tune", action="store_true")
     ap.add_argument("--port", type=int); ap.add_argument("--json", action="store_true")
     ap.add_argument("--lan", action="store_true", help="écoute sur le réseau local (HTTPS)")
+    ap.add_argument("--no-browser", action="store_true", help="serve : ne pas ouvrir le navigateur (démarrage automatique)")
     a = ap.parse_args(argv)
     state = config.load()
     try:
@@ -191,7 +192,7 @@ def main(argv=None) -> None:
             setup(state, a)
         elif a.cmd == "serve":
             from .server import serve
-            serve(port=a.port, host="0.0.0.0" if a.lan else None)
+            serve(port=a.port, host="0.0.0.0" if a.lan else None, open_browser=not a.no_browser)
         elif a.cmd == "compte":
             # secours en local (accès au disque = propriétaire de la machine) : lister les comptes, réinitialiser un mot de passe
             from . import auth

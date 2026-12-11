@@ -275,6 +275,9 @@ async def _connected_tool(name: str, args: dict, always: set[str]):
 
 REFUSED = ("L'utilisateur a REFUSÉ cette action. Ne la refais pas ; propose une autre approche ou demande-lui ce qu'il souhaite.",
            {"summary": "refusé par l'utilisateur", "refused": True})
+UNATTENDED = ("Refusé : tâche programmée exécutée sans personne pour approuver ; cette action (écriture ou commande) n'a pas été autorisée "
+              "pour cette tâche. Termine avec les outils de lecture et indique dans ta réponse ce qu'il faudrait faire.",
+              {"summary": "non autorisé (tâche programmée)", "refused": True})
 
 
 
@@ -396,6 +399,9 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         if extra:
             tools = tools + extra
             messages[0]["content"] += "\n\n" + mcpmod.SYSTEM_HINT
+        if not settings.get("unattended"):
+            from . import scheduler
+            tools.append(scheduler.TOOL)  # programmer une tâche (confirmée par l'utilisateur)
     # Mode agent : Seydam travaille dans un dossier choisi (lire, écrire, exécuter), avec accord de l'utilisateur
     ws, policy, rounds = None, "ask", MAX_ROUNDS
     wcfg = settings.get("workspace") or conv.get("workspace") or {}
@@ -406,7 +412,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         except wsmod.WorkspaceError as e:
             yield {"type": "error", "error": f"Dossier de travail : {e}"}
             return
-        policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all") else "ask"
+        policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all", "readonly") else "ask"
         tools = tools + wsmod.TOOLS
         messages[0]["content"] += "\n\n" + wsmod.SYSTEM.format(root=ws.root)
         rounds = AGENT_ROUNDS
@@ -554,9 +560,43 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         from . import studio
                         smeta = await asyncio.to_thread(studio.update_meta, ws.root, studio.load(ws.root) or {}, args)
                         out, ev = "Fiche du projet mise à jour : " + json.dumps(smeta.get("stack"), ensure_ascii=False), {"summary": "fiche du projet mise à jour", "studio": True}
+                    elif name == "programmer_tache":
+                        out, ev = None, None
+                        from . import scheduler
+                        try:
+                            draft = scheduler.draft_from_tool(args or {})
+                        except scheduler.ScheduleError as e:
+                            out, ev = f"Erreur : {e}. Corrige la planification et rappelle l'outil.", {"summary": f"planification invalide : {e}"}
+                        if out is None and settings.get("unattended"):
+                            out, ev = UNATTENDED
+                        if out is None:
+                            import uuid
+                            aid = uuid.uuid4().hex[:12]
+                            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+                            nxt = scheduler.upcoming(draft["schedule"], 1)
+                            when = scheduler.describe(draft["schedule"]) + (f" · prochaine : {scheduler.to_local(nxt[0]):%d/%m %H:%M}" if nxt else "")
+                            yield {"type": "approval", "id": aid, "name": name, "args": args,
+                                   "preview": {"target": f"{draft['name']} — {when}", "prompt": draft["prompt"]}}
+                            try:
+                                await asyncio.wait_for(PENDING[aid]["event"].wait(), timeout=1800)
+                            except asyncio.TimeoutError:
+                                pass
+                            r = PENDING.pop(aid)
+                            yield {"type": "approval_done", "id": aid, "ok": r["ok"]}
+                            if r["ok"]:
+                                t = await asyncio.to_thread(scheduler.create, draft, conv.get("owner"))
+                                scheduler.SCHED.poke()
+                                out = f"Tâche « {t['name']} » programmée : {scheduler.describe(t['schedule'])}. Confirme-le brièvement à l'utilisateur."
+                                ev = {"summary": f"tâche programmée · {scheduler.describe(t['schedule'])}", "schedule": t["id"]}
+                            else:
+                                out, ev = REFUSED
                     elif ws and name in WS_TOOLS:
                         from . import workspace as wsmod
-                        if wsmod.needs_approval(name, policy):
+                        if policy == "readonly" and name not in wsmod.READ_TOOLS:
+                            out, ev = UNATTENDED
+                        elif settings.get("unattended") and wsmod.needs_approval(name, policy):
+                            out, ev = UNATTENDED
+                        elif wsmod.needs_approval(name, policy):
                             import uuid
                             aid = uuid.uuid4().hex[:12]
                             PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}

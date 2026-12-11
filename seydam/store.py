@@ -15,8 +15,10 @@ def _path(cid: str):
     return P.conversations / f"{cid}.json"
 
 
-def new(title: str = "Nouvelle conversation") -> dict:
+def new(title: str = "Nouvelle conversation", owner: str | None = None) -> dict:
     c = {"id": uuid.uuid4().hex[:16], "title": title, "created": time.time(), "updated": time.time(), "messages": []}
+    if owner:  # sans propriétaire : conversation de l'ordinateur (mode solo), rattachée au premier administrateur
+        c["owner"] = owner
     save(c)
     return c
 
@@ -51,7 +53,8 @@ def listing(query: str = "") -> list[dict]:
         if q and q not in c["title"].lower() and not any(q in (m.get("content") or "").lower() for m in c["messages"]):
             continue
         out.append({"id": c["id"], "title": c["title"], "updated": c["updated"], "count": len(c["messages"]),
-                    "workspace": (c.get("workspace") or {}).get("path"), "studio": c.get("studio")})
+                    "workspace": (c.get("workspace") or {}).get("path"), "studio": c.get("studio"),
+                    "owner": c.get("owner"), "shares": c.get("shares") or {}})
     return sorted(out, key=lambda x: -x["updated"])
 
 

@@ -35,41 +35,58 @@ def _idx() -> Index:
     return _index
 
 
-def all_items() -> list[dict]:
-    return sorted(_load(), key=lambda m: -m["created"])
+def _mine(m: dict, owner: str | None) -> bool:
+    """Chaque compte a sa mémoire ; les souvenirs d'avant les comptes appartiennent au premier administrateur."""
+    from .. import auth
+    legacy = auth.legacy_owner()
+    return (m.get("owner") or legacy) == (owner or legacy)
 
 
-def add(text: str, source: str = "conversation") -> dict:
-    same = next((m for m in _load() if m["text"].strip().lower() == text.strip().lower()), None)
+def all_items(owner: str | None = None) -> list[dict]:
+    return sorted([m for m in _load() if _mine(m, owner)], key=lambda m: -m["created"])
+
+
+def add(text: str, source: str = "conversation", owner: str | None = None) -> dict:
+    same = next((m for m in _load() if _mine(m, owner) and m["text"].strip().lower() == text.strip().lower()), None)
     if same:  # pas de doublon si on demande deux fois de retenir la même chose
         return same
     text = text.strip()
     items = _load()
-    dup = next((m for m in items if m["text"].lower() == text.lower()), None)
+    dup = next((m for m in items if _mine(m, owner) and m["text"].lower() == text.lower()), None)
     if dup:
         return dup
     m = {"id": uuid.uuid4().hex[:12], "text": text, "created": time.time(), "source": source}
+    if owner:
+        m["owner"] = owner
     items.append(m); _save(items)
     _idx().add([{"id": m["id"], "text": text}]); _idx().save()
     return m
 
 
-def delete(mid: str) -> None:
+def delete(mid: str, owner: str | None = None) -> None:
+    if not any(m["id"] == mid and _mine(m, owner) for m in _load()):
+        return
     _save([m for m in _load() if m["id"] != mid])
     _idx().remove(lambda d: d["id"] == mid); _idx().save()
 
 
-def is_relevant(query: str) -> bool:
+def _ids(owner: str | None) -> set[str]:
+    return {m["id"] for m in _load() if _mine(m, owner)}
+
+
+def is_relevant(query: str, owner: str | None = None) -> bool:
     """Vrai si un souvenir concerne vraiment la question (sert au badge « mémoire », pas au contexte)."""
     from .retrieval import overlap
-    hits = _idx().search(query, 1)
+    mine = _ids(owner)
+    hits = [h for h in _idx().search(query, 20) if h["id"] in mine][:1]
     return bool(hits) and (hits[0]["semantic"] >= 0.5 or overlap(query, hits[0]["text"]))
 
 
-def relevant(query: str, k: int = 6) -> list[str]:
+def relevant(query: str, k: int = 6, owner: str | None = None) -> list[str]:
     """Toutes les mémoires s'il y en a peu, sinon les plus pertinentes pour la question."""
-    items = _load()
+    items = [m for m in _load() if _mine(m, owner)]
     if len(items) <= 12:
         return [m["text"] for m in items]
-    hits = _idx().search(query, k)
+    mine = {m["id"] for m in items}
+    hits = [h for h in _idx().search(query, k * 5) if h["id"] in mine][:k]
     return [h["text"] for h in hits]

@@ -23,6 +23,8 @@ Seydam AI — assistant local, LLM open source optimisés pour ta machine
   seydam use <id>           modèle par défaut
   seydam tune [id]          refait l'optimisation mesurée
   seydam bench [taches]     banc d'essai de fiabilité (--model a,b pour choisir les modèles)
+  seydam serve --lan        ouvre l'accès au réseau local (HTTPS et connexion obligatoires)
+  seydam compte [nom]       liste les comptes, ou crée un lien de réinitialisation pour [nom]
 """
 
 
@@ -164,6 +166,7 @@ def main(argv=None) -> None:
     ap.add_argument("--engine-dir"); ap.add_argument("--mmproj")
     ap.add_argument("-y", "--yes", action="store_true"); ap.add_argument("--no-tune", action="store_true")
     ap.add_argument("--port", type=int); ap.add_argument("--json", action="store_true")
+    ap.add_argument("--lan", action="store_true", help="écoute sur le réseau local (HTTPS)")
     a = ap.parse_args(argv)
     state = config.load()
     try:
@@ -188,7 +191,22 @@ def main(argv=None) -> None:
             setup(state, a)
         elif a.cmd == "serve":
             from .server import serve
-            serve(port=a.port)
+            serve(port=a.port, host="0.0.0.0" if a.lan else None)
+        elif a.cmd == "compte":
+            # secours en local (accès au disque = propriétaire de la machine) : lister les comptes, réinitialiser un mot de passe
+            from . import auth
+            if not a.arg:
+                for u in auth.users():
+                    info(f"{u['name']:<20} {auth.ROLE_LABEL[u['role']]:<15} {'désactivé' if u.get('disabled') else ''}")
+                if not auth.users():
+                    info("Aucun compte : le premier se crée dans l'interface (Réglages → Compte).")
+            else:
+                u = auth.by_name(a.arg)
+                if not u:
+                    raise RuntimeError("Compte inconnu.")
+                i = auth.create_invite(u["id"], u["role"], 24, reset_uid=u["id"])
+                port = a.port or state["server"]["port"]
+                info(f"Lien de réinitialisation (24 h, usage unique) : http://localhost:{port}/login#invite={i['token']}")
         elif a.cmd == "pull":
             from .models import pull_model
             if not by_id(a.arg or ""):

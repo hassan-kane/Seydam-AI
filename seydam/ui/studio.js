@@ -363,7 +363,7 @@
   window.Studio = {
     get cur() { return ST.cur; },
     machineHTML,
-    enter, leave,
+    enter, leave, openPath,
     workspace: () => ST.cur ? { path: ST.cur.path, policy: policy() } : { path: null },
     onChange(change) {
       clearTimeout(ST.refreshT);

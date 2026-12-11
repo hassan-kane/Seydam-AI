@@ -326,6 +326,64 @@ async def tune(req: Request):
 
 
 # ── Mode agent (dossier de travail) ──────────────────────────────────────────
+# ── Outils connectés (MCP, API OpenAPI) ───────────────────────────────────────
+def _mcp_call(fn, *a, **kw):
+    from . import mcp
+    try:
+        return fn(*a, **kw)
+    except mcp.MCPError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/mcp")
+def mcp_list():
+    from . import mcp
+    return mcp.public_view()
+
+
+@app.post("/api/mcp/source")
+async def mcp_save(req: Request):
+    """Ajoute ou modifie une source : {kind: mcp|openapi, name, entry: {command,args,env | url,type,headers | spec,baseUrl,headers}}."""
+    from . import mcp
+    b = await req.json()
+    name = await asyncio.to_thread(_mcp_call, mcp.save_server, b.get("name") or "", b.get("entry") or {}, b.get("kind") or "mcp")
+    return {"name": name, **mcp.public_view()}
+
+
+@app.post("/api/mcp/import")
+async def mcp_import(req: Request):
+    from . import mcp
+    added = await asyncio.to_thread(_mcp_call, mcp.import_config, (await req.json()).get("text") or "")
+    return {"added": added, **mcp.public_view()}
+
+
+@app.post("/api/mcp/update")
+async def mcp_update(req: Request):
+    """{kind, name, disabled?, approval?, tool?, enabled?}"""
+    from . import mcp
+    b = await req.json()
+    ch = {k: b[k] for k in ("disabled", "approval", "tool", "enabled") if k in b}
+    await asyncio.to_thread(_mcp_call, mcp.update_server, b.get("name") or "", b.get("kind") or "mcp", **ch)
+    return mcp.public_view()
+
+
+@app.post("/api/mcp/test")
+async def mcp_test(req: Request):
+    """Connecte la source et liste ses outils."""
+    from . import mcp
+    b = await req.json()
+    tools = await asyncio.to_thread(_mcp_call, mcp.MANAGER.refresh, b.get("kind") or "mcp", b.get("name") or "")
+    return {"count": len(tools), **mcp.public_view()}
+
+
+@app.post("/api/mcp/remove")
+async def mcp_remove(req: Request):
+    from . import mcp
+    b = await req.json()
+    await asyncio.to_thread(_mcp_call, mcp.remove_server, b.get("name") or "", b.get("kind") or "mcp")
+    return mcp.public_view()
+
+
 @app.post("/api/approve")
 async def approve(req: Request):
     b = await req.json()
@@ -870,3 +928,4 @@ def serve(port: int | None = None, open_browser: bool = True) -> None:
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
         from . import terminal; terminal.close_all()
+        from . import mcp; mcp.MANAGER.close_all()

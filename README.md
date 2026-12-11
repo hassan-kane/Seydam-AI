@@ -72,6 +72,15 @@ Rien ne quitte ta machine, sauf les requêtes de recherche web quand ce kit est 
   - Points de restauration Git à chaque étape validée et à chaque tâche terminée, avec retour en arrière depuis l'interface.
   - Le modèle suit l'étape : modèle de réflexion pour le cadrage, les specs et le plan, modèle de code pour les maquettes et la construction.
 
+## Outils connectés (MCP et API)
+
+Dans **Réglages → Outils connectés**, Seydam se branche sur tout outil compatible **MCP** (Model Context Protocol) : serveur local lancé en ligne de commande, ou serveur distant en HTTP. Il se branche aussi sur toute **API décrite par OpenAPI**. On peut coller une configuration `mcpServers` venant de Claude Desktop, Cursor ou VS Code.
+- **Outils** : ils sont proposés au modèle en Discussion et en Atelier, seulement les plus pertinents à chaque message.
+- **Accord** : réglable par source (toujours demander, lecture seule sans demander, tout autoriser).
+- **Secrets** : rangés à part, masqués dans l'interface et dans les journaux.
+
+Toutes les façons de piloter des outils, et leurs risques : [docs/pilotage-outils.md](docs/pilotage-outils.md).
+
 ## Ta machine
 
 À la fin de l'installation, puis dans le Studio et dans **Réglages → Ta machine**, Seydam résume ce que ton ordinateur sait faire : un palier (Essentiel, Confort, Avancé, Expert), des durées concrètes calculées à partir des vitesses mesurées (« une page web : ~2 min », « un petit jeu 2D : ~19 min »), le modèle attribué à chaque rôle et les outils de développement disponibles. Ces outils sont seulement cherchés dans le PATH et vérifiés en leur demandant leur version : Seydam n'explore pas le disque.

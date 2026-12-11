@@ -938,3 +938,20 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 .msg-wait{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;padding:6px 0}
 .msg-wait svg{width:16px;height:16px;color:var(--accent);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
+
+/* Outils connectés (MCP, OpenAPI) */
+.mcp-src { border-bottom: 1px solid var(--line); }
+.mcp-src .row { border-bottom: 0; }
+.mcp-src select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); font-size: 13px; }
+.mcp-err { color: var(--danger) !important; }
+.mcp-tools { margin: 0 0 12px; font-size: 13px; }
+.mcp-tools summary { cursor: pointer; color: var(--muted); }
+.mcp-tool { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; }
+.mcp-tool small { display: block; color: var(--muted); font-size: 12px; }
+.mcp-form { margin: 14px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
+.mcp-form h4 { margin: 0 0 6px; font-size: 14px; }
+.mcp-desc { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.tag-s.err { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.tag-s.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); border-color: transparent; }
+.mcp-src small code { word-break: break-all; white-space: normal; }
+.mcp-src .grow { min-width: 0; flex-basis: 260px; }

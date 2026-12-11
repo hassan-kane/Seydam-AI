@@ -6,6 +6,7 @@ const GB = 1024 ** 3;
 
 // ── Icônes (tracés type Lucide) ───────────────────────────────────────────────
 const ICONS = {
+  plug: '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0V8Z"/><path d="M12 18v4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
@@ -283,8 +284,9 @@ function userHTML(m) {
   return `${files ? `<div class="user-files">${files}</div>` : ''}${m.content ? `<div class="bubble">${esc(m.content)}</div>` : ''}`;
 }
 const CHEV = () => `<span class="chev">${icon('chevron')}</span>`;
+const toolLabel = (n) => TOOL_LABEL[n] || window.MCPUI?.label(n) || ['wrench', n];
 function toolHTML(t) {
-  const [ic, label] = TOOL_LABEL[t.name] || ['wrench', t.name];
+  const [ic, label] = toolLabel(t.name);
   const a0 = t.args?.query || t.args?.path || t.args?.command || t.args?.source;
   const arg = a0 ? `<span class="t-arg">${t.args?.query ? `« ${esc(a0)} »` : `<code>${esc(String(a0).slice(0, 80))}</code>`}</span>` : '';
   const mark = t.running ? '<span class="spin"></span>' : icon(ic);
@@ -302,8 +304,8 @@ function stepsHTML(tools, live) {
   if (!tools.length) return '';
   if (tools.length === 1) return `<div class="steps">${toolHTML(tools[0])}</div>`;
   const run = tools.find((t) => t.running);
-  const lbl = run ? `${(TOOL_LABEL[run.name] || [, run.name])[1]}…` : `${tools.length} étapes`;
-  const names = [...new Set(tools.map((t) => (TOOL_LABEL[t.name] || [, t.name])[1]))].slice(0, 3).join(' · ');
+  const lbl = run ? `${toolLabel(run.name)[1]}…` : `${tools.length} étapes`;
+  const names = [...new Set(tools.map((t) => toolLabel(t.name)[1]))].slice(0, 3).join(' · ');
   return `<details class="steps-group${run ? ' running' : ''}" ${live ? 'open' : ''}><summary><span class="t-ic">${run ? '<span class="spin"></span>' : icon('steps')}</span>`
     + `<span class="t-label"><b>${esc(lbl)}</b><span class="t-sum">${esc(names)}</span></span>${CHEV()}</summary><div class="steps">${tools.map(toolHTML).join('')}</div></details>`;
 }
@@ -349,6 +351,7 @@ function diffHTML(d) {
 const APPROVE_TXT = { write_file: ['pencil', 'Écrire le fichier'], edit_file: ['pencil', 'Modifier le fichier'], move_path: ['folder', 'Déplacer'],
   delete_path: ['trash', 'Mettre à la corbeille'], run_command: ['terminal', 'Exécuter la commande'] };
 function approvalHTML(a) {
+  if (window.MCPUI?.isConnected(a.name)) return MCPUI.approvalHTML(a);
   const [ic, label] = APPROVE_TXT[a.name] || ['shield', a.name];
   const p = a.preview || {};
   const target = a.name === 'run_command' ? `<pre class="ap-cmd"><code>${R.highlight(p.target || '', 'shell')}</code></pre>` : `<code class="ap-target">${esc(p.target || '')}</code>${p.new ? '<span class="tag">nouveau</span>' : ''}`;
@@ -1216,6 +1219,8 @@ async function renderTab() {
     B.innerHTML = `<h3>Apprentissage</h3><p class="sub">👍 marque une réponse utile, 👎 une réponse à revoir, ✏️ enregistre ta propre version. Les réponses validées ou corrigées sont réinjectées quand une question proche revient, et tu peux les exporter pour affiner un modèle.</p>
       <div class="tiles" style="max-width:420px"><div class="tile"><b>${l.utiles}</b><span>utiles</span></div><div class="tile"><b>${l.aRevoir}</b><span>à revoir</span></div><div class="tile"><b>${l.corrections}</b><span>corrections</span></div><div class="tile"><b>${l.conversations}</b><span>conversations</span></div></div>
       <div class="field" style="margin-top:16px"><a class="btn" href="/api/learn/export?kind=dpo" download>${icon('download')} Exporter DPO (corrections)</a><a class="btn" href="/api/learn/export?kind=sft" download>${icon('download')} Exporter SFT (réponses validées)</a></div>`;
+  } else if (currentTab === 'tools') {
+    window.MCPUI?.render(B);
   } else if (currentTab === 'machine') {
     B.innerHTML = window.Studio ? Studio.machineHTML(null) : '';
     api('/api/profile').then((p) => { if (currentTab === 'machine') B.innerHTML = Studio.machineHTML(p) + '<p class="fine">Après un changement de matériel, lance <code>seydam tune</code> pour mesurer à nouveau.</p>'; }).catch(() => {});

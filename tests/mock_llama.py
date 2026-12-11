@@ -55,6 +55,10 @@ class H(BaseHTTPRequestHandler):
             for i in range(0, len(reply), 20):
                 chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 20]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"predicted_n": 10, "predicted_per_second": 40}})
+        elif last["role"] == "user" and "outil connecté" in text.lower() and any(t.startswith("mcp__") for t in tools):
+            name = sorted(t for t in tools if t.startswith("mcp__") and t.endswith("__echo"))[0]
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "m1", "function": {"name": name, "arguments": json.dumps({"texte": "bonjour"})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
         elif last["role"] == "user" and "retiens" in text.lower() and "remember" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c2", "function": {"name": "remember", "arguments": json.dumps({"fact": "L'utilisateur préfère des réponses courtes."})}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})

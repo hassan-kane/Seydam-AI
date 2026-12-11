@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, config, profile, router, store, studio, workspace
+from . import agent, config, profile, router, scheduler, store, studio, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -684,6 +684,8 @@ async def chat(req: Request):
         switch_to, why = router.choose(last.get("content", ""), has_img, st["models"], (RT.info["model"] or {}).get("id"), want=studio_role,
                                        speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
                                        load_s={k: p.get("loadS") for k, p in st["plans"].items()})
+    if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
+        switch_to, why = None, ""
 
     async def gen():
         if switch_to:
@@ -743,7 +745,15 @@ async def chat(req: Request):
                 c["title"] = title; store.save(c)
                 yield _sse({"type": "title", "id": c["id"], "title": title})
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    async def tracked():  # les tâches programmées attendent que l'utilisateur ait fini
+        ACTIVE["n"] += 1
+        try:
+            async for x in gen():
+                yield x
+        finally:
+            ACTIVE["n"] -= 1; ACTIVE["last"] = time.time()
+
+    return StreamingResponse(tracked(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ── Apprentissage ─────────────────────────────────────────────────────────────
@@ -842,6 +852,165 @@ async def voice_transcribe(req: Request):
         return {"text": await asyncio.to_thread(voice.transcribe, wav, lang)}
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
+
+
+# ── Tâches programmées ────────────────────────────────────────────────────────
+ACTIVE = {"n": 0, "last": 0.0}  # réponses en cours pour l'utilisateur, et fin de la dernière
+
+
+def _sched_busy() -> bool:
+    return ACTIVE["n"] > 0 or RT.info["status"] == "loading"
+
+
+def _sched_apply(msg: dict, ev: dict) -> None:
+    t = ev["type"]
+    if t == "delta":
+        msg["content"] += ev["text"]
+    elif t == "replace":
+        msg["content"] = ev["text"]
+    elif t == "round" and msg["content"] and not msg["content"].endswith("\n\n"):
+        msg["content"] += "\n\n"
+    elif t == "sources":
+        msg["sources"] = ev["sources"]
+    elif t == "tool_end":
+        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
+        if ev.get("change"):
+            msg["changes"].append(ev["change"])
+        msg["charts"] += ev.get("charts") or []
+        msg["outputs"] += ev.get("outputs") or []
+    elif t == "done":
+        tm = ev.get("timings") or {}
+        msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
+
+
+async def _run_scheduled(task: dict) -> dict:
+    """Exécute une tâche comme une conversation « [Tâche] nom — date », sans personne pour approuver."""
+    st = config.load()
+    if RT.info["status"] != "ready":
+        return {"status": scheduler.STATUS_FAIL, "error": "le modèle n'est pas prêt : " + (RT.info["error"] or RT.info["status"])}
+    cur = (RT.info["model"] or {}).get("id")
+    want = cur
+    if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in st["models"]):
+        want = task["model"]
+    elif st.get("autoModel", True):
+        want = router.choose(task["prompt"], False, st["models"], cur,
+                             speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
+                             load_s={k: p.get("loadS") for k, p in st["plans"].items()})[0] or cur
+    note = None
+    if want != cur:
+        heavy = ((st["plans"].get(want) or {}).get("loadS") or 99) > router.QUICK_LOAD_S
+        if heavy and time.time() - ACTIVE["last"] < 600:  # l'utilisateur est actif : pas de long changement de modèle
+            want, note = cur, "modèle actuel conservé (utilisateur actif)"
+        elif not await asyncio.to_thread(RT.launch, want):
+            return {"status": scheduler.STATUS_FAIL, "error": "changement de modèle impossible : " + (RT.info["error"] or "?")}
+    c = store.new(f"[Tâche] {task['name']} — {time.strftime('%d/%m/%Y %H:%M')}")
+    c["task"], c["owner"] = task["id"], task.get("owner")
+    if task.get("mode") == "atelier" and task.get("workspace"):
+        c["workspace"] = {"path": task["workspace"], "policy": task.get("policy", "readonly")}
+    c["messages"].append({"role": "user", "content": task["prompt"], "attachments": [], "ts": time.time()})
+    store.save(c)
+    st2 = {**st, "kits": {**st["kits"], "web": bool(task.get("web")) and st["kits"].get("web", False)}}
+    settings = {"thinking": True, "unattended": True, "workspace": c.get("workspace") or {"path": None}}
+    msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
+    err = None
+    try:
+        async for ev in agent.run(c, st2, RT.ctx(), settings):
+            if ev["type"] == "error":
+                err = ev["error"]
+            _sched_apply(msg, ev)
+    except (httpx.HTTPError, OSError) as e:
+        err = f"moteur injoignable : {e}"
+    finally:
+        if msg["content"] or msg["tools"] or err:
+            if err:
+                msg["content"] += f"\n\n**Erreur :** {err}"
+            c["messages"].append(msg); store.save(c)
+    text = agent.strip_think(msg["content"]).strip()
+    ok = bool(text) and not err
+    return {"status": scheduler.STATUS_OK if ok else scheduler.STATUS_FAIL, "convId": c["id"], "excerpt": (note + " — " if note else "") + text[:400],
+            "error": err or (None if text else "réponse vide"), "model": want}
+
+
+def _sched_err(e: Exception):
+    raise HTTPException(400, str(e))
+
+
+@app.get("/api/schedule")
+def schedule_list():
+    return {"tasks": [scheduler.public(t) for t in scheduler.load_all()], "state": scheduler.SCHED.state(), "now": time.time()}
+
+
+@app.post("/api/schedule/preview")
+async def schedule_preview(req: Request):
+    try:
+        s = scheduler.normalize((await req.json()).get("schedule"))
+        return {"schedule": s, "description": scheduler.describe(s), "next": scheduler.upcoming(s, 5)}
+    except scheduler.ScheduleError as e:
+        _sched_err(e)
+
+
+@app.get("/api/schedule/feed")
+def schedule_feed(after: int = 0):
+    return {"seq": scheduler.SCHED.seq, "items": [x for x in scheduler.SCHED.feed if x["seq"] > after], "state": scheduler.SCHED.state()}
+
+
+@app.post("/api/schedule")
+async def schedule_create(req: Request):
+    try:
+        t = await asyncio.to_thread(scheduler.create, await req.json())
+    except scheduler.ScheduleError as e:
+        _sched_err(e)
+    scheduler.SCHED.poke()
+    return scheduler.public(t)
+
+
+@app.put("/api/schedule/{tid}")
+async def schedule_update(tid: str, req: Request):
+    try:
+        t = await asyncio.to_thread(scheduler.update, tid, await req.json())
+    except scheduler.ScheduleError as e:
+        _sched_err(e)
+    if t is None:
+        raise HTTPException(404, "tâche introuvable")
+    scheduler.SCHED.poke()
+    return scheduler.public(t)
+
+
+@app.delete("/api/schedule/{tid}")
+def schedule_delete(tid: str):
+    if not scheduler.delete(tid):
+        raise HTTPException(404, "tâche introuvable")
+    return {"ok": True}
+
+
+@app.post("/api/schedule/{tid}/run")
+async def schedule_run(tid: str):
+    if not scheduler.get(tid):
+        raise HTTPException(404, "tâche introuvable")
+    if scheduler.SCHED.queue is None:
+        raise HTTPException(503, "planificateur arrêté")
+    queued = await scheduler.SCHED.enqueue(tid, "manuelle")
+    return {"queued": queued, "state": scheduler.SCHED.state()}
+
+
+@app.get("/api/schedule/{tid}/history")
+def schedule_history(tid: str):
+    t = scheduler.get(tid)
+    if not t:
+        raise HTTPException(404, "tâche introuvable")
+    return {"history": t.get("history") or []}
+
+
+async def _sched_start():
+    await scheduler.SCHED.start(_run_scheduled, _sched_busy)
+
+
+async def _sched_stop():
+    await scheduler.SCHED.stop()
+
+
+app.router.on_startup.append(_sched_start)
+app.router.on_shutdown.append(_sched_stop)
 
 
 # ── API compatible OpenAI (relais vers llama-server) ──────────────────────────

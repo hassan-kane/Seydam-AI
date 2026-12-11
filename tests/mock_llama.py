@@ -58,6 +58,10 @@ class H(BaseHTTPRequestHandler):
         elif last["role"] == "user" and "retiens" in text.lower() and "remember" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c2", "function": {"name": "remember", "arguments": json.dumps({"fact": "L'utilisateur préfère des réponses courtes."})}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "programme une tâche" in text.lower() and "programmer_tache" in tools:
+            args = {"nom": "Point du matin", "consigne": "Résume l'actualité du jour.", "planification": {"type": "daily", "time": "08:00"}}
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "s1", "function": {"name": "programmer_tache", "arguments": json.dumps(args)}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
         elif last["role"] == "user" and "cherche" in text.lower() and "web_search" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"content": '<tool_call>\n{"name": "web_search", "arguments": {"query": "HTTP/3 GOAWAY"}}\n</tool_call>'}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})

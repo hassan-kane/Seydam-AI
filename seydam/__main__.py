@@ -164,6 +164,7 @@ def main(argv=None) -> None:
     ap.add_argument("--engine-dir"); ap.add_argument("--mmproj")
     ap.add_argument("-y", "--yes", action="store_true"); ap.add_argument("--no-tune", action="store_true")
     ap.add_argument("--port", type=int); ap.add_argument("--json", action="store_true")
+    ap.add_argument("--no-browser", action="store_true", help="serve : ne pas ouvrir le navigateur (démarrage automatique)")
     a = ap.parse_args(argv)
     state = config.load()
     try:
@@ -188,7 +189,7 @@ def main(argv=None) -> None:
             setup(state, a)
         elif a.cmd == "serve":
             from .server import serve
-            serve(port=a.port)
+            serve(port=a.port, open_browser=not a.no_browser)
         elif a.cmd == "pull":
             from .models import pull_model
             if not by_id(a.arg or ""):

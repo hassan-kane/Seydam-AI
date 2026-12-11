@@ -1,0 +1,743 @@
+"""Couche web de l'authentification : garde ASGI (session, CSRF, rôles, en-têtes de sécurité), routes /api/auth,
+page de connexion, certificat HTTPS pour l'accès réseau, et aides utilisées par le serveur (droits, partage, moteur occupé).
+"""
+from __future__ import annotations
+
+import base64
+import contextvars
+import hashlib
+import ipaddress
+import json
+import re
+import socket
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from . import auth, config
+from .auth import AuthError
+from .config import P
+
+UI = Path(__file__).parent / "ui"
+COOKIE = "seydam_session"
+MAX_BODY = 64 * 1024 * 1024
+CURRENT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("seydam_user", default=None)
+SESSION: contextvars.ContextVar[dict | None] = contextvars.ContextVar("seydam_session", default=None)
+PATH: contextvars.ContextVar[str] = contextvars.ContextVar("seydam_path", default="")
+CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip", default=None)
+
+PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
+          "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register"}
+PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/")
+PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css"}
+ADMIN_ONLY = ("/api/models/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
+              "/api/learn/export", "/api/auth/admin/")
+ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/settings")}
+HOST_ONLY = ("/api/terminal/", "/api/workspace/", "/api/approve")
+STUDIO_WRITE = {"/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta", "/api/studio/checkpoint",
+                "/api/studio/restore", "/api/studio/run", "/api/studio/stop"}
+NOT_GUEST = ("/api/docs/upload",)
+SAFE = {"GET", "HEAD", "OPTIONS"}
+
+
+# ── Aides pour le serveur ─────────────────────────────────────────────────────
+def current() -> dict:
+    """Utilisateur de la requête en cours (toujours défini derrière la garde)."""
+    return CURRENT.get() or dict(auth.LOCAL)
+
+
+def require_admin() -> dict:
+    u = current()
+    if u["role"] != "admin":
+        raise HTTPException(403, "Réservé aux administrateurs.")
+    return u
+
+
+def require_host() -> dict:
+    u = current()
+    if not auth.host_access(u):
+        raise HTTPException(403, "Ton compte n'a pas accès à la machine hôte (terminal, Atelier, Studio). Demande-le à un administrateur.")
+    return u
+
+
+def check_project(root, write: bool | None = None) -> str:
+    """Droit sur un projet du Studio ; une action qui modifie ou exécute exige l'accès hôte et le droit d'édition."""
+    u = current()
+    write = PATH.get() in STUDIO_WRITE if write is None else write
+    lvl = auth.project_access(str(root), u)
+    if not lvl:
+        raise HTTPException(403, "Ce projet n'est pas partagé avec toi.")
+    if write and (lvl == "read" or not auth.host_access(u)):
+        raise HTTPException(403, "Lecture seule : ce projet est partagé avec toi en lecture, ou ton compte n'a pas accès à la machine hôte.")
+    if not auth.project_entry(str(root)) and not u.get("implicit"):
+        auth.set_project(str(root), owner=u["id"])  # premier à l'ouvrir : propriétaire
+    return lvl
+
+
+def conv_access(c: dict | None, need: str = "read") -> dict:
+    """Conversation visible (read) ou modifiable (edit) par l'utilisateur, sinon 404 (on ne révèle pas son existence)."""
+    if not c:
+        raise HTTPException(404)
+    lvl = auth.access(c, current())
+    if not lvl or (need == "edit" and lvl == "read") or (need == "owner" and lvl != "owner"):
+        raise HTTPException(404 if not lvl else 403, "Conversation en lecture seule." if lvl else None)
+    return c
+
+
+def owner_id() -> str | None:
+    u = current()
+    return None if u.get("implicit") else u["id"]
+
+
+# Moteur partagé : qui génère en ce moment ?
+_BUSY: dict[str, dict] = {}
+_BUSY_LOCK = threading.Lock()
+
+
+def busy_enter() -> str:
+    u = current()
+    k = f"{u['id']}:{time.time_ns()}"
+    with _BUSY_LOCK:
+        _BUSY[k] = {"uid": u["id"], "name": u.get("display") or u["name"], "since": time.time()}
+    return k
+
+
+def busy_exit(k: str) -> None:
+    with _BUSY_LOCK:
+        _BUSY.pop(k, None)
+
+
+def status_extra() -> dict:
+    u = current()
+    with _BUSY_LOCK:
+        others = sorted({b["name"] for b in _BUSY.values() if b["uid"] != u["id"]})
+    return {"user": auth.public(u) | {"hostAccess": auth.host_access(u)}, "busyBy": others, "auth": {"needsSetup": auth.needs_setup()}}
+
+
+# ── Garde ASGI ────────────────────────────────────────────────────────────────
+def _hdr(scope, name: bytes) -> str:
+    for k, v in scope.get("headers") or []:
+        if k == name:
+            return v.decode("latin-1")
+    return ""
+
+
+def _cookies(scope) -> dict:
+    out = {}
+    for part in _hdr(scope, b"cookie").split(";"):
+        if "=" in part:
+            k, v = part.strip().split("=", 1)
+            out[k] = v
+    return out
+
+
+def _hostname(host: str) -> str:
+    return urlsplit("//" + host).hostname or ""
+
+
+def _allowed_host(host: str) -> bool:
+    """Contre le « DNS rebinding » : en local, seules les adresses de la boucle locale sont acceptées dans l'en-tête Host."""
+    if not auth.is_loopback(auth.LISTEN["host"]):
+        return True
+    return auth.is_loopback(_hostname(host)) or _hostname(host) == "localhost"
+
+
+def _same_origin(scope) -> bool:
+    """CSRF : une requête qui modifie et qui porte un cookie doit venir de la même origine (Origin, sinon Referer)."""
+    host = _hdr(scope, b"host")
+    src = _hdr(scope, b"origin") or _hdr(scope, b"referer")
+    if not src:
+        return True  # pas d'en-tête : pas un navigateur (curl, script local) ; un navigateur envoie toujours Origin en cross-site
+    if src == "null":
+        return False
+    return urlsplit(src).netloc == host
+
+
+_CSP_CACHE: dict = {}
+
+
+def _inline_hashes() -> str:
+    """Empreintes des scripts en ligne de nos pages (thème appliqué avant l'affichage) : seuls eux sont autorisés."""
+    out = []
+    for f in (UI / "index.html", UI / "login.html"):
+        try:
+            m = f.stat().st_mtime
+        except OSError:
+            continue
+        if _CSP_CACHE.get(f) and _CSP_CACHE[f][0] == m:
+            out += _CSP_CACHE[f][1]
+            continue
+        hs = [f"'sha256-{base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()}'"
+              for s in re.findall(r"<script>(.*?)</script>", f.read_bytes().decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"), re.S)]  # le navigateur normalise les fins de ligne avant de hacher
+        _CSP_CACHE[f] = (m, hs)
+        out += hs
+    return " ".join(out)
+
+
+def _security_headers(scope, ctype: str) -> list[tuple[bytes, bytes]]:
+    host = _hdr(scope, b"host")
+    h = [(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin"), (b"x-frame-options", b"SAMEORIGIN"),
+         (b"cross-origin-opener-policy", b"same-origin"),
+         (b"permissions-policy", b"camera=(), geolocation=(), payment=(), usb=(), microphone=(self)")]
+    if scope.get("scheme") == "https":
+        h.append((b"strict-transport-security", b"max-age=31536000"))
+    if ctype.startswith("text/html"):
+        csp = (f"default-src 'self'; script-src 'self' {_inline_hashes()}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+               f"media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' ws://{host} wss://{host}; "
+               "frame-src 'self' blob: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; object-src 'none'; "
+               "base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
+        h.append((b"content-security-policy", csp.encode()))
+    if scope.get("path", "").startswith("/api/auth"):
+        h.append((b"cache-control", b"no-store"))
+    return h
+
+
+def resolve(scope) -> tuple[dict | None, dict | None, str]:
+    """(utilisateur, session, moyen) : cookie de session, clé d'API personnelle, ou connexion automatique (mode solo)."""
+    tok = _cookies(scope).get(COOKIE)
+    if tok:
+        u, s = auth.session_user(tok)
+        if u:
+            return u, s, "cookie"
+    bearer = _hdr(scope, b"authorization")
+    if bearer.lower().startswith("bearer "):
+        u = auth.api_key_user(bearer[7:].strip())
+        if u:
+            return u, None, "apikey"
+    ip = (scope.get("client") or (None,))[0]
+    u = auth.solo_user(ip)
+    return (u, None, "solo") if u else (None, None, "")
+
+
+def _deny(path: str, scope) -> tuple[int, str]:
+    """Règles d'accès par chemin, pour un utilisateur connecté. Renvoie (0, '') si c'est permis."""
+    u = CURRENT.get()
+    m = scope.get("method", "GET")
+    if path.startswith(ADMIN_ONLY) or (m, path) in ADMIN_EXACT:
+        if u["role"] != "admin":
+            return 403, "Réservé aux administrateurs."
+    if path.startswith(HOST_ONLY) and not auth.host_access(u):
+        return 403, "Ton compte n'a pas accès à la machine hôte (terminal, Atelier, Studio)."
+    if path in STUDIO_WRITE and not auth.host_access(u):
+        return 403, "Lecture seule : ton compte n'a pas accès à la machine hôte."
+    if path.startswith(NOT_GUEST) and u["role"] == "invite":
+        return 403, "Les invités ne peuvent pas ajouter de documents."
+    return 0, ""
+
+
+class Guard:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        ip = (scope.get("client") or (None,))[0]
+        if not _allowed_host(_hdr(scope, b"host")):
+            if scope["type"] == "websocket":
+                await receive(); return await send({"type": "websocket.close", "code": 1008})
+            return await JSONResponse({"detail": "Hôte non autorisé."}, 421)(scope, receive, send)
+        u, s, how = resolve(scope)
+        tokens = [CURRENT.set(u), SESSION.set(s), PATH.set(path), CLIENT.set(ip)]
+        try:
+            if scope["type"] == "websocket":
+                # terminal : session valide, accès hôte, et même origine (une page web tierce ne doit jamais s'y connecter)
+                if not u or not auth.host_access(u) or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
+                    await receive()
+                    return await send({"type": "websocket.close", "code": 1008})
+                return await self.app(scope, receive, send)
+            m = scope.get("method", "GET")
+            cl = _hdr(scope, b"content-length")
+            if cl.isdigit() and int(cl) > MAX_BODY:
+                return await JSONResponse({"detail": "Requête trop volumineuse (64 Mo max)."}, 413)(scope, receive, send)
+            public = path in PUBLIC or path in PUBLIC_UI or path.startswith(PUBLIC_PREFIX)
+            if how != "apikey" and m not in SAFE and not _same_origin(scope):
+                auth.audit("csrf_refuse", u["id"] if u else None, ip, path=path)
+                return await JSONResponse({"detail": "Origine refusée."}, 403)(scope, receive, send)
+            if not public:
+                if not u:
+                    if m == "GET" and (path == "/" or "text/html" in _hdr(scope, b"accept")):
+                        return await _redirect("/login")(scope, receive, send)
+                    return await JSONResponse({"detail": "Connexion requise.", "code": "login"}, 401)(scope, receive, send)
+                if how == "cookie" and auth.needs_2fa_enrollment(u) and not (path in ("/", "/api/status") or path.startswith(("/ui/", "/api/auth/"))):
+                    return await JSONResponse({"detail": "La politique impose la double authentification : active-la dans Réglages → Compte.",
+                                               "code": "2fa_required"}, 403)(scope, receive, send)
+                code, msg = _deny(path, scope)
+                if code:
+                    return await JSONResponse({"detail": msg}, code)(scope, receive, send)
+
+            async def send2(msg):
+                if msg["type"] == "http.response.start":
+                    hs = list(msg.get("headers") or [])
+                    ctype = next((v.decode("latin-1") for k, v in hs if k.lower() == b"content-type"), "")
+                    names = {k.lower() for k, _ in hs}
+                    hs += [(k, v) for k, v in _security_headers(scope, ctype) if k not in names]
+                    msg = {**msg, "headers": hs}
+                await send(msg)
+            return await self.app(scope, receive, send2)
+        finally:
+            for t, var in zip(tokens, (CURRENT, SESSION, PATH, CLIENT)):
+                var.reset(t)
+
+
+def _redirect(to: str):
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(to, 303)
+
+
+# ── Routes ────────────────────────────────────────────────────────────────────
+router = APIRouter(prefix="/api/auth")
+
+
+def _ip(req: Request) -> str | None:
+    return req.client.host if req.client else None
+
+
+def _origin(req: Request) -> str:
+    return f"{req.url.scheme}://{req.headers.get('host', '')}"
+
+
+def _rp_id(req: Request) -> str:
+    h = req.url.hostname or ""
+    try:
+        ipaddress.ip_address(h)
+        port = req.url.port or (443 if req.url.scheme == "https" else 80)
+        raise AuthError(f"Les clés d'accès ne fonctionnent pas avec une adresse IP. Ouvre Seydam avec un nom : "
+                        f"{req.url.scheme}://localhost:{port} sur cet ordinateur, ou le nom de la machine sur le réseau.")
+    except ValueError:
+        return h
+
+
+def _body_errors(fn):
+    """Transforme les AuthError en réponses HTTP lisibles."""
+    import functools
+
+    @functools.wraps(fn)
+    async def w(*a, **k):
+        try:
+            return await fn(*a, **k)
+        except AuthError as e:
+            raise HTTPException(e.status, str(e)) from e
+    return w
+
+
+def _start_session(req: Request, u: dict, method: str) -> JSONResponse:
+    tok = auth.create_session(u["id"], _ip(req), req.headers.get("user-agent", ""), method)
+    r = JSONResponse({"ok": True, "user": auth.public(u), "twofaRequired": auth.needs_2fa_enrollment(u)})
+    r.set_cookie(COOKIE, tok, httponly=True, samesite="strict", secure=req.url.scheme == "https", path="/",
+                 max_age=int(auth.policy()["sessionMaxDays"] * 86400))
+    return r
+
+
+def _me() -> dict:
+    u = current()
+    if u.get("implicit"):
+        raise HTTPException(400, "Crée d'abord ton compte administrateur (Réglages → Compte).")
+    return auth.get_user(u["id"])
+
+
+@router.get("/state")
+def state(req: Request):
+    u = CURRENT.get()
+    st = config.load()
+    return {"needsSetup": auth.needs_setup(), "user": auth.public(u) if u else None, "signup": auth.policy()["signup"],
+            "secure": req.url.scheme == "https" or auth.is_loopback(req.url.hostname) or req.url.hostname == "localhost",
+            "ipHost": bool(re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", req.url.hostname or "")),
+            "localUrl": f"http://localhost:{st['server']['port']}", "lan": not auth.is_loopback(auth.LISTEN["host"])}
+
+
+@router.post("/setup")
+@_body_errors
+async def setup(req: Request):
+    b = await req.json()
+    if not auth.needs_setup():
+        raise HTTPException(409, "Le compte administrateur existe déjà.")
+    if not auth.is_loopback(_ip(req)):
+        raise HTTPException(403, "Le premier compte se crée depuis l'ordinateur qui fait tourner Seydam.")
+    u = auth.create_user(b.get("name", ""), b.get("password", ""), "admin", b.get("display", ""), ip=_ip(req))
+    return _start_session(req, u, "mot de passe")
+
+
+@router.post("/login")
+@_body_errors
+async def login(req: Request):
+    b = await req.json()
+    r = auth.login_password(b.get("name", ""), b.get("password", ""), _ip(req))
+    if "pending" in r:
+        return {"pending": r["pending"], "methods": r["methods"]}
+    return _start_session(req, r["user"], "mot de passe")
+
+
+@router.post("/login/2fa")
+@_body_errors
+async def login_2fa(req: Request):
+    b = await req.json()
+    r = auth.login_second_factor(b.get("pending", ""), b.get("code", ""), _ip(req))
+    return _start_session(req, r["user"], "mot de passe + code")
+
+
+@router.post("/passkey/login/options")
+@_body_errors
+async def passkey_login_options(req: Request):
+    return auth.passkey_login_options(_rp_id(req))
+
+
+@router.post("/passkey/login/verify")
+@_body_errors
+async def passkey_login_verify(req: Request):
+    b = await req.json()
+    u = auth.passkey_login_verify(b.get("ceremony", ""), b.get("credential") or {}, _origin(req), _ip(req))
+    return _start_session(req, u, "clé d'accès")
+
+
+@router.get("/invite/{token}")
+def invite_info(token: str):
+    i = auth.invite_info(token)
+    if not i:
+        raise HTTPException(404, "Lien d'invitation invalide ou expiré.")
+    return i
+
+
+@router.post("/register")
+@_body_errors
+async def register(req: Request):
+    b = await req.json()
+    if b.get("invite"):
+        u = auth.use_invite(b["invite"], b.get("name", ""), b.get("password", ""), b.get("display", ""), _ip(req))
+    elif auth.policy()["signup"] == "open" and not auth.needs_setup():
+        u = auth.create_user(b.get("name", ""), b.get("password", ""), "invite", b.get("display", ""), ip=_ip(req))
+    else:
+        raise HTTPException(403, "Inscription sur invitation uniquement.")
+    return _start_session(req, u, "inscription")
+
+
+@router.post("/logout")
+async def logout(req: Request):
+    tok = req.cookies.get(COOKIE)
+    if tok:
+        auth.revoke_session(tok)
+        auth.audit("deconnexion", (CURRENT.get() or {}).get("id"), _ip(req))
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(COOKIE, path="/")
+    return r
+
+
+@router.get("/me")
+def me():
+    u = current()
+    if u.get("implicit"):
+        return {"user": auth.public(u), "needsSetup": True}
+    full = auth.get_user(u["id"])
+    s = SESSION.get()
+    return {"user": auth.public(full) | {"hostAccess": auth.host_access(full)}, "sessions": auth.list_sessions(u["id"], s and s["key"]),
+            "apikeys": auth.list_api_keys(u["id"]), "twofaRequired": auth.needs_2fa_enrollment(full),
+            "policy2fa": auth.needs_2fa_policy(full, auth.load())}
+
+
+@router.post("/password")
+@_body_errors
+async def change_password(req: Request):
+    b = await req.json()
+    u = _me()
+    s = SESSION.get()
+    auth.set_password(u["id"], b.get("new", ""), old=b.get("old", ""), by=u["id"], ip=_ip(req), keep_session=s and s["key"])
+    return {"ok": True}
+
+
+@router.post("/totp/begin")
+def totp_begin():
+    return auth.totp_begin(_me()["id"])
+
+
+@router.post("/totp/enable")
+@_body_errors
+async def totp_enable(req: Request):
+    return {"recovery": auth.totp_enable(_me()["id"], (await req.json()).get("code", ""), _ip(req))}
+
+
+@router.post("/totp/disable")
+@_body_errors
+async def totp_disable(req: Request):
+    auth.totp_disable(_me()["id"], (await req.json()).get("password", ""), _ip(req))
+    return {"ok": True}
+
+
+@router.post("/recovery/new")
+@_body_errors
+async def recovery_new(req: Request):
+    u = _me()
+    if not auth.check_password((await req.json()).get("password", ""), u["pw"]):
+        raise AuthError("Mot de passe incorrect.", 403)
+    return {"recovery": auth.new_recovery_codes(u["id"])}
+
+
+@router.post("/passkey/register/options")
+@_body_errors
+async def passkey_register_options(req: Request):
+    return auth.passkey_register_options(_me()["id"], _rp_id(req))
+
+
+@router.post("/passkey/register/verify")
+@_body_errors
+async def passkey_register_verify(req: Request):
+    b = await req.json()
+    return auth.passkey_register_verify(_me()["id"], b.get("credential") or {}, _origin(req), b.get("name", ""), _ip(req))
+
+
+@router.patch("/passkey/{kid}")
+@_body_errors
+async def passkey_rename(kid: str, req: Request):
+    auth.passkey_rename(_me()["id"], kid, (await req.json()).get("name", ""))
+    return {"ok": True}
+
+
+@router.delete("/passkey/{kid}")
+@_body_errors
+async def passkey_delete(kid: str, req: Request):
+    auth.passkey_delete(_me()["id"], kid, _ip(req))
+    return {"ok": True}
+
+
+@router.post("/apikeys")
+async def apikey_create(req: Request):
+    return {"key": auth.create_api_key(_me()["id"], (await req.json()).get("name", ""))}
+
+
+@router.delete("/apikeys/{kid}")
+def apikey_revoke(kid: str):
+    if not auth.revoke_api_key(_me()["id"], kid):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@router.delete("/sessions/{sid}")
+def session_revoke(sid: str):
+    u = _me()
+    k = next((s["key"] for s in auth.list_sessions(u["id"]) if s["id"] == sid), None)
+    if not k or not auth.revoke_session(k, u["id"]):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@router.post("/sessions/revoke-others")
+def sessions_revoke_others():
+    u, s = _me(), SESSION.get()
+    auth.revoke_user_sessions(u["id"], keep=s and s["key"])
+    return {"ok": True}
+
+
+# Travail de groupe
+@router.get("/people")
+def people():
+    me_ = current()
+    return [{"id": u["id"], "name": u["name"], "display": u.get("display") or u["name"], "role": u["role"]}
+            for u in auth.active_users() if u["id"] != me_["id"]]
+
+
+@router.post("/share")
+@_body_errors
+async def share(req: Request):
+    """Partage une conversation ou un projet du Studio avec un membre : read, edit, ou none pour retirer."""
+    from . import store, workspace
+    b = await req.json()
+    me_ = current()
+    target, level = b.get("user", ""), b.get("level", "read")
+    if level not in ("read", "edit", "none"):
+        raise AuthError("Niveau de partage inconnu.")
+    tu = auth.get_user(target)
+    if not tu or tu.get("implicit") or tu.get("disabled") or target == me_["id"]:
+        raise AuthError("Destinataire introuvable.", 404)
+    if b.get("kind") == "conversation":
+        c = conv_access(store.get(b.get("id") or ""), "owner")
+        sh = dict(c.get("shares") or {})
+        sh.pop(target, None) if level == "none" else sh.__setitem__(target, level)
+        c["shares"] = sh
+        c.setdefault("owner", auth.owner_of(c))
+        store.save(c)
+    elif b.get("kind") == "project":
+        try:
+            root = workspace.validate_root(b.get("path") or "")
+        except workspace.WorkspaceError as e:
+            raise AuthError(str(e)) from e
+        if auth.project_access(str(root), me_) != "owner":
+            raise AuthError("Seul le propriétaire du projet peut le partager.", 403)
+        e = auth.project_entry(str(root)) or auth.set_project(str(root), owner=owner_id() or auth.legacy_owner())
+        sh = dict(e.get("shares") or {})
+        sh.pop(target, None) if level == "none" else sh.__setitem__(target, level)
+        auth.set_project(str(root), owner=e.get("owner") or owner_id() or auth.legacy_owner(), shares=sh)
+    else:
+        raise AuthError("Type de partage inconnu.")
+    auth.audit("partage", me_["id"], _ip(req), kind=b.get("kind"), target=target, level=level)
+    return {"ok": True}
+
+
+@router.get("/shared")
+def shared():
+    """Ce qui est partagé avec moi, et ce que j'ai partagé."""
+    from . import store
+    me_ = current()
+    convs = [c for c in store.listing() if me_["id"] in (c.get("shares") or {})]
+    projects = [{"path": e["path"], "level": e["shares"][me_["id"]], "owner": (auth.get_user(e.get("owner") or "") or {}).get("display")}
+                for e in auth.load()["projects"].values() if me_["id"] in (e.get("shares") or {})]
+    return {"conversations": [{"id": c["id"], "title": c["title"], "level": c["shares"][me_["id"]], "updated": c["updated"]} for c in convs],
+            "projects": projects}
+
+
+# Administration
+@router.get("/admin/users")
+def admin_users():
+    return {"users": [auth.public(u) for u in auth.users()], "invites": auth.list_invites(), "policy": auth.policy()}
+
+
+@router.post("/admin/users")
+@_body_errors
+async def admin_create(req: Request):
+    b = await req.json()
+    u = auth.create_user(b.get("name", ""), b.get("password", ""), b.get("role", "membre"), b.get("display", ""), by=current()["id"], ip=_ip(req))
+    return auth.public(u)
+
+
+@router.patch("/admin/users/{uid}")
+@_body_errors
+async def admin_update(uid: str, req: Request):
+    b = await req.json()
+    u = auth.update_user(uid, current(), _ip(req), role=b.get("role"), disabled=b.get("disabled"), display=b.get("display"))
+    return auth.public(u)
+
+
+@router.post("/admin/users/{uid}/reset")
+@_body_errors
+async def admin_reset(uid: str, req: Request):
+    if not auth.get_user(uid):
+        raise AuthError("Compte introuvable.", 404)
+    i = auth.create_invite(current()["id"], auth.get_user(uid)["role"], 24, reset_uid=uid)
+    return {"link": f"{_origin(req)}/login#invite={i['token']}", "expires": i["expires"]}
+
+
+@router.post("/admin/users/{uid}/2fa-reset")
+@_body_errors
+async def admin_2fa_reset(uid: str, req: Request):
+    """Compte bloqué (téléphone perdu) : l'administrateur retire la double authentification ; l'utilisateur devra la réactiver."""
+    with auth._LOCK:
+        d = auth.load()
+        if uid not in d["users"]:
+            raise AuthError("Compte introuvable.", 404)
+        d["users"][uid]["totp"], d["users"][uid]["recovery"] = None, []
+        auth.save(d)
+    auth.revoke_user_sessions(uid)
+    auth.audit("double_auth_reinitialisee", current()["id"], _ip(req), target=uid)
+    return {"ok": True}
+
+
+@router.delete("/admin/users/{uid}/sessions")
+def admin_revoke(uid: str, req: Request):
+    auth.revoke_user_sessions(uid)
+    auth.audit("sessions_fermees", current()["id"], _ip(req), target=uid)
+    return {"ok": True}
+
+
+@router.post("/admin/invites")
+@_body_errors
+async def admin_invite(req: Request):
+    b = await req.json()
+    i = auth.create_invite(current()["id"], b.get("role", "membre"), int(b.get("hours") or 0) or None)
+    return {"link": f"{_origin(req)}/login#invite={i['token']}", "expires": i["expires"], "id": i["id"]}
+
+
+@router.delete("/admin/invites/{iid}")
+def admin_invite_revoke(iid: str):
+    if not auth.revoke_invite(iid):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@router.put("/admin/policy")
+@_body_errors
+async def admin_policy(req: Request):
+    return auth.set_policy(await req.json(), current()["id"], _ip(req))
+
+
+@router.get("/admin/audit")
+def admin_audit(n: int = 200):
+    names = {u["id"]: u["name"] for u in auth.users()}
+    return [{**e, "userName": names.get(e.get("user"))} for e in auth.audit_tail(min(max(n, 1), 1000))]
+
+
+@router.get("/admin/network")
+def admin_network():
+    st = config.load()
+    host = st["server"].get("host", "127.0.0.1")
+    return {"lan": not auth.is_loopback(host), "host": host, "port": st["server"]["port"], "running": auth.LISTEN["host"],
+            "addresses": local_addresses(), "hostname": socket.gethostname(), "cert": (P.home / "tls" / "cert.pem").exists()}
+
+
+@router.put("/admin/network")
+@_body_errors
+async def admin_network_set(req: Request):
+    b = await req.json()
+    if b.get("lan") and auth.needs_setup():
+        raise AuthError("Crée d'abord le compte administrateur.")
+    st = config.load()
+    st["server"]["host"] = "0.0.0.0" if b.get("lan") else "127.0.0.1"
+    config.save(st)
+    auth.audit("reseau_modifie", current()["id"], _ip(req), lan=bool(b.get("lan")))
+    return {"ok": True, "restart": True}
+
+
+# ── Réseau : HTTPS obligatoire hors de la boucle locale ───────────────────────
+def local_addresses() -> list[str]:
+    out = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            out.add(info[4][0])
+    except OSError:
+        pass
+    return sorted(a for a in out if not a.startswith("127."))
+
+
+def ensure_cert() -> tuple[str, str]:
+    """Certificat auto-signé local (10 ans), valable pour localhost, le nom de la machine et ses adresses.
+    Un certificat fourni (tls/cert.pem + tls/key.pem déposés à la main) est utilisé tel quel."""
+    d = P.home / "tls"
+    cert, key = d / "cert.pem", d / "key.pem"
+    if cert.exists() and key.exists():
+        return str(cert), str(key)
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    d.mkdir(parents=True, exist_ok=True)
+    k = ec.generate_private_key(ec.SECP256R1())
+    host = socket.gethostname()
+    names = [x509.DNSName("localhost"), x509.DNSName(host), x509.DNSName(f"{host}.local"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+    names += [x509.IPAddress(ipaddress.ip_address(a)) for a in local_addresses()]
+    subj = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Seydam AI ({host})")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    c = (x509.CertificateBuilder().subject_name(subj).issuer_name(subj).public_key(k.public_key()).serial_number(x509.random_serial_number())
+         .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=3650))
+         .add_extension(x509.SubjectAlternativeName(names), critical=False)
+         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True).sign(k, hashes.SHA256()))
+    key.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    cert.write_bytes(c.public_bytes(serialization.Encoding.PEM))
+    try:
+        import os
+        os.chmod(key, 0o600)
+    except OSError:
+        pass
+    return str(cert), str(key)
+
+
+def install(app) -> None:
+    """Branche la garde, les routes /api/auth et la page de connexion sur l'application."""
+    app.add_middleware(Guard)
+    app.include_router(router)
+
+    @app.get("/login")
+    def login_page():
+        return FileResponse(UI / "login.html", headers={"Cache-Control": "no-store"})

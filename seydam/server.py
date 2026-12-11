@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, config, profile, router, store, studio, workspace
+from . import agent, auth, auth_web, config, profile, router, store, studio, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -122,6 +122,7 @@ def job(kind: str, label: str, fn) -> dict:
 
 # ── Application ───────────────────────────────────────────────────────────────
 app = FastAPI(title="Seydam AI", docs_url=None, redoc_url=None)
+auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
 
 
 @app.get("/")
@@ -145,7 +146,7 @@ async def terminal_ws(ws: WebSocket, shell: str = "", path: str = "", cols: int 
     from . import terminal
     host = ws.headers.get("host", "")
     origin = ws.headers.get("origin", "")
-    if host.split(":")[0] not in ("127.0.0.1", "localhost") or origin not in (f"http://{host}", f"https://{host}"):
+    if origin not in (f"http://{host}", f"https://{host}") or not auth.host_access(auth_web.current()):
         await ws.close(code=1008)
         return
     cwd = Path(path).expanduser() if path else Path.home()
@@ -247,6 +248,7 @@ def status():
         "web": st.get("web", {}), "embedder": embedder.installed(),
         "learn": learn.stats(store.count()), "docs": docs.counts(), "folders": st["docs"]["folders"],
         "jobs": [j for j in JOBS.values() if j["status"] == "running" or time.time() - j["started"] < 30],
+        **auth_web.status_extra(),
     }
 
 
@@ -445,6 +447,7 @@ def _project(b: dict) -> tuple:
     meta = studio.load(root)
     if not meta:
         raise HTTPException(404, "Ce dossier n'est pas un projet du Studio.")
+    auth_web.check_project(root)  # partage : lecture seule ou édition ; exécuter et modifier exigent l'accès hôte
     return root, meta
 
 
@@ -470,6 +473,8 @@ async def studio_create(req: Request):
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e)) from e
     root = workspace.validate_root(b["path"])
+    if auth_web.owner_id():
+        auth.set_project(str(root), owner=auth_web.owner_id())
     return _studio_state(root, meta)
 
 
@@ -481,6 +486,7 @@ async def studio_open(req: Request):
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e)) from e
     meta = studio.load(root)
+    auth_web.check_project(root, write=False) if meta else auth_web.require_host()
     if not meta:
         return {"path": str(root), "name": root.name, "project": None,
                 "empty": not any(not x.name.startswith(".") for x in root.iterdir())}
@@ -530,6 +536,7 @@ async def studio_file(req: Request):
             if p.stat().st_size > 2_000_000:
                 raise workspace.WorkspaceError("Fichier trop gros pour l'éditeur (plus de 2 Mo).")
             return {"file": ws.rel(p), "content": ws._read_text(p)}
+        auth_web.check_project(root, write=True)
         if ".seydam" in Path(ws.rel(p)).parts or ".git" in Path(ws.rel(p)).parts:
             raise workspace.WorkspaceError("Dossier géré par Seydam.")
         _, ev = await asyncio.to_thread(ws.t_write_file, ws.rel(p), b["content"])  # l'utilisateur édite : sauvegarde et annulation comme pour Seydam
@@ -587,6 +594,8 @@ async def workspace_undo(req: Request):
     from . import workspace
     b = await req.json()
     c = store.get(b.get("conversationId") or "")
+    if c:
+        auth_web.conv_access(c, "edit")
     if not c or not (c.get("workspace") or {}).get("path"):
         raise HTTPException(404, "conversation sans dossier de travail")
     ch = workspace.find_change(c["id"], str(b.get("changeId")))
@@ -644,28 +653,32 @@ async def set_settings(req: Request):
 # ── Conversations ─────────────────────────────────────────────────────────────
 @app.get("/api/conversations")
 def conversations(q: str = ""):
-    return store.listing(q)
+    me = auth_web.current()
+    out = []
+    for c in store.listing(q):
+        lvl = auth.access(c, me)
+        if lvl:
+            out.append({**c, "shared": lvl != "owner", "level": lvl})
+    return out
 
 
 @app.get("/api/conversations/{cid}")
 def conversation(cid: str):
-    c = store.get(cid)
-    if not c:
-        raise HTTPException(404)
-    return c
+    c = auth_web.conv_access(store.get(cid), "read")
+    return {**c, "access": auth.access(c, auth_web.current())}
 
 
 @app.delete("/api/conversations/{cid}")
 def delete_conversation(cid: str):
+    if store.get(cid):
+        auth_web.conv_access(store.get(cid), "owner")
     store.delete(cid)
     return {"ok": True}
 
 
 @app.patch("/api/conversations/{cid}")
 async def rename_conversation(cid: str, req: Request):
-    c = store.get(cid)
-    if not c:
-        raise HTTPException(404)
+    c = auth_web.conv_access(store.get(cid), "edit")
     c["title"] = ((await req.json()).get("title") or c["title"])[:80]
     store.save(c)
     return {"ok": True}
@@ -710,8 +723,20 @@ async def chat(req: Request):
     b = await req.json()
     if RT.info["status"] != "ready":
         raise HTTPException(503, "Le modèle n'est pas prêt.")
-    c = store.get(b.get("conversationId") or "") or store.new((b.get("content") or "Nouvelle conversation").strip()[:60] or "Nouvelle conversation")
+    me = auth_web.current()
+    if b.get("conversationId") and store.get(b["conversationId"]):
+        c = auth_web.conv_access(store.get(b["conversationId"]), "edit")
+    else:
+        c = store.new((b.get("content") or "Nouvelle conversation").strip()[:60] or "Nouvelle conversation", owner=auth_web.owner_id())
     w = (b.get("settings") or {}).get("workspace")
+    if (w or {}).get("path"):  # Atelier et Studio agissent sur la machine hôte
+        auth_web.require_host()
+        try:
+            wroot = workspace.validate_root(w["path"])
+        except workspace.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from e
+        if studio.load(wroot):
+            auth_web.check_project(wroot, write=True)
     if w is not None:  # le dossier de travail est mémorisé avec la conversation
         c["workspace"] = w if w.get("path") else None
     if b.get("regenerate") and c["messages"] and c["messages"][-1]["role"] == "assistant":
@@ -744,6 +769,14 @@ async def chat(req: Request):
                                        load_s={k: p.get("loadS") for k, p in st["plans"].items()})
 
     async def gen():
+        busy = auth_web.busy_enter()
+        try:
+            async for x in _gen():
+                yield x
+        finally:
+            auth_web.busy_exit(busy)
+
+    async def _gen():
         if switch_to:
             name = next((m["name"] for m in st["models"] if m["id"] == switch_to), switch_to)
             yield _sse({"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}})
@@ -868,7 +901,7 @@ def embedder_install():
 # ── Mémoire ───────────────────────────────────────────────────────────────────
 @app.get("/api/memory")
 def memory_list():
-    return memory.all_items()
+    return memory.all_items(owner=auth_web.owner_id())
 
 
 @app.post("/api/memory")
@@ -876,12 +909,12 @@ async def memory_add(req: Request):
     t = ((await req.json()).get("text") or "").strip()
     if not t:
         raise HTTPException(400)
-    return await asyncio.to_thread(memory.add, t, "manuel")
+    return await asyncio.to_thread(memory.add, t, "manuel", auth_web.owner_id())
 
 
 @app.delete("/api/memory/{mid}")
 def memory_delete(mid: str):
-    memory.delete(mid)
+    memory.delete(mid, owner=auth_web.owner_id())
     return {"ok": True}
 
 
@@ -924,20 +957,31 @@ async def openai_proxy(path: str, req: Request):
     return StreamingResponse(body(), status_code=r.status_code, media_type=r.headers.get("content-type"))
 
 
-def serve(port: int | None = None, open_browser: bool = True) -> None:
+def serve(port: int | None = None, open_browser: bool = True, host: str | None = None) -> None:
     st = config.load()
     if not st.get("engine") or not st["models"]:
         raise RuntimeError("Rien d'installé. Lance d'abord : seydam setup")
     port = port or st["server"]["port"]
-    print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
+    host = host or st["server"].get("host") or "127.0.0.1"
+    auth.LISTEN["host"] = host
+    ssl = {}
+    if not auth.is_loopback(host):  # ouvert au réseau : comptes obligatoires et HTTPS uniquement
+        if auth.needs_setup():
+            raise RuntimeError("Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte).")
+        cert, key = auth_web.ensure_cert()
+        ssl = {"ssl_certfile": cert, "ssl_keyfile": key}
+        print(f"\n  {bold('Seydam AI')} (réseau, HTTPS) → " + ", ".join(cyan(f"https://{a}:{port}") for a in ["localhost", *auth_web.local_addresses()]))
+        print("  Certificat auto-signé : le navigateur demandera de l'accepter une fois. Connexion obligatoire.\n")
+    else:
+        print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     threading.Thread(target=RT.launch, args=(st["active"],), daemon=True).start()
     if st["docs"]["folders"] or P.library.exists():
         threading.Thread(target=docs.reindex, args=(st["docs"]["folders"],), daemon=True).start()
     if open_browser:
         import webbrowser
-        threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}" if not ssl else f"https://localhost:{port}")).start()
     try:
-        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.run(app, host=host, port=port, log_level="warning", **ssl)
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
         from . import terminal; terminal.close_all()

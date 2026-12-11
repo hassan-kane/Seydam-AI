@@ -123,10 +123,11 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
     """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
     user = conv["messages"][-1]
     q = user["content"]
-    mems = memory.relevant(q) if kits.get("memory") else []
+    owner = conv.get("owner")  # mémoire du compte propriétaire de la conversation
+    mems = memory.relevant(q, owner=owner) if kits.get("memory") else []
     corr = learn.examples(q) if kits.get("learn") else []
-    ctx = {"kits": set(), "sources": [], "files": {}}
-    if mems and memory.is_relevant(q):
+    ctx = {"kits": set(), "sources": [], "files": {}, "owner": owner}
+    if mems and memory.is_relevant(q, owner=owner):
         ctx["kits"].add("memory")
     if corr:
         ctx["kits"].add("learn")
@@ -341,7 +342,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
         ctx["kits"].add("data")
         return "Graphique affiché à l'utilisateur.", {"summary": spec["title"] or "graphique", "charts": [spec]}
     if name == "remember":
-        m = await asyncio.to_thread(memory.add, args.get("fact", ""))
+        m = await asyncio.to_thread(memory.add, args.get("fact", ""), "conversation", ctx.get("owner"))
         ctx["kits"].add("memory")
         return f"Mémorisé : {m['text']}", {"summary": m["text"]}
     return f"Outil inconnu : {name}", {"summary": "outil inconnu"}
@@ -424,7 +425,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     fact = explicit_memory(_last_user_text(conv)) if kits.get("memory") else None
     if fact:
         yield {"type": "tool_start", "name": "remember", "args": {"fact": fact}}
-        m = await asyncio.to_thread(memory.add, fact, "conversation")
+        m = await asyncio.to_thread(memory.add, fact, "conversation", conv.get("owner"))
         yield {"type": "tool_end", "name": "remember", "summary": m["text"]}
         tools = [t for t in tools if t is not TOOLS["memory"]]
         messages[0]["content"] += f"\n\nC'est fait : « {m['text']} » vient d'être enregistré dans ta mémoire à long terme. Confirme-le brièvement."

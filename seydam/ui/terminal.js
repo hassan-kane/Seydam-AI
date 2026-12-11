@@ -14,8 +14,8 @@
     const dark = document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     return {
       background: v('--code-bg'), foreground: v('--code-ink'), cursor: v('--accent'), cursorAccent: v('--code-bg'),
-      selectionBackground: dark ? 'rgba(45,212,191,.28)' : 'rgba(15,118,110,.22)',
-      ...(dark ? {} : { black: '#1c1917', brightBlack: '#57534e', white: '#a8a29e', brightWhite: '#44403c', yellow: '#a16207', brightYellow: '#854d0e', green: '#15803d', brightGreen: '#166534', cyan: '#0e7490', brightCyan: '#0f766e' }),
+      selectionBackground: dark ? 'rgba(245,166,35,.3)' : 'rgba(30,136,229,.22)',
+      ...(dark ? {} : { black: '#1B1A2E', brightBlack: '#4A4966', white: '#a8a29e', brightWhite: '#3A3952', yellow: '#a16207', brightYellow: '#854d0e', green: '#15803d', brightGreen: '#166534', cyan: '#00838F', brightCyan: '#1565C0' }),
     };
   }
 

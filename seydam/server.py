@@ -202,10 +202,13 @@ def favicon():
     return FileResponse(UI / "brand" / "seydam.ico", headers={"Cache-Control": "max-age=86400"})
 
 
-@app.get("/ui/brand/{name}")
-def brand_file(name: str):
-    f = (UI / "brand" / name).resolve()
-    if f.parent != (UI / "brand").resolve() or not f.is_file():
+@app.get("/ui/{folder}/{name}")
+def ui_asset(folder: str, name: str):
+    """Ressources de l'interface rangées dans un sous-dossier : charte (brand) et polices locales (fonts)."""
+    if folder not in ("brand", "fonts"):
+        raise HTTPException(404)
+    f = (UI / folder / name).resolve()
+    if f.parent != (UI / folder).resolve() or not f.is_file():
         raise HTTPException(404)
     return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
 
@@ -235,7 +238,7 @@ def status():
     hw, eng, i = st.get("hardware") or {}, st.get("engine") or {}, RT.info
     p, m = i["plan"] or {}, i["model"] or {}
     return {
-        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"],
+        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "version": __import__("seydam").__version__,
         "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj"))},
         "plan": p and {k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates")},
         "engine": {k: eng.get(k) for k in ("build", "backend", "cuda")},

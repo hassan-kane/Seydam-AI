@@ -284,7 +284,22 @@ def test_no_orphan_engine_after_hard_kill(srv):
 def test_brand_files_served():
     from fastapi.testclient import TestClient
     from seydam.server import app
-    c = TestClient(app, base_url="http://127.0.0.1")  # protection DNS : seuls localhost et 127.0.0.1 sont acceptés
+    c = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))  # protection DNS, accès local
     assert c.get("/ui/brand/favicon.svg").status_code == 200
     assert c.get("/favicon.ico").status_code == 200
     assert c.get("/ui/brand/..%2Fapp.js").status_code == 404
+    # polices locales (aucun appel réseau) et dossiers non listés refusés
+    r = c.get("/ui/fonts/Caveat.woff2")
+    assert r.status_code == 200 and r.content[:4] == b"wOF2"
+    assert c.get("/ui/fonts/..%2Fapp.js").status_code == 404
+    assert c.get("/ui/archives/README.md").status_code == 404
+
+
+def test_status_reports_version_and_group_brand():
+    from fastapi.testclient import TestClient
+    from seydam import __version__
+    from seydam.server import app
+    c = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))  # protection DNS, accès local
+    assert c.get("/api/status").json()["version"] == __version__
+    assert c.get("/ui/brand/systeme-marques.svg").status_code == 200
+    assert c.get("/ui/brand/groupe-horizontal-clair.svg").status_code == 200

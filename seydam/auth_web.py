@@ -32,7 +32,7 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register"}
-PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/")
+PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/")  # polices : page de connexion
 PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css"}
 ADMIN_ONLY = ("/api/models/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
               "/api/learn/export", "/api/auth/admin/")

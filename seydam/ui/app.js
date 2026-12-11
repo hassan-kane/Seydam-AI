@@ -15,6 +15,7 @@ const ICONS = {
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2.6 21.4Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01" stroke-width="2.6"/>',
   sheet: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M12 11v8"/>',
   word: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
@@ -416,7 +417,7 @@ function renderMessages(scroll = true) {
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
   if (empty) {
-    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><h2>${greeting()}, que veux-tu savoir ?</h2>
+    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}, que veux-tu savoir ?</h2>
       <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${esc(shortName(S.status.model.name))} tourne en local sur ta machine` : '<span class="spin"></span> Chargement du modèle…'}</p>
       <div class="suggestions">${SUGGESTIONS.map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
     updateToBottom();
@@ -1109,6 +1110,14 @@ function refreshTabLive() { if (['models', 'docs', 'voice'].includes(currentTab)
 
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
+  if (currentTab === 'about') {  // filiale de Seydam Group
+    B.innerHTML = `<div class="about"><div class="about-head"><div class="logo about-logo">${$('.brand .logo').innerHTML}</div><div><h3>Seydam AI</h3>
+      <p class="sub">Version ${esc(s.version || '—')} · une société de Seydam Group</p><div class="signature">by Seydam Group</div></div></div>
+      <p>Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.</p>
+      <p class="sub">Seydam AI est la filiale intelligence artificielle de Seydam Group, aux côtés de Seydam Pay et Seydam Telecom. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).</p>
+      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="La famille Seydam Group : Pay, AI, Telecom"></div></div>`;
+    return;
+  }
   if (currentTab === 'models') {
     const cat = await api('/api/catalog');
     const installed = s.models || [];

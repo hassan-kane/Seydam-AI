@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Pistes v2</title>
+<style>body{font-family:system-ui;background:#fafaf9;color:#1c1917;margin:16px}.row{display:flex;gap:22px;align-items:end;margin:8px 0;padding:10px;border-radius:10px}.dark{background:#1c1a19;color:#f4f2ef}b{width:150px;font-size:13px}img{display:block}</style>
+<body><script>
+for (const p of ['1-synapse','2-iris','3-trame']) for (const v of ['groupe','ai']) for (const bg of ['','dark']) {
+  const r = document.createElement('div'); r.className = 'row ' + bg;
+  r.innerHTML = `<b>${p} · ${v}</b>` + [16,24,32,64,112].map(s => `<img src="${p}-${v}.svg" width="${s}" height="${s}">`).join('');
+  document.body.appendChild(r);
+}
+</script>

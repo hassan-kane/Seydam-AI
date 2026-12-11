@@ -1,59 +1,53 @@
-# Identité visuelle de Seydam AI
+# Charte Seydam Group
 
-## Le symbole : le « S-circuit »
+Seydam Group est la marque mère. Ses filiales — **Seydam AI**, **Seydam Pay**, **Seydam Telecom**… — partagent un même système : une tuile orange aux angles arrondis, un tracé bleu nuit, un anneau bleu, et la signature manuscrite « by Seydam Group ».
 
-Un **S** tracé d'un seul trait, comme une piste de circuit imprimé, qui relie deux **nœuds**.
+## Architecture de marque
 
-- Le **S** est l'initiale de Seydam.
-- La **piste** et les **nœuds** évoquent le calcul : l'IA tourne sur le processeur et la carte graphique de l'utilisateur, pas dans un nuage.
-- Le **trait continu** reliant deux points dit que tout reste à l'intérieur de la machine : les données entrent et ressortent chez l'utilisateur.
-- La **tuile** arrondie rappelle une application installée, un objet qu'on possède.
-
-### Pourquoi cette piste
-
-Trois pistes ont été dessinées (dossier `pistes/`, à comparer avec `pistes/comparaison.html`) :
-
-| Piste | Idée | Verdict |
+| Marque | Symbole | Fichiers |
 |---|---|---|
-| A · Puce pensante | une puce électronique avec un point au centre | Écartée : c'est l'icône générique d'un processeur, sans lien avec le nom, et ses broches deviennent illisibles à 16 px |
-| **B · S-circuit** | le S de Seydam tracé comme une piste reliant deux nœuds | **Retenue** : liée au nom, unique, lisible à 16 px, et dessinée avec le même trait arrondi que les icônes de l'interface |
-| C · Abri | une arche qui garde une lueur à l'intérieur | Écartée : l'idée de foyer privé est juste, mais à petite taille la forme se lit comme un portail ou un robot |
+| **Seydam Group** | anneau bleu avec un petit « satellite » à 3 h, disque blanc, point orange ; cible bleu / bleu nuit / orange sur tuile | `groupe-symbole*.svg`, `groupe-horizontal-*.svg`, `groupe-512.png` |
+| **Seydam AI** | cercle bleu fin, gros nœud central bleu nuit, trois branches vers trois nœuds sur le cercle (haut, 10 h, 2 h) | `symbole*.svg`, `logo-horizontal-*.svg`, `icone-512*.png`, `favicon*`, `seydam.ico` |
+| **Seydam Pay** | lignes de transfert et flèches | `pay-symbole.svg` |
+| **Seydam Telecom** | quatre barres de signal croissantes | `telecom-symbole.svg` |
 
-Le symbole évite volontairement les codes d'autres assistants (fleurs, étoiles, étincelles).
-
-## Fichiers
-
-| Fichier | Usage |
-|---|---|
-| `symbole.svg` | Symbole sur tuile, thème clair (tuile sarcelle, S blanc) |
-| `symbole-sombre.svg` | Symbole sur tuile, thème sombre (tuile accent, S sombre) |
-| `symbole-trait.svg` | S seul en `currentColor`, à poser sur une surface de la marque |
-| `logo-horizontal-clair.svg` / `logo-horizontal-sombre.svg` | Symbole + « Seydam AI » |
-| `favicon.svg` | Favicon qui suit le thème du système |
-| `favicon-32.png`, `apple-touch-icon-180.png`, `icone-512.png`, `icone-512-sombre.png` | Versions bitmap |
-| `seydam.ico` | Icône Windows (16 à 256 px), servie aussi sur `/favicon.ico` |
-
-Dans l'interface, le S est intégré directement dans `index.html` (élément `.logo`), sur la tuile en dégradé `--grad`.
+Planches : `systeme-marques.svg` (famille sur fond bleu nuit), `ecran-demarrage.svg` (écran de démarrage), `apercu.html` (toute la charte sur une page).
 
 ## Couleurs
 
-| Rôle | Valeur |
-|---|---|
-| Sarcelle (marque) | `#0f766e` |
-| Dégradé de la tuile, clair | `#14b8a6` → `#0f766e` → `#115e59` (135°) |
-| Accent, thème sombre | `#2dd4bf` |
-| Dégradé de la tuile, sombre | `#2dd4bf` → `#14b8a6` → `#0f766e` |
-| S sur tuile sombre | `#0b1f1d` |
-| Texte du logo, clair / sombre | `#1c1917` / `#f4f2ef` (gris chauds) |
+| Nom | Hex | Rôle |
+|---|---|---|
+| Orange | `#F5A623` | tuile des icônes, accent principal (boutons, sélection, mode actif) |
+| Bleu nuit | `#1B1A2E` | tracés, nœuds, texte ; fonds sombres |
+| Bleu | `#1E88E5` | anneaux, soulignement de la signature, accent secondaire (liens, focus) |
+| Blanc cassé | `#FAFAF5` | fond clair |
+| Crème | `#F6D58E` | signature manuscrite sur fond sombre |
 
-## Géométrie
+Accessibilité (WCAG AA) : le texte posé sur l'orange est **toujours bleu nuit** (contraste 8,4:1), jamais blanc (2:1, refusé). Pour du texte orange sur fond clair, utiliser `#9A5A00` ; pour un lien bleu sur fond clair, `#1565C0`.
 
-Repère 32 × 32 : tuile à coins de 8 ; S formé de deux demi-ellipses (rayons 5,6 × 4,6, centres à y = 11,4 et 20,6), trait de 2,6 aux extrémités arrondies ; nœuds de rayon 2,25 aux deux bouts.
+## Typographie
 
-## Règles d'usage
+- **Poppins ExtraBold / Bold** — noms de marque (« SEYDAM », « Seydam AI ») ; « GROUP » en petites capitales très espacées (≈ 0,6 em), gris-bleu.
+- **Caveat** (semi-gras) — uniquement pour la signature « by Seydam Group ».
+- Interface : pile système (Segoe UI, SF, Inter…).
 
-- **Taille minimale** : 16 px pour le symbole sur tuile ; 96 px de large pour le logo horizontal.
-- **Marge** : laisser autour du symbole au moins un quart de sa largeur.
-- Ne pas déformer, tourner, ajouter d'ombre portée sur le S, ni changer les couleurs hors de la palette ci-dessus.
-- Le S seul (`symbole-trait.svg`) ne s'emploie que sur une surface sarcelle ou neutre bien contrastée.
-- Sur fond photo ou chargé, toujours utiliser la version sur tuile.
+Les polices sont livrées dans `../fonts/` (woff2 réduits au latin et aux accents français) avec leur licence SIL Open Font License (`OFL-Caveat.txt`, `OFL-Poppins.txt`). Aucune police n'est chargée depuis Internet. Dans les SVG, le texte est vectorisé : ils s'affichent sans police installée.
+
+## Tailles minimales et zone de protection
+
+- Symbole avec tuile : 16 px à l'écran (favicon), 8 mm à l'impression.
+- Logo horizontal avec signature : 120 px de large ; en dessous, retirer la signature.
+- Signature seule : 14 px de corps minimum.
+- Zone de protection : un quart de la hauteur de la tuile tout autour.
+
+## Interdits
+
+- Mettre du texte blanc sur l'orange, ou recolorer la tuile hors de la palette.
+- Déformer, incliner, ombrer ou contourner le symbole ; changer le rayon des angles (≈ 28 %).
+- Réécrire la signature dans une autre police que Caveat, ou retirer son soulignement bleu.
+- Utiliser le symbole d'une filiale pour une autre, ou mettre « by Seydam Group » sur une marque extérieure au groupe.
+- Placer la version claire sur un fond sombre (utiliser les versions `-sombre`).
+
+## Archives
+
+`archives/pistes/` conserve les anciennes directions (« S-circuit », « Trame ») pour mémoire ; elles ne sont plus utilisées.

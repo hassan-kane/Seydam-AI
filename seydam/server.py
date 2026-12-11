@@ -201,10 +201,13 @@ def favicon():
     return FileResponse(UI / "brand" / "seydam.ico", headers={"Cache-Control": "max-age=86400"})
 
 
-@app.get("/ui/brand/{name}")
-def brand_file(name: str):
-    f = (UI / "brand" / name).resolve()
-    if f.parent != (UI / "brand").resolve() or not f.is_file():
+@app.get("/ui/{folder}/{name}")
+def ui_asset(folder: str, name: str):
+    """Ressources de l'interface rangées dans un sous-dossier : charte (brand) et polices locales (fonts)."""
+    if folder not in ("brand", "fonts"):
+        raise HTTPException(404)
+    f = (UI / folder / name).resolve()
+    if f.parent != (UI / folder).resolve() or not f.is_file():
         raise HTTPException(404)
     return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
 

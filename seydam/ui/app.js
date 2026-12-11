@@ -417,7 +417,7 @@ function renderMessages(scroll = true) {
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
   if (empty) {
-    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><h2>${greeting()}, que veux-tu savoir ?</h2>
+    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}, que veux-tu savoir ?</h2>
       <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${esc(shortName(S.status.model.name))} tourne en local sur ta machine` : '<span class="spin"></span> Chargement du modèle…'}</p>
       <div class="suggestions">${SUGGESTIONS.map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
     updateToBottom();
@@ -1110,12 +1110,12 @@ function refreshTabLive() { if (['models', 'docs', 'voice'].includes(currentTab)
 
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
-  if (currentTab === 'about') {  // filiale du groupe Seydam
+  if (currentTab === 'about') {  // filiale de Seydam Group
     B.innerHTML = `<div class="about"><div class="about-head"><div class="logo about-logo">${$('.brand .logo').innerHTML}</div><div><h3>Seydam AI</h3>
-      <p class="sub">Version ${esc(s.version || '—')} · une société du groupe Seydam</p></div></div>
+      <p class="sub">Version ${esc(s.version || '—')} · une société de Seydam Group</p><div class="signature">by Seydam Group</div></div></div>
       <p>Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.</p>
-      <p class="sub">Seydam AI est la filiale IA du groupe Seydam. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles).</p>
-      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="Le groupe Seydam et ses filiales"></div></div>`;
+      <p class="sub">Seydam AI est la filiale intelligence artificielle de Seydam Group, aux côtés de Seydam Pay et Seydam Telecom. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).</p>
+      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="La famille Seydam Group : Pay, AI, Telecom"></div></div>`;
     return;
   }
   if (currentTab === 'models') {

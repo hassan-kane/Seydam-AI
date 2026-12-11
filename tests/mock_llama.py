@@ -1,0 +1,76 @@
+"""Faux llama-server (API OpenAI en flux) qui sait déclencher des appels d'outils, pour tester l'agent et l'interface."""
+import json
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+args = sys.argv[1:]
+port = int(args[args.index("--port") + 1]) if "--port" in args else 8091
+
+
+def chunk(w, obj):
+    w.write(f"data: {json.dumps(obj)}\n\n".encode()); w.flush()
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{"status":"ok"}')
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        msgs = body["messages"]
+        last = msgs[-1]
+        if not body.get("stream"):
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps({"choices": [{"message": {"content": "Titre de test"}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())
+            return
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        user = next(m for m in reversed(msgs) if m["role"] == "user")
+        text = user["content"] if isinstance(user["content"], str) else user["content"][0]["text"]
+        tools = {t["function"]["name"] for t in body.get("tools", [])}
+        if last["role"] == "user" and "graphique" in text and "run_python" in tools:
+            code = "print('total', 3)\nchart('bar', ['a','b','c'], {'ventes': [1, 2, 3]}, title='Ventes')"
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "run_python", "arguments": json.dumps({"code": code})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "crée le fichier" in text.lower() and "write_file" in tools:
+            args = {"path": "notes/hello.txt", "content": "Bonjour Seydam\n"}
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w1", "function": {"name": "write_file", "arguments": json.dumps(args)}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "excel" in text.lower() and "Classeur «" not in text and "run_python" in tools:
+            code = "import pandas as pd\ndf = pd.DataFrame({'mois': ['jan', 'fev'], 'ventes': [10, 20]})\ndf.to_excel('ventes.xlsx', index=False)\n" \
+                   "plt.plot(df.mois, df.ventes)\nprint(df.ventes.sum())"
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c3", "function": {"name": "run_python", "arguments": json.dumps({"code": code})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "document word" in text.lower() and "create_document" in tools:
+            args = {"filename": "note.docx", "title": "Note", "blocks": [{"type": "paragraph", "text": "Contenu de test."}]}
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "d1", "function": {"name": "create_document", "arguments": json.dumps(args)}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and ("[Document joint" in text or "Classeur «" in text):
+            # renvoie ce que le moteur a reçu du document, pour vérifier le chemin des pièces jointes
+            seen = text.split("[Document joint", 1)[1] if "[Document joint" in text else text.split("Classeur «", 1)[1]
+            reply = "J'ai lu : " + " ".join(seen.split())[:300]
+            for i in range(0, len(reply), 20):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 20]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"predicted_n": 10, "predicted_per_second": 40}})
+        elif last["role"] == "user" and "retiens" in text.lower() and "remember" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c2", "function": {"name": "remember", "arguments": json.dumps({"fact": "L'utilisateur préfère des réponses courtes."})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "cherche" in text.lower() and "web_search" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"content": '<tool_call>\n{"name": "web_search", "arguments": {"query": "HTTP/3 GOAWAY"}}\n</tool_call>'}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        else:
+            had_tool = last["role"] == "tool"
+            sys_has_docs = "Passages de la bibliothèque" in text
+            reply = ("Voici le résultat de l'outil, avec la source [1]. " if had_tool else "") + \
+                    ("D'après tes notes, le type de trame GOAWAY est **0x07** [1]." if sys_has_docs else "Réponse de **test** :\n\n- un\n- deux\n\n| a | b |\n|---|---|\n| 1 | 2 |")
+            chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Je réfléchis brièvement."}}]})
+            for i in range(0, len(reply), 6):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 6]}}]}); time.sleep(0.01)
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"prompt_n": 120, "prompt_per_second": 950.0, "predicted_n": 40, "predicted_per_second": 42.3}})
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

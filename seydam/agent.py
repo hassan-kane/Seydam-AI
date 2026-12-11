@@ -1,0 +1,579 @@
+"""Agent : construit le contexte (mémoire, documents, corrections, pièces jointes), appelle le modèle
+avec les outils des kits activés, exécute les appels d'outils et diffuse le tout en flux d'événements."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import datetime as dt
+import json
+import re
+from pathlib import Path
+from typing import AsyncIterator
+
+import httpx
+
+from .config import P
+from .kits import codeexec, data as datakit, docs, learn, memory, websearch
+from .kits.retrieval import overlap
+from . import router
+
+KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage"}
+UPLOADS = lambda: P.home / "uploads"
+MAX_ROUNDS = 6
+
+TOOLS = {
+    "web": {"type": "function", "function": {"name": "web_search", "description":
+            "Recherche sur le web (actualité, faits récents, informations absentes des documents). Renvoie des extraits numérotés à citer [n].",
+            "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "requête de recherche concise"}}, "required": ["query"]}}},
+    "docs": {"type": "function", "function": {"name": "search_documents", "description":
+             "Cherche dans les documents personnels de l'utilisateur (coffre Obsidian, fichiers importés). Renvoie des passages numérotés à citer [n].",
+             "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
+    "code": {"type": "function", "function": {"name": "run_python", "description":
+             "Interpréteur Python 3 en bac à sable (pas de réseau, 60 s max). Disponibles : numpy (np), pandas (pd), matplotlib.pyplot (plt), openpyxl. "
+             "Les fichiers joints et ceux créés plus tôt dans la conversation sont dans le dossier courant (pd.read_csv(nom, sep=None, engine='python'), pd.read_excel). "
+             "Toute figure matplotlib est affichée automatiquement à l'utilisateur ; chart(type, labels, {série: valeurs}, title=...) affiche un graphique interactif simple. "
+             "Tout fichier écrit dans le dossier courant (ex. df.to_excel('resultat.xlsx'), CSV, PNG) est proposé au téléchargement. "
+             "Utilise print() pour les résultats ; l'état n'est pas conservé entre deux appels (relis les fichiers).",
+             "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}},
+    "data": {"type": "function", "function": {"name": "make_chart", "description": "Affiche un graphique dans la conversation à partir de valeurs déjà connues.",
+             "parameters": {"type": "object", "properties": {
+                 "type": {"type": "string", "enum": ["bar", "line", "pie", "scatter"]}, "title": {"type": "string"},
+                 "labels": {"type": "array", "items": {"type": "string"}},
+                 "series": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "values": {"type": "array", "items": {"type": "number"}}}}},
+                 "x_label": {"type": "string"}, "y_label": {"type": "string"}}, "required": ["type", "labels", "series"]}}},
+    "memory": {"type": "function", "function": {"name": "remember", "description":
+               "Mémorise durablement une préférence ou un fait utile sur l'utilisateur (nom, métier, préférences de réponse…). "
+               "À utiliser quand l'utilisateur le demande ou exprime une préférence durable.",
+               "parameters": {"type": "object", "properties": {"fact": {"type": "string", "description": "le fait, formulé à la 3e personne"}}, "required": ["fact"]}}},
+}
+
+
+def strip_think(s: str) -> str:
+    return re.sub(r"<think>.*?(</think>|$)", "", s or "", flags=re.S).strip()
+
+
+def _attachment_path(a: dict) -> Path:
+    return UPLOADS() / a["id"] / a["name"]
+
+
+def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str) -> str:
+    now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
+    parts = [
+        "Tu es Seydam AI, un assistant qui fonctionne entièrement en local sur l'ordinateur de l'utilisateur. "
+        f"Nous sommes le {now}. Réponds dans la langue de l'utilisateur, de façon exacte, claire et structurée (Markdown). "
+        "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
+        "Si tu ne sais pas, dis-le ou utilise un outil.",
+    ]
+    on = [k for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
+    if on:
+        parts.append("Outils activés : " + ", ".join(KIT_LABEL[k] for k in on) + ". Utilise-les quand ils améliorent la réponse ; "
+                     "pour tout calcul ou analyse de données, y compris dans une question de suivi, exécute du code au lieu de calculer de tête. "
+                     "Recopie les résultats renvoyés par un outil exactement, chiffre pour chiffre, sans les reformater, les regrouper ni les arrondir. "
+                     "N'affirme jamais avoir mémorisé, cherché ou exécuté quelque chose sans avoir réellement appelé l'outil correspondant.")
+    if not vision:
+        parts.append("Tu ne peux pas voir les images avec le modèle actuel.")
+    if mems:
+        parts.append("Ce que tu sais de l'utilisateur (mémoire ; utilise-le naturellement, sans numéro de source) :\n" + "\n".join(f"- {m}" for m in mems))
+    for c in corrections:
+        parts.append(f"Pour une question proche (« {c['text'][:300]} »), l'utilisateur a {('corrigé et validé' if c.get('kind') == 'correction' else 'validé')} "
+                     f"cette réponse ; inspire-t'en :\n{c['answer'][:1500]}")
+    if custom:
+        parts.append("Instructions de l'utilisateur : " + custom)
+    return "\n\n".join(parts)
+
+
+def _fmt_sources(items: list[dict], start: int) -> tuple[str, list[dict]]:
+    lines, srcs = [], []
+    for i, it in enumerate(items):
+        n = start + i
+        src = {"n": n, **it}
+        srcs.append(src)
+        where = it.get("url") or Path(it.get("file", "")).name
+        lines.append(f"[{n}] {it['title']} ({where})\n{(it.get('excerpt') or it.get('text') or it.get('snippet') or '')[:1500]}")
+    return "\n\n".join(lines) or "Aucun résultat.", srcs
+
+
+def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) -> str:
+    """Document joint : entier s'il tient ; sinon le début + les passages les plus pertinents pour la question
+    (même recherche hybride que la bibliothèque, index mis en cache à côté du fichier pour les questions suivantes)."""
+    name = a["name"]
+    if len(text) <= limit:
+        return f"[Document joint « {name} »]\n{text}"
+    from .kits.retrieval import Index
+    idx = Index(path.with_name(path.name + ".index.json"))
+    if not idx.docs:
+        parts = docs.chunk(text, name) or [{"title": name, "text": text[i:i + 1000]} for i in range(0, len(text), 800)]
+        idx.add([{**c, "pos": i} for i, c in enumerate(parts)])
+        idx.save()
+    head = text[:3000]
+    picked, used = [], len(head)
+    for h in idx.search(question or name, k=60):
+        if used + len(h["text"]) > limit:
+            continue
+        picked.append(h); used += len(h["text"])
+    picked.sort(key=lambda h: h.get("pos", 0))
+    body = "\n[…]\n".join(h["text"] for h in picked)
+    size = f"{len(text):,}".replace(",", "\u202f")
+    return (f"[Document joint « {name} » — {size} caractères, trop long pour être lu en entier. Voici le début puis les passages "
+            f"les plus pertinents pour la question. Si l'information n'y figure pas, dis que tu n'as lu que des extraits au lieu d'affirmer qu'elle est absente.]\n"
+            f"{head}\n[…]\n{body}")
+
+
+def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str) -> tuple[list[dict], dict]:
+    """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
+    user = conv["messages"][-1]
+    q = user["content"]
+    mems = memory.relevant(q) if kits.get("memory") else []
+    corr = learn.examples(q) if kits.get("learn") else []
+    ctx = {"kits": set(), "sources": [], "files": {}}
+    if mems and memory.is_relevant(q):
+        ctx["kits"].add("memory")
+    if corr:
+        ctx["kits"].add("learn")
+
+    # Documents : récupération automatique si un passage est vraiment pertinent
+    preface = ""
+    if kits.get("docs") and q.strip():
+        # Seuils mesurés sur EmbeddingGemma : questions pertinentes 0,53–0,70, hors sujet < 0,3.
+        # (Le score par mots-clés est relatif au meilleur résultat : il ne peut pas servir de seuil seul.)
+        hits = [h for h in docs.search(q, 4) if h["semantic"] >= 0.5 or overlap(q, h.get("title", "") + " " + h["text"])]
+        if hits:
+            txt, srcs = _fmt_sources([{**h, "kind": "doc"} for h in hits], 1)
+            ctx["sources"] += srcs; ctx["kits"].add("docs")
+            preface = "Passages de la bibliothèque de l'utilisateur, possiblement utiles :\n\n" + txt + "\n\n"
+
+    # Pièces jointes du dernier message (et fichiers de toute la conversation pour le bac à sable)
+    for m in conv["messages"]:
+        for a in (m.get("attachments") or []) + [o for o in (m.get("outputs") or []) if o["kind"] != "image"]:
+            if a["kind"] in ("data", "doc", "file") and _attachment_path(a).exists():
+                ctx["files"][a["name"]] = _attachment_path(a).read_bytes()
+    parts, extra = [], ""
+    for a in user.get("attachments") or []:
+        p = _attachment_path(a)
+        if not p.exists():
+            continue
+        if a["kind"] == "image":
+            if vision and kits.get("vision"):
+                mime = "image/png" if p.suffix.lower() == ".png" else "image/webp" if p.suffix.lower() == ".webp" else "image/jpeg"
+                parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode()}"}})
+                ctx["kits"].add("vision")
+            else:
+                extra += f"\n\n[Image jointe « {a['name']} » : le modèle actuel ne peut pas la voir ou le kit Vision est désactivé.]"
+        elif a["kind"] == "data":
+            from . import office
+            raw = p.read_bytes()
+            prof = datakit.profile(a["name"], raw) if p.suffix.lower() in (".csv", ".tsv") else office.data_profile(a["name"], raw)
+            extra += "\n\n" + prof; ctx["kits"].add("data")
+        else:
+            t = docs.read_bytes(a["name"], p.read_bytes()) or ""
+            extra += "\n\n" + _attachment_text(a, p, t, q, limit=int(min(ctx_tokens * 1.6, 60000)))
+    text = preface + q + extra
+    last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
+
+    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom)}
+    budget = int(ctx_tokens * 3.0) - max_tokens * 3 - len(system["content"]) - len(text) - 1500 * len(parts)
+    hist = []
+    for m in reversed(conv["messages"][:-1]):
+        c = m["content"] if m["role"] == "user" else strip_think(m["content"])
+        if m["role"] == "user" and m.get("attachments"):
+            c += "\n[pièces jointes : " + ", ".join(a["name"] for a in m["attachments"]) + "]"
+        budget -= len(c)
+        if budget < 0:
+            break
+        hist.append({"role": m["role"], "content": c})
+    return [system, *reversed(hist), last], ctx
+
+
+def _loads_args(raw: str | None) -> dict | None:
+    """Arguments d'un appel d'outil : JSON strict, sinon réparations sûres (balises de code, virgules finales,
+    caractères de contrôle dans les chaînes). None si l'appel reste illisible."""
+    raw = (raw or "").strip() or "{}"
+    for txt in (raw, re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)):
+        for fix in (txt, re.sub(r",\s*([}\]])", r"\1", txt)):
+            try:
+                v = json.loads(fix, strict=False)
+                return v if isinstance(v, dict) else None
+            except ValueError:
+                pass
+    return None
+
+
+async def _wait_engine(port: int, timeout: float = 120) -> None:
+    """Attend que le moteur réponde de nouveau (rechargement, redémarrage)."""
+    t0 = asyncio.get_running_loop().time()
+    async with httpx.AsyncClient(timeout=3) as c:
+        while asyncio.get_running_loop().time() - t0 < timeout:
+            try:
+                if (await c.get(f"http://127.0.0.1:{port}/health")).status_code == 200:
+                    return
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(1)
+
+
+def _parse_inline_tool_calls(content: str) -> list[dict]:
+    """Repli si le modèle écrit ses appels d'outils en texte (<tool_call>{…}</tool_call>)."""
+    calls = []
+    for i, m in enumerate(re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", content, re.S)):
+        try:
+            j = json.loads(m[1])
+            calls.append({"id": f"inline{i}", "type": "function", "function": {"name": j["name"], "arguments": json.dumps(j.get("arguments", {}), ensure_ascii=False)}})
+        except (ValueError, KeyError):
+            pass
+    return calls
+
+
+# ── Mode agent : accords de l'utilisateur ───────────────────────────────────
+AGENT_ROUNDS = 40
+WS_TOOLS = {t["function"]["name"] for t in __import__("seydam.workspace", fromlist=["TOOLS"]).TOOLS}
+PENDING: dict[str, dict] = {}  # id → {"event": asyncio.Event, "ok": bool, "always": bool}
+
+
+def resolve_approval(aid: str, ok: bool, always: bool = False) -> bool:
+    p = PENDING.get(aid)
+    if not p:
+        return False
+    p.update(ok=bool(ok), always=bool(always)); p["event"].set()
+    return True
+
+
+async def _ws_exec(ws, name: str, args: dict) -> tuple[str, dict]:
+    from . import workspace as wsmod
+    try:
+        return await asyncio.to_thread(ws.call, name, args)
+    except (wsmod.WorkspaceError, OSError, TypeError, ValueError) as e:
+        return f"Erreur : {e}", {"summary": f"erreur : {e}"}
+
+
+REFUSED = ("L'utilisateur a REFUSÉ cette action. Ne la refais pas ; propose une autre approche ou demande-lui ce qu'il souhaite.",
+           {"summary": "refusé par l'utilisateur", "refused": True})
+
+
+
+
+def _save_outputs(outputs: list[dict]) -> list[dict]:
+    """Range les fichiers produits par le code dans le dossier des envois, pour l'affichage et le téléchargement."""
+    import uuid
+    saved = []
+    for o in outputs:
+        aid = uuid.uuid4().hex[:12]
+        name = re.sub(r"[^\w.\- ]", "_", o["name"])[:120] or "fichier"
+        d = UPLOADS() / aid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(o["data"])
+        kind = "image" if Path(name).suffix.lower() in (".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif") else "file"
+        saved.append({"id": aid, "name": name, "kind": kind, "size": len(o["data"])})
+    return saved
+
+
+async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str, dict]:
+    """Exécute un outil ; renvoie (texte pour le modèle, événement pour l'interface)."""
+    n0 = len(ctx["sources"]) + 1
+    if name == "web_search":
+        res = await websearch.web_search(args.get("query", ""), searx=state.get("web", {}).get("searxng"))
+        txt, srcs = _fmt_sources([{**r, "kind": "web"} for r in res], n0)
+        ctx["sources"] += srcs; ctx["kits"].add("web")
+        eng = res[0]["engine"] if res else "web"
+        return txt, {"summary": f"{len(res)} résultat{'s' if len(res) > 1 else ''} ({eng})", "sources": srcs}
+    if name == "search_documents":
+        res = await asyncio.to_thread(docs.search, args.get("query", ""), 5)
+        txt, srcs = _fmt_sources([{**r, "kind": "doc"} for r in res], n0)
+        ctx["sources"] += srcs; ctx["kits"].add("docs")
+        return txt, {"summary": f"{len(res)} passages", "sources": srcs}
+    if name == "run_python":
+        r = await asyncio.to_thread(codeexec.run_python, args.get("code", ""), ctx["files"])
+        ctx["kits"].add("code")
+        if r["charts"]:
+            ctx["kits"].add("data")
+        outputs = await asyncio.to_thread(_save_outputs, r["outputs"])
+        for o, raw in zip(outputs, r["outputs"]):
+            ctx["files"][o["name"]] = raw["data"]  # réutilisables par les appels suivants
+        out = (f"Sortie (à recopier exactement) :\n{r['stdout']}" if r["stdout"] else "") + (f"\nErreurs :\n{r['stderr']}" if r["stderr"] else "") or "(aucune sortie)"
+        if r["charts"]:
+            out += f"\n{len(r['charts'])} graphique(s) affiché(s) à l'utilisateur."
+        imgs = [o["name"] for o in outputs if o["kind"] == "image"]
+        other = [o["name"] for o in outputs if o["kind"] != "image"]
+        if imgs:
+            out += f"\nImage(s) affichée(s) à l'utilisateur : {', '.join(imgs)}."
+        if other:
+            out += f"\nFichier(s) proposé(s) au téléchargement : {', '.join(other)}."
+        summary = ("exécuté" if r["ok"] else "erreur") + (f" · {len(outputs)} fichier{'s' if len(outputs) > 1 else ''}" if outputs else "")
+        return out, {"summary": summary, "code": args.get("code", ""), "stdout": r["stdout"], "stderr": r["stderr"], "charts": r["charts"], "outputs": outputs}
+    if name == "create_document":
+        from . import office
+        try:
+            fname, data = await asyncio.to_thread(office.create, args)
+        except (ValueError, TypeError, KeyError) as e:
+            return f"Document non créé : {e}. Corrige la description et rappelle create_document.", {"summary": f"erreur : {e}"}
+        outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
+        ctx["files"][outputs[0]["name"]] = data
+        return (f"Fichier « {outputs[0]['name']} » créé ({len(data) // 1024 + 1} Ko) et proposé au téléchargement à l'utilisateur. "
+                "Ne recopie pas son contenu en entier : résume-le en une ou deux phrases."), {"summary": outputs[0]["name"], "outputs": outputs}
+    if name == "make_chart":
+        spec = datakit.validate_chart(args)
+        ctx["kits"].add("data")
+        return "Graphique affiché à l'utilisateur.", {"summary": spec["title"] or "graphique", "charts": [spec]}
+    if name == "remember":
+        m = await asyncio.to_thread(memory.add, args.get("fact", ""))
+        ctx["kits"].add("memory")
+        return f"Mémorisé : {m['text']}", {"summary": m["text"]}
+    return f"Outil inconnu : {name}", {"summary": "outil inconnu"}
+
+
+_MEM_RE = re.compile(r"^\s*(?:s'il te pla[iî]t,?\s*)?(?:retiens|m[ée]morise|souviens[- ]toi|rappelle[- ]toi|n'oublie pas|garde en m[ée]moire|note)\b"
+                     r"\s*(?:bien\s*)?(?:que|qu'|de|:)?\s*(.{4,400}?)\s*[.!]?\s*$", re.I | re.S)
+
+
+def explicit_memory(text: str) -> str | None:
+    """Détecte une demande explicite de mémorisation et renvoie le fait à retenir, à la 3e personne quand c'est simple."""
+    m = _MEM_RE.match(text or "")
+    if not m or "?" in m[1]:
+        return None
+    fact = m[1].strip().rstrip(".")
+    swaps = [(r"\bmon\b", "son"), (r"\bma\b", "sa"), (r"\bmes\b", "ses"), (r"\bje suis\b", "est"), (r"\bj'ai\b", "a"),
+             (r"\bje préfère\b", "préfère"), (r"\bj'aime\b", "aime"), (r"\bje\b", ""), (r"\bmoi\b", "lui")]
+    third = fact
+    for a, b in swaps:
+        third = re.sub(a, b, third, flags=re.I)
+    third = re.sub(r"\s+", " ", third).strip()
+    return f"L'utilisateur : {third[0].lower() + third[1:]}" if third else None
+
+
+def _last_user_text(conv: dict) -> str:
+    for m in reversed(conv.get("messages", [])):
+        if m["role"] == "user":
+            return m.get("content") or ""
+    return ""
+
+
+async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIterator[dict]:
+    """Événements : meta, delta, reasoning, tool_start, tool_end, replace, done, error."""
+    kits = state["kits"]
+    smeta = None  # fiche du projet Studio, si la conversation en est une
+    vision = bool(runtime.get("vision"))
+    max_tokens = int(settings.get("maxTokens") or 4096)
+    custom = settings.get("system", "")
+    if settings.get("voice"):  # mode conversation : la réponse sera lue à voix haute
+        custom = (custom + "\n" if custom else "") + ("Conversation orale : la réponse sera lue à voix haute. Réponds en quelques phrases naturelles, "
+                  "sans tableau, sans liste à puces ni bloc de code (sauf demande explicite), sans émojis ; mentionne les sources simplement (« d'après tes notes… »).")
+        settings = {**settings, "thinking": False}
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom)
+    tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
+    if not settings.get("voice"):
+        from . import office
+        tools.append(office.TOOL)  # créer un .docx ou un .xlsx à télécharger
+    # Mode agent : Seydam travaille dans un dossier choisi (lire, écrire, exécuter), avec accord de l'utilisateur
+    ws, policy, rounds = None, "ask", MAX_ROUNDS
+    wcfg = settings.get("workspace") or conv.get("workspace") or {}
+    if wcfg.get("path"):
+        from . import workspace as wsmod
+        try:
+            ws = wsmod.Workspace(wcfg["path"], conv.get("id", "default"))
+        except wsmod.WorkspaceError as e:
+            yield {"type": "error", "error": f"Dossier de travail : {e}"}
+            return
+        policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all") else "ask"
+        tools = tools + wsmod.TOOLS
+        messages[0]["content"] += "\n\n" + wsmod.SYSTEM.format(root=ws.root)
+        rounds = AGENT_ROUNDS
+        max_tokens = max(max_tokens, 8192)
+        yield {"type": "workspace", "path": str(ws.root), "policy": policy}
+        if settings.get("studio"):  # Studio : consignes de l'étape en cours + verrou d'écriture
+            from . import profile, studio
+            smeta = studio.load(ws.root)
+            if smeta:
+                ws.guard = studio.write_guard(smeta)
+                tools = tools + [studio.TOOL] + ([studio.TOOL_CHECK] if smeta["step"] in ("construction", "livraison") else [])
+                machine = await asyncio.to_thread(profile.build, state)
+                messages[0]["content"] += await asyncio.to_thread(studio.prompt, ws.root, smeta, machine)
+                yield {"type": "studio", "step": smeta["step"]}
+    # « Retiens que… » : mémorisation garantie côté serveur, sans dépendre du bon vouloir du modèle
+    fact = explicit_memory(_last_user_text(conv)) if kits.get("memory") else None
+    if fact:
+        yield {"type": "tool_start", "name": "remember", "args": {"fact": fact}}
+        m = await asyncio.to_thread(memory.add, fact, "conversation")
+        yield {"type": "tool_end", "name": "remember", "summary": m["text"]}
+        tools = [t for t in tools if t is not TOOLS["memory"]]
+        messages[0]["content"] += f"\n\nC'est fait : « {m['text']} » vient d'être enregistré dans ta mémoire à long terme. Confirme-le brièvement."
+    if ctx["sources"]:
+        yield {"type": "sources", "sources": ctx["sources"]}
+    yield {"type": "kits", "kits": [KIT_LABEL[k] for k in ctx["kits"]]}
+
+    # Recherche approfondie : plusieurs recherches, relance sur les manques, tri, puis rapport sourcé
+    if settings.get("deep") and kits.get("web"):
+        from . import research
+        question = _last_user_text(conv)
+        context = "\n".join(f"{m['role']}: {(m.get('content') or '')[:300]}" for m in conv["messages"][-5:-1])
+        results = []
+        async for ev in research.run(runtime["port"], question, state.get("web", {}).get("searxng"), int(runtime["ctx"] * 1.3), context):
+            if ev["type"] == "research_done":
+                results = ev["results"]
+            else:
+                yield ev
+        txt, srcs = _fmt_sources([{**r, "kind": "web"} for r in results], len(ctx["sources"]) + 1)
+        ctx["sources"] += srcs; ctx["kits"].add("web")
+        yield {"type": "sources", "sources": ctx["sources"]}
+        yield {"type": "kits", "kits": [KIT_LABEL[k] for k in ctx["kits"]]}
+        messages[0]["content"] += "\n\n" + (research.REPORT_RULES + "\n\nSources :\n\n" + txt if results else research.NO_SOURCE_RULES)
+        tools = [t for t in tools if t is not TOOLS["web"]]
+        max_tokens = max(max_tokens, 4096)
+
+    url = f"http://127.0.0.1:{runtime['port']}/v1/chat/completions"
+    timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
+    nudged, wrote, used_tool = False, False, False
+    smeta_step = smeta["step"] if smeta else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
+    async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as client:
+        for _ in range(rounds):
+            body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": float(settings.get("temperature", 0.7)),
+                    "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), settings.get("thinking", True))}
+            if tools:
+                body["tools"] = tools
+            content, reasoning, calls, finish = "", "", {}, None
+            for attempt in range(3):  # fiabilité : le moteur peut être en train de (re)charger ou couper la connexion
+                try:
+                    async with client.stream("POST", url, json=body) as r:
+                        if r.status_code == 503 and attempt < 2:  # modèle en cours de chargement
+                            await _wait_engine(runtime["port"])
+                            continue
+                        if r.status_code != 200:
+                            err = (await r.aread()).decode("utf-8", "replace")[:400]
+                            yield {"type": "error", "error": f"Moteur : HTTP {r.status_code} {err}"}
+                            return
+                        async for line in r.aiter_lines():
+                            if not line.startswith("data: ") or line == "data: [DONE]":
+                                continue
+                            j = json.loads(line[6:])
+                            if j.get("timings"):
+                                timings = j["timings"]
+                            ch = (j.get("choices") or [{}])[0]
+                            d = ch.get("delta") or {}
+                            if d.get("content"):
+                                content += d["content"]; answer += d["content"]
+                                yield {"type": "delta", "text": d["content"]}
+                            if d.get("reasoning_content"):
+                                reasoning += d["reasoning_content"]
+                                yield {"type": "reasoning", "text": d["reasoning_content"]}
+                            for tc in d.get("tool_calls") or []:
+                                c = calls.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                                c["id"] = tc.get("id") or c["id"]
+                                fn = tc.get("function") or {}
+                                c["function"]["name"] += fn.get("name") or ""
+                                c["function"]["arguments"] += fn.get("arguments") or ""
+                            finish = ch.get("finish_reason") or finish
+                    break
+                except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as e:
+                    if content or reasoning or calls or attempt == 2:
+                        yield {"type": "error", "error": f"Moteur injoignable : {e}"}
+                        return
+                    await _wait_engine(runtime["port"])
+            tool_calls = list(calls.values()) or _parse_inline_tool_calls(content)
+            if not tool_calls:
+                shown = re.search(r"```(?:html|css|js|javascript|ts|typescript|python|py|json|gd|cs|lua|md|markdown)?\s*\n.{80,}?```", content, re.S)
+                # construction : une tâche « terminée » sans aucun outil appelé n'a en réalité rien produit
+                claimed = (smeta_step == "construction" and not used_tool
+                           and re.search(r"\bT\d+\b.{0,200}?(termin|valid|coch|réalis|créé|modifi)", content, re.S | re.I))
+                if settings.get("studio") and ws and not nudged and not wrote and (shown or claimed):
+                    nudged = True
+                    messages.append({"role": "assistant", "content": content})
+                    messages.append({"role": "user", "content": "Attention : tu n'as appelé aucun outil, donc aucun fichier n'a été créé ni modifié. "
+                                     "Fais-le maintenant avec write_file (ou edit_file), un appel par fichier, sans répéter le code dans ta réponse. "
+                                     "Si tu as plutôt besoin d'une réponse de l'utilisateur, pose simplement ta question."})
+                    yield {"type": "round"}
+                    continue
+                break
+            if "<tool_call>" in content:
+                content = re.sub(r"<tool_call>.*?</tool_call>", "", content, flags=re.S).strip()
+                answer = content
+                yield {"type": "replace", "text": content}
+            messages.append({"role": "assistant", "content": content or None, "tool_calls": tool_calls})
+            for i, tc in enumerate(tool_calls):
+                tc["id"] = tc["id"] or f"call{i}"
+                name = tc["function"]["name"]
+                args = _loads_args(tc["function"]["arguments"])
+                yield {"type": "tool_start", "name": name, "args": args or {}}
+                plan_done = set()
+                if smeta_step == "construction" and ws and name in ("edit_file", "write_file"):
+                    from . import studio
+                    plan_done = {t["id"] for t in studio.parse_tasks(ws.root) if t["done"]}
+                try:
+                    blocked = ws.guard_error(name, args) if ws and name in WS_TOOLS and args is not None else None
+                    if args is None:
+                        cut = finish == "length"
+                        out = ("Erreur : les arguments de l'appel ne sont pas un JSON valide" + (" (réponse coupée : trop longue)" if cut else "") +
+                               ". Renvoie l'appel complet. Pour un gros fichier, écris-le en plusieurs parties : write_file pour la première, puis edit_file pour ajouter la suite.")
+                        ev = {"summary": "appel incomplet, relancé" if cut else "arguments invalides, relancé"}
+                    elif blocked:
+                        out, ev = f"Refusé : {blocked}", {"summary": "refusé à cette étape du Studio", "refused": True}
+                    elif ws and name == "verifier_apercu":
+                        from . import studio
+                        out = await asyncio.to_thread(studio.check_preview, studio.load(ws.root) or {}, ws.root)
+                        ev = {"summary": "aperçu sans problème" if out.startswith("Aperçu vérifié") else "problèmes dans l'aperçu", "studio": True}
+                    elif ws and name == "studio_projet":
+                        from . import studio
+                        smeta = await asyncio.to_thread(studio.update_meta, ws.root, studio.load(ws.root) or {}, args)
+                        out, ev = "Fiche du projet mise à jour : " + json.dumps(smeta.get("stack"), ensure_ascii=False), {"summary": "fiche du projet mise à jour", "studio": True}
+                    elif ws and name in WS_TOOLS:
+                        from . import workspace as wsmod
+                        if wsmod.needs_approval(name, policy):
+                            import uuid
+                            aid = uuid.uuid4().hex[:12]
+                            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+                            preview = await asyncio.to_thread(ws.preview, name, args)
+                            yield {"type": "approval", "id": aid, "name": name, "args": args, "preview": preview}
+                            try:
+                                await asyncio.wait_for(PENDING[aid]["event"].wait(), timeout=1800)
+                            except asyncio.TimeoutError:
+                                pass
+                            r = PENDING.pop(aid)
+                            yield {"type": "approval_done", "id": aid, "ok": r["ok"]}
+                            if r["ok"] and r["always"]:  # « toujours autoriser » pour la suite de cette réponse
+                                policy = "all" if name in wsmod.EXEC_TOOLS else ("edits" if policy == "ask" else policy)
+                            out, ev = (await _ws_exec(ws, name, args)) if r["ok"] else REFUSED
+                        else:
+                            out, ev = await _ws_exec(ws, name, args)
+                    else:
+                        out, ev = await _run_tool(name, args, ctx, state)
+                    # garde-fou : une tâche cochée dans un projet web n'est validée que si l'aperçu est sain
+                    if (smeta_step == "construction" and name in ("edit_file", "write_file") and args
+                            and str(args.get("path", "")).replace("\\", "/").lstrip("./") == "PLAN.md" and not ev.get("refused")):
+                        from . import studio
+                        newly = [t["id"] for t in studio.parse_tasks(ws.root) if t["done"] and t["id"] not in plan_done]
+                        m2 = studio.load(ws.root) or {}
+                        if newly:
+                            if (m2.get("stack") or {}).get("preview") == "web":
+                                res = await asyncio.to_thread(studio.check_preview, m2, ws.root)
+                            else:
+                                ok, res = await asyncio.to_thread(studio.run_tests, m2, ws.root)
+                                res = "Aperçu vérifié" if ok is not False else res
+                            if not res.startswith("Aperçu vérifié"):
+                                await asyncio.to_thread(studio.uncheck, ws.root, newly)
+                                out += f"\n\nTâche(s) {', '.join(newly)} NON validée(s) et décochée(s). " + res
+                                ev = {**ev, "summary": f"{', '.join(newly)} décochée(s) : aperçu en erreur"}
+                except Exception as e:  # noqa: BLE001
+                    out, ev = f"Erreur de l'outil : {e}", {"summary": f"erreur : {e}"}
+                wrote = wrote or (name in ("write_file", "edit_file") and not ev.get("refused"))
+                used_tool = True
+                yield {"type": "tool_end", "name": name, **ev}
+                yield {"type": "kits", "kits": [KIT_LABEL[k] for k in ctx["kits"]]}
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:12000]})
+            if answer and not answer.endswith("\n\n"):
+                answer += "\n\n"
+            yield {"type": "round"}  # le texte suivant est une nouvelle étape de réponse
+    # garde-fou : une citation [n] doit renvoyer à une source réelle, sinon on la retire de la réponse
+    clean = re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(ctx["sources"]) else "", answer)
+    if clean != answer:
+        yield {"type": "replace", "text": clean}
+    yield {"type": "done", "timings": timings, "kits": [KIT_LABEL[k] for k in ctx["kits"]], "sources": ctx["sources"]}
+
+
+async def make_title(port: int, question: str, answer: str) -> str | None:
+    body = {"messages": [{"role": "user", "content": f"Donne un titre très court (3 à 6 mots, sans guillemets ni ponctuation finale) pour cette conversation :\n\n"
+                                                    f"Question : {question[:500]}\nRéponse : {strip_think(answer)[:500]}"}],
+            "max_tokens": 24, "temperature": 0.3, "chat_template_kwargs": {"enable_thinking": False}}
+    try:
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.post(f"http://127.0.0.1:{port}/v1/chat/completions", json=body)
+            t = strip_think(r.json()["choices"][0]["message"]["content"]).strip().strip('"«»').splitlines()[0]
+            return t[:60] or None
+    except (httpx.HTTPError, KeyError, IndexError, ValueError):
+        return None

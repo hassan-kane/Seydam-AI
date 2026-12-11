@@ -1,0 +1,169 @@
+"""Moteur dans WSL (Windows uniquement).
+
+Pourquoi : Smart App Control (Windows 11) peut bloquer les exécutables non signés comme llama-server.exe.
+Les programmes Linux de WSL ne sont pas concernés, et WSL2 accède directement au GPU NVIDIA (CUDA).
+
+Le moteur Linux officiel de llama.cpp est installé dans ~/seydam-engine/<build> côté Linux.
+Les modèles restent dans ~/.seydam-ai/models côté Windows et sont lus via /mnt/c.
+Le port est accessible depuis Windows grâce au renvoi automatique de localhost de WSL2.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+
+from .util import NO_WINDOW
+
+DEFAULT_DISTROS = ("Ubuntu-24.04", "Ubuntu-22.04", "Ubuntu", "Debian")
+
+# Lance le serveur et l'arrête dès que Windows ferme l'entrée standard (Seydam arrêté, tué ou planté)
+# (exec 3<&0 : un processus lancé en arrière-plan par bash reçoit /dev/null comme entrée, on garde donc l'entrée réelle sur le descripteur 3)
+LAUNCHER = ('exec 3<&0; cd "$SEYDAM_BIN" && export LD_LIBRARY_PATH="$SEYDAM_BIN" && ./llama-server "$@" & pid=$!; '
+            '( cat <&3 >/dev/null; kill $pid 2>/dev/null; sleep 5; kill -9 $pid 2>/dev/null ) & wait $pid')
+
+INSTALL = r'''set -e
+mkdir -p ~/seydam-engine/dl && cd ~/seydam-engine/dl
+for f in "$@"; do [ -s "$f" ] || curl -fsSL -o "$f" "https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/$f"; done
+mkdir -p ../$BUILD
+for f in "$@"; do tar -xzf "$f" -C ../$BUILD; done
+bin="$(dirname "$(find ~/seydam-engine/$BUILD -name llama-server -type f | head -1)")"
+# le runtime CUDA (cudart, cuBLAS) est livré dans une archive à part : on le place à côté du moteur
+find ~/seydam-engine/$BUILD -name "lib*.so*" -path "*cudart*" -exec cp --update=none {} "$bin"/ \; 2>/dev/null || true
+echo "SEYDAM_BIN=$bin"
+'''
+
+
+def available() -> bool:
+    return sys.platform == "win32" and bool(distro())
+
+
+def _wsl(args: list[str], timeout: int = 60, user: str | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
+    cmd = ["wsl.exe"] + (["-u", user] if user else []) + args
+    return subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=NO_WINDOW, input=stdin.encode() if stdin else None)
+
+
+def distro() -> str | None:
+    try:
+        r = _wsl(["-l", "-q"], timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    names = [n.strip() for n in r.stdout.decode("utf-16-le", "ignore").replace("\x00", "").splitlines() if n.strip()]
+    names = [n for n in names if not n.startswith("docker-desktop")]
+    return next((d for d in DEFAULT_DISTROS if d in names), names[0] if names else None)
+
+
+def linux_path(p: str) -> str:
+    """C:\\Users\\x\\f.gguf → /mnt/c/Users/x/f.gguf ; \\\\wsl.localhost\\Ubuntu\\home\\u\\f → /home/u/f"""
+    u = re.match(r"^[\\/]{2}wsl(?:\.localhost|\$)[\\/][^\\/]+[\\/](.*)$", p or "", re.I)
+    if u:
+        return "/" + u[1].replace(chr(92), "/")
+    m = re.match(r"^([A-Za-z]):[\\/](.*)$", p or "")
+    return f"/mnt/{m[1].lower()}/{m[2].replace(chr(92), '/')}" if m else p
+
+
+def bash(d: str, script: str, *args: str, timeout: int = 600, root: bool = False) -> tuple[bool, str]:
+    r = _wsl(["-d", d, "--", "bash", "-s", "--", *args], timeout=timeout, user="root" if root else None, stdin=script)
+    return r.returncode == 0, (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+def has_gpu(d: str) -> bool:
+    ok, out = bash(d, "nvidia-smi -L", timeout=60)
+    return ok and "GPU" in out
+
+
+def install_engine(build: str, cuda: str = "13.5") -> dict:
+    """Moteur Linux officiel de llama.cpp (même build que sous Windows) + bibliothèque OpenMP."""
+    d = distro()
+    if not d:
+        raise RuntimeError("WSL n'est pas installé (wsl --install -d Ubuntu-24.04).")
+    files = [f"llama-{build}-bin-ubuntu-cuda-{cuda}-x64.tar.gz", f"cudart-llama-{build}-bin-ubuntu-cuda-{cuda}-x64.tar.gz"]
+    ok, out = bash(d, f"export BUILD={build}\n" + INSTALL, *files, timeout=1800)
+    if not ok:
+        raise RuntimeError(f"Installation du moteur dans WSL impossible : {out[-400:]}")
+    m = re.search(r"^SEYDAM_BIN=(.+)$", out, re.M)
+    if not m:
+        raise RuntimeError(f"Moteur introuvable après installation dans WSL : {out[-300:]}")
+    bin_dir = m[1].strip()
+    ok, out = bash(d, f'cd "{bin_dir}" && LD_LIBRARY_PATH=. ./llama-server --version', timeout=60)
+    if "libgomp" in out:  # bibliothèque OpenMP absente des images Ubuntu minimales
+        bash(d, "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgomp1", timeout=900, root=True)
+    return describe(d, bin_dir, build, cuda)
+
+
+def describe(d: str, bin_dir: str, build: str, cuda: str | None) -> dict:
+    ok, text = bash(d, f'cd "{bin_dir}" && LD_LIBRARY_PATH=. ./llama-server --help', timeout=60)
+    if "--model" not in text:
+        raise RuntimeError(f"llama-server ne démarre pas dans WSL : {text[-300:]}")
+    flags = sorted(set(re.findall(r"(?<![\w-])--?[a-zA-Z][\w-]*", text)))
+    _, dev = bash(d, f'cd "{bin_dir}" && LD_LIBRARY_PATH=. ./llama-server --list-devices', timeout=60)
+    devices = [l.strip() for l in dev.splitlines() if re.match(r"^\s*\w+\d+:", l)]
+    if not any(d.startswith("CUDA") for d in devices):
+        raise RuntimeError("Le moteur WSL ne voit pas la carte graphique (runtime CUDA absent ou pilote NVIDIA trop ancien).")
+    return {"dir": bin_dir, "binDir": bin_dir, "server": "wsl.exe", "build": build, "backend": "cuda", "cuda": cuda, "flags": flags,
+            "flashTakesValue": bool(re.search(r"flash-attn[^\n]*(on\|off|auto)", text, re.I)), "devices": devices,
+            "wsl": {"distro": d, "bin": bin_dir}}
+
+
+MODELS = "~/seydam-models"
+SYNC = r'''set -e
+mkdir -p ~/seydam-models
+for src in "$@"; do
+  dst=~/seydam-models/$(basename "$src")
+  if [ ! -f "$dst" ] || [ "$(stat -c %s "$src")" != "$(stat -c %s "$dst")" ]; then cp "$src" "$dst.part" && mv "$dst.part" "$dst"; fi
+done
+echo "SEYDAM_MODELS=$HOME/seydam-models"
+'''
+
+
+def sync_models(engine: dict, paths: list[str]) -> str:
+    """Copie (une fois) les modèles sur le disque Linux : lus via /mnt/c, ils chargent ~20× plus lentement
+    et la génération perd la moitié de sa vitesse."""
+    paths = [p for p in paths if p and not linux_path(p).startswith("/home/")]  # déjà sur le disque Linux : rien à copier
+    if not paths:
+        return ""
+    ok, out = bash(engine["wsl"]["distro"], SYNC, *[linux_path(p) for p in paths], timeout=3600)
+    if not ok:
+        raise RuntimeError(f"Copie des modèles dans WSL impossible : {out[-300:]}")
+    return re.search(r"^SEYDAM_MODELS=(.+)$", out, re.M)[1].strip()
+
+
+def command(engine: dict, args: list[str], models_dir: str | None = None) -> list[str]:
+    """Ligne de commande Windows qui lance llama-server dans WSL avec des chemins convertis."""
+    conv, out = {"--model", "--mmproj", "-m", "--lora", "--model-draft"}, []
+    for i, a in enumerate(args):
+        if i and args[i - 1] in conv:
+            a = linux_path(a) if (not models_dir or linux_path(a).startswith("/home/")) else f"{models_dir}/{re.split(r'[\\\\/]', a)[-1]}"
+        out.append(a)
+    w = engine["wsl"]
+    return ["wsl.exe", "-d", w["distro"], "--exec", "env",  # --exec : pas de shell intermédiaire qui réinterpréterait les arguments
+            f"SEYDAM_BIN={w['bin']}", "bash", "-c", LAUNCHER, "llama-server", *out]
+
+
+def blocked_on_windows(server: str) -> bool:
+    """Vrai si Windows refuse d'exécuter le moteur (Smart App Control / politique de contrôle des applications)."""
+    try:
+        r = subprocess.run([server, "--version"], capture_output=True, timeout=60, creationflags=NO_WINDOW)
+        return (r.returncode & 0xFFFFFFFF) == 0xC0E90002
+    except OSError as e:
+        return getattr(e, "winerror", None) == 4551
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def ensure_engine(state: dict) -> bool:
+    """Si Windows bloque le moteur (Smart App Control), bascule sur le moteur Linux de WSL. Renvoie True si l'état a changé."""
+    eng = state.get("engine") or {}
+    if sys.platform != "win32" or eng.get("wsl") or not eng.get("server") or not blocked_on_windows(eng["server"]):
+        return False
+    if not available():
+        raise RuntimeError("Windows (Smart App Control) bloque le moteur llama.cpp. Installe WSL (wsl --install -d Ubuntu-24.04) "
+                           "pour que Seydam AI le fasse tourner sous Linux, ou désactive Smart App Control.")
+    saved = state.get("engineWsl")
+    try:
+        new = describe(saved["wsl"]["distro"], saved["wsl"]["bin"], saved["build"], saved.get("cuda")) if saved else None
+    except RuntimeError:
+        new = None
+    new = new or install_engine(eng.get("build") or "b13146", eng.get("cuda") or "13.5")
+    state["engineWindows"], state["engine"], state["engineWsl"] = eng, new, new
+    return True

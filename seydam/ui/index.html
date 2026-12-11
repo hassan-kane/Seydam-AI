@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171615" media="(prefers-color-scheme: dark)">
+<title>Seydam AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>
+  // Thème appliqué avant le premier rendu (évite le flash) : « clair », « sombre » ou celui du système.
+  (function () { try { var t = localStorage.getItem('seydam.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
+</script>
+<link rel="stylesheet" href="/ui/xterm.css">
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- Barre latérale : historique -->
+  <aside class="sidebar" id="sidebar" aria-label="Historique des conversations">
+    <div class="side-head">
+      <div class="brand">
+        <div class="logo"><svg viewBox="0 0 32 32"><path d="M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></div>
+        <span class="brand-name">Seydam AI</span>
+      </div>
+      <button class="icon-btn" id="sideClose" title="Masquer la barre latérale" aria-label="Masquer la barre latérale" data-icon="sidebar"></button>
+    </div>
+    <button class="new-chat" id="newChat" title="Nouvelle conversation (Ctrl+Maj+O)"><span data-icon="new"></span><span id="newChatLbl">Nouvelle discussion</span></button>
+    <label class="search-wrap"><span data-icon="search"></span><input class="search" id="search" type="search" placeholder="Rechercher" aria-label="Rechercher dans l'historique"></label>
+    <nav id="convList" class="conv-list"></nav>
+    <div class="side-foot">
+      <button class="side-item" id="kitsSideBtn"><span data-icon="sliders"></span><span>Kits et moteur</span></button>
+      <button class="side-item" id="settingsBtn"><span data-icon="settings"></span><span>Réglages</span></button>
+      <div class="local-note"><span data-icon="lock"></span>100 % local · rien ne quitte ta machine</div>
+    </div>
+  </aside>
+
+  <!-- Zone principale -->
+  <main class="main">
+    <header class="topbar">
+      <div class="tb-left">
+        <button class="icon-btn" id="sideOpen" title="Afficher la barre latérale" aria-label="Afficher la barre latérale" data-icon="sidebar"></button>
+        <button class="icon-btn tb-new" id="newChatTop" title="Nouvelle conversation" aria-label="Nouvelle conversation" data-icon="new"></button>
+        <div class="engine-status" title="État du moteur"><span class="dot" id="dot"></span><span id="statusTxt">connexion…</span></div>
+        <span class="pill" id="modelPill">…</span>
+      </div>
+      <div class="mode-switch" role="tablist" aria-label="Mode">
+        <button type="button" role="tab" id="modeChat" data-mode="chat" aria-selected="true"><span data-icon="msg"></span><span>Discussion</span></button>
+        <button type="button" role="tab" id="modeAtelier" data-mode="atelier" aria-selected="false"><span data-icon="hammer"></span><span>Atelier</span></button>
+        <button type="button" role="tab" id="modeStudio" data-mode="studio" aria-selected="false"><span data-icon="code"></span><span>Studio</span></button>
+        <i class="mode-thumb" aria-hidden="true"></i>
+      </div>
+      <div class="tb-right">
+        <button class="tb-btn term-btn" id="termBtn" title="Terminal du système (Ctrl+`)" aria-pressed="false"><span data-icon="terminal"></span><span class="lbl">Terminal</span></button>
+        <button class="icon-btn" id="themeBtn" title="Thème" aria-label="Changer de thème" data-icon="monitor"></button>
+        <button class="tb-btn" id="kitsBtn" title="Kits et moteur" aria-expanded="false"><span data-icon="sliders"></span><span class="lbl">Kits</span><span class="count" id="kitCount"></span></button>
+      </div>
+    </header>
+
+    <section class="studio" id="studio" hidden></section>
+    <section class="chat is-empty" id="chat">
+      <div class="messages" id="messages"></div>
+      <button class="to-bottom" id="toBottom" title="Aller en bas" aria-label="Aller en bas" data-icon="arrow-down" hidden></button>
+      <div class="voice-mode" id="voiceMode" hidden>
+        <div class="vm-top"><span class="vm-badge">Mode conversation</span><span class="vm-model" id="vmModel"></span></div>
+        <button class="orb" id="orb" title="Toucher pour interrompre"><i></i><i></i><i></i></button>
+        <div class="vm-state" id="vmState">À l'écoute…</div>
+        <div class="vm-said" id="vmSaid"></div>
+        <div class="vm-reply" id="vmReply"></div>
+        <div class="vm-actions">
+          <button class="vm-btn" id="vmMute" title="Couper le micro" data-icon="mic"></button>
+          <button class="vm-btn end" id="vmEnd" title="Terminer la conversation" data-icon="x"></button>
+        </div>
+        <div class="vm-hint">Parle naturellement · une pause termine ta phrase · touche le cercle ou Espace pour interrompre · Échap pour quitter</div>
+      </div>
+      <div class="dropzone" id="dropzone"><div><span data-icon="upload"></span>Dépose tes fichiers ici<small>images, CSV, PDF, documents texte</small></div></div>
+      <form class="composer" id="composer">
+        <div class="box">
+          <div class="attachments" id="attachments"></div>
+          <textarea id="input" rows="1" placeholder="Pose ta question à Seydam AI" aria-label="Message"></textarea>
+          <div class="toolbar">
+            <button type="button" class="icon-btn" id="attachBtn" title="Joindre un fichier" aria-label="Joindre un fichier" data-icon="paperclip"></button>
+            <button type="button" class="icon-btn mic" id="micBtn" title="Dicter" aria-label="Dicter" data-icon="mic"></button>
+            <input type="file" id="fileInput" multiple hidden>
+            <button type="button" class="toggle-chip" id="deepBtn" title="Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé" aria-pressed="false"><span data-icon="telescope"></span><span class="lbl">Recherche approfondie</span></button>
+            <div class="ws-pick">
+              <button type="button" class="toggle-chip" id="wsBtn" title="Mode agent : Seydam travaille dans un dossier de ton choix" aria-haspopup="menu" aria-expanded="false"><span data-icon="folder"></span><span class="lbl" id="wsLabel">Dossier</span></button>
+              <div class="model-menu ws-menu" id="wsMenu" role="menu" hidden></div>
+            </div>
+            <span class="spacer"></span>
+            <div class="model-pick">
+              <button type="button" class="model-btn" id="modelBtn" title="Choisir le modèle" aria-haspopup="menu" aria-expanded="false"><span id="modelBtnName">…</span><span data-icon="chevron"></span></button>
+              <div class="model-menu" id="modelMenu" role="menu" hidden></div>
+            </div>
+            <button type="button" class="icon-btn talk" id="talkBtn" title="Mode conversation vocale" aria-label="Mode conversation vocale" data-icon="waves"></button>
+            <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer" data-icon="arrow-up"></button>
+          </div>
+        </div>
+        <div class="hint">Entrée pour envoyer · Maj+Entrée pour aller à la ligne · tout reste sur ta machine</div>
+      </form>
+    </section>
+    <section class="term-dock" id="termDock" hidden aria-label="Terminal">
+      <div class="td-grip" id="tdGrip" title="Glisser pour redimensionner"></div>
+      <div class="td-head">
+        <div class="td-tabs" id="tdTabs"></div>
+        <div class="td-add">
+          <button type="button" class="icon-btn" id="tdAdd" title="Nouveau terminal : PowerShell, WSL, Git Bash…" aria-haspopup="menu" data-icon="plus"></button>
+          <div class="model-menu td-menu" id="tdMenu" role="menu" hidden></div>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="icon-btn" id="tdHide" title="Masquer (Ctrl+`)" aria-label="Masquer le terminal" data-icon="down"></button>
+      </div>
+      <div class="td-body" id="tdBody"></div>
+    </section>
+  </main>
+
+  <!-- Panneau Kits et moteur -->
+  <aside class="kits" id="kitsPanel" aria-label="Kits et moteur">
+    <div class="kits-inner">
+      <div class="kits-head">
+        <h2>Kits</h2>
+        <select id="preset" aria-label="Préréglage des kits">
+          <option value="personnalise">Personnalisé</option>
+          <option value="complet">Complet</option>
+          <option value="hors-ligne">Hors ligne</option>
+          <option value="recherche">Recherche</option>
+          <option value="minimal">Minimal</option>
+        </select>
+        <button class="icon-btn" id="kitsClose" title="Fermer" aria-label="Fermer le panneau" data-icon="x"></button>
+      </div>
+      <div id="kitList" class="kit-list"></div>
+
+      <div class="section-title">Apprentissage</div>
+      <div class="tiles">
+        <div class="tile"><b id="stUp">0</b><span>utiles</span></div>
+        <div class="tile"><b id="stDown">0</b><span>à revoir</span></div>
+        <div class="tile"><b id="stCorr">0</b><span>corrections</span></div>
+        <div class="tile"><b id="stConv">0</b><span>conversations</span></div>
+      </div>
+      <label class="switch-row"><span class="switch"><input type="checkbox" id="autoRead"><i></i></span> Lecture vocale automatique</label>
+
+      <div class="section-title">Moteur</div>
+      <div class="engine-card">
+        <div class="speed"><b id="tps">—</b> <span>tok/s</span></div>
+        <div class="kv"><span>Contexte</span><span id="ctxInfo">—</span></div>
+        <div class="bar"><i id="ctxBar"></i></div>
+        <div class="kv"><span>Répartition</span><span id="split">—</span></div>
+        <div class="kv"><span>GPU</span><span id="gpuInfo">—</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim"></div>
+</div>
+
+<!-- Réglages -->
+<div class="modal" id="settings" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Réglages</h2>
+      <button class="icon-btn" data-close data-icon="x" aria-label="Fermer"></button>
+    </div>
+    <div class="sheet-body">
+      <nav class="tabs" id="tabs">
+        <button data-tab="models" class="on"><span data-icon="box"></span><span>Modèles</span></button>
+        <button data-tab="docs"><span data-icon="book"></span><span>Documents</span></button>
+        <button data-tab="memory"><span data-icon="database"></span><span>Mémoire</span></button>
+        <button data-tab="voice"><span data-icon="mic"></span><span>Voix</span></button>
+        <button data-tab="web"><span data-icon="globe"></span><span>Web</span></button>
+        <button data-tab="gen"><span data-icon="sliders"></span><span>Génération</span></button>
+        <button data-tab="learn"><span data-icon="grad"></span><span>Apprentissage</span></button>
+        <button data-tab="machine"><span data-icon="sparkles"></span><span>Ta machine</span></button>
+        <button data-tab="system"><span data-icon="cpu"></span><span>Système</span></button>
+      </nav>
+      <div class="tab-body" id="tabBody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/ui/render.js"></script>
+<script src="/ui/app.js"></script>
+<script src="/ui/studio.js"></script>
+<script src="/ui/xterm.js"></script>
+<script src="/ui/terminal.js"></script>
+</body>
+</html>

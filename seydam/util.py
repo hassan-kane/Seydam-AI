@@ -1,0 +1,181 @@
+"""Briques communes : exécution, téléchargement avec reprise, affichage."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Callable
+
+import httpx
+
+GiB = 1024 ** 3
+MiB = 1024 ** 2
+UA = "seydam-ai/1.0"
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+_JOB = None
+
+
+def _kill_on_exit_job():
+    """Windows : Job Object « KILL_ON_JOB_CLOSE ». Quand Seydam s'arrête, même brutalement, Windows ferme les moteurs qu'il a lancés."""
+    global _JOB
+    if _JOB is not None:
+        return _JOB
+    import ctypes
+    from ctypes import wintypes
+
+    class IO_COUNTERS(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ulonglong) for n in ("r", "w", "o", "rb", "wb", "ob")]
+
+    class BASIC(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64), ("LimitFlags", wintypes.DWORD),
+                    ("MinimumWorkingSetSize", ctypes.c_size_t), ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+
+    class EXTENDED(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", BASIC), ("IoInfo", IO_COUNTERS), ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    job = k32.CreateJobObjectW(None, None)
+    info = EXTENDED()
+    info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    k32.SetInformationJobObject(wintypes.HANDLE(job), 9, ctypes.byref(info), ctypes.sizeof(info))  # JobObjectExtendedLimitInformation
+    _JOB = (k32, job)
+    return _JOB
+
+
+def _linux_pdeathsig():
+    import ctypes
+    import signal
+    ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+
+
+def spawn(args: list[str], **kw) -> subprocess.Popen:
+    """Lance un moteur (llama-server, whisper-server…) qui ne peut pas survivre à Seydam AI : pas de processus orphelin bloquant la VRAM."""
+    if sys.platform.startswith("linux"):
+        kw.setdefault("preexec_fn", _linux_pdeathsig)
+    proc = subprocess.Popen(args, creationflags=NO_WINDOW, **kw)
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            k32, job = _kill_on_exit_job()
+            k32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(int(proc._handle)))
+        except Exception:  # dans le pire des cas, l'arrêt normal (stop()) ferme toujours les moteurs
+            pass
+    return proc
+
+
+def run(cmd: list[str], timeout: float = 20, cwd: str | None = None) -> tuple[bool, str, str]:
+    """Exécute une commande sans jamais lever d'exception : (ok, stdout, stderr)."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=cwd, creationflags=NO_WINDOW)
+        dec = lambda b: b.decode("utf-8", "replace")
+        return r.returncode == 0, dec(r.stdout), dec(r.stderr)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, "", str(e)
+
+
+def which(name: str) -> str | None:
+    return shutil.which(name)
+
+
+def get_json(url: str):
+    r = httpx.get(url, headers={"User-Agent": UA, "Accept": "application/json"}, timeout=30, follow_redirects=True)
+    r.raise_for_status()
+    return r.json()
+
+
+ProgressFn = Callable[[dict], None]
+
+
+def download(url: str, dest: Path, label: str | None = None, on_progress: ProgressFn | None = None) -> Path:
+    """Téléchargement avec reprise (.part + Range) et progression."""
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        return dest
+    label = label or dest.name
+    part = dest.with_name(dest.name + ".part")
+    start = part.stat().st_size if part.exists() else 0
+    headers = {"User-Agent": UA}
+    if start:
+        headers["Range"] = f"bytes={start}-"
+    with httpx.stream("GET", url, headers=headers, follow_redirects=True, timeout=httpx.Timeout(30, read=120)) as r:
+        if r.status_code == 416:
+            part.replace(dest)
+            return dest
+        if r.status_code >= 400:
+            raise RuntimeError(f"Téléchargement impossible (HTTP {r.status_code}) : {url}")
+        if r.status_code != 206:
+            start = 0
+        total = start + int(r.headers.get("content-length") or 0)
+        done, t0, last = start, time.time(), 0.0
+        with open(part, "ab" if start else "wb") as f:
+            for chunk in r.iter_bytes(1 << 20):
+                f.write(chunk)
+                done += len(chunk)
+                now = time.time()
+                if now - last > 0.25:
+                    last = now
+                    info = {"label": label, "done": done, "total": total, "speed": (done - start) / max(now - t0, 1e-3)}
+                    (on_progress or _bar)(info)
+    (on_progress or _bar)({"label": label, "done": done, "total": total, "speed": 0, "end": True})
+    part.replace(dest)
+    return dest
+
+
+def _bar(p: dict) -> None:
+    pct = p["done"] / p["total"] if p["total"] else 0
+    fill = round(pct * 28)
+    sp = f" {p['speed'] / MiB:.1f} Mo/s" if p["speed"] else ""
+    sys.stderr.write(f"\r  {p['label'][:38]:<38} {'█' * fill}{'░' * (28 - fill)} {pct * 100:3.0f}% "
+                     f"{fmt_bytes(p['done'])}/{fmt_bytes(p['total'])}{sp}   " + ("\n" if p.get("end") else ""))
+    sys.stderr.flush()
+
+
+def fmt_bytes(b: float) -> str:
+    if not b:
+        return "0"
+    return f"{b / GiB:.1f} Go" if b >= GiB else f"{b / MiB:.0f} Mo"
+
+
+def find_file(root: Path, name: str, depth: int = 4) -> Path | None:
+    root = Path(root)
+    if depth < 0 or not root.is_dir():
+        return None
+    for p in root.iterdir():
+        if p.is_file() and p.name.lower() == name.lower():
+            return p
+    for p in root.iterdir():
+        if p.is_dir():
+            r = find_file(p, name, depth - 1)
+            if r:
+                return r
+    return None
+
+
+_TTY = sys.stdout.isatty()
+
+
+def _c(code):
+    return lambda s: f"\x1b[{code}m{s}\x1b[0m" if _TTY else str(s)
+
+
+bold, dim, green, yellow, cyan, red = _c(1), _c(2), _c(32), _c(33), _c(36), _c(31)
+
+
+def step(msg: str) -> None:
+    print(cyan("▸ ") + bold(msg), flush=True)
+
+
+def info(msg: str) -> None:
+    print("  " + msg, flush=True)
+
+
+def warn(msg: str) -> None:
+    print(yellow("  ⚠ " + msg), flush=True)

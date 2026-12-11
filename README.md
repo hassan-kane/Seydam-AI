@@ -1,0 +1,90 @@
+# Seydam AI
+
+Assistant IA **100 % local** pour les LLM open source (Qwen3, Qwen3-VL, Llama, Mistral, Gemma…).
+À l'installation, Seydam AI détecte ton matériel, choisit le moteur, le modèle, la quantification, le contexte et la répartition GPU/RAM, puis **mesure** plusieurs réglages pour garder le plus rapide.
+
+Écrit en Python (FastAPI). Le calcul est fait par [llama.cpp](https://github.com/ggml-org/llama.cpp), téléchargé automatiquement dans la bonne version : CUDA, Vulkan, Metal ou CPU.
+
+## Installation
+
+Windows (PowerShell) :
+
+```powershell
+.\install.ps1
+```
+
+Linux / macOS :
+
+```sh
+./install.sh
+```
+
+L'installeur crée un environnement Python dans `~/.seydam-ai/venv` (chemin court : certaines bibliothèques refusent les chemins de plus de 260 caractères sous Windows) puis lance `seydam setup`. Tout est stocké dans `~/.seydam-ai` (modifiable avec la variable `SEYDAM_HOME`).
+
+## Utilisation
+
+```powershell
+.\seydam.cmd serve
+```
+
+L'interface s'ouvre sur http://127.0.0.1:8090.
+
+| Commande | Rôle |
+|---|---|
+| `seydam detect` | Affiche le matériel détecté |
+| `seydam plan [--goal speed\|balanced\|quality]` | Montre le modèle et les réglages recommandés, sans rien télécharger |
+| `seydam setup [--model id] [--yes]` | Installe le moteur et le modèle, puis optimise |
+| `seydam serve [--port N]` | Lance l'interface et l'API compatible OpenAI (`/v1`) |
+| `seydam models` | Catalogue, avec ce qui tient sur ta machine |
+| `seydam pull <id>` / `seydam use <id>` | Installe un modèle / change de modèle actif |
+| `seydam import <fichier.gguf> [--mmproj f]` | Ajoute un GGUF déjà présent |
+| `seydam tune [id]` | Relance l'optimisation par mesures |
+
+## Optimisation du matériel
+
+- **Moteur** : CUDA, avec la version adaptée au pilote NVIDIA (Blackwell compris), sinon Vulkan (AMD/Intel), Metal (Mac) ou CPU. En cas d'échec, Seydam AI repasse automatiquement au moteur suivant.
+- **Plan** : poids + cache KV (q8_0) + tampons de calcul comparés à la VRAM et à la RAM réellement libres. Les modèles MoE gardent l'attention sur le GPU et placent seulement les experts en RAM (`--n-cpu-moe`). Les modèles denses sont répartis par couches.
+- **Autotune** : lancements réels du moteur ; on mesure les tok/s, on recule en cas de manque de mémoire, puis on pousse au maximum sur le GPU et on teste plusieurs nombres de threads.
+
+## Kits
+
+| Kit | Ce qu'il fait |
+|---|---|
+| Recherche web | SearXNG (facultatif) → DuckDuckGo → Wikipédia, avec les pages lues localement et les sources citées [n] |
+| Mémoire | Préférences durables (« retiens que… »), modifiables dans les réglages |
+| Documents | Indexation de ton coffre Obsidian, de tes dossiers et des fichiers ajoutés (Markdown, PDF, Word, HTML, code) ; recherche hybride mots-clés + sens (EmbeddingGemma) |
+| Code | Exécution Python en bac à sable : dossier temporaire, réseau, sous-processus et écriture hors du dossier bloqués, limite de 60 s ; pandas, matplotlib et Excel disponibles |
+| Données | CSV analysés, graphiques (barres, courbes, secteurs, nuages de points) |
+| Vision | Images jointes, comprises par les modèles Qwen3-VL |
+| Voix | Dictée avec whisper.cpp local, lecture avec les voix installées sur le système, et **mode conversation** mains libres (bouton ondes) : tu parles, Seydam répond à voix haute puis réécoute ; Espace ou un toucher interrompt |
+| Apprentissage | 👍 / 👎 / ✏️ : les réponses validées ou corrigées sont réutilisées pour les questions proches ; export au format DPO/SFT |
+
+Rien ne quitte ta machine, sauf les requêtes de recherche web quand ce kit est activé.
+
+## Trois modes
+
+- **Discussion** : la conversation habituelle (documents, web, code, mémoire, voix, recherche approfondie).
+- **Atelier** : Seydam travaille dans un dossier que tu choisis : il lit, crée et modifie des fichiers et lance des commandes, uniquement dans ce dossier. Chaque écriture ou commande attend ton accord (réglable), est sauvegardée et peut être annulée.
+- **Terminal intégré** (Atelier et Studio, bouton « Terminal » ou Ctrl+`) : les terminaux du système, en onglets, ouverts dans le dossier de travail : PowerShell, invite de commandes, Git Bash, chaque distribution WSL (sous Linux/macOS : les shells de /etc/shells). Accessible uniquement depuis l'interface de Seydam (connexion locale, même origine).
+- **Studio** : de l'idée au logiciel fini, en 8 étapes validées une à une (idée, cadrage, cahier des charges, maquettes, technique, plan, construction, livraison). Spécification complète : [docs/studio-spec.md](docs/studio-spec.md).
+  - **Aucun code avant validation du plan** : avant cette étape, Seydam ne peut écrire que les documents du projet (`SPEC.md`, `maquettes/`, `TECHNIQUE.md`, `PLAN.md`).
+  - Éditeur de code intégré (CodeMirror, hors ligne), aperçu en direct pour le web et les jeux web, avec remontée des erreurs et bouton « Corriger » ; onglet Sortie pour lancer les autres programmes.
+  - Points de restauration Git à chaque étape validée et à chaque tâche terminée, avec retour en arrière depuis l'interface.
+  - Le modèle suit l'étape : modèle de réflexion pour le cadrage, les specs et le plan, modèle de code pour les maquettes et la construction.
+
+## Ta machine
+
+À la fin de l'installation, puis dans le Studio et dans **Réglages → Ta machine**, Seydam résume ce que ton ordinateur sait faire : un palier (Essentiel, Confort, Avancé, Expert), des durées concrètes calculées à partir des vitesses mesurées (« une page web : ~2 min », « un petit jeu 2D : ~19 min »), le modèle attribué à chaque rôle et les outils de développement disponibles. Ces outils sont seulement cherchés dans le PATH et vérifiés en leur demandant leur version : Seydam n'explore pas le disque.
+
+## Intelligence locale
+
+- **Interpréteur de code** : pandas, numpy, matplotlib et openpyxl dans le bac à sable. Les figures s'affichent dans la conversation et les fichiers créés (Excel, CSV, PNG…) sont téléchargeables. Ils restent disponibles pour les questions suivantes.
+- **Recherche approfondie** (bouton dans la barre de saisie) : 4 à 6 recherches, une relance sur ce qui manque, un tri des passages par sens, puis un rapport structuré et sourcé. Les citations qui ne renvoient à aucune source sont retirées automatiquement.
+- **Choix automatique du modèle** (menu des modèles) : quand plusieurs modèles sont installés, une image va au modèle vision, le code au modèle code et un problème difficile au modèle qui réfléchit.
+- **Modèles 2025 au catalogue** : gpt-oss 20B (OpenAI), Qwen3 30B-A3B Thinking et Instruct 2507, Qwen3 Coder 30B-A3B.
+
+## Tests
+
+```powershell
+$env:PYTHONPATH = "."; & "$env:USERPROFILE\.seydam-ai\venv\Scripts\python.exe" -m pytest tests
+```

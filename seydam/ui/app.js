@@ -1279,10 +1279,7 @@ $('#kitsClose').onclick = () => setKits(false);
 $('#scrim').onclick = closeOverlays;
 $('#settingsBtn').addEventListener('click', () => { if (narrow()) closeOverlays(); });
 matchMedia('(max-width: 1180px)').addEventListener('change', () => { closeOverlays(); setKits(!midWidth() && localStorage.getItem('seydam.kits') === '1'); });
-document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); newChat(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key === 'b' && !e.shiftKey && document.activeElement !== $('#input')) { e.preventDefault(); setSidebar(narrow() ? !$('#app').classList.contains('side-open') : $('#app').classList.contains('side-collapsed')); }
-});
+// raccourcis clavier : voir shortcuts.js
 applyTheme(localStorage.getItem('seydam.theme') || 'system');
 if (localStorage.getItem('seydam.side') === '0') $('#app').classList.add('side-collapsed');
 if (!midWidth() && localStorage.getItem('seydam.kits') === '1') setKits(true);

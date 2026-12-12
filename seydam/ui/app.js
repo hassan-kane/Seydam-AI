@@ -244,7 +244,7 @@ $('#convList').addEventListener('click', async (e) => {
   if (act === 'del') {
     if (!confirm(tr('Supprimer cette conversation ?'))) return;
     await api('/api/conversations/' + id, { method: 'DELETE' });
-    if (S.conv?.id === id) { S.conv = null; renderMessages(); }
+    if (S.conv?.id === id) { S.conv = null; rememberConv(); renderMessages(); }
     return loadConvs();
   }
   if (act === 'rename') {
@@ -253,15 +253,29 @@ $('#convList').addEventListener('click', async (e) => {
   }
   await openConv(id);
 });
+// La conversation ouverte est gardée dans l'adresse (#/c/<id>) : un rechargement de la page la rouvre,
+// et les boutons Précédent/Suivant du navigateur passent d'une conversation à l'autre.
+function rememberConv() {
+  const id = S.conv?.id || null, want = id ? '#/c/' + id : '';
+  if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search);
+  if (id) localStorage.setItem('seydam.conv', id); else localStorage.removeItem('seydam.conv');
+}
+const convFromUrl = () => (location.hash.match(/^#\/c\/([\w-]+)$/) || [])[1] || null;
+async function restoreConv() {
+  const id = convFromUrl() || localStorage.getItem('seydam.conv');
+  if (!id || S.conv?.id === id) return;
+  try { await openConv(id); } catch { S.conv = null; rememberConv(); } // conversation supprimée ou d'un autre compte
+}
+window.addEventListener('hashchange', () => { const id = convFromUrl(); if (id && id !== S.conv?.id && !S.streaming) openConv(id).catch(() => {}); });
 async function openConv(id) {
   if (S.streaming) return;
-  S.conv = await api('/api/conversations/' + id);
+  S.conv = await api('/api/conversations/' + id); rememberConv();
   setMode(S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
   if (S.conv.studio) { renderConvs(); renderMessages(true); closeOverlays(); return; }
   if (S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
   renderConvs(); renderMessages(true); closeOverlays();
 }
-function newChat() { if (S.streaming) return; S.conv = null; renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
+function newChat() { if (S.streaming) return; S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
 $('#newChat').onclick = newChat;
 $('#newChatTop').onclick = newChat;
 let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadConvs, 200); };
@@ -546,7 +560,7 @@ async function send({ regenerate = false } = {}) {
         if (!p.startsWith('data: ')) continue;
         const ev = JSON.parse(p.slice(6));
         switch (ev.type) {
-          case 'conversation': if (!S.conv.id) { S.conv.id = ev.id; S.conv.title = ev.title; loadConvs(); } break;
+          case 'conversation': if (!S.conv.id) { S.conv.id = ev.id; S.conv.title = ev.title; rememberConv(); loadConvs(); } break;
           case 'title': S.conv.title = ev.title; loadConvs(); break;
           case 'delta': m.content += ev.text; n++; liveSpeed(n, t0); if (VM.on) vmFeed(m); break;
           case 'tool_start': if (VM.on) vmState('thinking', TOOL_LABEL[ev.name]?.[1] ? tr(TOOL_LABEL[ev.name][1]) + '…' : tr('Je cherche…'));
@@ -814,7 +828,7 @@ function setMode(mode, { keep = false } = {}) {
   if (mode !== 'atelier') setWorkspace(null);
   if (mode === 'studio') window.Studio?.enter(); else if (was) window.Studio?.leave();
   window.IDE?.onMode(mode);
-  if (!keep) { S.conv = null; renderMessages(); }
+  if (!keep) { S.conv = null; rememberConv(); renderMessages(); }
   renderConvs();
   if (mode === 'atelier' && !S.ws) $('#input').placeholder = tr("Choisis d'abord un dossier de travail");
 }
@@ -1341,5 +1355,5 @@ window.addEventListener('seydam:lang', () => {
 // ── Démarrage ─────────────────────────────────────────────────────────────────
 hydrateIcons();
 speechSynthesis.onvoiceschanged = () => { if (currentTab === 'voice' && !$('#settings').hidden) renderTab(); };
-renderMessages(); loadConvs(); refreshStatus();
+renderMessages(); loadConvs(); refreshStatus(); restoreConv();
 setInterval(() => { if (!S.streaming) refreshStatus(); }, 8000);

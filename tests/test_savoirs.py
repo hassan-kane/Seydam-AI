@@ -311,6 +311,21 @@ def test_kit_export_preview_install_uninstall(home):
     assert knowledge.get_collection(rec2["items"]["collections"][0]) is None
 
 
+def test_kit_update_failure_keeps_previous_version(home, monkeypatch):
+    name, data = _make_kit(home)
+    rec = kitpkg.install(kitpkg.preview(data, "bob")["token"], {"accept": True}, "bob", "bob", False, False)
+    old_skill, old_coll = rec["items"]["skills"][0], rec["items"]["collections"][0]
+    real = skills.create
+    monkeypatch.setattr(skills, "create", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("disque plein")))
+    with pytest.raises(RuntimeError):
+        kitpkg.install(kitpkg.preview(data, "bob")["token"], {"accept": True}, "bob", "bob", False, False)
+    monkeypatch.setattr(skills, "create", real)
+    # l'échec de la mise à jour ne fait rien perdre : l'ancienne version est toujours là, sans doublon
+    assert [i["id"] for i in kitpkg.installed()] == ["perso.kit-juridique"]
+    assert skills.get(old_skill) and knowledge.get_collection(old_coll)
+    assert len([c for c in knowledge.load()["collections"].values() if c.get("kit") == "perso.kit-juridique"]) == 1
+
+
 def _rezip(data, change):
     src = zipfile.ZipFile(io.BytesIO(data))
     files = {i.filename: src.read(i.filename) for i in src.infolist()}

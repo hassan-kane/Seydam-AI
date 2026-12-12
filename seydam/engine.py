@@ -14,6 +14,7 @@ from pathlib import Path
 import httpx
 
 from .config import P
+from .loadmode import parse_help
 from .util import NO_WINDOW, download, find_file, get_json, info, run, spawn, step, warn
 
 EXE = ".exe" if sys.platform == "win32" else ""
@@ -109,7 +110,8 @@ def use_engine_dir(d: Path, spec: dict | None = None) -> dict:
     devices = [l.strip() for l in (dout + derr).splitlines() if re.match(r"^\s*\w+\d+:", l)]
     return {"dir": str(d), "binDir": str(bin_dir), "server": str(server), "build": spec.get("build", "local"),
             "backend": spec.get("backend", "local"), "cuda": spec.get("cuda"), "flags": flags,
-            "flashTakesValue": bool(re.search(r"flash-attn[^\n]*(on\|off|auto)", text, re.I)), "devices": devices}
+            "flashTakesValue": bool(re.search(r"flash-attn[^\n]*(on\|off|auto)", text, re.I)), "devices": devices,
+            "loadModes": parse_help(text)}
 
 
 def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[str]:
@@ -133,10 +135,11 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
     if plan.get("lazy") and has("--lazy-mode"):
         # table « engram » (Qwen4, DeepSeek) : laissée sur le SSD et lue à la demande, au lieu d'occuper RAM et VRAM
         a += ["--load-mode", "mmap", "--lazy-mode", "on", "--override-tensor", f"{plan['lazy']}=CPU"]
-    elif engine.get("wsl") and has("--load-mode"):
-        # Sous WSL, la lecture classique passe par le cache de pages et plafonne vers 200 Mo/s ; la lecture directe (O_DIRECT)
-        # atteint ~1,5 Go/s : Qwen3-Coder 30B charge en ~23 s au lieu de ~100 s, et génère aussi vite (mesuré).
-        a += ["--load-mode", plan.get("loadMode") or "dio"]
+    else:
+        # mode de lecture du fichier choisi par mesure sur cette machine et ce disque (voir loadmode.py) ; sans mesure :
+        # réglage par défaut du moteur
+        from .loadmode import args as load_args
+        a += load_args(engine, plan.get("loadMode"))
     # décodage spéculatif mesuré par `seydam tune` (MTP intégré au modèle, n-grammes du contexte pour le code)
     spec = plan.get("spec") or []
     if spec and all(has(x) for x in spec if x.startswith("--")):
@@ -152,7 +155,7 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
 # emprunte la mémoire du PC au lieu d'échouer. Bien plus lent (bus PCIe) que le découpage calculé par l'optimiseur :
 # filet de sécurité seulement, jamais le réglage par défaut.
 UNIFIED_ENV = {"GGML_CUDA_ENABLE_UNIFIED_MEMORY": "1"}
-OOM_RE = re.compile(r"out of memory|cudaMalloc failed|failed to allocate|unable to allocate|alloc_buffer.*fail|"
+OOM_RE = re.compile(r"out of memory|cudaMalloc failed|failed to allocate|unable to allocate|alloc_buffer.*fail|ErrorOutOfDeviceMemory|"
                     r"not enough memory|insufficient memory|CUDA error: out", re.I)
 
 
@@ -219,10 +222,6 @@ def last_error(log_file: Path) -> str:
         return " | ".join([l for l in lines if re.search(r"error|failed|out of memory|unable|cannot", l, re.I)][-3:])
     except OSError:
         return ""
-
-
-def is_oom(msg: str) -> bool:
-    return bool(re.search(r"out of memory|cudaMalloc|failed to allocate|ErrorOutOfDeviceMemory|unable to allocate", msg or "", re.I))
 
 
 def setup_engine(hw: dict, backend: str, engine_dir: str | None = None, on_progress=None) -> dict:

@@ -26,10 +26,10 @@
   async function post(url, body) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.detail || r.statusText);
+    if (!r.ok) throw new Error((d.code && window.I18N && I18N.err(d.msgCode || d.code, d.vars, d.detail)) || d.detail || r.statusText);
     return d;
   }
-  const friendly = (e) => e?.name === 'NotAllowedError' ? 'Opération annulée ou délai dépassé.' : e?.name === 'InvalidStateError' ? 'Cet appareil est déjà enrôlé.' : (e?.message || String(e));
+  const friendly = (e) => e?.name === 'NotAllowedError' ? tr('Opération annulée ou délai dépassé.') : e?.name === 'InvalidStateError' ? tr('Cet appareil est déjà enrôlé.') : (e?.message || String(e));
   async function register(name) {
     const opts = await post('/api/auth/passkey/register/options');
     let cred; try { cred = await navigator.credentials.create({ publicKey: creationOptions(opts) }); } catch (e) { throw new Error(friendly(e)); }

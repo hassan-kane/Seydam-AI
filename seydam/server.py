@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, profile, router, scheduler, store, studio, workspace
+from . import agent, auth, auth_web, config, errors, profile, router, scheduler, store, studio, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -113,6 +113,7 @@ JOBS: dict[str, dict] = {}
 def job(kind: str, label: str, fn) -> dict:
     """Tâche longue (téléchargement, optimisation…) suivie par l'interface."""
     j = {"id": uuid.uuid4().hex[:8], "kind": kind, "label": label, "status": "running", "done": 0, "total": 0, "speed": 0, "file": "", "error": None, "started": time.time()}
+    j["labelCode"], j["labelVars"] = errors.classify(label)  # traduction du libellé par l'interface
     JOBS[j["id"]] = j
 
     def progress(p):
@@ -216,13 +217,14 @@ def favicon():
 
 @app.get("/ui/{folder}/{name}")
 def ui_asset(folder: str, name: str):
-    """Ressources de l'interface rangées dans un sous-dossier : charte (brand) et polices locales (fonts)."""
-    if folder not in ("brand", "fonts"):
+    """Ressources de l'interface rangées dans un sous-dossier : charte (brand), polices locales (fonts), traductions (locales)."""
+    if folder not in ("brand", "fonts", "locales"):
         raise HTTPException(404)
     f = (UI / folder / name).resolve()
     if f.parent != (UI / folder).resolve() or not f.is_file():
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+    # traductions : revalidées à chaque chargement, pour qu'une mise à jour soit vue tout de suite
+    return FileResponse(f, headers={"Cache-Control": "no-cache" if folder == "locales" else "max-age=86400"})
 
 
 @app.get("/ui/{name}")
@@ -250,7 +252,7 @@ def status():
     hw, eng, i = st.get("hardware") or {}, st.get("engine") or {}, RT.info
     p, m = i["plan"] or {}, i["model"] or {}
     return {
-        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
+        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj"))},
         "plan": p and {k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates")},
         "engine": {k: eng.get(k) for k in ("build", "backend", "cuda")},

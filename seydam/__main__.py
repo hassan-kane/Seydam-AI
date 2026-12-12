@@ -25,6 +25,7 @@ Seydam AI — assistant local, LLM open source optimisés pour ta machine
   seydam bench [taches]     banc d'essai de fiabilité (--model a,b pour choisir les modèles)
   seydam serve --lan        ouvre l'accès au réseau local (HTTPS et connexion obligatoires)
   seydam compte [nom]       liste les comptes, ou crée un lien de réinitialisation pour [nom]
+  seydam code [dossier]     assistant de code dans le terminal (-p "consigne" : mode non interactif ; --help)
 """
 
 
@@ -158,6 +159,10 @@ def setup(state: dict, a) -> None:
 
 
 def main(argv=None) -> None:
+    args = sys.argv[1:] if argv is None else list(argv)
+    if args[:1] == ["code"]:  # Seydam Code : ses propres options (voir seydam/codeterm.py)
+        from .codeterm import main as code_main
+        sys.exit(code_main(args[1:]))
     ap = argparse.ArgumentParser(prog="seydam", description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", nargs="?", default="help")
     ap.add_argument("arg", nargs="?")

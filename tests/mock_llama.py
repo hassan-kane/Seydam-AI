@@ -49,6 +49,15 @@ class H(BaseHTTPRequestHandler):
             args = {"path": "notes/hello.txt", "content": "Bonjour Seydam\n"}
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w1", "function": {"name": "write_file", "arguments": json.dumps(args)}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and ("lance la commande" in text.lower() or "installe les dépendances" in text.lower()) and "run_command" in tools:
+            cmd = "echo seydam-ok" if "lance la commande" in text.lower() else "pip install requests"
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "r1", "function": {"name": "run_command", "arguments": json.dumps({"command": cmd})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "quels outils" in text.lower():  # renvoie le résumé du projet reçu dans le prompt système
+            sysmsg = msgs[0]["content"] if msgs[0]["role"] == "system" else ""
+            part = sysmsg.split("## Projet", 1)[1][:600] if "## Projet" in sysmsg else "aucun résumé"
+            chunk(self.wfile, {"choices": [{"delta": {"content": "Projet :" + part}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and "excel" in text.lower() and "Classeur «" not in text and "run_python" in tools:
             code = "import pandas as pd\ndf = pd.DataFrame({'mois': ['jan', 'fev'], 'ventes': [10, 20]})\ndf.to_excel('ventes.xlsx', index=False)\n" \
                    "plt.plot(df.mois, df.ventes)\nprint(df.ventes.sum())"

@@ -387,10 +387,15 @@ def find_change(conv_id: str, change_id: str) -> dict | None:
     return None
 
 
-def needs_approval(name: str, policy: str) -> bool:
-    """policy : "ask" (lecture libre, le reste sur accord), "edits" (modifications libres, commandes sur accord), "all" (tout libre)."""
+def needs_approval(name: str, policy: str, args: dict | None = None) -> bool:
+    """policy : "ask" (lecture libre, le reste sur accord), "edits" (modifications libres, commandes sur accord), "all" (tout libre).
+    Une commande qui installe quelque chose (paquet, dépendance, outil) demande toujours l'accord, quel que soit le niveau."""
     if name in READ_TOOLS:
         return False
+    if name in EXEC_TOOLS and args:
+        from .project import installs
+        if installs(str(args.get("command") or "")):
+            return True
     if name in WRITE_TOOLS:
         return policy not in ("edits", "all")
     return policy != "all"

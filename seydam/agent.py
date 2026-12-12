@@ -297,6 +297,8 @@ REFUSED = ("L'utilisateur a REFUSÉ cette action. Ne la refais pas ; propose une
 UNATTENDED = ("Refusé : tâche programmée exécutée sans personne pour approuver ; cette action (écriture ou commande) n'a pas été autorisée "
               "pour cette tâche. Termine avec les outils de lecture et indique dans ta réponse ce qu'il faudrait faire.",
               {"summary": "non autorisé (tâche programmée)", "refused": True})
+READONLY = ("Refusé : le dossier est ouvert en lecture seule. N'écris rien et ne lance aucune commande ; propose les modifications dans ta réponse.",
+            {"summary": "refusé (lecture seule)", "refused": True})
 
 
 
@@ -466,6 +468,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all", "readonly") else "ask"
         tools = tools + wsmod.TOOLS
         messages[0]["content"] += "\n\n" + wsmod.SYSTEM.format(root=ws.root)
+        from . import project  # langages, outils présents dans le PATH et commandes de test/build/lint du dossier
+        try:
+            messages[0]["content"] += await asyncio.to_thread(project.prompt, ws.root)
+        except OSError:
+            pass
+        if policy == "readonly" and not settings.get("unattended"):  # lecture seule choisie dans le terminal ou l'Atelier
+            tools = [t for t in tools if t["function"]["name"] not in wsmod.WRITE_TOOLS | wsmod.EXEC_TOOLS]
+            messages[0]["content"] += "\n\nLecture seule : tu peux lire et chercher, mais ni écrire ni exécuter de commande ; propose les modifications dans ta réponse."
         rounds = AGENT_ROUNDS
         max_tokens = max(max_tokens, 8192)
         yield {"type": "workspace", "path": str(ws.root), "policy": policy}
@@ -644,10 +654,10 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                     elif ws and name in WS_TOOLS:
                         from . import workspace as wsmod
                         if policy == "readonly" and name not in wsmod.READ_TOOLS:
+                            out, ev = UNATTENDED if settings.get("unattended") else READONLY
+                        elif settings.get("unattended") and wsmod.needs_approval(name, policy, args):
                             out, ev = UNATTENDED
-                        elif settings.get("unattended") and wsmod.needs_approval(name, policy):
-                            out, ev = UNATTENDED
-                        elif wsmod.needs_approval(name, policy):
+                        elif wsmod.needs_approval(name, policy, args):
                             import uuid
                             aid = uuid.uuid4().hex[:12]
                             PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}

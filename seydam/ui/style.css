@@ -1,4 +1,4 @@
-/* Seydam AI — interface aux couleurs de Seydam Group : orange #F5A623, bleu nuit #1B1A2E, bleu #1E88E5, blanc cassé #FAFAF5.
+/* Seydam AI — interface aux couleurs de Seydam Group : orange #F5A623, bleu nuit #1B1A2E, indigo #5B6CC4 (remplace le bleu ciel #1E88E5), blanc cassé #FAFAF5.
    Thème clair, sombre ou système. Texte posé sur l'orange : toujours bleu nuit (contraste 8,4:1). */
 @font-face { font-family: "Caveat"; src: url("/ui/fonts/Caveat.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: "Poppins"; src: url("/ui/fonts/Poppins-ExtraBold.woff2") format("woff2"); font-weight: 800; font-display: swap; }
@@ -34,12 +34,12 @@
   --accent-ink: #1B1A2E;
   --accent-soft: #FDF1DA;
   --accent-soft-2: #FBE3B3;
-  --accent-2: #1E88E5;
+  --accent-2: #33427E;
   --grad: linear-gradient(135deg, #F8B843 0%, #F5A623 55%, #EC9715 100%);
   --glow: rgba(245, 166, 35, .22);
   --accent-text: #9A5A00;
-  --link: #1565C0;
-  --ring: rgba(30, 136, 229, .35);
+  --link: #33427E;
+  --ring: rgba(91, 108, 196, .35);
   --user: #FCEFD6;
   --user-ink: #1B1A2E;
   --code-bg: #F3F2EA;
@@ -54,35 +54,35 @@
   /* coloration syntaxique */
   --t-kw: #8E24AA; --t-str: #2E7D32; --t-num: #A15C00; --t-com: #7E7D93; --t-fn: #1565C0; --t-lit: #A15C00; --t-type: #0D47A1; --t-attr: #9A3412; --t-tag: #C62828; --t-deco: #6A1B9A; --t-bi: #00838F; --t-var: #9A3412;
   /* graphiques : orange, bleu, bleu nuit, puis teintes complémentaires */
-  --c1: #F5A623; --c2: #1E88E5; --c3: #1B1A2E; --c4: #E5484D; --c5: #26A69A; --c6: #8E6CEF; --c7: #EC6FA0; --c8: #8E8DA3;
+  --c1: #F5A623; --c2: #5B6CC4; --c3: #1B1A2E; --c4: #E5484D; --c5: #26A69A; --c6: #8E6CEF; --c7: #EC6FA0; --c8: #8E8DA3;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1B1A2E; --side: #151426; --panel: #222137; --elev: #2A2940; --soft: #24233A; --hover: rgba(250, 250, 245, .06); --active: rgba(250, 250, 245, .1);
     --ink: #FAFAF5; --ink-2: #DCDBE8; --muted: #A3A2BC; --faint: #74739A; --line: #2F2E48; --line-2: #3B3A58;
-    --accent: #F5A623; --accent-hover: #F8B843; --accent-ink: #1B1A2E; --accent-soft: rgba(245, 166, 35, .14); --accent-soft-2: rgba(245, 166, 35, .26); --accent-text: #F7BE5C; --link: #64B5F6; --ring: rgba(30, 136, 229, .5);
-    --accent-2: #1E88E5; --grad: linear-gradient(135deg, #F8B843 0%, #F5A623 55%, #EC9715 100%); --glow: rgba(245, 166, 35, .2);
+    --accent: #F5A623; --accent-hover: #F8B843; --accent-ink: #1B1A2E; --accent-soft: rgba(245, 166, 35, .14); --accent-soft-2: rgba(245, 166, 35, .26); --accent-text: #F7BE5C; --link: #9DA9E6; --ring: rgba(157, 169, 230, .5);
+    --accent-2: #9DA9E6; --grad: linear-gradient(135deg, #F8B843 0%, #F5A623 55%, #EC9715 100%); --glow: rgba(245, 166, 35, .2);
     --user: #2C2B45; --user-ink: #FAFAF5; --code-bg: #141325; --code-head: #1F1E34; --code-ink: #E9E8F2;
     --danger: #FF6B6B; --danger-soft: rgba(255, 107, 107, .12); --ok: #66BB6A; --warn: #F6D58E;
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, .35); --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 8px rgba(0, 0, 0, .25);
     --shadow: 0 2px 6px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .4); --shadow-lg: 0 10px 30px rgba(0, 0, 0, .45), 0 30px 80px rgba(0, 0, 0, .55); --scrim: rgba(8, 8, 20, .6);
     --t-kw: #CE93D8; --t-str: #A5D6A7; --t-num: #F6C26A; --t-com: #7E7D9C; --t-fn: #64B5F6; --t-lit: #F6C26A; --t-type: #90CAF9; --t-attr: #FFAB91; --t-tag: #EF9A9A; --t-deco: #B39DDB; --t-bi: #80DEEA; --t-var: #FFCC80;
-    --c1: #F5A623; --c2: #42A5F5; --c3: #F6D58E; --c4: #FF6B6B; --c5: #4DD0E1; --c6: #B39DDB; --c7: #F48FB1; --c8: #9E9DB5;
+    --c1: #F5A623; --c2: #8E9BDB; --c3: #F6D58E; --c4: #FF6B6B; --c5: #4DD0E1; --c6: #B39DDB; --c7: #F48FB1; --c8: #9E9DB5;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #1B1A2E; --side: #151426; --panel: #222137; --elev: #2A2940; --soft: #24233A; --hover: rgba(250, 250, 245, .06); --active: rgba(250, 250, 245, .1);
     --ink: #FAFAF5; --ink-2: #DCDBE8; --muted: #A3A2BC; --faint: #74739A; --line: #2F2E48; --line-2: #3B3A58;
-    --accent: #F5A623; --accent-hover: #F8B843; --accent-ink: #1B1A2E; --accent-soft: rgba(245, 166, 35, .14); --accent-soft-2: rgba(245, 166, 35, .26); --accent-text: #F7BE5C; --link: #64B5F6; --ring: rgba(30, 136, 229, .5);
-    --accent-2: #1E88E5; --grad: linear-gradient(135deg, #F8B843 0%, #F5A623 55%, #EC9715 100%); --glow: rgba(245, 166, 35, .2);
+    --accent: #F5A623; --accent-hover: #F8B843; --accent-ink: #1B1A2E; --accent-soft: rgba(245, 166, 35, .14); --accent-soft-2: rgba(245, 166, 35, .26); --accent-text: #F7BE5C; --link: #9DA9E6; --ring: rgba(157, 169, 230, .5);
+    --accent-2: #9DA9E6; --grad: linear-gradient(135deg, #F8B843 0%, #F5A623 55%, #EC9715 100%); --glow: rgba(245, 166, 35, .2);
     --user: #2C2B45; --user-ink: #FAFAF5; --code-bg: #141325; --code-head: #1F1E34; --code-ink: #E9E8F2;
     --danger: #FF6B6B; --danger-soft: rgba(255, 107, 107, .12); --ok: #66BB6A; --warn: #F6D58E;
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, .35); --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 8px rgba(0, 0, 0, .25);
     --shadow: 0 2px 6px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .4); --shadow-lg: 0 10px 30px rgba(0, 0, 0, .45), 0 30px 80px rgba(0, 0, 0, .55); --scrim: rgba(8, 8, 20, .6);
     --t-kw: #CE93D8; --t-str: #A5D6A7; --t-num: #F6C26A; --t-com: #7E7D9C; --t-fn: #64B5F6; --t-lit: #F6C26A; --t-type: #90CAF9; --t-attr: #FFAB91; --t-tag: #EF9A9A; --t-deco: #B39DDB; --t-bi: #80DEEA; --t-var: #FFCC80;
-    --c1: #F5A623; --c2: #42A5F5; --c3: #F6D58E; --c4: #FF6B6B; --c5: #4DD0E1; --c6: #B39DDB; --c7: #F48FB1; --c8: #9E9DB5;
+    --c1: #F5A623; --c2: #8E9BDB; --c3: #F6D58E; --c4: #FF6B6B; --c5: #4DD0E1; --c6: #B39DDB; --c7: #F48FB1; --c8: #9E9DB5;
     color-scheme: dark;
 }
 
@@ -711,7 +711,7 @@ pre.diff .d-hunk { color: var(--t-kw); } pre.diff .d-file { color: var(--muted);
 .voice-mode { background: radial-gradient(70% 60% at 50% 35%, var(--glow), transparent 70%), var(--bg); }
 .orb i { background: radial-gradient(circle at 34% 28%, #FDE3B0 0%, #F8B843 28%, #F5A623 62%, #B86E00 100%) !important; }
 .orb i:nth-child(1) { opacity: .16; } .orb i:nth-child(2) { opacity: .28; }
-.orb i:nth-child(3) { box-shadow: 0 20px 60px rgba(245, 166, 35, .4), 0 0 0 2px rgba(30, 136, 229, .35), inset 0 -12px 30px rgba(27, 26, 46, .3), inset 0 10px 22px rgba(255,255,255,.3) !important; }
+.orb i:nth-child(3) { box-shadow: 0 20px 60px rgba(245, 166, 35, .4), 0 0 0 2px rgba(91, 108, 196, .35), inset 0 -12px 30px rgba(27, 26, 46, .3), inset 0 10px 22px rgba(255,255,255,.3) !important; }
 
 /* ── Modes Discussion / Atelier ── */
 .topbar { display: grid; grid-template-columns: 1fr auto 1fr; }
@@ -960,7 +960,7 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 .about-logo svg { width: 36px; height: 36px; }
 /* signature manuscrite « by Seydam Group » (Caveat), soulignée d'un trait bleu ondulé */
 .signature { font-family: "Caveat", "Segoe Script", cursive; font-weight: 600; font-size: 19px; line-height: 1.2; color: var(--accent-text);
-  text-decoration: underline wavy #1E88E5; text-decoration-thickness: 1.5px; text-underline-offset: 4px; letter-spacing: .01em; }
+  text-decoration: underline wavy #5B6CC4; text-decoration-thickness: 1.5px; text-underline-offset: 4px; letter-spacing: .01em; }
 :root[data-theme="dark"] .signature { color: #F6D58E; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signature { color: #F6D58E; } }
 .empty-sig { margin: -8px 0 14px; font-size: 21px; }

@@ -995,5 +995,85 @@
  "error.job.download": "Téléchargement de {name}",
  "error.job.tune": "Optimisation mesurée (rechargements successifs)",
  "error.job.embedder": "Modèle d'embeddings (330 Mo)",
- "error.job.voice": "Dictée locale (whisper.cpp)"
+ "error.job.voice": "Dictée locale (whisper.cpp)",
+ "Recherche dans l'encyclopédie": "Recherche dans l'encyclopédie",
+ "Compétences": "Compétences",
+ "Connaissances": "Connaissances",
+ "Kits": "Kits",
+ "{n} exemples": {
+  "one": "{n} exemple",
+  "other": "{n} exemples"
+ },
+ "{n} tests": {
+  "one": "{n} test",
+  "other": "{n} tests"
+ },
+ "{n} corrections": {
+  "one": "{n} correction",
+  "other": "{n} corrections"
+ },
+ "{n} sources": {
+  "one": "{n} source",
+  "other": "{n} sources"
+ },
+ "{n} articles": {
+  "one": "{n} article",
+  "other": "{n} articles"
+ },
+ "{n} compétences": {
+  "one": "{n} compétence",
+  "other": "{n} compétences"
+ },
+ "{n} collections": {
+  "one": "{n} collection",
+  "other": "{n} collections"
+ },
+ "{n} outils connectés": {
+  "one": "{n} outil connecté",
+  "other": "{n} outils connectés"
+ },
+ "{n} paquets": {
+  "one": "{n} paquet",
+  "other": "{n} paquets"
+ },
+ "Savoirs": "Savoirs",
+ "non évaluée": "non évaluée",
+ "{passed}/{total} tests réussis": "{passed}/{total} tests réussis",
+ "Un savoir-faire décrit : consignes, exemples, sources et outils autorisés. Appelle-la dans la discussion avec {mention} ; Seydam peut aussi la choisir d'office quand elle est clairement pertinente. Elle progresse par ses exemples, tes corrections et ses tests, sans réentraîner le modèle.": "Un savoir-faire décrit : consignes, exemples, sources et outils autorisés. Appelle-la dans la discussion avec {mention} ; Seydam peut aussi la choisir d'office quand elle est clairement pertinente. Elle progresse par ses exemples, tes corrections et ses tests, sans réentraîner le modèle.",
+ "Nouvelle compétence": "Nouvelle compétence",
+ "Aucune compétence pour l'instant": "Aucune compétence pour l'instant",
+ "Par exemple : « Rédacteur juridique » qui suit ton modèle de courrier, « Analyste » qui répond toujours avec un tableau, ou « Support » nourri de ta documentation produit.": "Par exemple : « Rédacteur juridique » qui suit ton modèle de courrier, « Analyste » qui répond toujours avec un tableau, ou « Support » nourri de ta documentation produit.",
+ "Supprimer la compétence « {name} » ? Ses consignes, exemples et tests seront effacés.": "Supprimer la compétence « {name} » ? Ses consignes, exemples et tests seront effacés.",
+ "choix automatique": "choix automatique",
+ "partagée": "partagée",
+ "Pas de description.": "Pas de description.",
+ "Ajoute d'abord des tests": "Ajoute d'abord des tests",
+ "Évaluer": "Évaluer",
+ "Dupliquer": "Dupliquer",
+ "Encyclopédie hors ligne": "Encyclopédie hors ligne",
+ "Paquets Kiwix (.zim) : Wikipédia, Wiktionnaire, médecine, Stack Exchange… Une fois téléchargés, ils se consultent sans Internet ; Seydam y cherche, lit les articles et les cite dans ses réponses (capacité « Encyclopédie »). Rien n'est téléchargé sans que tu le demandes.": "Paquets Kiwix (.zim) : Wikipédia, Wiktionnaire, médecine, Stack Exchange… Une fois téléchargés, ils se consultent sans Internet ; Seydam y cherche, lit les articles et les cite dans ses réponses (capacité « Encyclopédie »). Rien n'est téléchargé sans que tu le demandes.",
+ "Moteur de lecture :": "Moteur de lecture :",
+ "libzim (recherche plein texte)": "libzim (recherche plein texte)",
+ "lecteur intégré": "lecteur intégré",
+ "Chercher dans l'encyclopédie installée": "Chercher dans l'encyclopédie installée",
+ "Chercher": "Chercher",
+ "Aucun paquet installé.": "Aucun paquet installé.",
+ "Interroge library.kiwix.org": "Interroge library.kiwix.org",
+ "Actualiser tailles et dates": "Actualiser tailles et dates",
+ "Chercher dans toute la bibliothèque Kiwix": "Chercher dans toute la bibliothèque Kiwix",
+ "Télécharger": "Télécharger",
+ "Collections de documents": "Collections de documents",
+ "Regroupe des documents par thème (contrats, recettes, documentation d'un produit…) et relie-les à une compétence. Ils rejoignent ta bibliothèque ({files} · {link}) et restent privés sauf si tu les partages.": "Regroupe des documents par thème (contrats, recettes, documentation d'un produit…) et relie-les à une compétence. Ils rejoignent ta bibliothèque ({files} · {link}) et restent privés sauf si tu les partages.",
+ "réglages de la bibliothèque": "réglages de la bibliothèque",
+ "Nouvelle collection": "Nouvelle collection",
+ "Aucune collection.": "Aucune collection.",
+ "Kits installables": "Kits installables",
+ "Un kit (fichier {ext}) regroupe des compétences, des collections, des références de paquets d'encyclopédie, un réglage des capacités et des outils connectés. Tu vois tout son contenu avant de l'installer, et rien de ce qui exécute quelque chose n'est ajouté sans ton accord explicite.": "Un kit (fichier {ext}) regroupe des compétences, des collections, des références de paquets d'encyclopédie, un réglage des capacités et des outils connectés. Tu vois tout son contenu avant de l'installer, et rien de ce qui exécute quelque chose n'est ajouté sans ton accord explicite.",
+ "Importer un kit": "Importer un kit",
+ "Installés": "Installés",
+ "Aucun kit installé.": "Aucun kit installé.",
+ "Exporter un kit": "Exporter un kit",
+ "Partage tes compétences et collections avec d'autres utilisateurs de Seydam. Les secrets des outils connectés ne sont jamais exportés, ni ta bibliothèque personnelle ; les paquets .zim sont exportés comme références (téléchargées par celui qui installe).": "Partage tes compétences et collections avec d'autres utilisateurs de Seydam. Les secrets des outils connectés ne sont jamais exportés, ni ta bibliothèque personnelle ; les paquets .zim sont exportés comme références (téléchargées par celui qui installe).",
+ "non mesuré": "non mesuré",
+ "aucun modèle vision installé": "aucun modèle vision installé"
 }

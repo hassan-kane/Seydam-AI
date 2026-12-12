@@ -48,6 +48,15 @@ PLURALS = {
     "valable {n} jours": {"one": "valable {n} jour", "other": "valable {n} jours"},
     "{n} outils": {"one": "{n} outil", "other": "{n} outils"},
     "{n} serveurs importés": {"one": "{n} serveur importé", "other": "{n} serveurs importés"},
+    "{n} exemples": {"one": "{n} exemple", "other": "{n} exemples"},
+    "{n} tests": {"one": "{n} test", "other": "{n} tests"},
+    "{n} corrections": {"one": "{n} correction", "other": "{n} corrections"},
+    "{n} sources": {"one": "{n} source", "other": "{n} sources"},
+    "{n} articles": {"one": "{n} article", "other": "{n} articles"},
+    "{n} compétences": {"one": "{n} compétence", "other": "{n} compétences"},
+    "{n} collections": {"one": "{n} collection", "other": "{n} collections"},
+    "{n} outils connectés": {"one": "{n} outil connecté", "other": "{n} outils connectés"},
+    "{n} paquets": {"one": "{n} paquet", "other": "{n} paquets"},
     "{n} terminaux trouvés.": {"one": "{n} terminal trouvé.", "other": "{n} terminaux trouvés."},
 }
 
@@ -134,6 +143,7 @@ def server_strings() -> list[str]:
     out += [s for _, n, d in profile.TIERS for s in (n, d)] + [w[1] for w in profile.WORKS]
     out += ["mot de passe", "mot de passe + code", "clé d'accès", "inscription",   # moyen de connexion d'une session (auth_web)
             "conversation", "manuel"]                                           # origine d'un souvenir (kits/memory)
+    out += ["non mesuré", "aucun modèle vision installé"]                    # durées du profil machine (profile.human)
     return out
 
 

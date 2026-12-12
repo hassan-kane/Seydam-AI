@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   // langues livrées, avec leur nom dans leur propre langue
-  const LANGS = { fr: 'Français', en: 'English', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português' };
+  const LANGS = { fr: 'Français', en: 'English', de: 'Deutsch' };
   const SOURCE = 'fr', FALLBACK = 'en', KEY = 'seydam.lang';
   const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
   const cache = {};             // langue → catalogue (promesse puis objet)

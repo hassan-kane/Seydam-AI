@@ -153,6 +153,27 @@ schtasks /Create /TN "Seydam AI" /SC ONLOGON /RL LIMITED /TR "\"C:\chemin\vers\s
 - **Choix automatique du modèle** (menu des modèles) : quand plusieurs modèles sont installés, une image va au modèle vision, le code au modèle code et un problème difficile au modèle qui réfléchit.
 - **Modèles 2025 au catalogue** : gpt-oss 20B (OpenAI), Qwen3 30B-A3B Thinking et Instruct 2507, Qwen3 Coder 30B-A3B.
 
+## Langue de l'interface
+
+Réglages → Général → **Langue** : *Automatique (langue du système)* par défaut, ou français, anglais, allemand.
+En automatique, la première langue du navigateur disponible est prise, sinon l'anglais. Le choix est enregistré
+dans le navigateur et avec le compte (`/api/auth/prefs`), et s'applique tout de suite, sans recharger la page.
+Les pages de connexion et d'invitation suivent la langue du navigateur (ou le dernier choix fait dans ce navigateur).
+Le modèle répond dans la langue du message reçu ; si elle n'est pas claire, dans la langue de l'interface.
+
+Pour les développeurs :
+- `seydam/ui/i18n.js` est chargé en premier. Dans le code, `tr('Phrase française', { nom })` traduit (variables `{nom}`,
+  pluriels avec `{n}` via `Intl.PluralRules`) ; `nt('…')` marque un libellé de tableau traduit plus tard avec `tr(x)` ;
+  `I18N.date`, `I18N.number`, `I18N.size`, `I18N.ago` formatent selon la langue. Les textes fixes de `index.html` et
+  `login.html` sont traduits d'après leur texte français (zones `data-i18n-skip` exclues). Un changement de langue
+  émet l'évènement `seydam:lang`, sur lequel chaque module redessine ce qu'il affiche.
+- Catalogues : `seydam/ui/locales/<langue>.json`, la phrase française sert de clé (`fr.json` est la liste de référence).
+  `python tests/i18n_tool.py sync` ajoute les nouvelles phrases à `fr.json` ; `python tests/i18n_tool.py` donne la couverture.
+  `tests/test_i18n.py` vérifie que chaque langue livrée a toutes les clés et les mêmes `{variables}`.
+- Erreurs et statuts du serveur : `seydam/errors.py` reconnaît les messages connus et ajoute un `code` stable à la
+  réponse (clé `error.<code>` des catalogues) ; un message sans code reste affiché en français.
+- Ajouter une langue : copier `en.json` en `xx.json`, le traduire, ajouter `xx` à `LANGS` dans `i18n.js`.
+
 ## Tests
 
 ```powershell

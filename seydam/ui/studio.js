@@ -68,7 +68,7 @@
   function machineHTML(p) {
     if (!p) return `<div class="st-card"><p class="muted"><span class="spin"></span> ${tr('Analyse de ta machine…')}</p></div>`;
     const m = p.machine;
-    const works = p.works.map((w) => `<li class="w-${(VERDICT[w.verdict] || VERDICT.unknown)[0]}"><i></i><span>${esc(tr(w.label))}</span><b>${esc(w.time)}</b></li>`).join('');
+    const works = p.works.map((w) => `<li class="w-${(VERDICT[w.verdict] || VERDICT.unknown)[0]}"><i></i><span>${esc(tr(w.label))}</span><b>${esc(tr(w.time))}</b></li>`).join('');
     const roles = Object.entries({ general: tr('Discussion'), reasoning: tr('Réflexion'), code: tr('Code'), vision: tr('Images') })
       .map(([k, l]) => k === 'vision' && (!p.roles[k] || p.roles[k].fallback) ? `<span class="chip">${l} : <b>${tr('aucun modèle')}</b></span>`
         : p.roles[k] ? `<span class="chip">${l} : <b>${esc(p.roles[k].name)}</b>${p.roles[k].fallback ? ` <small>(${tr('polyvalent')})</small>` : ''}</span>` : '').join('');
@@ -220,7 +220,7 @@
     if (ST.tab === 'preview') {
       const url = ST.mock ? null : st.preview;
       B.innerHTML = `${pvBarHTML()}
-        <div class="pv-stage d-${ST.device}" id="pvStage">${url || ST.mock ? '<iframe id="pvFrame" title="${tr('Aperçu')}" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-popups"></iframe>'
+        <div class="pv-stage d-${ST.device}" id="pvStage">${url || ST.mock ? `<iframe id="pvFrame" title="${tr('Aperçu')}" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-popups"></iframe>`
           : `<div class="pv-empty">${icon('eye')}<p>${st.meta.stack?.preview === 'run' ? tr("Ce projet s'ouvre dans sa propre fenêtre : utilise l'onglet <b>Sortie</b> → Lancer.") : tr("L'aperçu apparaît dès qu'il y a quelque chose à montrer : maquettes (étape 4) ou page du projet.")}</p></div>`}</div>`;
       if (ST.mock) api('/api/studio/mockup', { json: { path: P(), file: ST.mock } }).then((r) => { const f = $('#pvFrame'); if (f) f.src = r.url; });
       else if (url) $('#pvFrame').src = url;

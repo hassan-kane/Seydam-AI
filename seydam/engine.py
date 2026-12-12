@@ -155,7 +155,7 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
 # emprunte la mémoire du PC au lieu d'échouer. Bien plus lent (bus PCIe) que le découpage calculé par l'optimiseur :
 # filet de sécurité seulement, jamais le réglage par défaut.
 UNIFIED_ENV = {"GGML_CUDA_ENABLE_UNIFIED_MEMORY": "1"}
-OOM_RE = re.compile(r"out of memory|cudaMalloc failed|failed to allocate|unable to allocate|alloc_buffer.*fail|"
+OOM_RE = re.compile(r"out of memory|cudaMalloc failed|failed to allocate|unable to allocate|alloc_buffer.*fail|ErrorOutOfDeviceMemory|"
                     r"not enough memory|insufficient memory|CUDA error: out", re.I)
 
 
@@ -222,10 +222,6 @@ def last_error(log_file: Path) -> str:
         return " | ".join([l for l in lines if re.search(r"error|failed|out of memory|unable|cannot", l, re.I)][-3:])
     except OSError:
         return ""
-
-
-def is_oom(msg: str) -> bool:
-    return bool(re.search(r"out of memory|cudaMalloc|failed to allocate|ErrorOutOfDeviceMemory|unable to allocate", msg or "", re.I))
 
 
 def setup_engine(hw: dict, backend: str, engine_dir: str | None = None, on_progress=None) -> dict:

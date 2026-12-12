@@ -90,6 +90,21 @@ class H(BaseHTTPRequestHandler):
         elif last["role"] == "user" and "cherche" in text.lower() and "web_search" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"content": '<tool_call>\n{"name": "web_search", "arguments": {"query": "HTTP/3 GOAWAY"}}\n</tool_call>'}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif "plan_taches" in tools and "[libre]" in text:
+            # Atelier libre : plan → écriture → vérification → plan terminé → résumé (étape déduite des résultats d'outils reçus)
+            i = max(k for k, m in enumerate(msgs) if m["role"] == "user")
+            n = sum(1 for m in msgs[i:] if m["role"] == "tool")
+            todo = [{"titre": "Écrire calc.py", "etat": "en_cours"}, {"titre": "Vérifier", "etat": "a_faire"}]
+            steps = [("plan_taches", {"taches": todo}), ("write_file", {"path": "calc.py", "content": "def add(a, b):\n    return a + b\n"}),
+                     ("run_command", {"command": "Get-Content calc.py" if os.name == "nt" else "cat calc.py"}),
+                     ("plan_taches", {"taches": [{**t, "etat": "fait"} for t in todo]})]
+            if n < len(steps):
+                name, a = steps[n]
+                chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": f"l{n}", "function": {"name": name, "arguments": json.dumps(a)}}]}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+            else:
+                chunk(self.wfile, {"choices": [{"delta": {"content": "Fait : calc.py créé et vérifié."}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         else:
             had_tool = last["role"] == "tool"
             sys_has_docs = "Passages de la bibliothèque" in text

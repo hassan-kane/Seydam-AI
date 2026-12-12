@@ -61,7 +61,8 @@
     ST.cur = null; renderConvs();
   }
   function mountChat() { const slot = $('#stChat'); if (slot && $('#chat').parentElement !== slot) slot.append($('#chat')); placeholder(); }
-  function placeholder() { if (S.mode === 'studio' && ST.cur) $('#input').placeholder = HINT[ST.cur.meta.step] || 'Écris à Seydam…'; }
+  const isFree = () => ST.cur?.meta?.mode === 'libre';  // « Libre » : on décrit et on itère, sans étapes imposées
+  function placeholder() { if (S.mode === 'studio' && ST.cur) $('#input').placeholder = isFree() ? 'Décris ce que tu veux, ou ce qu\'il faut changer…' : HINT[ST.cur.meta.step] || 'Écris à Seydam…'; }
 
   // ── accueil : ta machine + nouveau projet ──
   function machineHTML(p) {
@@ -90,7 +91,10 @@
     $('#studio').innerHTML = `<div class="st-home">
       <div class="st-hero"><div class="logo">${icon('code')}</div><div><h1>Studio</h1><p>De l'idée au logiciel fini, étape par étape : cadrage, cahier des charges, maquettes, technique, plan, construction et livraison. Le tout avec les modèles de ta machine.</p></div></div>
       <div class="st-cols">
-        <section class="st-card st-new"><div class="st-card-h">${icon('sparkles')}<div><h3>Nouveau projet</h3><small>Rien ne sera codé avant que le cahier des charges soit validé.</small></div></div>
+        <section class="st-card st-new"><div class="st-card-h">${icon('sparkles')}<div><h3>Nouveau projet</h3><small id="npModeTxt">Rien ne sera codé avant que le cahier des charges soit validé.</small></div></div>
+          <div class="fld"><span>Façon de travailler <small>(modifiable ensuite)</small></span><div class="np-modes" role="radiogroup">
+            <label class="np-mode"><input type="radio" name="npMode" value="projet" checked><span><b>${icon('flag')} Projet</b><small>Étapes guidées : brief, cahier des charges, maquettes, plan, livrables.</small></span></label>
+            <label class="np-mode"><input type="radio" name="npMode" value="libre"><span><b>${icon('chat')} Libre</b><small>Tu décris, Seydam construit tout de suite et vous itérez en discutant ; l'aperçu suit.</small></span></label></div></div>
           <label class="fld"><span>Dossier du projet</span><div class="row2"><input id="npPath" placeholder="ex. C:\\Users\\toi\\Projets\\mon-jeu (dossier vide de préférence)"><button type="button" class="btn" id="npPick">${icon('folder')} Choisir…</button></div></label>
           <label class="fld"><span>Nom</span><input id="npName" placeholder="ex. Fruit Ninja des montagnes"></label>
           <div class="fld"><span>Type de projet</span><div class="types">${Object.entries(TYPES).map(([k, l], i) => { const v = verdictOf(k);
@@ -118,10 +122,11 @@
     if (!idea) return toast('Décris ton idée en quelques phrases.', { error: true });
     const btn = $('#npCreate'); btn.disabled = true;
     try {
-      let st = await api('/api/studio/create', { json: { path, name: $('#npName').value.trim(), type: $('input[name=npType]:checked').value, level: $('#npLevel').value, idea } });
+      const mode = $('input[name=npMode]:checked')?.value || 'projet';
+      let st = await api('/api/studio/create', { json: { path, name: $('#npName').value.trim(), type: $('input[name=npType]:checked').value, level: $('#npLevel').value, idea, mode } });
       if ($('#npLang').value.trim()) st = await api('/api/studio/meta', { json: { path: st.path, fields: { preferred: $('#npLang').value.trim() } } });
       await openProject(st.path, { state: st, newConv: true });
-      kickoff(`Voici mon idée :\n\n${idea}`);
+      kickoff(mode === 'libre' ? `Voici ce que je veux :\n\n${idea}\n\nConstruis-en tout de suite une première version.` : `Voici mon idée :\n\n${idea}`);
     } catch (e) { toast(e.message, { error: true }); } finally { btn.disabled = false; }
   }
   async function openPath(path) {
@@ -161,6 +166,7 @@
   async function refresh() {
     if (!ST.cur) return;
     try { ST.cur = await api('/api/studio/open', { json: { path: P() } }); } catch { return; }
+    if (isFree() && ST.cur.preview && ST.tab === 'docs') ST.tab = 'preview';  // mode libre : l'aperçu apparaît dès la première page
     renderTop(); renderLeft(); if (ST.tab !== 'code') renderPanel(); placeholder();
   }
   function renderTop() {
@@ -171,11 +177,15 @@
       return `<li class="${cls}"><button type="button" data-step="${s.id}" title="${esc(s.goal)}${cls === 'done' || cls === 'review' ? ' — cliquer pour revenir à cette étape' : ''}"><i>${mark}</i><span>${esc(s.name)}</span></button></li>`;
     }).join('');
     const finished = cur === 'livraison' && m.done.includes('livraison');
+    const free = isFree();
+    const modeSw = `<div class="st-mode" role="radiogroup" aria-label="Façon de travailler">${[['projet', 'Projet', 'Étapes guidées : brief, cahier des charges, plan, livrables'], ['libre', 'Libre', 'On décrit et on itère en discutant, sans étapes imposées']]
+      .map(([k, l, d]) => `<button type="button" role="radio" aria-checked="${(m.mode || 'projet') === k}" class="${(m.mode || 'projet') === k ? 'on' : ''}" data-st-mode="${k}" title="${d}">${l}</button>`).join('')}</div>`;
     $('#stTop').innerHTML = `<button type="button" class="st-home-btn icon-btn" id="stHome" title="Tous les projets">${icon('folder')}</button>
       <div class="st-proj"><b>${esc(m.name)}</b><small>${esc(st.types[m.type] || m.type)} · ${esc(st.levels[m.level])}${m.stack?.language ? ' · ' + esc(m.stack.language) : ''}</small></div>
-      <ol class="st-steps">${items}</ol>
+      ${modeSw}
+      ${free ? '<span class="st-free-note">Mode libre : décris, Seydam modifie, l\'aperçu se met à jour au fil de l\'eau.</span>' : `<ol class="st-steps">${items}</ol>`}
       <div class="st-act">${st.estimate?.seconds ? `<span class="chip" title="Estimation sur ta machine, tâches restantes (${esc(st.estimate.model || '')})">${icon('clock')} ${esc(st.estimate.text)}</span>` : ''}
-        ${finished ? '<span class="chip ok">Projet livré</span>' : `<button type="button" class="btn primary" id="stValidate" title="Valide l'étape « ${esc(stepName(cur))} » et passe à la suivante">${icon('check')} Valider l'étape</button>`}</div>`;
+        ${free ? '' : finished ? '<span class="chip ok">Projet livré</span>' : `<button type="button" class="btn primary" id="stValidate" title="Valide l'étape « ${esc(stepName(cur))} » et passe à la suivante">${icon('check')} Valider l'étape</button>`}</div>`;
   }
   function renderLeft() {
     const st = ST.cur, tasks = st.tasks;
@@ -194,7 +204,7 @@
         <option value="ask" ${pol === 'ask' ? 'selected' : ''}>Demander avant chaque modification</option>
         <option value="edits" ${pol === 'edits' ? 'selected' : ''}>Modifications libres, commandes sur accord</option>
         <option value="all" ${pol === 'all' ? 'selected' : ''}>Tout autoriser</option></select>
-        <p class="fine">Avant la construction, Seydam ne peut écrire que les documents du projet.</p></section>`;
+        <p class="fine">${isFree() ? 'Mode libre : Seydam peut modifier tous les fichiers du projet (sauvegardes et points de restauration conservés).' : 'Avant la construction, Seydam ne peut écrire que les documents du projet.'}</p></section>`;
   }
 
   // ── panneau de droite ──
@@ -323,6 +333,15 @@
       try { ST.cur = await call('/api/studio/back', { step: id }); renderTop(); renderLeft(); renderPanel(); placeholder(); } catch (err) { toast(err.message, { error: true }); }
       return;
     }
+    if (t.dataset.stMode) {
+      const mode = t.dataset.stMode; if (mode === (ST.cur.meta.mode || 'projet') || S.streaming) return;
+      try {
+        ST.cur = await call('/api/studio/meta', { fields: { mode } });
+        renderTop(); renderLeft(); renderPanel(); placeholder(); if (!S.conv?.messages?.length) renderMessages();
+        toast(mode === 'libre' ? 'Mode libre : décris ce que tu veux, Seydam construit et l\'aperçu suit.' : `Mode projet : on reprend à l'étape « ${stepName(ST.cur.meta.step)} ».`);
+      } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
     if (t.dataset.task) return kickoff(`Réalise la tâche ${t.dataset.task} du plan.`);
     if (t.dataset.file) return openFile(t.dataset.file);
     if (t.id === 'stTreeRefresh') return loadTree();
@@ -351,6 +370,7 @@
     if (t.id === 'outFix') return fix('output');
   });
   document.addEventListener('change', (e) => {
+    if (e.target.name === 'npMode') $('#npModeTxt').textContent = e.target.value === 'libre' ? 'Pas d\'étapes imposées : Seydam construit dès ton premier message.' : 'Rien ne sera codé avant que le cahier des charges soit validé.';
     if (e.target.id === 'stPolicy') localStorage.setItem('seydam.studioPolicy.' + ST.cur.meta.id, e.target.value);
     if (e.target.id === 'pvMock') { ST.mock = e.target.value || null; renderPanel(); }
   });
@@ -384,6 +404,7 @@
     onTasks(ev) { toast(`Tâche ${ev.done.join(', ')} terminée${ev.checkpoint ? ' · point de restauration créé' : ''}.`); refresh(); },
     emptyHTML() {
       if (!ST.cur) return '';
+      if (isFree()) return `<div class="empty st-empty"><div class="logo">${icon('chat')}</div><h2>Mode libre</h2><p class="empty-sub">Décris ce que tu veux créer ou changer. Seydam construit tout de suite, l'aperçu se met à jour au fil de l'eau, et vous itérez en discutant.</p></div>`;
       const s = ST.cur.steps.find((x) => x.id === ST.cur.meta.step);
       return `<div class="empty st-empty"><div class="logo">${icon('code')}</div><h2>${esc(s.name)}</h2><p class="empty-sub">${esc(s.goal)}. ${ST.cur.meta.step === 'idee' ? 'Décris ton idée pour commencer.' : 'Écris à Seydam pour avancer.'}</p></div>`;
     },

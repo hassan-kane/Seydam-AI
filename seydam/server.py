@@ -135,6 +135,8 @@ app.include_router(_ide.router)
 auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
 from . import savoirs_web  # noqa: E402
 app.include_router(savoirs_web.router)  # connaissances, compétences, kits installables
+from . import atelier_web  # noqa: E402
+app.include_router(atelier_web.router)  # Atelier guidé / libre : mode par dossier, commandes « / », complétion « @ »
 
 
 @app.get("/")
@@ -283,7 +285,7 @@ def _prewarm_role(meta: dict | None) -> None:
         st = config.load()
         if not meta or not st.get("autoModel", True) or RT.info["status"] == "loading":
             return
-        role = next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
+        role = "code" if meta.get("mode") == "libre" else next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
         to, _ = router.choose("", False, st["models"], (RT.info["model"] or {}).get("id"), want=role,
                               speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
                               load_s={k: p.get("loadS") for k, p in st["plans"].items()})
@@ -485,7 +487,8 @@ def _studio_call(fn, *a):
 async def studio_create(req: Request):
     b = await req.json()
     try:
-        meta = await asyncio.to_thread(studio.create, b.get("path") or "", b.get("name") or "", b.get("type") or "autre", b.get("level") or "debutant", b.get("idea") or "")
+        meta = await asyncio.to_thread(studio.create, b.get("path") or "", b.get("name") or "", b.get("type") or "autre", b.get("level") or "debutant", b.get("idea") or "",
+                                   b.get("mode") or "projet")
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e)) from e
     root = workspace.validate_root(b["path"])
@@ -774,7 +777,7 @@ async def chat(req: Request):
             c["studio"] = smeta["id"]; store.save(c)
             smeta.setdefault("turns", {})[smeta["step"]] = smeta.get("turns", {}).get(smeta["step"], 0) + 1  # messages de l'utilisateur par étape
             studio.save(sroot, smeta)
-            studio_role = next(r for i, n, r, g in studio.STEPS if i == smeta["step"])
+            studio_role = "code" if smeta.get("mode") == "libre" else next(r for i, n, r, g in studio.STEPS if i == smeta["step"])
             tasks_before = {t["id"] for t in studio.parse_tasks(sroot) if t["done"]}
     # Choix automatique du modèle (image → vision, code → spécialiste, raisonnement difficile → modèle qui réfléchit)
     last = c["messages"][-1] if c["messages"][-1]["role"] == "user" else next((m for m in reversed(c["messages"]) if m["role"] == "user"), {})
@@ -842,6 +845,8 @@ async def chat(req: Request):
                     msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
                     if ev.get("change"):
                         msg["changes"].append(ev["change"])
+                    if ev.get("plan"):  # mode libre : dernière version de la liste de tâches
+                        msg["plan"] = ev["plan"]
                     msg["charts"] += ev.get("charts") or []
                     msg["outputs"] += ev.get("outputs") or []
                     msg["sources"] = msg["sources"] + [s for s in ev.get("sources") or [] if s["n"] not in {x["n"] for x in msg["sources"]}]

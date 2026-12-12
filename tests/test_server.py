@@ -226,6 +226,71 @@ def test_agent_mode_asks_before_writing_and_can_undo(srv, tmp_path):
     assert not (root / "notes" / "hello.txt").exists()
 
 
+
+def _ws_chat(b, content, root, conv=None, mode=None, policy="all"):
+    w = {"path": str(root), "policy": policy, **({"mode": mode} if mode else {})}
+    evs = []
+    with httpx.stream("POST", f"{b}/api/chat", json={"conversationId": conv, "content": content, "settings": {"workspace": w}}, timeout=60) as r:
+        assert r.status_code == 200
+        for line in r.iter_lines():
+            if line.startswith("data: "):
+                evs.append(json.loads(line[6:]))
+    return evs
+
+
+def test_atelier_mode_is_remembered_per_folder(srv, tmp_path):
+    b = srv["base"]
+    a, z = tmp_path / "dossier-a", tmp_path / "dossier-b"; a.mkdir(); z.mkdir()
+    assert httpx.post(f"{b}/api/atelier/mode", json={"path": str(a)}).json()["mode"] == "guide"
+    assert httpx.post(f"{b}/api/atelier/mode", json={"path": str(a), "mode": "libre"}).json()["mode"] == "libre"
+    assert httpx.post(f"{b}/api/atelier/mode", json={"path": str(a) + "/"}).json()["mode"] == "libre"  # même dossier
+    assert httpx.post(f"{b}/api/atelier/mode", json={"path": str(z)}).json()["mode"] == "guide"
+    assert httpx.post(f"{b}/api/atelier/mode", json={"path": str(a), "mode": "n'importe"}).status_code == 400
+    assert httpx.post(f"{b}/api/atelier/mode", json={"path": str(Path.home())}).status_code == 400
+    assert "libre" in (srv["home"] / "atelier-modes.json").read_text(encoding="utf-8")
+    cmds = [c["cmd"] for c in httpx.get(f"{b}/api/atelier/commands").json()["commands"]]
+    assert {"/plan", "/diff", "/annuler", "/tests", "/effacer"} <= set(cmds)
+
+
+def test_atelier_free_mode_plans_writes_checks_and_summarizes(srv, tmp_path):
+    b = srv["base"]
+    root = tmp_path / "libre"; root.mkdir()
+    httpx.post(f"{b}/api/atelier/mode", json={"path": str(root), "mode": "libre"})
+    evs = _ws_chat(b, "[libre] ajoute une fonction add", root)  # mode lu côté serveur (mémorisé pour le dossier)
+    assert of(evs, "workspace")[0]["mode"] == "libre" and not of(evs, "approval")
+    ends = of(evs, "tool_end")
+    assert [e["name"] for e in ends] == ["plan_taches", "write_file", "run_command", "plan_taches"]
+    assert ends[0]["plan"][0] == {"title": "Écrire calc.py", "status": "doing"} and all(t["status"] == "done" for t in ends[-1]["plan"])
+    assert "return a + b" in ends[2]["stdout"] and ends[2]["exitCode"] == 0
+    assert (root / "calc.py").exists()
+    cid = of(evs, "conversation")[0]["id"]
+    last = httpx.get(f"{b}/api/conversations/{cid}").json()["messages"][-1]
+    assert "calc.py créé et vérifié" in last["content"] and last["plan"][-1]["status"] == "done"
+    # /diff puis /annuler : la dernière modification de la conversation est défaite
+    d = httpx.post(f"{b}/api/atelier/diff", json={"conversationId": cid}).json()
+    assert d["active"] == 1 and "+def add(a, b):" in d["changes"][0]["diff"]
+    u = httpx.post(f"{b}/api/atelier/undo-last", json={"conversationId": cid}).json()
+    assert u["ok"] and u["change"]["path"] == "calc.py" and not (root / "calc.py").exists()
+    assert httpx.post(f"{b}/api/atelier/undo-last", json={"conversationId": cid}).status_code == 404
+    # le mode guidé (forcé par l'interface) n'a pas l'outil de plan : le faux moteur répond simplement
+    evs = _ws_chat(b, "[libre] encore", root, mode="guide")
+    assert of(evs, "workspace")[0]["mode"] == "guide" and not of(evs, "tool_end")
+
+
+def test_atelier_bang_command_and_at_file(srv, tmp_path):
+    b = srv["base"]
+    root = tmp_path / "bang"; root.mkdir()
+    (root / "lisez-moi.txt").write_text("contenu secret 42\n", encoding="utf-8")
+    evs = _ws_chat(b, "!echo bonjour-atelier", root, policy="ask")  # tapée par l'utilisateur : pas d'accord demandé, pas de modèle
+    assert not of(evs, "approval") and of(evs, "tool_end")[0]["exitCode"] == 0
+    assert "bonjour-atelier" in "".join(e["text"] for e in of(evs, "delta"))
+    files = httpx.post(f"{b}/api/atelier/files", json={"path": str(root), "q": "lis"}).json()["files"]
+    assert files == ["lisez-moi.txt"]
+    # « @fichier » : le contenu est joint au message envoyé au modèle (le faux moteur renvoie ce qu'il a lu)
+    evs = _ws_chat(b, "Lis @lisez-moi.txt [Document joint", root)
+    assert "contenu secret 42" in "".join(e["text"] for e in of(evs, "delta"))
+
+
 def _upload(base, name, data):
     return httpx.post(f"{base}/api/upload", files={"file": (name, data)}, timeout=30)
 

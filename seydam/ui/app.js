@@ -272,7 +272,8 @@ const TOOL_LABEL = { research_plan: ['sparkles', 'Plan de recherche'], research_
   make_chart: ['chart', 'Graphique'], remember: ['database', 'Mémorisation'],
   list_files: ['folder', 'Exploration du dossier'], read_file: ['file', 'Lecture'], search_files: ['book', 'Recherche dans le dossier'],
   write_file: ['pencil', 'Écriture'], edit_file: ['pencil', 'Modification'], move_path: ['folder', 'Déplacement'],
-  delete_path: ['trash', 'Mise à la corbeille'], run_command: ['terminal', 'Commande'], create_document: ['word', 'Création de document'] };
+  delete_path: ['trash', 'Mise à la corbeille'], run_command: ['terminal', 'Commande'], create_document: ['word', 'Création de document'],
+  plan_taches: ['steps', 'Liste de tâches'] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
 const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
@@ -296,11 +297,13 @@ function toolHTML(t) {
   if (t.command) body += sec('Commande', R.highlight(t.command, 'shell'));
   if (t.stdout) body += sec('Sortie', esc(t.stdout));
   if (t.stderr) body += sec('Erreurs', esc(t.stderr), 'err');
+  if (t.change?.diff) body += sec('Diff', diffHTML(t.change.diff), 'diff');
   return `<details class="tool${t.running ? ' running' : ''}${t.stderr ? ' has-err' : ''}"><summary><span class="t-ic">${mark}</span>`
     + `<span class="t-label"><b>${label}</b>${arg}${t.summary ? `<span class="t-sum">${esc(t.summary)}</span>` : ''}</span>${CHEV()}</summary>`
     + `<div class="tool-body">${body || '<small class="muted">Aucun détail.</small>'}</div></details>`;
 }
 function stepsHTML(tools, live) {
+  if (window.Atelier?.compact()) return Atelier.stepsHTML(tools, live, toolHTML);  // mode libre : actions à plat, compactes
   if (!tools.length) return '';
   if (tools.length === 1) return `<div class="steps">${toolHTML(tools[0])}</div>`;
   const run = tools.find((t) => t.running);
@@ -340,7 +343,8 @@ function assistantHTML(m, idx, live = false) {
     ${idx === S.conv?.messages.length - 1 ? `<button class="icon-btn" data-a="regen" title="Régénérer">${icon('refresh')}</button>` : ''}
     ${m.stats?.tps ? `<span class="stats">${m.stats.tps} tok/s</span>` : ''}${corrected ? '<span class="tag">corrigée par toi</span>' : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
-  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${tools}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
+  const plan = window.Atelier?.planHTML(m, live) || '';
+  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
 }
 // ── Mode agent : accords et modifications ─────────────────────────────────────
 function diffHTML(d) {
@@ -388,6 +392,7 @@ function rememberFolder(ws) {
   localStorage.setItem('seydam.folders', JSON.stringify(list));
 }
 function atelierHome() {
+  if (S.ws?.mode === 'libre' && window.Atelier) return Atelier.homeHTML(S.ws);
   const ws = S.ws, recent = recentFolders().filter((f) => f.path !== ws?.path);
   const head = `<div class="logo atelier-logo">${icon('hammer')}</div>`;
   if (!ws) return `<div class="empty atelier">${head}<h2>Atelier</h2>
@@ -414,6 +419,7 @@ function greeting() { const h = new Date().getHours(); return h < 5 || h >= 18 ?
 function renderMessages(scroll = true) {
   const box = $('#messages');
   const empty = !S.conv || !S.conv.messages.length;
+  window.Atelier?.sync();
   $('#chat').classList.toggle('is-empty', empty);
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
@@ -504,6 +510,7 @@ function editAnswer(i) {
 async function send({ regenerate = false } = {}) {
   if (S.streaming) { S.streaming.abort(); return; }
   const content = $('#input').value.trim();
+  if (!regenerate && S.mode === 'atelier' && window.Atelier && await Atelier.intercept(content)) return;  // /diff, /annuler, /effacer, /aide
   if (!regenerate && !content && !S.pending.length) return;
   if (S.pending.some((a) => a.loading)) return toast('Envoi des fichiers en cours…');
   if (S.status?.status === 'error') return toast('Le modèle n\'a pas pu démarrer : ' + (S.status.error || 'voir Réglages'), { error: true });
@@ -530,7 +537,7 @@ async function send({ regenerate = false } = {}) {
     const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
       body: JSON.stringify({ conversationId: S.conv.id, content, attachments, regenerate,
         settings: { temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio',
-          workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy } : { path: null } } }) });
+          workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } }) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
@@ -560,7 +567,8 @@ async function send({ regenerate = false } = {}) {
           case 'sources': m.sources = ev.sources; break;
           case 'tool_end': {
             const t = m.tools.find((x) => x.running && x.name === ev.name) || {};
-            Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command });
+            Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change });
+            if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
             if (ev.change) m.changes.push(ev.change);
             if (S.mode === 'studio' && (ev.change || ev.studio)) Studio.onChange(ev.change);
             if (ev.charts) m.charts.push(...ev.charts);
@@ -757,6 +765,7 @@ function setWorkspace(ws) {
   $('#wsLabel').textContent = ws ? ws.name : 'Dossier';
   b.title = ws ? `Mode agent dans ${ws.path}` : 'Mode agent : Seydam travaille dans un dossier de ton choix';
   window.IDE?.onWorkspace(ws);
+  window.Atelier?.onWorkspace(ws);
   $('#input').placeholder = ws ? `Que dois-je faire dans « ${ws.name} » ?` : S.mode === 'atelier' ? 'Choisis d\'abord un dossier de travail' : (S.deep ? 'Quel sujet veux-tu explorer en profondeur ?' : 'Pose ta question à Seydam AI');
 }
 function renderWsMenu() {

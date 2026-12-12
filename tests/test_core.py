@@ -220,9 +220,11 @@ def test_wsl_engine_loads_experts_in_ram():
     from seydam.engine import server_args
     eng = {"flags": ["--load-mode", "--n-cpu-moe", "--fit"], "wsl": {"distro": "U", "bin": "/b"}}
     plan = {"ctx": 8192, "ngl": 999, "threads": 8, "batch": 2048, "ubatch": 512, "model": {"id": "m"}, "nCpuMoe": 20}
-    a = server_args(eng, plan, "m.gguf", 1)
-    assert a[a.index("--load-mode") + 1] == "dio"
-    assert "--load-mode" not in server_args({**eng, "wsl": None}, plan, "m.gguf", 1)
+    # mode de lecture : celui que la mesure du disque a retenu (loadmode.py), sinon le réglage par défaut du moteur
+    assert "--load-mode" not in server_args(eng, plan, "m.gguf", 1)
+    a = server_args(eng, {**plan, "loadMode": "dio"}, "m.gguf", 1)
+    assert a[a.index("--load-mode") + 1] == "dio" and a[a.index("--n-cpu-moe") + 1] == "20"
+    assert "--load-mode" not in server_args({**eng, "flags": ["--n-cpu-moe"]}, {**plan, "loadMode": "dio"}, "m.gguf", 1)
 
 
 # ── Mode agent : dossier de travail ──

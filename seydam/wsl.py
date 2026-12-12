@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 
+from .loadmode import parse_help
 from .util import NO_WINDOW
 
 DEFAULT_DISTROS = ("Ubuntu-24.04", "Ubuntu-22.04", "Ubuntu", "Debian")
@@ -62,6 +63,11 @@ def linux_path(p: str) -> str:
     return f"/mnt/{m[1].lower()}/{m[2].replace(chr(92), '/')}" if m else p
 
 
+def on_windows_drive(lp: str) -> bool:
+    """Vrai si le chemin Linux pointe sur un lecteur Windows (/mnt/c/…), lu lentement depuis WSL."""
+    return bool(re.match(r"^/mnt/[a-z]/", lp or ""))
+
+
 def bash(d: str, script: str, *args: str, timeout: int = 600, root: bool = False) -> tuple[bool, str]:
     r = _wsl(["-d", d, "--", "bash", "-s", "--", *args], timeout=timeout, user="root" if root else None, stdin=script)
     return r.returncode == 0, (r.stdout + r.stderr).decode("utf-8", "replace")
@@ -72,8 +78,31 @@ def has_gpu(d: str) -> bool:
     return ok and "GPU" in out
 
 
-def install_engine(build: str, cuda: str = "13.5") -> dict:
-    """Moteur Linux officiel de llama.cpp (même build que sous Windows) + bibliothèque OpenMP."""
+def resolve_linux_build(hw: dict | None = None, build: str | None = None) -> tuple[str, str]:
+    """(build, version CUDA) du moteur Linux officiel à installer : la publication demandée (ou la plus récente qui
+    convient), et la plus haute version CUDA publiée que le pilote de la carte accepte. Rien n'est fixé d'avance."""
+    from .engine import RELEASES
+    from .util import get_json
+    gpu = next((g for g in (hw or {}).get("gpus", []) if g.get("vendor") == "nvidia"), None)
+    max_major = int(float(gpu["cudaVersion"])) if gpu and gpu.get("cudaVersion") else 99
+    for rel in get_json(RELEASES):
+        tag = rel["tag_name"]
+        if build and tag != build:
+            continue
+        names = {a["name"] for a in rel.get("assets") or []}
+        vers = sorted({(int(m[1]), int(m[2])) for n in names
+                       if (m := re.match(rf"^llama-{re.escape(tag)}-bin-ubuntu-cuda-(\d+)\.(\d+)-x64\.tar\.gz$", n))
+                       and f"cudart-llama-{tag}-bin-ubuntu-cuda-{m[1]}.{m[2]}-x64.tar.gz" in names}, reverse=True)
+        vers = [v for v in vers if v[0] <= max_major]
+        if vers:
+            return tag, f"{vers[0][0]}.{vers[0][1]}"
+    if build:
+        return resolve_linux_build(hw)  # la publication du moteur Windows n'existe pas en Linux CUDA : la plus récente
+    raise RuntimeError("Aucun moteur llama.cpp Linux CUDA compatible trouvé pour WSL.")
+
+
+def install_engine(build: str, cuda: str) -> dict:
+    """Moteur Linux officiel de llama.cpp + bibliothèque OpenMP."""
     d = distro()
     if not d:
         raise RuntimeError("WSL n'est pas installé (wsl --install -d Ubuntu-24.04).")
@@ -102,7 +131,7 @@ def describe(d: str, bin_dir: str, build: str, cuda: str | None) -> dict:
         raise RuntimeError("Le moteur WSL ne voit pas la carte graphique (runtime CUDA absent ou pilote NVIDIA trop ancien).")
     return {"dir": bin_dir, "binDir": bin_dir, "server": "wsl.exe", "build": build, "backend": "cuda", "cuda": cuda, "flags": flags,
             "flashTakesValue": bool(re.search(r"flash-attn[^\n]*(on\|off|auto)", text, re.I)), "devices": devices,
-            "wsl": {"distro": d, "bin": bin_dir}}
+            "loadModes": parse_help(text), "wsl": {"distro": d, "bin": bin_dir}}
 
 
 MODELS = "~/seydam-models"
@@ -119,7 +148,7 @@ echo "SEYDAM_MODELS=$HOME/seydam-models"
 def sync_models(engine: dict, paths: list[str]) -> str:
     """Copie (une fois) les modèles sur le disque Linux : lus via /mnt/c, ils chargent ~20× plus lentement
     et la génération perd la moitié de sa vitesse."""
-    paths = [p for p in paths if p and not linux_path(p).startswith("/home/")]  # déjà sur le disque Linux : rien à copier
+    paths = [p for p in paths if p and on_windows_drive(linux_path(p))]  # déjà sur le disque Linux : rien à copier
     if not paths:
         return ""
     ok, out = bash(engine["wsl"]["distro"], SYNC, *[linux_path(p) for p in paths], timeout=3600)
@@ -133,7 +162,7 @@ def command(engine: dict, args: list[str], models_dir: str | None = None, env: d
     conv, out = {"--model", "--mmproj", "-m", "--lora", "--model-draft"}, []
     for i, a in enumerate(args):
         if i and args[i - 1] in conv:
-            a = linux_path(a) if (not models_dir or linux_path(a).startswith("/home/")) else f"{models_dir}/{re.split(r'[\\\\/]', a)[-1]}"
+            a = linux_path(a) if (not models_dir or not on_windows_drive(linux_path(a))) else f"{models_dir}/{re.split(r'[\\\\/]', a)[-1]}"
         out.append(a)
     w = engine["wsl"]
     return ["wsl.exe", "-d", w["distro"], "--exec", "env",  # --exec : pas de shell intermédiaire qui réinterpréterait les arguments
@@ -164,6 +193,8 @@ def ensure_engine(state: dict) -> bool:
         new = describe(saved["wsl"]["distro"], saved["wsl"]["bin"], saved["build"], saved.get("cuda")) if saved else None
     except RuntimeError:
         new = None
-    new = new or install_engine(eng.get("build") or "b13146", eng.get("cuda") or "13.5")
+    if not new:
+        build, cuda = resolve_linux_build(state.get("hardware"), eng.get("build") if eng.get("build") not in (None, "local") else None)
+        new = install_engine(build, cuda)
     state["engineWindows"], state["engine"], state["engineWsl"] = eng, new, new
     return True

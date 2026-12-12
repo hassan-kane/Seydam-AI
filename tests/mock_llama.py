@@ -24,6 +24,32 @@ def chunk(w, obj):
     w.write(f"data: {json.dumps(obj)}\n\n".encode()); w.flush()
 
 
+def design_reply(prompt):
+    if "ERREUR DE FORMAT" not in prompt and "cassé" in prompt:
+        return "Désolé, voici une idée sans aucun JSON."
+    if "logo en svg" in prompt.lower():
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><rect width="800" height="800" fill="#fbf6ea"/>' \
+               '<circle cx="400" cy="340" r="180" fill="#f5a623"/><text x="400" y="640" font-size="72" font-weight="700" text-anchor="middle" fill="#1b1a2e">Fournil</text></svg>'
+    m = re.search(r"```json\n(.*?)\n```", prompt, re.S)
+    if m and "Consigne de retouche" in prompt:  # retouche : textes en gras (sélection) ou espacement augmenté (toile)
+        data = json.loads(m.group(1))
+        for n in data.get("nodes", []):
+            if n.get("type") == "text":
+                n["fontWeight"] = 700
+        for f in data.get("frames", []):
+            for n in f["children"]:
+                n["y"] = round(n["y"] * 1.1, 2)
+        return json.dumps({"message": "Retouche faite.", **data})
+    title = re.search(r"Crée un design : (.*)", prompt)
+    return json.dumps({"message": "Voici une première proposition.", "frames": [{"name": "Accueil", "w": 1440, "h": 1024, "fill": "#fbf6ea", "children": [
+        {"type": "rect", "name": "Bandeau", "x": 0, "y": 0, "w": 1440, "h": 560, "fill": "#f5a623"},
+        {"type": "text", "name": "Titre", "x": 120, "y": 160, "w": 760, "text": (title[1] if title else "Design")[:60], "fontSize": 64, "fontWeight": 800},
+        {"type": "rect", "name": "Bouton principal", "x": 120, "y": 420, "w": 240, "h": 56, "fill": "#1b1a2e", "radius": 28},
+        {"type": "text", "x": 120, "y": 436, "w": 240, "text": "Commander", "fontSize": 18, "fill": "#ffffff", "align": "center"},
+        {"type": "image", "x": 900, "y": 100, "w": 420, "h": 360, "alt": "Pains", "radius": 24},
+        {"type": "icon", "icon": "wheat", "x": 120, "y": 680, "w": 40, "h": 40}]}]})
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -39,6 +65,8 @@ class H(BaseHTTPRequestHandler):
             prompt = last["content"] if isinstance(last["content"], str) else ""
             # juge des tests de compétence : OUI si la réponse évaluée contient un tableau
             content = ("OUI" if "| a | b |" in prompt else "NON") if "Réponds uniquement OUI ou NON" in prompt else "Titre de test"
+            if "moteur de design de Seydam" in (msgs[0].get("content") or ""):  # espace Design : toile JSON, SVG, sortie cassée
+                content = design_reply(prompt)
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
             self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())
             return

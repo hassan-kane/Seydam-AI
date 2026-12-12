@@ -58,6 +58,9 @@ PLURALS = {
     "{n} outils connectés": {"one": "{n} outil connecté", "other": "{n} outils connectés"},
     "{n} paquets": {"one": "{n} paquet", "other": "{n} paquets"},
     "{n} terminaux trouvés.": {"one": "{n} terminal trouvé.", "other": "{n} terminaux trouvés."},
+    "{n} cadres": {"one": "{n} cadre", "other": "{n} cadres"},
+    "{n} éléments": {"one": "{n} élément", "other": "{n} éléments"},
+    "Page importée : {n} éléments modifiables.": {"one": "Page importée : {n} élément modifiable.", "other": "Page importée : {n} éléments modifiables."},
 }
 
 

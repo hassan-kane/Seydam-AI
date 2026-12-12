@@ -1,0 +1,396 @@
+"""Routes de l'espace Design du Studio (voir design.py).
+
+Stockage dans le projet : design/<nom>.design.json (document de toile, versionné par Git avec le projet),
+historique des versions dans .seydam/design/<nom>/ (géré par Seydam, jamais par le modèle).
+Garde-fous : dossier validé par workspace.validate_root, droits du projet (auth_web.check_project),
+chemins confinés au projet, documents toujours validés par le schéma avant écriture.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+
+from . import auth_web, design, studio, workspace
+
+router = APIRouter()
+DIR = "design"
+EXT = ".design.json"
+MAX_VERSIONS = 80
+
+
+# ── Aides ─────────────────────────────────────────────────────────────────────
+async def _body(req: Request) -> dict:
+    try:
+        b = await req.json()
+    except ValueError as e:
+        raise HTTPException(400, "JSON invalide") from e
+    return b if isinstance(b, dict) else {}
+
+
+def _project(b: dict, write: bool) -> tuple[Path, dict]:
+    try:
+        root = workspace.validate_root(b.get("path") or "")
+    except workspace.WorkspaceError as e:
+        raise HTTPException(400, str(e)) from e
+    meta = studio.load(root)
+    if not meta:
+        raise HTTPException(404, "Ce dossier n'est pas un projet du Studio.")
+    auth_web.check_project(root, write=write)
+    return root, meta
+
+
+def _inside(root: Path, rel: str, must_exist: bool = False) -> Path:
+    rel = (rel or "").replace("\\", "/").strip().lstrip("/")
+    if not rel or ".." in rel.split("/") or re.match(r"^[a-zA-Z]:", rel):
+        raise HTTPException(400, "Chemin invalide.")
+    p = (root / rel).resolve()
+    if root not in p.parents:
+        raise HTTPException(400, "Chemin hors du projet.")
+    parts = p.relative_to(root).parts
+    if ".git" in parts or ".seydam" in parts or "node_modules" in parts:
+        raise HTTPException(400, "Dossier géré par Git ou par Seydam.")
+    if must_exist and not p.is_file():
+        raise HTTPException(404, f"Fichier introuvable : {rel}")
+    return p
+
+
+def _design_file(root: Path, file: str) -> Path:
+    if not re.fullmatch(r"design/[\w.-]{1,80}\.design\.json", file or ""):
+        raise HTTPException(400, "Fichier de design invalide.")
+    return _inside(root, file)
+
+
+def _write(p: Path, data: str | bytes) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+    os.replace(tmp, p)
+
+
+def _load(p: Path) -> dict:
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise HTTPException(400, f"Design illisible : {e}") from e
+    try:
+        return design.validate(raw)[0]
+    except design.DesignError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+def _vdir(root: Path, file: str) -> Path:
+    return root / ".seydam" / "design" / Path(file).name.removesuffix(EXT)
+
+
+def _versions(root: Path, file: str) -> list[dict]:
+    try:
+        return json.loads((_vdir(root, file) / "index.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _snapshot(root: Path, file: str, doc: dict, label: str) -> dict:
+    d = _vdir(root, file)
+    d.mkdir(parents=True, exist_ok=True)
+    idx = _versions(root, file)
+    vid = f"v{int(time.time() * 1000)}"
+    _write(d / f"{vid}.json", json.dumps(doc, ensure_ascii=False))
+    v = {"id": vid, "label": label[:120] or "Version", "ts": time.time(), "frames": len(doc["frames"]),
+         "nodes": sum(1 for f in doc["frames"] for _ in design.walk(f["children"]))}
+    idx.insert(0, v)
+    for old in idx[MAX_VERSIONS:]:
+        (d / f"{old['id']}.json").unlink(missing_ok=True)
+    _write(d / "index.json", json.dumps(idx[:MAX_VERSIONS], ensure_ascii=False))
+    return v
+
+
+def _summary(root: Path, p: Path) -> dict:
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {}
+    frames = raw.get("frames") if isinstance(raw.get("frames"), list) else []
+    return {"file": p.relative_to(root).as_posix(), "name": raw.get("name") or p.name, "mode": raw.get("mode") or "libre",
+            "frames": len(frames), "updated": p.stat().st_mtime, "size": p.stat().st_size}
+
+
+def _engine():
+    from . import server
+    if server.RT.info["status"] != "ready":
+        raise HTTPException(503, "Le modèle n'est pas prêt : charge un modèle pour utiliser le design par l'IA.")
+    return server
+
+
+# ── Catalogue (formats, polices, icônes, métriques du texte) ──────────────────
+@router.get("/api/design/meta")
+def design_meta():
+    return {"presets": design.PRESETS, "fonts": {k: {"stack": v[0], "factor": v[1]} for k, v in design.FONTS.items()},
+            "icons": design.ICONS, "widths": design._W, "directions": [{"name": n, "text": t} for n, t in design.DIRECTIONS]}
+
+
+# ── Documents ─────────────────────────────────────────────────────────────────
+@router.post("/api/design/list")
+async def design_list(req: Request):
+    root, meta = _project(await _body(req), write=False)
+    d = root / DIR
+    items = sorted((_summary(root, p) for p in d.glob("*" + EXT)), key=lambda x: -x["updated"]) if d.is_dir() else []
+    htmls = sorted(f["path"] for f in studio.tree(root) if not f["dir"] and f["path"].lower().endswith((".html", ".htm")))[:200]
+    return {"designs": items, "html": htmls, "step": meta["step"],
+            "codeDir": "maquettes" if meta["step"] not in ("construction", "livraison") else "pages"}
+
+
+@router.post("/api/design/create")
+async def design_create(req: Request):
+    b = await _body(req)
+    root, meta = _project(b, write=True)
+    name = (b.get("name") or "Design").strip()[:80] or "Design"
+    base, i = design.slug(name), 2
+    p = root / DIR / f"{base}{EXT}"
+    while p.exists():
+        p, i = root / DIR / f"{base}-{i}{EXT}", i + 1
+    doc = design.new_doc(name, b.get("preset") or "web", meta.get("mode", "projet"))  # le mode suit celui du projet du Studio
+    if b.get("brief") and isinstance(b["brief"], dict):
+        doc["project"]["brief"] = {k: str(v)[:2000] for k, v in b["brief"].items() if isinstance(k, str) and re.match(r"^\w{1,30}$", k)}
+    _write(p, json.dumps(doc, ensure_ascii=False, indent=1))
+    file = p.relative_to(root).as_posix()
+    _snapshot(root, file, doc, "Création")
+    return {"file": file, "doc": doc}
+
+
+@router.post("/api/design/load")
+async def design_load(req: Request):
+    b = await _body(req)
+    root, _ = _project(b, write=False)
+    p = _design_file(root, b.get("file"))
+    if not p.exists():
+        raise HTTPException(404, "Design introuvable.")
+    return {"file": b["file"], "doc": await asyncio.to_thread(_load, p), "versions": _versions(root, b["file"])[:MAX_VERSIONS]}
+
+
+@router.post("/api/design/save")
+async def design_save(req: Request):
+    b = await _body(req)
+    root, _ = _project(b, write=True)
+    p = _design_file(root, b.get("file"))
+    try:
+        doc, issues = await asyncio.to_thread(design.validate, b.get("doc"))
+    except design.DesignError as e:
+        raise HTTPException(400, str(e)) from e
+    _write(p, json.dumps(doc, ensure_ascii=False, indent=1))
+    v = _snapshot(root, b["file"], doc, str(b["version"])) if b.get("version") else None
+    return {"ok": True, "issues": issues[:20], "version": v, "saved": time.time()}
+
+
+@router.post("/api/design/delete")
+async def design_delete(req: Request):
+    b = await _body(req)
+    root, _ = _project(b, write=True)
+    p = _design_file(root, b.get("file"))
+    ws = workspace.Workspace(str(root), "design")
+    try:
+        await asyncio.to_thread(ws.call, "delete_path", {"path": p.relative_to(root).as_posix()})
+    except workspace.WorkspaceError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True}
+
+
+@router.post("/api/design/versions")
+async def design_versions(req: Request):
+    b = await _body(req)
+    root, _ = _project(b, write=False)
+    _design_file(root, b.get("file"))
+    return {"versions": _versions(root, b["file"])}
+
+
+@router.post("/api/design/restore")
+async def design_restore(req: Request):
+    b = await _body(req)
+    root, _ = _project(b, write=True)
+    p = _design_file(root, b.get("file"))
+    vid = b.get("id") or ""
+    if not re.fullmatch(r"v\d{10,16}", vid):
+        raise HTTPException(400, "Version invalide.")
+    vf = _vdir(root, b["file"]) / f"{vid}.json"
+    if not vf.exists():
+        raise HTTPException(404, "Version introuvable.")
+    if p.exists():
+        _snapshot(root, b["file"], _load(p), "Avant retour à une version")
+    doc = _load(vf)
+    _write(p, json.dumps(doc, ensure_ascii=False, indent=1))
+    label = next((v["label"] for v in _versions(root, b["file"]) if v["id"] == vid), vid)
+    _snapshot(root, b["file"], doc, f"Retour à : {label}"[:120])
+    return {"doc": doc, "versions": _versions(root, b["file"])}
+
+
+# ── Design par l'IA ───────────────────────────────────────────────────────────
+@router.post("/api/design/ai")
+async def design_ai(req: Request):
+    """action = generate (consigne → toile), piste (une proposition du mode projet, non appliquée) ou edit (retouche)."""
+    b = await _body(req)
+    _, meta = _project(b, write=True)
+    mode = meta.get("mode", "projet")  # même choix que le Studio : « Projet » (guidé) ou « Libre »
+    prompt = (b.get("prompt") or "").strip()[:4000]
+    if not prompt:
+        raise HTTPException(400, "Décris ce que tu veux.")
+    try:
+        doc = design.validate(b.get("doc") or {})[0]
+    except design.DesignError as e:
+        raise HTTPException(400, str(e)) from e
+    server = _engine()
+    port = server.RT.ctx()["port"]
+    action = b.get("action") if b.get("action") in ("generate", "piste", "edit") else "generate"
+    sel = [s for s in (b.get("selection") or []) if isinstance(s, str)][:200]
+    history = []
+    for m in (doc.get("chat") or [])[-6:]:  # mode libre : la conversation récente donne le fil
+        history.append({"role": m["role"], "content": m["text"][:600]})
+    frame = next((f for f in doc["frames"] if f["id"] == b.get("frame")), None) or (doc["frames"][0] if doc["frames"] else None)
+    pre = design.PRESET.get(b.get("preset") or (frame or {}).get("preset") or "")
+    w, h = (pre["w"], pre["h"]) if pre else ((frame["w"], frame["h"]) if frame else (1440, 1024))
+    label = pre["label"] if pre else "format libre"
+    assets: dict = {}
+    if action == "edit":
+        text, scope = design.edit_prompt(doc, prompt, sel, assets)
+    else:
+        text, scope = design.generate_prompt(prompt, w, h, label, doc["project"].get("brief") if mode == "projet" else None,
+                                             b.get("direction")), "doc"
+    busy = auth_web.busy_enter()
+    server.ACTIVE["n"] += 1
+    t0 = time.time()
+    try:
+        res, issues, tries = await asyncio.to_thread(design.ask, port, text, history if mode == "libre" else None)
+    except design.DesignError as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:  # noqa: BLE001 — moteur injoignable, délai…
+        raise HTTPException(502, f"Moteur injoignable : {e}") from e
+    finally:
+        server.ACTIVE["n"] -= 1
+        server.ACTIVE["last"] = time.time()
+        auth_web.busy_exit(busy)
+    res = design.restore_assets(res, assets)
+    if res.get("nodes") and action != "edit":  # éléments sans cadre : on les pose dans un cadre au format demandé
+        res = {**res, "frames": [{"name": label, "w": w, "h": h, "children": res["nodes"]}]}
+        res.pop("nodes")
+    msg = (res.get("message") or "").strip()[:1000]
+    out = {"message": msg, "issues": issues[:20], "tries": tries, "seconds": round(time.time() - t0, 1), "scope": scope}
+    if action == "piste":
+        frames = [f for f in design.validate({"frames": res.get("frames") or []})[0]["frames"]]
+        for f in frames:
+            f["x"], f["y"] = 0, 0
+            if pre:
+                f["preset"] = pre["id"]
+        out["piste"] = {"name": b.get("name") or "Piste", "direction": (b.get("direction") or "")[:300], "message": msg, "frames": frames}
+        return out
+    if action == "generate" and frame and not frame["children"] and res.get("frames"):
+        first = res["frames"][0]  # le cadre vide est rempli plutôt que d'en ajouter un à côté
+        res["frames"][0] = {**first, "id": frame["id"], "x": frame["x"], "y": frame["y"], "preset": frame.get("preset"),
+                            "w": first.get("w", frame["w"]), "h": first.get("h", frame["h"])}
+    new_doc, changed = design.merge(doc, res, sel)
+    out.update(doc=new_doc, changed=changed)
+    return out
+
+
+# ── Conversions et exports ────────────────────────────────────────────────────
+@router.post("/api/design/svg")
+async def design_svg(req: Request):
+    b = await _body(req)
+    try:
+        doc = design.validate(b.get("doc") or {})[0]
+        return {"svg": await asyncio.to_thread(design.to_svg, doc, b.get("frame"))}
+    except design.DesignError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/api/design/code")
+async def design_code(req: Request):
+    """« Transformer en code » : pages HTML + CSS responsive écrites dans le projet, avec l'adresse de l'aperçu."""
+    b = await _body(req)
+    root, meta = _project(b, write=True)
+    try:
+        doc = design.validate(b.get("doc") or {})[0]
+        res = await asyncio.to_thread(design.to_code, doc, [f for f in (b.get("frames") or []) if isinstance(f, str)] or None, b.get("base"))
+    except design.DesignError as e:
+        raise HTTPException(400, str(e)) from e
+    d = (b.get("dir") or "").strip().strip("/\\")
+    base_dir = _inside(root, d + "/x").parent if d else root
+    written = []
+    for name, data in res["files"].items():
+        p = _inside(root, (base_dir / name).relative_to(root).as_posix())
+        _write(p, data)
+        written.append(p.relative_to(root).as_posix())
+    pages = [{**pg, "file": (base_dir / pg["file"]).relative_to(root).as_posix(),
+              "url": studio.mockup_url(meta, root, (base_dir / pg["file"]).relative_to(root).as_posix())} for pg in res["pages"]]
+    if b.get("file"):  # le design retient où vit son code (pour régénérer au même endroit)
+        try:
+            p = _design_file(root, b["file"])
+            if p.exists():
+                cur = _load(p)
+                cur["code"] = {"dir": d, "file": pages[0]["file"], "updated": time.strftime("%Y-%m-%d %H:%M")}
+                _write(p, json.dumps(cur, ensure_ascii=False, indent=1))
+        except HTTPException:
+            pass
+    return {"files": written, "pages": pages}
+
+
+@router.post("/api/design/import-code")
+async def design_import_code(req: Request):
+    """« Importer depuis le code » : renvoie la page (pour la mesure fidèle dans le navigateur) et une conversion approchée faite ici."""
+    b = await _body(req)
+    root, meta = _project(b, write=False)
+    p = _inside(root, b.get("file") or "", must_exist=True)
+    if p.suffix.lower() not in (".html", ".htm"):
+        raise HTTPException(400, "Choisis une page HTML.")
+    html = p.read_text(encoding="utf-8", errors="replace")
+    # feuilles de style locales intégrées : pour la conversion sans navigateur, et pour la mesure dans le navigateur
+    # (le cadre de mesure hérite de la politique de sécurité de l'interface, qui bloque les feuilles d'un autre port)
+    inline, measured = html, html
+    for tag, href in re.findall(r"""(<link[^>]+href=["']([^"'?#]+\.css)["'][^>]*>)""", html, re.I):
+        if re.match(r"^(https?:)?//", href):
+            continue
+        css = (p.parent / href).resolve()
+        if root in css.parents and css.is_file():
+            text = css.read_text(encoding="utf-8", errors="replace")
+            inline += "<style>" + text + "</style>"
+            measured = measured.replace(tag, "<style>" + text.replace("</", "<\\/") + "</style>", 1)
+    width = float(b.get("width") or 1440)
+    frame = await asyncio.to_thread(design.html_to_frame, inline, max(320, min(3840, width)), p.stem)
+    rel = p.relative_to(root).as_posix()
+    url = studio.mockup_url(meta, root, rel)
+    return {"html": measured, "base": url.rsplit("/", 1)[0] + "/", "url": url, "file": rel, "frame": design.validate({"frames": [frame]})[0]["frames"][0]}
+
+
+@router.post("/api/design/asset")
+async def design_asset(req: Request):
+    """Image du projet → image intégrée (data URL) pour la toile et les exports."""
+    b = await _body(req)
+    root, _ = _project(b, write=False)
+    p = _inside(root, b.get("file") or "", must_exist=True)
+    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}.get(p.suffix.lower())
+    if not mime or p.stat().st_size > 8_000_000:
+        raise HTTPException(400, "Image non prise en charge (PNG, JPEG, GIF, WebP ou SVG de 8 Mo au plus).")
+    return {"src": f"data:{mime};base64," + base64.b64encode(p.read_bytes()).decode()}
+
+
+@router.post("/api/design/export-save")
+async def design_export_save(req: Request):
+    """Enregistre un export (PNG, SVG, PDF produit par l'interface) dans exports/ du projet."""
+    b = await _body(req)
+    root, _ = _project(b, write=True)
+    ext = b.get("ext")
+    if ext not in ("png", "svg", "pdf"):
+        raise HTTPException(400, "Format d'export inconnu.")
+    try:
+        data = base64.b64decode(b.get("data") or "", validate=True)
+    except ValueError as e:
+        raise HTTPException(400, "Données d'export invalides.") from e
+    if len(data) > 60_000_000:
+        raise HTTPException(413, "Export trop lourd.")
+    p = _inside(root, f"exports/{design.slug(b.get('name') or 'design')}.{ext}")
+    _write(p, data)
+    return {"file": p.relative_to(root).as_posix(), "size": len(data)}

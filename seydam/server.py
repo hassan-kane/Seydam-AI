@@ -163,6 +163,8 @@ from . import savoirs_web  # noqa: E402
 app.include_router(savoirs_web.router)  # connaissances, compétences, kits installables
 from . import atelier_web  # noqa: E402
 app.include_router(atelier_web.router)  # Atelier guidé / libre : mode par dossier, commandes « / », complétion « @ »
+from . import design_web  # noqa: E402
+app.include_router(design_web.router)  # espace Design du Studio (toile, IA, design ↔ code)
 
 
 @app.get("/")

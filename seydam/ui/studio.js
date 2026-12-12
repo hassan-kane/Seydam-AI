@@ -209,7 +209,7 @@
   }
 
   // ── panneau de droite ──
-  const TABS = [['preview', 'eye', nt('Aperçu')], ['code', 'code', nt('Code')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
+  const TABS = [['preview', 'eye', nt('Aperçu')], ['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
   function renderTabs() {
     $('#stTabs').innerHTML = TABS.map(([k, ic, l]) => `<button type="button" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
   }
@@ -227,6 +227,8 @@
     const B = $('#stPanel'), st = ST.cur;
     if (ST.tab !== 'code' && ST.editor) { ST.editor.destroy(); ST.editor = null; }
     if (ST.tab !== 'code' && $('#stIde')) { window.IDE.unmount(); $('#studio').classList.remove('ide-wide'); }
+    if (ST.tab !== 'design' && window.Design?.mounted) Design.unmount();  // espace Design (design.js)
+    if (ST.tab === 'design' && window.Design) { if (Design.mounted && Design.root === P() && B.querySelector('#dz')) Design.update({ meta: st.meta }); else Design.mount(B, { path: P(), meta: st.meta, onWide: (on) => $('#studio').classList.toggle('design-wide', on) }); return; }
     if (ST.tab === 'preview') {
       const url = ST.mock ? null : st.preview;
       B.innerHTML = `${pvBarHTML()}

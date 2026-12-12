@@ -1066,6 +1066,9 @@ async function refreshStatus() {
   const name = s.model?.id || 'seydam-ai';
   $('#statusTxt').textContent = { ready: `${name} prêt`, loading: `chargement de ${name}…`, error: 'erreur moteur', stopped: 'arrêté' }[s.status] || s.status;
   if (s.error) $('#statusTxt').title = s.error;
+  if (s.notice && s.notice !== S.lastNotice) toast(s.notice, { ms: 9000 }); // ex. débordement en mémoire partagée
+  S.lastNotice = s.notice || null;
+  if (s.unifiedMemory && s.status === 'ready') $('#statusTxt').textContent += ' · mémoire partagée';
   $('#modelPill').textContent = s.model ? `${s.model.name} · ${s.model.quant}` : '—';
   if (s.plan) {
     const p = s.plan;

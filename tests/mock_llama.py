@@ -1,11 +1,17 @@
 """Faux llama-server (API OpenAI en flux) qui sait déclencher des appels d'outils, pour tester l'agent et l'interface."""
 import json
+import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 args = sys.argv[1:]
 port = int(args[args.index("--port") + 1]) if "--port" in args else 8091
+
+# simule une carte graphique trop petite : échec « out of memory » sauf en débordement mémoire partagée
+if os.environ.get("MOCK_OOM_UNLESS_UNIFIED") and os.environ.get("GGML_CUDA_ENABLE_UNIFIED_MEMORY") != "1":
+    print("ggml_backend_cuda_buffer_type_alloc_buffer: allocating 9000 MiB on device 0: cudaMalloc failed: out of memory", flush=True)
+    sys.exit(1)
 
 
 def chunk(w, obj):

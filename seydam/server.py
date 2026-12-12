@@ -66,7 +66,7 @@ class Runtime:
                 plan = self.plan_for(state, entry)
             except RuntimeError as e:
                 self.info.update(status="error", error=str(e)); return False
-            self.info.update(status="loading", model=entry, plan=plan, error=None)
+            self.info.update(status="loading", model=entry, plan=plan, error=None, notice=None, unifiedMemory=False)
             try:
                 from . import wsl
                 if wsl.ensure_engine(state):
@@ -75,15 +75,28 @@ class Runtime:
                 self.info.update(status="error", error=str(e)); return False
             step(f"Chargement de {entry['name']} ({entry['quant']}) — ctx {plan['ctx']}, ngl {plan['ngl']}" + (f", experts CPU {plan['nCpuMoe']}" if plan.get("nCpuMoe") else ""))
             log = P.logs / "engine.log"
-            self.proc = start_server(state["engine"], plan, entry["path"], state["server"]["enginePort"], log)
-            r = wait_ready(self.proc, state["server"]["enginePort"], log)
+            from .engine import can_spill, is_oom
+            port = state["server"]["enginePort"]
+            unified = bool(plan.get("unifiedMemory")) and can_spill(state["engine"])
+            self.proc = start_server(state["engine"], plan, entry["path"], port, log, unified=unified)
+            r = wait_ready(self.proc, port, log)
+            if not r["ok"] and not unified and can_spill(state["engine"]) and is_oom(r["error"]):
+                # filet de sécurité : le modèle ne tient pas en mémoire graphique, on le relance en débordant dans la mémoire du PC
+                warn("Mémoire graphique insuffisante : nouvel essai en débordant dans la mémoire du PC (plus lent).")
+                stop(self.proc); unified = True
+                self.proc = start_server(state["engine"], plan, entry["path"], port, log, unified=True)
+                r = wait_ready(self.proc, port, log)
             if not r["ok"]:
                 self.info.update(status="error", error=r["error"]); warn(r["error"]); return False
-            self.info.update(status="ready", loadMs=r["ms"])
+            self.info.update(status="ready", loadMs=r["ms"], unifiedMemory=unified,
+                             notice="Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
+                                    "Un modèle plus petit ou une quantification plus légère serait plus rapide." if unified else None)
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
             state["active"] = entry["id"]
             if entry["id"] in state["plans"]:
                 state["plans"][entry["id"]]["loadS"] = round(r["ms"] / 1000, 1)  # sert au choix automatique (coût d'un changement)
+                if unified:
+                    state["plans"][entry["id"]]["unifiedMemory"] = True  # retenu : les prochains chargements ne retentent pas l'échec
             config.save(state)
             info(green(f"Prêt en {r['ms'] / 1000:.1f} s"))
             return True
@@ -240,7 +253,7 @@ def status():
     hw, eng, i = st.get("hardware") or {}, st.get("engine") or {}, RT.info
     p, m = i["plan"] or {}, i["model"] or {}
     return {
-        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "version": __import__("seydam").__version__,
+        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj"))},
         "plan": p and {k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates")},
         "engine": {k: eng.get(k) for k in ("build", "backend", "cuda")},

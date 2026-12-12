@@ -148,19 +148,41 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
     return a
 
 
-def start_server(engine: dict, plan: dict, model_path: str, port: int, log_file: Path) -> subprocess.Popen:
+# Débordement en mémoire partagée (« mémoire unifiée » CUDA) : quand le modèle ne tient pas en VRAM, la carte graphique
+# emprunte la mémoire du PC au lieu d'échouer. Bien plus lent (bus PCIe) que le découpage calculé par l'optimiseur :
+# filet de sécurité seulement, jamais le réglage par défaut.
+UNIFIED_ENV = {"GGML_CUDA_ENABLE_UNIFIED_MEMORY": "1"}
+OOM_RE = re.compile(r"out of memory|cudaMalloc failed|failed to allocate|unable to allocate|alloc_buffer.*fail|"
+                    r"not enough memory|insufficient memory|CUDA error: out", re.I)
+
+
+def is_oom(error: str | None) -> bool:
+    """Vrai si l'échec du chargement vient d'un manque de mémoire graphique."""
+    return bool(error and OOM_RE.search(error))
+
+
+def can_spill(engine: dict) -> bool:
+    """Le débordement en mémoire partagée n'existe qu'avec le moteur CUDA (NVIDIA)."""
+    return (engine.get("backend") or "").lower() == "cuda"
+
+
+def start_server(engine: dict, plan: dict, model_path: str, port: int, log_file: Path, unified: bool = False) -> subprocess.Popen:
     args = server_args(engine, plan, model_path, port)
+    env_extra = UNIFIED_ENV if unified and can_spill(engine) else {}
     log_file.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_file, "w", encoding="utf-8", errors="replace")
+    if env_extra:
+        log.write("# débordement en mémoire partagée activé (GGML_CUDA_ENABLE_UNIFIED_MEMORY=1)\n")
     if engine.get("wsl"):  # moteur Linux dans WSL : l'entrée standard reste ouverte, sa fermeture arrête le moteur
         from . import wsl
         models_dir = wsl.sync_models(engine, [model_path, plan.get("mmprojPath")])
-        cmd = wsl.command(engine, args, models_dir)
+        cmd = wsl.command(engine, args, models_dir, env=env_extra)
         log.write(f"> {' '.join(cmd)}\n\n"); log.flush()
         return spawn(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.PIPE)
     log.write(f"> {engine['server']} {' '.join(args)}\n\n"); log.flush()
     return spawn([engine["server"], *engine.get("prefixArgs", []), *args],
-                 cwd=engine["binDir"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                 cwd=engine["binDir"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                 env={**os.environ, **env_extra} if env_extra else None)
 
 
 def wait_ready(proc: subprocess.Popen, port: int, log_file: Path, timeout: float = 300) -> dict:

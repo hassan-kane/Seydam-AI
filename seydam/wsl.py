@@ -128,7 +128,7 @@ def sync_models(engine: dict, paths: list[str]) -> str:
     return re.search(r"^SEYDAM_MODELS=(.+)$", out, re.M)[1].strip()
 
 
-def command(engine: dict, args: list[str], models_dir: str | None = None) -> list[str]:
+def command(engine: dict, args: list[str], models_dir: str | None = None, env: dict | None = None) -> list[str]:
     """Ligne de commande Windows qui lance llama-server dans WSL avec des chemins convertis."""
     conv, out = {"--model", "--mmproj", "-m", "--lora", "--model-draft"}, []
     for i, a in enumerate(args):
@@ -137,7 +137,7 @@ def command(engine: dict, args: list[str], models_dir: str | None = None) -> lis
         out.append(a)
     w = engine["wsl"]
     return ["wsl.exe", "-d", w["distro"], "--exec", "env",  # --exec : pas de shell intermédiaire qui réinterpréterait les arguments
-            f"SEYDAM_BIN={w['bin']}", "bash", "-c", LAUNCHER, "llama-server", *out]
+            f"SEYDAM_BIN={w['bin']}", *(f"{k}={v}" for k, v in (env or {}).items()), "bash", "-c", LAUNCHER, "llama-server", *out]
 
 
 def blocked_on_windows(server: str) -> bool:

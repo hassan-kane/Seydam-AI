@@ -20,8 +20,8 @@ Seydam AI — assistant local, LLM open source optimisés pour ta machine
   seydam models             catalogue, avec ce qui tient sur cette machine
   seydam pull <id>          télécharge un modèle du catalogue
   seydam import <f.gguf>    ajoute un modèle GGUF local (--mmproj pour la vision)
-  seydam use <id>           modèle par défaut
-  seydam tune [id]          refait l'optimisation mesurée
+  seydam use <id>|auto      modèle par défaut imposé (auto : choix automatique) ; --role code|… pour un rôle
+  seydam tune [id]          refait l'optimisation mesurée (dont la mesure du disque)
   seydam bench [taches]     banc d'essai de fiabilité (--model a,b pour choisir les modèles)
   seydam serve --lan        ouvre l'accès au réseau local (HTTPS et connexion obligatoires)
   seydam compte [nom]       liste les comptes, ou crée un lien de réinitialisation pour [nom]
@@ -95,11 +95,22 @@ def tune_installed(state: dict, entry: dict, no_tune: bool = False, ctx: int | N
     from . import wsl
     if wsl.ensure_engine(state):  # Smart App Control : moteur Linux de WSL
         config.save(state)
+    from . import autopick, loadmode
     cand = as_candidate(entry)
+    prev = state["plans"].get(entry["id"]) or {}
     plan = make_plan(engine_hw(state), goal=state["goal"], models=[cand], ctx=ctx)
     if plan.get("error"):
         raise RuntimeError(plan["error"])
     plan.pop("alternatives", None)
+    for k in ("loadS", "loadModeRefused"):  # dernier chargement mesuré et modes de lecture déjà refusés : gardés
+        if prev.get(k):
+            plan[k] = prev[k]
+    # mode de chargement mesuré sur ce disque (lecture directe, mmap ou lecture simple), avant les essais de l'autotune
+    try:
+        if loadmode.ensure(plan, state["engine"], entry["path"], entry.get("fileBytes"), force=True):
+            info(dim("Lecture du disque : " + plan["loadProbe"]["why"]))
+    except Exception as e:  # noqa: BLE001
+        warn(f"Mesure du disque impossible ({e}) : réglage par défaut du moteur.")
     if no_tune:
         state["plans"][entry["id"]] = plan
     else:
@@ -110,6 +121,9 @@ def tune_installed(state: dict, entry: dict, no_tune: bool = False, ctx: int | N
             state["plans"][entry["id"]] = plan
         else:
             state["plans"][entry["id"]] = {**t["plan"], "measured": t["measured"]}
+    ch = autopick.apply(state)  # modèle par défaut et modèle de chaque rôle (les choix manuels restent)
+    if ch.get("default"):
+        info(dim(f"Modèle par défaut : {ch['default']['name']} — {ch['default']['why']}"))
     config.save(state)
     return state["plans"][entry["id"]]
 
@@ -171,6 +185,7 @@ def main(argv=None) -> None:
     ap.add_argument("--engine-dir"); ap.add_argument("--mmproj")
     ap.add_argument("-y", "--yes", action="store_true"); ap.add_argument("--no-tune", action="store_true")
     ap.add_argument("--port", type=int); ap.add_argument("--json", action="store_true")
+    ap.add_argument("--role", choices=["general", "code", "reasoning", "vision"], help="use : impose le modèle d'un rôle")
     ap.add_argument("--lan", action="store_true", help="écoute sur le réseau local (HTTPS)")
     ap.add_argument("--no-browser", action="store_true", help="serve : ne pas ouvrir le navigateur (démarrage automatique)")
     a = ap.parse_args(argv)
@@ -232,9 +247,18 @@ def main(argv=None) -> None:
             if state.get("engine"):
                 tune_installed(state, e, a.no_tune)
         elif a.cmd == "use":
-            if not any(m["id"] == a.arg for m in state["models"]):
+            from . import autopick
+            slot = a.role or "default"
+            if a.arg != "auto" and not any(m["id"] == a.arg for m in state["models"]):
                 raise RuntimeError("Modèle non installé.")
-            state["active"] = a.arg; config.save(state); info(f"Modèle par défaut : {a.arg}")
+            try:
+                ch = autopick.set_manual(state, slot, None if a.arg == "auto" else a.arg)
+            except ValueError as e:
+                raise RuntimeError(str(e))
+            config.save(state)
+            c = ch.get("default") if slot == "default" else ch["roles"].get(slot)
+            info(f"{'Modèle par défaut' if slot == 'default' else 'Rôle ' + slot} : {(c or {}).get('name', '—')}"
+                 + (dim(f" ({c['why']})") if c else ""))
         elif a.cmd == "bench":
             from . import bench
             md = bench.main(models=a.model.split(",") if a.model else None, task_ids=a.arg.split(",") if a.arg else None,
@@ -245,7 +269,6 @@ def main(argv=None) -> None:
             if not e or not state.get("engine"):
                 raise RuntimeError("Rien à optimiser : lance seydam setup.")
             hardware(state)
-            state["plans"].pop(e["id"], None)
             tune_installed(state, e, a.no_tune, a.ctx)
         else:
             print(HELP)

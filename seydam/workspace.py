@@ -393,7 +393,7 @@ def needs_approval(name: str, policy: str, args: dict | None = None) -> bool:
     if name in READ_TOOLS:
         return False
     if name in EXEC_TOOLS and args:
-        from .project import installs
+        from .modes import installs
         if installs(str(args.get("command") or "")):
             return True
     if name in WRITE_TOOLS:

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, config
+from . import auth, config, errors
 from .auth import AuthError
 from .config import P
 
@@ -32,8 +32,8 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register"}
-PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/")  # polices : page de connexion
-PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css"}
+PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/")  # polices et traductions : page de connexion
+PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
 ADMIN_ONLY = ("/api/models/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
               "/api/learn/export", "/api/auth/admin/")
 ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/capabilities"), ("PUT", "/api/settings")}
@@ -115,7 +115,8 @@ def status_extra() -> dict:
     u = current()
     with _BUSY_LOCK:
         others = sorted({b["name"] for b in _BUSY.values() if b["uid"] != u["id"]})
-    return {"user": auth.public(u) | {"hostAccess": auth.host_access(u)}, "busyBy": others, "auth": {"needsSetup": auth.needs_setup()}}
+    return {"user": auth.public(u) | {"hostAccess": auth.host_access(u), "prefs": auth.get_prefs(u["id"])}, "busyBy": others,
+            "auth": {"needsSetup": auth.needs_setup()}}
 
 
 # ── Garde ASGI ────────────────────────────────────────────────────────────────
@@ -241,7 +242,7 @@ class Guard:
         if not _allowed_host(_hdr(scope, b"host")):
             if scope["type"] == "websocket":
                 await receive(); return await send({"type": "websocket.close", "code": 1008})
-            return await JSONResponse({"detail": "Hôte non autorisé."}, 421)(scope, receive, send)
+            return await JSONResponse(errors.body("Hôte non autorisé."), 421)(scope, receive, send)
         u, s, how = resolve(scope)
         tokens = [CURRENT.set(u), SESSION.set(s), PATH.set(path), CLIENT.set(ip)]
         try:
@@ -254,22 +255,22 @@ class Guard:
             m = scope.get("method", "GET")
             cl = _hdr(scope, b"content-length")
             if cl.isdigit() and int(cl) > MAX_BODY:
-                return await JSONResponse({"detail": "Requête trop volumineuse (64 Mo max)."}, 413)(scope, receive, send)
+                return await JSONResponse(errors.body("Requête trop volumineuse (64 Mo max)."), 413)(scope, receive, send)
             public = path in PUBLIC or path in PUBLIC_UI or path.startswith(PUBLIC_PREFIX)
             if how != "apikey" and m not in SAFE and not _same_origin(scope):
                 auth.audit("csrf_refuse", u["id"] if u else None, ip, path=path)
-                return await JSONResponse({"detail": "Origine refusée."}, 403)(scope, receive, send)
+                return await JSONResponse(errors.body("Origine refusée."), 403)(scope, receive, send)
             if not public:
                 if not u:
                     if m == "GET" and (path == "/" or "text/html" in _hdr(scope, b"accept")):
                         return await _redirect("/login")(scope, receive, send)
-                    return await JSONResponse({"detail": "Connexion requise.", "code": "login"}, 401)(scope, receive, send)
+                    return await JSONResponse(errors.body("Connexion requise.", code="login"), 401)(scope, receive, send)
                 if how == "cookie" and auth.needs_2fa_enrollment(u) and not (path in ("/", "/api/status") or path.startswith(("/ui/", "/api/auth/"))):
-                    return await JSONResponse({"detail": "La politique impose la double authentification : active-la dans Réglages → Compte.",
-                                               "code": "2fa_required"}, 403)(scope, receive, send)
+                    return await JSONResponse(errors.body("La politique impose la double authentification : active-la dans Réglages → Compte.",
+                                                          code="2fa_required"), 403)(scope, receive, send)
                 code, msg = _deny(path, scope)
                 if code:
-                    return await JSONResponse({"detail": msg}, code)(scope, receive, send)
+                    return await JSONResponse(errors.body(msg), code)(scope, receive, send)
 
             async def send2(msg):
                 if msg["type"] == "http.response.start":
@@ -437,6 +438,19 @@ def me():
     return {"user": auth.public(full) | {"hostAccess": auth.host_access(full)}, "sessions": auth.list_sessions(u["id"], s and s["key"]),
             "apikeys": auth.list_api_keys(u["id"]), "twofaRequired": auth.needs_2fa_enrollment(full),
             "policy2fa": auth.needs_2fa_policy(full, auth.load())}
+
+
+@router.get("/prefs")
+def get_prefs():
+    return {"prefs": auth.get_prefs(current()["id"])}
+
+
+@router.put("/prefs")
+@_body_errors
+async def put_prefs(req: Request):
+    """Préférences d'interface du compte (langue) : suivent l'utilisateur d'un appareil à l'autre."""
+    b = await req.json()
+    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"))}
 
 
 @router.post("/password")
@@ -737,6 +751,7 @@ def install(app) -> None:
     """Branche la garde, les routes /api/auth et la page de connexion sur l'application."""
     app.add_middleware(Guard)
     app.include_router(router)
+    errors.install(app)  # erreurs HTTP connues : code stable en plus du message, traduit par l'interface
 
     @app.get("/login")
     def login_page():

@@ -61,11 +61,23 @@ def _attachment_path(a: dict) -> Path:
     return UPLOADS() / a["id"] / a["name"]
 
 
-def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str) -> str:
+# Langue de l'interface (envoyée par le client) : sert quand la langue du message n'est pas claire.
+UI_LANG_NAMES = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "pt": "portugais"}
+
+
+def _lang_rule(lang: str | None) -> str:
+    """Consigne de langue : ces instructions sont en français, mais la réponse suit la langue du message."""
+    base = ("Langue : réponds toujours dans la langue du dernier message de l'utilisateur, même si ces instructions, "
+            "les documents ou les résultats d'outils sont dans une autre langue")
+    name = UI_LANG_NAMES.get((lang or "").split("-")[0].lower())
+    return base + (f" ; si elle n'est pas claire (message très court, code seul), réponds en {name}." if name else ".")
+
+
+def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None) -> str:
     now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
     parts = [
         "Tu es Seydam AI, un assistant qui fonctionne entièrement en local sur l'ordinateur de l'utilisateur. "
-        f"Nous sommes le {now}. Réponds dans la langue de l'utilisateur, de façon exacte, claire et structurée (Markdown). "
+        f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
     ]
@@ -125,7 +137,7 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
 
 
 def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
-                   skill: dict | None = None) -> tuple[list[dict], dict]:
+                   skill: dict | None = None, lang: str | None = None) -> tuple[list[dict], dict]:
     """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
     from . import knowledge
     user = conv["messages"][-1]
@@ -190,7 +202,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
     text = preface + q + extra
     last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
 
-    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom)}
+    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang)}
     budget = int(ctx_tokens * 3.0) - max_tokens * 3 - len(system["content"]) - len(text) - 1500 * len(parts)
     hist = []
     for m in reversed(conv["messages"][:-1]):
@@ -424,7 +436,21 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         settings = {**settings, "thinking": False}
     if skill:
         custom = skillsmod.prompt(skill) + ("\n\n" + custom if custom else "")
-    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill)
+    from . import modes
+    wcfg0 = settings.get("workspace") or conv.get("workspace") or {}
+    plan_only = False  # « /plan » : lecture seule pour ce tour, puis on attend le feu vert
+    if wcfg0.get("path") and not settings.get("studio") and conv.get("messages") and conv["messages"][-1]["role"] == "user":
+        # Atelier : « /plan », « /tests » et « @fichier » deviennent des consignes (le message affiché reste celui de l'utilisateur)
+        last_msg = conv["messages"][-1]
+        plan_only = bool(re.match(r"\s*/plan(\s|$)", last_msg.get("content") or "", re.I))
+        try:
+            from .workspace import validate_root
+            text2 = await asyncio.to_thread(modes.expand, last_msg.get("content") or "", validate_root(wcfg0["path"]))
+        except Exception:  # noqa: BLE001 - dossier invalide : signalé plus bas
+            text2 = last_msg.get("content") or ""
+        if text2 != last_msg.get("content"):
+            conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "content": text2}]}
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"))
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge
@@ -456,7 +482,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             from . import scheduler
             tools.append(scheduler.TOOL)  # programmer une tâche (confirmée par l'utilisateur)
     # Mode agent : Seydam travaille dans un dossier choisi (lire, écrire, exécuter), avec accord de l'utilisateur
-    ws, policy, rounds = None, "ask", MAX_ROUNDS
+    ws, policy, rounds, free = None, "ask", MAX_ROUNDS, False
     wcfg = settings.get("workspace") or conv.get("workspace") or {}
     if wcfg.get("path"):
         from . import workspace as wsmod
@@ -467,27 +493,43 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             return
         policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all", "readonly") else "ask"
         tools = tools + wsmod.TOOLS
-        messages[0]["content"] += "\n\n" + wsmod.SYSTEM.format(root=ws.root)
-        from . import project  # langages, outils présents dans le PATH et commandes de test/build/lint du dossier
-        try:
-            messages[0]["content"] += await asyncio.to_thread(project.prompt, ws.root)
+        if not settings.get("studio"):  # Atelier : « Guidé » (méthode pas à pas) ou « Libre » (autonome, façon Claude Code)
+            free = (wcfg.get("mode") if wcfg.get("mode") in modes.ATELIER_MODES else await asyncio.to_thread(modes.get_mode, str(ws.root))) == "libre"
+        messages[0]["content"] += "\n\n" + (await asyncio.to_thread(modes.free_system, ws.root) if free else wsmod.SYSTEM.format(root=ws.root))
+        try:  # langages, outils présents dans le PATH et commandes de test/build/lint du dossier
+            messages[0]["content"] += await asyncio.to_thread(modes.project_prompt, ws.root)
         except OSError:
             pass
-        if policy == "readonly" and not settings.get("unattended"):  # lecture seule choisie dans le terminal ou l'Atelier
-            tools = [t for t in tools if t["function"]["name"] not in wsmod.WRITE_TOOLS | wsmod.EXEC_TOOLS]
+        if free or plan_only:
+            tools = tools + [modes.PLAN_TOOL]
+        if plan_only or (policy == "readonly" and not settings.get("unattended")):  # /plan, ou lecture seule choisie (terminal, Atelier)
+            tools = [t for t in tools if t.get("function", {}).get("name") not in wsmod.WRITE_TOOLS | wsmod.EXEC_TOOLS]
+        if policy == "readonly" and not settings.get("unattended"):
             messages[0]["content"] += "\n\nLecture seule : tu peux lire et chercher, mais ni écrire ni exécuter de commande ; propose les modifications dans ta réponse."
-        rounds = AGENT_ROUNDS
+        rounds = AGENT_ROUNDS * (2 if free else 1)
         max_tokens = max(max_tokens, 8192)
-        yield {"type": "workspace", "path": str(ws.root), "policy": policy}
+        yield {"type": "workspace", "path": str(ws.root), "policy": policy, "mode": "libre" if free else "guide"}
         if settings.get("studio"):  # Studio : consignes de l'étape en cours + verrou d'écriture
             from . import profile, studio
             smeta = studio.load(ws.root)
             if smeta:
                 ws.guard = studio.write_guard(smeta)
-                tools = tools + [studio.TOOL] + ([studio.TOOL_CHECK] if smeta["step"] in ("construction", "livraison") else [])
+                libre = smeta.get("mode") == "libre"  # Studio libre : pas d'étapes, on itère en discutant
+                tools = tools + [studio.TOOL] + ([studio.TOOL_CHECK] if libre or smeta["step"] in ("construction", "livraison") else []) + ([modes.PLAN_TOOL] if libre else [])
                 machine = await asyncio.to_thread(profile.build, state)
                 messages[0]["content"] += await asyncio.to_thread(studio.prompt, ws.root, smeta, machine)
-                yield {"type": "studio", "step": smeta["step"]}
+                yield {"type": "studio", "step": smeta["step"], "mode": "libre" if libre else "projet"}
+        # « !commande » : l'utilisateur exécute lui-même une commande dans le dossier (pas d'appel au modèle)
+        direct = modes.direct_command(_last_user_text(conv)) if not settings.get("unattended") and policy != "readonly" else None
+        if direct:
+            yield {"type": "tool_start", "name": "run_command", "args": {"command": direct}}
+            out, ev = await _ws_exec(ws, "run_command", {"command": direct})
+            yield {"type": "tool_end", "name": "run_command", **ev, "direct": True}
+            code = ev.get("exitCode")
+            text = f"Commande lancée par toi : `{direct}` · code {code}\n\n```text\n{(ev.get('stdout') or '(aucune sortie)').strip()[-6000:]}\n```"
+            yield {"type": "delta", "text": text}
+            yield {"type": "done", "timings": None, "kits": [], "sources": []}
+            return
     # « Retiens que… » : mémorisation garantie côté serveur, sans dépendre du bon vouloir du modèle
     fact = explicit_memory(_last_user_text(conv)) if kits.get("memory") else None
     if fact:
@@ -522,7 +564,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     url = f"http://127.0.0.1:{runtime['port']}/v1/chat/completions"
     timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
     nudged, wrote, used_tool = False, False, False
-    smeta_step = smeta["step"] if smeta else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
+    plan_items, plan_nudges = None, 0  # mode libre : liste de tâches tenue par le modèle (outil plan_taches)
+    smeta_step = smeta["step"] if smeta and smeta.get("mode") != "libre" else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
     mcp_always: set[str] = set()  # outils connectés autorisés « pour la suite de cette réponse »
     async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as client:
         for _ in range(rounds):
@@ -582,6 +625,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                      "Si tu as plutôt besoin d'une réponse de l'utilisateur, pose simplement ta question."})
                     yield {"type": "round"}
                     continue
+                # mode libre : le modèle s'arrête alors que sa liste de tâches n'est pas finie → une relance (deux au plus)
+                left = modes.unfinished(plan_items)
+                if left and not plan_only and plan_nudges < 2 and not modes.asks_user(content) and not settings.get("unattended"):
+                    plan_nudges += 1
+                    messages.append({"role": "assistant", "content": content})
+                    messages.append({"role": "user", "content": modes.NUDGE.format(left=" ; ".join(left[:5]))})
+                    yield {"type": "round"}
+                    continue
                 break
             if "<tool_call>" in content:
                 content = re.sub(r"<tool_call>.*?</tool_call>", "", content, flags=re.S).strip()
@@ -613,6 +664,9 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 out, ev = item
                             else:
                                 yield item
+                    elif name == modes.PLAN_NAME:
+                        out, ev = modes.plan_result(args)
+                        plan_items = ev.get("plan") or plan_items
                     elif ws and name == "verifier_apercu":
                         from . import studio
                         out = await asyncio.to_thread(studio.check_preview, studio.load(ws.root) or {}, ws.root)
@@ -653,7 +707,10 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 out, ev = REFUSED
                     elif ws and name in WS_TOOLS:
                         from . import workspace as wsmod
-                        if policy == "readonly" and name not in wsmod.READ_TOOLS:
+                        if plan_only and name not in wsmod.READ_TOOLS:
+                            out, ev = ("Refusé : l'utilisateur a demandé un plan (/plan), sans modification. Présente la liste de tâches et attends son feu vert.",
+                                       {"summary": "refusé : plan seulement (/plan)", "refused": True})
+                        elif policy == "readonly" and name not in wsmod.READ_TOOLS:
                             out, ev = UNATTENDED if settings.get("unattended") else READONLY
                         elif settings.get("unattended") and wsmod.needs_approval(name, policy, args):
                             out, ev = UNATTENDED

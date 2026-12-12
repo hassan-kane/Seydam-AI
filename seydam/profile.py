@@ -92,8 +92,14 @@ def assign_roles(state: dict) -> dict:
     """Pour chaque rôle, le modèle installé le plus adapté (le plus rapide parmi ceux qui ont ce rôle)."""
     installed = state.get("models") or []
     active = state.get("active")
+    chosen = (state.get("choice") or {}).get("roles") or {}  # choix automatique (autopick) ou imposé par l'utilisateur
     out = {}
     for role in ("general", "reasoning", "code", "vision"):
+        c = chosen.get(role) or {}
+        pick = next((m for m in installed if m["id"] == c.get("id")), None)
+        if pick:
+            out[role] = {"id": pick["id"], "name": pick.get("name", pick["id"]), **_speed(state, pick["id"]), "fallback": bool(c.get("fallback"))}
+            continue
         cands = [m for m in installed if role in roles(m)]
         if not cands:
             # repli : le modèle actif fait tout (une machine modeste évite ainsi les rechargements)

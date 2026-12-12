@@ -19,7 +19,7 @@ Planches : `systeme-marques.svg` (famille sur fond bleu nuit), `ecran-demarrage.
 |---|---|---|
 | Orange | `#F5A623` | tuile des icônes, accent principal (boutons, sélection, mode actif) |
 | Bleu nuit | `#1B1A2E` | tracés, nœuds, texte ; fonds sombres |
-| Bleu | `#1E88E5` | anneaux, soulignement de la signature, accent secondaire (liens, focus) |
+| Indigo | `#5B6CC4` (liens : `#33427E` en clair, `#9DA9E6` en sombre) | anneaux, soulignement de la signature, accent secondaire (liens, focus) |
 | Blanc cassé | `#FAFAF5` | fond clair |
 | Crème | `#F6D58E` | signature manuscrite sur fond sombre |
 

@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 from test_server import SETUP, free_port  # noqa: E402
 
-from seydam import project  # noqa: E402
+from seydam import modes as project  # noqa: E402 - détection des langages : seydam/modes.py
 
 ROOT = Path(__file__).resolve().parents[1]
 MOCK = Path(__file__).resolve().with_name("mock_llama.py")
@@ -82,38 +82,38 @@ CASES = [
 
 @pytest.mark.parametrize("cid,files,tools,name,cmds", CASES, ids=[c[0] for c in CASES])
 def test_detects_language_and_commands(tmp_path, cid, files, tools, name, cmds):
-    d = project.detect(mk(tmp_path, files), which=which_of(*tools))
+    d = project.detect_project(mk(tmp_path, files), which=which_of(*tools))
     st = next((s for s in d["stacks"] if s["name"] == name), None)
     assert st, [s["name"] for s in d["stacks"]]
     for k, v in cmds.items():
         assert st["commands"].get(k) == v, (k, st["commands"])
     assert not st["missing"]
-    txt = project.prompt(tmp_path, d)
+    txt = project.project_prompt(tmp_path, d)
     assert "## Projet détecté" in txt and name in txt and "N'installe AUCUN" in txt
 
 
 def test_missing_tools_are_reported_not_used(tmp_path):
     mk(tmp_path, {"go.mod": "module x\n", "package.json": json.dumps({"scripts": {"test": "x"}}), "yarn.lock": ""})
-    d = project.detect(tmp_path, which=which_of("npm", "node"))
+    d = project.detect_project(tmp_path, which=which_of("npm", "node"))
     go = next(s for s in d["stacks"] if s["id"] == "go")
     js = next(s for s in d["stacks"] if s["id"] == "node")
     assert go["missing"] == ["go"] and not go["commands"]
     assert "yarn" in js["missing"] and not js["commands"].get("test")  # yarn absent : on ne le lance pas
-    txt = project.prompt(tmp_path, d)
+    txt = project.project_prompt(tmp_path, d)
     assert "ABSENTS du PATH : go" in txt and "yarn" in txt
 
 
 def test_mixed_project_and_language_counts(tmp_path):
     mk(tmp_path, {"pyproject.toml": "", "app/a.py": "", "app/b.py": "", "web/package.json": "{}", "web/x.ts": "",
                   "node_modules/big/index.js": "", "scripts/deploy.sh": ""})
-    d = project.detect(tmp_path, which=which_of("python", "bash"))
+    d = project.detect_project(tmp_path, which=which_of("python", "bash"))
     langs = {x["id"]: x["files"] for x in d["languages"]}
     assert langs["python"] == 2 and langs["typescript"] == 1 and langs["shell"] == 1 and "javascript" not in langs  # node_modules ignoré
     assert {"Python", "Shell"} <= {s["name"] for s in d["stacks"]}
 
 
 def test_empty_folder_prompt(tmp_path):
-    assert "Dossier sans code reconnu" in project.prompt(tmp_path, project.detect(tmp_path, which=which_of()))
+    assert "Dossier sans code reconnu" in project.project_prompt(tmp_path, project.detect_project(tmp_path, which=which_of()))
 
 
 @pytest.mark.parametrize("cmd,inst", [
@@ -140,9 +140,23 @@ class FakeClient:
     def close_stream(self):
         pass
 
-    def undo(self, conv, cid):
-        self.undone.append((conv, cid))
-        return "Version précédente restaurée : a.py"
+    def undo_last(self, conv):
+        self.undone.append(conv)
+        return {"ok": True, "message": "Version précédente restaurée : a.py", "change": {"id": "c1"}}
+
+    def diff(self, conv):
+        return {"changes": [{"id": "c1", "path": "a.py", "kind": "modify", "diff": "--- a/a.py\n+++ b/a.py\n-x\n+y"},
+                            {"id": "c2", "path": "b.py", "kind": "create", "diff": "+z", "undone": True}]}
+
+    def commands(self):
+        return [{"cmd": "/plan", "args": "<demande>", "desc": "Établir la liste de tâches", "where": "serveur"},
+                {"cmd": "/diff", "args": "", "desc": "x", "where": "interface"}]
+
+    def is_local(self):
+        return True
+
+    def upload(self, path):
+        return {"id": "u1", "name": path.name, "kind": "image"}
 
     def status(self):
         return {"models": [{"id": "m1", "name": "Modèle 1", "quant": "Q4", "tps": 30}], "model": {"id": "m1"}}
@@ -179,17 +193,22 @@ def session(tmp_path):
 def test_slash_commands(tmp_path):
     s = session(tmp_path)
     s.handle("/aide")
-    assert "/annuler" in s.ui.text and "/reprendre" in s.ui.text and "@fichier" in s.ui.text
+    assert "/annuler" in s.ui.text and "/reprendre" in s.ui.text and "@fichier" in s.ui.text and "/plan <demande>" in s.ui.text
     s.handle("/mode tout"); assert s.policy == "all"
-    s.handle("/mode lecture"); assert s.policy == "readonly" and s.settings()["workspace"] == {"path": str(tmp_path), "policy": "readonly"}
+    s.handle("/mode lecture"); assert s.policy == "readonly" and s.settings()["workspace"] == {"path": str(tmp_path), "policy": "readonly", "mode": "libre"}
     s.handle("/mode n'importe"); assert s.policy == "readonly" and "Modes" in s.ui.text
     s.handle("/inconnue"); assert "Commande inconnue" in s.ui.text
     s.handle("/annuler"); assert "Aucune modification" in s.ui.text
-    s.changes = [{"id": "c1", "path": "a.py", "kind": "modify", "diff": "--- a/a.py\n+++ b/a.py\n-x\n+y", "conv": "k", "undone": False},
-                 {"id": "c2", "path": "b.py", "kind": "create", "diff": "+z", "conv": "k", "undone": True}]
-    s.handle("/diff"); assert "+y" in s.ui.text and "(annulée)" in s.ui.text
-    s.handle("/undo")
-    assert s.client.undone == [("k", "c1")] and s.changes[0]["undone"] and "restaurée" in s.ui.text
+    s.conv_id = "k"
+    s.changes = [{"id": "c1", "path": "a.py", "kind": "modify", "conv": "k", "undone": False}]
+    s.handle("/diff"); assert "+y" in s.ui.text and "(annulée)" in s.ui.text  # route /api/atelier/diff
+    s.handle("/undo")  # route /api/atelier/undo-last
+    assert s.client.undone == ["k"] and s.changes[0]["undone"] and "restaurée" in s.ui.text
+    sent = []
+    s.send = sent.append
+    for line in ("!git status", "/plan ajouter un export", "/tests", "corrige le bug"):
+        s.handle(line)
+    assert sent == ["!git status", "/plan ajouter un export", "/tests", "corrige le bug"]  # traités par le serveur (modes.py)
     s.handle("/modèle"); assert "m1" in s.ui.text and "automatique" in s.ui.text
     s.conv_id = "k"; s.prefix = ["x"]
     s.handle("/effacer"); assert s.conv_id is None and not s.prefix and s.ui.cleared == 1
@@ -197,18 +216,15 @@ def test_slash_commands(tmp_path):
     s.handle("/compacter"); assert "Rien à compacter" in s.ui.text
 
 
-def test_at_file_and_bang_command(tmp_path):
+def test_at_binary_files_are_uploaded_text_left_to_server(tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "a.py").write_text("print('bonjour')\n", encoding="utf-8")
+    (tmp_path / "capture.png").write_bytes(b"\x89PNG")
     s = session(tmp_path)
-    content, atts = s.expand("explique @src/a.py, et @inexistant.txt aussi ; mail@exemple.fr")
-    assert "[Fichier joint : src/a.py]" in content and "print('bonjour')" in content and "```py" in content and not atts
-    assert content.count("[Fichier joint") == 1
-    content, _ = s.expand("regarde @src")
-    assert "[Dossier joint : src]" in content and "a.py" in content
-    s.shell("echo seydam-bang")
-    assert "seydam-bang" in s.ui.text and "code 0" in s.ui.text
-    assert s.prefix and "seydam-bang" in s.prefix[0]
+    content, atts = s.expand("explique @src/a.py avec @capture.png ; mail@exemple.fr")
+    assert content == "explique @src/a.py avec @capture.png ; mail@exemple.fr"  # texte joint par le serveur (modes.expand)
+    assert [a["name"] for a in atts] == ["capture.png"]
+    assert s.settings()["workspace"]["mode"] == "libre"
 
 
 # ── Intégration : vrai serveur + faux moteur ──────────────────────────────────
@@ -343,8 +359,10 @@ def test_interactive_resume_compact_model_and_shell(srv, ws):
     assert "Conversations de ce dossier" in r.stdout and "Reprise" in r.stdout
     assert "Résumé" in r.stdout and "qwen3-8b" in r.stdout and "depuis-le-shell" in r.stdout
     c = httpx.get(f"{srv['base']}/api/conversations/{convs_for(srv, ws)[0]['id']}").json()  # la plus récente : après /compacter
-    first = c["messages"][0]["content"]
-    assert "résumé de la conversation précédente" in first and "depuis-le-shell" in first and first.rstrip().endswith("merci")
+    users = [m["content"] for m in c["messages"] if m["role"] == "user"]
+    assert users[0] == "!echo depuis-le-shell"  # exécutée par le serveur, sans le modèle
+    assert "depuis-le-shell" in c["messages"][1]["content"]
+    assert "résumé de la conversation précédente" in users[1] and users[1].rstrip().endswith("merci")
 
 
 def test_continue_flag_reuses_last_conversation(srv, ws):

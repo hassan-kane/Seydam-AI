@@ -35,28 +35,47 @@ def need(text: str, has_image: bool) -> str:
 
 
 SWITCH_GAIN = 1.6  # un rechargement ne vaut la peine que si l'autre modèle est nettement plus rapide
-QUICK_LOAD_S = 8   # au-delà, un changement se voit : en discussion, on ne change plus que si c'est indispensable (image)
+
+# Seuil « chargement rapide » : en discussion, on ne change de modèle pour une seule réponse que si le chargement
+# du nouveau modèle ne dépasse pas ce seuil (sauf image). Il dépend de la machine (disque, moteur, mode de lecture) :
+#     seuil = borne(QUICK_FACTOR × plus court loadS mesuré parmi les modèles installés, QUICK_MIN_S, QUICK_MAX_S)
+# c.-à-d. « pas beaucoup plus long que le chargement le plus rapide possible ici », jamais moins de 5 s (toujours
+# acceptable) ni plus de 20 s (toujours visible). Sans aucune mesure : QUICK_DEFAULT_S.
+QUICK_FACTOR, QUICK_MIN_S, QUICK_MAX_S, QUICK_DEFAULT_S = 1.5, 5.0, 20.0, 8.0
+
+
+def quick_load_s(load_s: dict | None) -> float:
+    vals = [float(v) for v in (load_s or {}).values() if v and v > 0]
+    if not vals:
+        return QUICK_DEFAULT_S
+    return max(QUICK_MIN_S, min(QUICK_MAX_S, QUICK_FACTOR * min(vals)))
 
 
 def choose(text: str, has_image: bool, installed: list[dict], current_id: str | None, want: str | None = None,
-           speeds: dict | None = None, load_s: dict | None = None) -> tuple[str | None, str]:
+           speeds: dict | None = None, load_s: dict | None = None, preferred: dict | None = None) -> tuple[str | None, str]:
     """Renvoie (id du modèle à utiliser ou None pour garder l'actuel, raison). `want` impose un rôle (étape du Studio), sauf image jointe.
     `speeds` : {id: tokens/s mesurés} ; parmi les modèles qui ont le rôle, le plus rapide est préféré.
-    `load_s` : {id: secondes de chargement mesurées} ; en discussion, un modèle lent à charger n'est pris que pour une image."""
-    speeds, load_s = speeds or {}, load_s or {}
+    `load_s` : {id: secondes de chargement mesurées} ; en discussion, un modèle lent à charger n'est pris que pour une image.
+    `preferred` : {rôle: {"id", "manual"}} choisi par autopick (ou imposé par l'utilisateur, manual=True)."""
+    speeds, load_s, preferred = speeds or {}, load_s or {}, preferred or {}
     if len(installed) < 2:
         return None, ""
     studio = want is not None
     want = "vision" if has_image else (want or need(text, has_image))
     if not studio and want != "vision":
         # changer de modèle pour une seule réponse ne vaut la peine que si le chargement est imperceptible
-        installed = [m for m in installed if m["id"] == current_id or (load_s.get(m["id"]) or 99) <= QUICK_LOAD_S]
+        quick = quick_load_s({m["id"]: load_s.get(m["id"]) for m in installed})
+        installed = [m for m in installed if m["id"] == current_id or (load_s.get(m["id"]) or 99) <= quick]
         if len(installed) < 2:
             return None, ""
     cur = next((m for m in installed if m["id"] == current_id), None)
     cands = [m for m in installed if want in roles(m)]
     fastest = max(cands, key=lambda m: speeds.get(m["id"], 0), default=None)
+    pref = preferred.get(want) or {}
+    pid = pref.get("id") if any(m["id"] == pref.get("id") for m in cands) else None
     if cur and want in roles(cur):
+        if pid and pid != cur["id"] and pref.get("manual"):
+            return pid, "modèle choisi pour ce rôle"
         if fastest and fastest["id"] != cur["id"] and speeds.get(fastest["id"], 0) >= SWITCH_GAIN * max(speeds.get(cur["id"], 0), 1):
             return fastest["id"], f"{round(speeds[fastest['id']])} tok/s au lieu de {round(speeds.get(cur['id'], 0))}"
         return None, ""
@@ -66,7 +85,7 @@ def choose(text: str, has_image: bool, installed: list[dict], current_id: str | 
     if not cands:
         return None, ""
     label = {"vision": "image jointe", "code": "question de code", "reasoning": "problème de raisonnement"}.get(want, want)
-    return (fastest if speeds else cands[0])["id"], label
+    return (pid or (fastest if speeds else cands[0])["id"]), label
 
 
 def reasoning_kwargs(model_id: str | None, thinking: bool) -> dict:

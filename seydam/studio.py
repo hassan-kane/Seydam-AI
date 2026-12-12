@@ -74,7 +74,7 @@ def save(root: Path, meta: dict) -> None:
     os.replace(tmp, p)
 
 
-def create(path: str, name: str, ptype: str, level: str, idea: str = "") -> dict:
+def create(path: str, name: str, ptype: str, level: str, idea: str = "", mode: str = "projet") -> dict:
     root = validate_root(path)
     if load(root):
         raise WorkspaceError("Ce dossier contient déjà un projet du Studio : ouvre-le.")
@@ -83,6 +83,7 @@ def create(path: str, name: str, ptype: str, level: str, idea: str = "") -> dict
         "id": uuid.uuid4().hex[:10], "name": (name or root.name).strip()[:80], "type": ptype if ptype in TYPES else "autre",
         "level": level if level in LEVELS else "debutant", "idea": idea.strip()[:4000], "step": "idee", "done": [], "review": [],
         "existing": bool(existing), "stack": {}, "created": time.time(),
+        "mode": mode if mode in ("projet", "libre") else "projet",  # « Projet » : étapes guidées ; « Libre » : on itère en discutant
     }
     save(root, meta)
     gi = root / ".gitignore"
@@ -145,6 +146,10 @@ def update_meta(root: Path, meta: dict, fields: dict) -> dict:
         meta["type"] = fields["type"]
     if fields.get("level") in LEVELS:
         meta["level"] = fields["level"]
+    if fields.get("mode") in ("projet", "libre") and fields["mode"] != meta.get("mode", "projet"):
+        meta["mode"] = fields["mode"]
+        if fields["mode"] == "projet" and any(not x.name.startswith(".") for x in root.iterdir()):
+            meta["existing"] = True  # le mode Projet repart de ses étapes en tenant compte de ce qui a été fait librement
     st = meta.setdefault("stack", {})
     for k in ("language", "framework", "run", "entry", "install", "test", "preferred"):
         if k in fields and fields[k] is not None:
@@ -183,6 +188,8 @@ def write_guard(meta: dict):
         rel = re.sub(r"^(\./)+", "", rel.replace("\\", "/")).lstrip("/")
         if rel.startswith(".seydam/") or rel == ".seydam":
             return "Le dossier .seydam est géré par le Studio."
+        if meta.get("mode") == "libre":  # mode Libre : pas d'étapes, donc pas de verrou par étape
+            return None
         if step in ("construction", "livraison"):
             if tool != "run_command" and (rel == "maquettes" or rel.startswith("maquettes/")):
                 return ("Les maquettes validées sont figées : le produit s'écrit à la racine du projet ou dans src/ "
@@ -288,6 +295,9 @@ PROMPTS = {
 
 
 def prompt(root: Path, meta: dict, machine: dict) -> str:
+    if meta.get("mode") == "libre":
+        from .modes import studio_prompt
+        return studio_prompt(root, meta, machine)
     step = meta["step"]
     names = dict((s[0], s[1]) for s in STEPS)
     tools = ", ".join(f"{t['name']} (commande : {t['cmd']})" for t in machine.get("toolchains", []) if t["available"]) or "aucun détecté"

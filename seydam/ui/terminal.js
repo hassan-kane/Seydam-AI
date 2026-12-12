@@ -6,7 +6,7 @@
   const H_KEY = 'seydam.termH', SH_KEY = 'seydam.shell';
 
   const cwd = () => (S.mode === 'studio' ? window.Studio?.cur?.path : S.ws?.path) || '';
-  const short = (p) => p ? p.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : 'dossier personnel';
+  const short = (p) => p ? p.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : tr('dossier personnel');
   const KIND_ICON = { powershell: 'terminal', cmd: 'terminal', bash: 'terminal', wsl: 'cpu' };
 
   function theme() {
@@ -28,7 +28,7 @@
 
   function newTab(shellId) {
     const sh = T.shells.find((s) => s.id === shellId) || T.shells[0];
-    if (!sh) { toast('Aucun terminal trouvé sur ce système.', { error: true }); return; }
+    if (!sh) { toast(tr('Aucun terminal trouvé sur ce système.'), { error: true }); return; }
     localStorage.setItem(SH_KEY, sh.id);
     const host = document.createElement('div'); host.className = 'td-term';
     $('#tdBody').appendChild(host);
@@ -68,7 +68,7 @@
   function ended(tab) {
     if (!tab.alive) return;
     tab.alive = false; renderTabs();
-    tab.term.write('\r\n\x1b[90m— terminal fermé · Entrée pour le relancer —\x1b[0m\r\n');
+    tab.term.write(`\r\n\x1b[90m— ${tr('terminal fermé · Entrée pour le relancer')} —\x1b[0m\r\n`);
   }
 
   function closeTab(id) {
@@ -90,16 +90,16 @@
   }
 
   function renderTabs() {
-    $('#tdTabs').innerHTML = T.tabs.map((t) => `<div class="td-tab ${t.id === T.active ? 'on' : ''} ${t.alive ? '' : 'dead'}" data-tab="${t.id}" title="${esc(t.shell.name)} — ${esc(t.path || 'dossier personnel')}">
+    $('#tdTabs').innerHTML = T.tabs.map((t) => `<div class="td-tab ${t.id === T.active ? 'on' : ''} ${t.alive ? '' : 'dead'}" data-tab="${t.id}" title="${esc(t.shell.name)} — ${esc(t.path || tr('dossier personnel'))}">
       ${icon(KIND_ICON[t.shell.kind] || 'terminal')}<span>${esc(t.shell.name)}</span><small>${esc(short(t.path))}</small>
-      <button type="button" class="td-x" data-close="${t.id}" aria-label="Fermer ce terminal">${icon('x')}</button></div>`).join('');
+      <button type="button" class="td-x" data-close="${t.id}" aria-label="${tr('Fermer ce terminal')}">${icon('x')}</button></div>`).join('');
   }
 
   function renderMenu() {
     const def = localStorage.getItem(SH_KEY);
-    $('#tdMenu').innerHTML = `<div class="mm-title">Ouvrir un terminal · ${esc(short(cwd()))}</div>` +
-      T.shells.map((s) => `<button type="button" class="mm-link" data-shell="${esc(s.id)}">${icon(KIND_ICON[s.kind] || 'terminal')} ${esc(s.name)}${s.id === def ? ' <small>par défaut</small>' : ''}</button>`).join('') +
-      `<div class="mm-sep"></div><button type="button" class="mm-link" data-shell="__refresh">${icon('refresh')} Rechercher à nouveau</button>`;
+    $('#tdMenu').innerHTML = `<div class="mm-title">${tr('Ouvrir un terminal')} · ${esc(short(cwd()))}</div>` +
+      T.shells.map((s) => `<button type="button" class="mm-link" data-shell="${esc(s.id)}">${icon(KIND_ICON[s.kind] || 'terminal')} ${esc(s.name)}${s.id === def ? ` <small>${tr('par défaut')}</small>` : ''}</button>`).join('') +
+      `<div class="mm-sep"></div><button type="button" class="mm-link" data-shell="__refresh">${icon('refresh')} ${tr('Rechercher à nouveau')}</button>`;
   }
 
   async function toggle(open = !T.open) {
@@ -130,7 +130,7 @@
   $('#tdAdd').onclick = (e) => { e.stopPropagation(); const m = $('#tdMenu'); m.hidden = !m.hidden; if (!m.hidden) renderMenu(); };
   $('#tdMenu').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-shell]'); if (!b) return; e.stopPropagation();
-    if (b.dataset.shell === '__refresh') { await loadShells(true); renderMenu(); toast(`${T.shells.length} terminal(aux) trouvé(s).`); return; }
+    if (b.dataset.shell === '__refresh') { await loadShells(true); renderMenu(); toast(tr('{n} terminaux trouvés.', { n: T.shells.length })); return; }
     $('#tdMenu').hidden = true; newTab(b.dataset.shell);
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.td-add')) $('#tdMenu').hidden = true; });
@@ -143,5 +143,6 @@
   new MutationObserver(() => { for (const t of T.tabs) t.term.options.theme = theme(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const t of T.tabs) t.term.options.theme = theme(); });
 
+  window.addEventListener('seydam:lang', () => { if (T.tabs.length) renderTabs(); });
   window.Term = { toggle, get open() { return T.open; } };
 })();

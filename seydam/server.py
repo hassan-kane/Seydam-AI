@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, profile, router, scheduler, store, studio, workspace
+from . import agent, auth, auth_web, config, errors, profile, router, scheduler, store, studio, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -68,14 +68,36 @@ class Runtime:
                     config.save(state); warn("Moteur Windows bloqué par Smart App Control : bascule sur le moteur Linux (WSL).")
             except RuntimeError as e:
                 self.info.update(status="error", error=str(e)); return False
-            step(f"Chargement de {entry['name']} ({entry['quant']}) — ctx {plan['ctx']}, ngl {plan['ngl']}" + (f", experts CPU {plan['nCpuMoe']}" if plan.get("nCpuMoe") else ""))
+            from . import loadmode
+            eng = state["engine"]
+            if loadmode.needs_probe(plan, eng, entry["path"]) and not plan.get("lazy"):
+                # premier lancement sur ce disque / avec ce moteur : courte mesure de lecture du fichier pour choisir le mode
+                step("Mesure de la lecture du disque (mode de chargement)")
+                try:
+                    loadmode.ensure(plan, eng, entry["path"], entry.get("fileBytes"))
+                    info((plan.get("loadProbe") or {}).get("why", ""))
+                except Exception as e:  # noqa: BLE001 - jamais bloquant
+                    warn(f"Mesure du disque impossible : {e}")
+            step(f"Chargement de {entry['name']} ({entry['quant']}) — ctx {plan['ctx']}, ngl {plan['ngl']}" + (f", experts CPU {plan['nCpuMoe']}" if plan.get("nCpuMoe") else "")
+                 + (f", {loadmode.LABEL.get(plan['loadMode'], plan['loadMode'])}" if plan.get("loadMode") else ""))
             log = P.logs / "engine.log"
             from .engine import can_spill, is_oom
             port = state["server"]["enginePort"]
-            unified = bool(plan.get("unifiedMemory")) and can_spill(state["engine"])
-            self.proc = start_server(state["engine"], plan, entry["path"], port, log, unified=unified)
+            unified = bool(plan.get("unifiedMemory")) and can_spill(eng)
+            self.proc = start_server(eng, plan, entry["path"], port, log, unified=unified)
             r = wait_ready(self.proc, port, log)
-            if not r["ok"] and not unified and can_spill(state["engine"]) and is_oom(r["error"]):
+            mode = plan.get("loadMode")
+            if not r["ok"] and loadmode.args(eng, mode) and not is_oom(r["error"]):
+                # repli : le mode de lecture choisi (ex. lecture directe) est refusé par ce disque ou ce moteur ; on relance
+                # avec le réglage par défaut, et s'il passe, on le retient pour ne plus retenter l'échec
+                warn(f"Échec du chargement en {loadmode.LABEL.get(mode, mode)} ({r['error']}) : nouvel essai avec le réglage par défaut.")
+                stop(self.proc)
+                self.proc = start_server(eng, {**plan, "loadMode": "mmap"}, entry["path"], port, log, unified=unified)
+                r2 = wait_ready(self.proc, port, log)
+                if r2["ok"]:
+                    loadmode.refuse(plan, eng, mode, r["error"])
+                r = r2
+            if not r["ok"] and not unified and can_spill(eng) and is_oom(r["error"]):
                 # filet de sécurité : le modèle ne tient pas en mémoire graphique, on le relance en débordant dans la mémoire du PC
                 warn("Mémoire graphique insuffisante : nouvel essai en débordant dans la mémoire du PC (plus lent).")
                 stop(self.proc); unified = True
@@ -88,10 +110,13 @@ class Runtime:
                                     "Un modèle plus petit ou une quantification plus légère serait plus rapide." if unified else None)
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
             state["active"] = entry["id"]
-            if entry["id"] in state["plans"]:
-                state["plans"][entry["id"]]["loadS"] = round(r["ms"] / 1000, 1)  # sert au choix automatique (coût d'un changement)
-                if unified:
-                    state["plans"][entry["id"]]["unifiedMemory"] = True  # retenu : les prochains chargements ne retentent pas l'échec
+            saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan.items() if k != "mmprojPath"})
+            saved["loadS"] = round(r["ms"] / 1000, 1)  # sert au choix automatique (coût d'un changement, seuil du routeur)
+            for k in ("loadMode", "loadProbe", "loadModeRefused"):  # mesure du disque et replis : retenus
+                if plan.get(k) is not None:
+                    saved[k] = plan[k]
+            if unified:
+                saved["unifiedMemory"] = True  # retenu : les prochains chargements ne retentent pas l'échec
             config.save(state)
             info(green(f"Prêt en {r['ms'] / 1000:.1f} s"))
             return True
@@ -113,6 +138,7 @@ JOBS: dict[str, dict] = {}
 def job(kind: str, label: str, fn) -> dict:
     """Tâche longue (téléchargement, optimisation…) suivie par l'interface."""
     j = {"id": uuid.uuid4().hex[:8], "kind": kind, "label": label, "status": "running", "done": 0, "total": 0, "speed": 0, "file": "", "error": None, "started": time.time()}
+    j["labelCode"], j["labelVars"] = errors.classify(label)  # traduction du libellé par l'interface
     JOBS[j["id"]] = j
 
     def progress(p):
@@ -135,6 +161,8 @@ app.include_router(_ide.router)
 auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
 from . import savoirs_web  # noqa: E402
 app.include_router(savoirs_web.router)  # connaissances, compétences, kits installables
+from . import atelier_web  # noqa: E402
+app.include_router(atelier_web.router)  # Atelier guidé / libre : mode par dossier, commandes « / », complétion « @ »
 
 
 @app.get("/")
@@ -216,13 +244,14 @@ def favicon():
 
 @app.get("/ui/{folder}/{name}")
 def ui_asset(folder: str, name: str):
-    """Ressources de l'interface rangées dans un sous-dossier : charte (brand) et polices locales (fonts)."""
-    if folder not in ("brand", "fonts"):
+    """Ressources de l'interface rangées dans un sous-dossier : charte (brand), polices locales (fonts), traductions (locales)."""
+    if folder not in ("brand", "fonts", "locales"):
         raise HTTPException(404)
     f = (UI / folder / name).resolve()
     if f.parent != (UI / folder).resolve() or not f.is_file():
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+    # traductions : revalidées à chaque chargement, pour qu'une mise à jour soit vue tout de suite
+    return FileResponse(f, headers={"Cache-Control": "no-cache" if folder == "locales" else "max-age=86400"})
 
 
 @app.get("/ui/{name}")
@@ -250,14 +279,18 @@ def status():
     hw, eng, i = st.get("hardware") or {}, st.get("engine") or {}, RT.info
     p, m = i["plan"] or {}, i["model"] or {}
     return {
-        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
+        "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj"))},
-        "plan": p and {k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates")},
+        "plan": p and {**{k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates",
+                                                "loadMode", "loadS")},
+                       "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
+                       "loadModeRefused": [x.get("mode") for x in p.get("loadModeRefused") or []]},
         "engine": {k: eng.get(k) for k in ("build", "backend", "cuda")},
         "hardware": hw and {"cpu": hw["cpu"]["name"], "cores": hw["cpu"]["physicalCores"], "ram": hw["ram"]["total"], "ramBW": hw["ram"].get("bandwidthGBs"),
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],
                             "os": hw["os"]["name"]},
         "models": [_model_card(st, x) for x in st["models"]], "autoModel": st.get("autoModel", True),
+        "choice": __import__("seydam.autopick", fromlist=["x"]).public(st),
         "kits": st["kits"], "kitPreset": st["kitPreset"], "capabilities": st["kits"], "capabilityPreset": st["kitPreset"], "goal": st["goal"],
         "knowledgePackages": len(__import__("seydam.knowledge", fromlist=["x"]).enabled_packages()),
         "voice": {"installed": st["voice"].get("installed", False), "autoRead": st["voice"].get("autoRead", False), "lang": st["voice"].get("lang") or "fr"},
@@ -277,16 +310,36 @@ async def switch_model(req: Request):
     return {"ok": ok, "error": RT.info["error"]}
 
 
+@app.post("/api/choice")
+async def set_choice(req: Request):
+    """Impose le modèle par défaut ou celui d'un rôle ({"slot": "default"|"general"|"code"|"reasoning"|"vision", "id": id ou null}).
+    null rend le choix à l'automatique. Un choix manuel n'est jamais remplacé par le choix automatique."""
+    from . import autopick
+    b = await req.json()
+    st = config.load()
+    try:
+        autopick.set_manual(st, b.get("slot") or "default", b.get("id"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    config.save(st)
+    return autopick.public(st)
+
+
+def _route_kw(st: dict) -> dict:
+    """Mesures et choix par rôle transmis au routeur."""
+    from . import autopick
+    return {"speeds": {k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
+            "load_s": {k: p.get("loadS") for k, p in st["plans"].items()}, "preferred": autopick.preferred(st)}
+
+
 def _prewarm_role(meta: dict | None) -> None:
     """Studio : charge à l'avance le modèle de l'étape en cours (ouverture du projet, étape validée), pendant que l'utilisateur lit."""
     try:
         st = config.load()
         if not meta or not st.get("autoModel", True) or RT.info["status"] == "loading":
             return
-        role = next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
-        to, _ = router.choose("", False, st["models"], (RT.info["model"] or {}).get("id"), want=role,
-                              speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
-                              load_s={k: p.get("loadS") for k, p in st["plans"].items()})
+        role = "code" if meta.get("mode") == "libre" else next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
+        to, _ = router.choose("", False, st["models"], (RT.info["model"] or {}).get("id"), want=role, **_route_kw(st))
         if to:
             threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     except Exception:  # noqa: BLE001 - le préchargement ne doit jamais gêner l'ouverture du projet
@@ -300,9 +353,7 @@ async def prewarm(req: Request):
     st = config.load()
     if RT.info["status"] == "loading" or not st.get("autoModel", True):
         return {"switch": None}
-    to, why = router.choose(b.get("text") or "", bool(b.get("image")), st["models"], (RT.info["model"] or {}).get("id"), want=b.get("role"),
-                            speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
-                            load_s={k: p.get("loadS") for k, p in st["plans"].items()})
+    to, why = router.choose(b.get("text") or "", bool(b.get("image")), st["models"], (RT.info["model"] or {}).get("id"), want=b.get("role"), **_route_kw(st))
     if to:
         threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     return {"switch": to, "why": why}
@@ -337,6 +388,8 @@ async def install_model(req: Request):
         j["total"] = download_size(mid, p["quant"])
         e = pull_model(s, mid, p["quant"], progress)
         config.save(s)
+        from .__main__ import tune_installed
+        tune_installed(s, e, no_tune=True)  # plan enregistré, mesure du disque, choix du modèle par défaut et des rôles
         j["label"] = f"{m['name']} installé"
     return job("model", f"Téléchargement de {m['name']} {p['quant']}", work)
 
@@ -350,7 +403,6 @@ async def tune(req: Request):
         RT.shutdown()
         s = config.load()
         e = next(x for x in s["models"] if x["id"] == mid)
-        s["plans"].pop(mid, None)
         tune_installed(s, e)
         RT.launch(mid)
     return job("tune", "Optimisation mesurée (rechargements successifs)", work)
@@ -485,7 +537,8 @@ def _studio_call(fn, *a):
 async def studio_create(req: Request):
     b = await req.json()
     try:
-        meta = await asyncio.to_thread(studio.create, b.get("path") or "", b.get("name") or "", b.get("type") or "autre", b.get("level") or "debutant", b.get("idea") or "")
+        meta = await asyncio.to_thread(studio.create, b.get("path") or "", b.get("name") or "", b.get("type") or "autre", b.get("level") or "debutant", b.get("idea") or "",
+                                   b.get("mode") or "projet")
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e)) from e
     root = workspace.validate_root(b["path"])
@@ -774,16 +827,14 @@ async def chat(req: Request):
             c["studio"] = smeta["id"]; store.save(c)
             smeta.setdefault("turns", {})[smeta["step"]] = smeta.get("turns", {}).get(smeta["step"], 0) + 1  # messages de l'utilisateur par étape
             studio.save(sroot, smeta)
-            studio_role = next(r for i, n, r, g in studio.STEPS if i == smeta["step"])
+            studio_role = "code" if smeta.get("mode") == "libre" else next(r for i, n, r, g in studio.STEPS if i == smeta["step"])
             tasks_before = {t["id"] for t in studio.parse_tasks(sroot) if t["done"]}
     # Choix automatique du modèle (image → vision, code → spécialiste, raisonnement difficile → modèle qui réfléchit)
     last = c["messages"][-1] if c["messages"][-1]["role"] == "user" else next((m for m in reversed(c["messages"]) if m["role"] == "user"), {})
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
-        switch_to, why = router.choose(last.get("content", ""), has_img, st["models"], (RT.info["model"] or {}).get("id"), want=studio_role,
-                                       speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
-                                       load_s={k: p.get("loadS") for k, p in st["plans"].items()})
+        switch_to, why = router.choose(last.get("content", ""), has_img, st["models"], (RT.info["model"] or {}).get("id"), want=studio_role, **_route_kw(st))
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
         switch_to, why = None, ""
     # Compétence : « @nom » dans le message, sinon choix automatique si une compétence est clairement pertinente
@@ -842,6 +893,8 @@ async def chat(req: Request):
                     msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
                     if ev.get("change"):
                         msg["changes"].append(ev["change"])
+                    if ev.get("plan"):  # mode libre : dernière version de la liste de tâches
+                        msg["plan"] = ev["plan"]
                     msg["charts"] += ev.get("charts") or []
                     msg["outputs"] += ev.get("outputs") or []
                     msg["sources"] = msg["sources"] + [s for s in ev.get("sources") or [] if s["n"] not in {x["n"] for x in msg["sources"]}]
@@ -1018,12 +1071,10 @@ async def _run_scheduled(task: dict) -> dict:
     if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in st["models"]):
         want = task["model"]
     elif st.get("autoModel", True):
-        want = router.choose(task["prompt"], False, st["models"], cur,
-                             speeds={k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
-                             load_s={k: p.get("loadS") for k, p in st["plans"].items()})[0] or cur
+        want = router.choose(task["prompt"], False, st["models"], cur, **_route_kw(st))[0] or cur
     note = None
     if want != cur:
-        heavy = ((st["plans"].get(want) or {}).get("loadS") or 99) > router.QUICK_LOAD_S
+        heavy = ((st["plans"].get(want) or {}).get("loadS") or 99) > router.quick_load_s(_route_kw(st)["load_s"])
         if heavy and time.time() - ACTIVE["last"] < 600:  # l'utilisateur est actif : pas de long changement de modèle
             want, note = cur, "modèle actuel conservé (utilisateur actif)"
         elif not await asyncio.to_thread(RT.launch, want):
@@ -1177,7 +1228,8 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         print("  Certificat auto-signé : le navigateur demandera de l'accepter une fois. Connexion obligatoire.\n")
     else:
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
-    threading.Thread(target=RT.launch, args=(st["active"],), daemon=True).start()
+    from . import autopick
+    threading.Thread(target=RT.launch, args=(autopick.startup_model(st),), daemon=True).start()
     if st["docs"]["folders"] or P.library.exists():
         from . import knowledge
         threading.Thread(target=docs.reindex, args=(knowledge.index_folders(st["docs"]["folders"]),), daemon=True).start()

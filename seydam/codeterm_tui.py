@@ -23,7 +23,7 @@ from prompt_toolkit.layout.dimension import Dimension
 from prompt_toolkit.layout.processors import BeforeInput
 from prompt_toolkit.styles import Style
 
-from .codeterm import COMMANDS, MODES, Session, banner
+from .codeterm import COMMANDS, MODES, SERVER_COMMANDS, Session, banner, tr
 
 STYLE = Style.from_dict({
     "user": "bold ansicyan", "assistant": "", "reasoning": "#888888 italic", "tool": "bold ansimagenta", "tool.arg": "ansimagenta",
@@ -36,7 +36,7 @@ STYLE = Style.from_dict({
 class _Completer(Completer):
     def __init__(self, root: Path):
         self.root = root
-        self.cmds = [c.split(" ")[0] for c, _ in COMMANDS]
+        self.cmds = [c.split(" ")[0] for c, _ in COMMANDS] + sorted(SERVER_COMMANDS)
 
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
@@ -143,7 +143,7 @@ class TUI:
     def _status(self):
         s = self.s
         model = s.model_name or s.model or "auto"
-        left = f" Seydam Code · {s.root.name} · {MODES[s.policy]} · modèle : {model}" + (f" · {s.title}" if s.title else "")
+        left = f" Seydam Code · {s.root.name} · {tr(MODES[s.policy])} · modèle : {model}" + (f" · {s.title}" if s.title else "")
         if self.pending:
             return [("class:status.ask", " Autoriser ?  o : oui · n : non · t : toujours pour cette réponse · Échap : refuser et interrompre ")]
         if s.busy:
@@ -212,7 +212,7 @@ class TUI:
             if not text.strip():
                 return
             if self.s.busy:
-                self.emit([("warn", "Réponse en cours : attends la fin ou appuie sur Échap.\n")])
+                self.emit([("warn", tr("Réponse en cours : attends la fin ou appuie sur Échap.") + "\n")])
                 return
             b.append_to_history()
             b.reset()
@@ -224,7 +224,7 @@ class TUI:
             if not text.startswith(("/", "!")):
                 self.emit([("user", "› " + text.strip() + "\n")])
             elif text.startswith("!"):
-                pass  # la commande s'affiche elle-même
+                pass  # le serveur l'exécute et l'affiche (outil run_command)
             else:
                 self.emit([("dim", text.strip() + "\n")])
             threading.Thread(target=self._run, args=(text,), daemon=True).start()

@@ -1,7 +1,8 @@
 """Seydam Code : l'assistant de code dans le terminal (`seydam code [dossier]`).
 
-Client du serveur Seydam (API /api/chat, le dossier sert de dossier de travail) : la conversation, les outils, les accords,
-l'annulation et l'historique sont ceux de l'Atelier, donc les conversations apparaissent aussi dans l'application.
+Client du serveur Seydam : la conversation passe par /api/chat en mode « libre » de l'Atelier (seydam/modes.py), avec le dossier
+comme dossier de travail. Outils, accords, « !commande », « @fichier », /plan et /tests sont traités par le serveur ; /diff et
+/annuler utilisent les routes /api/atelier/* ; les conversations apparaissent donc aussi dans l'Atelier de l'application.
 
   - interface plein écran (prompt_toolkit) si le terminal le permet, sinon une interface ligne à ligne ;
   - `seydam code -p "consigne"` : mode non interactif pour les scripts (réponse sur la sortie standard, outils sur stderr).
@@ -25,12 +26,12 @@ WIN = sys.platform == "win32"
 MODES = {"ask": "Demander", "edits": "Modifications libres", "all": "Tout autoriser", "readonly": "Lecture seule"}
 MODE_ALIASES = {"demander": "ask", "ask": "ask", "accord": "ask", "modifs": "edits", "modifications": "edits", "edits": "edits",
                 "libre": "edits", "tout": "all", "all": "all", "lecture": "readonly", "readonly": "readonly", "lecture-seule": "readonly"}
-COMMANDS = [
+COMMANDS = [  # commandes propres au terminal ; /plan, /tests… viennent du serveur (GET /api/atelier/commands)
     ("/aide", "cette aide"),
     ("/modèle [id|auto]", "liste les modèles, en impose un, ou revient au choix automatique"),
     ("/mode [demander|modifs|tout|lecture]", "niveau d'accord pour les écritures et les commandes"),
     ("/annuler", "annule la dernière modification de fichier"),
-    ("/diff", "modifications faites dans cette session (sinon « git diff »)"),
+    ("/diff", "modifications de cette conversation (sinon « git diff »)"),
     ("/effacer", "nouvelle conversation"),
     ("/compacter", "résume la conversation et repart de ce résumé (libère le contexte)"),
     ("/reprendre [n]", "conversations précédentes de ce dossier"),
@@ -39,7 +40,7 @@ COMMANDS = [
 ALIASES = {"/help": "/aide", "/?": "/aide", "/modele": "/modèle", "/model": "/modèle", "/models": "/modèle", "/undo": "/annuler",
            "/clear": "/effacer", "/new": "/effacer", "/compact": "/compacter", "/resume": "/reprendre", "/continue": "/reprendre",
            "/quit": "/quitter", "/exit": "/quitter", "/q": "/quitter"}
-TEXT_LIMIT = 120_000
+SERVER_COMMANDS = {"/plan", "/tests"}  # développées par le serveur (modes.expand) : envoyées telles quelles
 UPLOAD_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".odt", ".ods", ".rtf", ".csv", ".tsv"}
 
 # styles (noms communs aux deux interfaces) → codes ANSI pour l'interface ligne à ligne
@@ -49,6 +50,38 @@ ANSI = {"": "", "user": "1;36", "assistant": "", "reasoning": "2", "tool": "1;35
 
 class ApiError(Exception):
     pass
+
+
+def ui_lang() -> str:
+    """Langue du terminal : SEYDAM_LANG, sinon LC_ALL / LC_MESSAGES / LANG ; français par défaut."""
+    for v in ("SEYDAM_LANG", "LC_ALL", "LC_MESSAGES", "LANG"):
+        x = (os.environ.get(v) or "").split(".")[0].split("_")[0].split("-")[0].lower()
+        if x and x not in ("c", "posix"):
+            return x if x in ("fr", "en", "de") else "en"
+    return "fr"
+
+
+LANG = ui_lang()
+# Traductions anglaises des textes les plus visibles (le reste reste en français)
+EN = {
+    "Autoriser ?": "Allow?", "[o] oui · [n] non · [t] toujours pour cette réponse › ": "[y] yes · [n] no · [a] always for this answer › ",
+    "    ✔ autorisé": "    ✔ allowed", "    ✖ refusé\n": "    ✖ refused\n", " (et la suite de cette réponse)": " (and the rest of this answer)",
+    "cette aide": "this help", "liste les modèles, en impose un, ou revient au choix automatique": "list models, force one, or back to automatic choice",
+    "niveau d'accord pour les écritures et les commandes": "approval level for writes and commands",
+    "annule la dernière modification de fichier": "undo the last file change", "modifications de cette conversation (sinon « git diff »)": "changes in this conversation (else git diff)",
+    "nouvelle conversation": "new conversation", "résume la conversation et repart de ce résumé (libère le contexte)": "summarize and restart from the summary (frees context)",
+    "conversations précédentes de ce dossier": "previous conversations in this folder", "quitte Seydam Code": "quit Seydam Code",
+    "joint un fichier (ou un dossier) au message": "attach a file (or folder) to the message",
+    "lance une commande dans le dossier (sans le modèle)": "run a command in the folder (without the model)",
+    "Commande inconnue": "Unknown command", "Aucune modification à annuler.": "Nothing to undo.", "Nouvelle conversation.": "New conversation.",
+    "Réponse en cours : attends la fin ou appuie sur Échap.": "Answer in progress: wait or press Esc.",
+    "\n⏹ Réponse interrompue (la partie déjà écrite est gardée).": "\n⏹ Answer interrupted (the part already written is kept).",
+    "Mode": "Mode", "Demander": "Ask", "Modifications libres": "Free edits", "Tout autoriser": "Allow all", "Lecture seule": "Read only",
+}
+
+
+def tr(fr: str) -> str:
+    return EN.get(fr, fr) if LANG != "fr" else fr
 
 
 # ── Rendu commun ──────────────────────────────────────────────────────────────
@@ -92,13 +125,6 @@ def same_path(a: str | None, b: str | None) -> bool:
     if not a or not b:
         return False
     return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
-
-
-def shell_cmd(command: str) -> list[str]:
-    if WIN:
-        return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command + "\nexit $LASTEXITCODE"]
-    return ["bash", "-lc", command] if os.path.exists("/bin/bash") or os.path.exists("/usr/bin/bash") else ["sh", "-c", command]
 
 
 # ── Client HTTP du serveur Seydam ─────────────────────────────────────────────
@@ -241,8 +267,14 @@ class Client:
         except ApiError:
             pass  # demande expirée (réponse interrompue)
 
-    def undo(self, conv_id: str, change_id: str) -> str:
-        return self.post("/api/workspace/undo", {"conversationId": conv_id, "changeId": change_id}).get("message", "")
+    def undo_last(self, conv_id: str) -> dict:
+        return self.post("/api/atelier/undo-last", {"conversationId": conv_id})
+
+    def diff(self, conv_id: str) -> dict:
+        return self.post("/api/atelier/diff", {"conversationId": conv_id})
+
+    def commands(self) -> list[dict]:
+        return self.get("/api/atelier/commands").get("commands") or []
 
     def conversations(self) -> list[dict]:
         return self.get("/api/conversations")
@@ -291,7 +323,9 @@ class Session:
         self.out((style, text + "\n"))
 
     def settings(self) -> dict:
-        s = {"workspace": {"path": str(self.root), "policy": self.policy}}
+        s = {"workspace": {"path": str(self.root), "policy": self.policy, "mode": "libre"}}  # Atelier « libre » (modes.py)
+        if LANG != "fr":
+            s["uiLang"] = LANG
         if self.model:
             s["autoModel"] = False
         return s
@@ -306,13 +340,19 @@ class Session:
         text = line.strip()
         if not text:
             return None
-        if text.startswith("/") and not text.startswith("//"):
+        name = text.split(" ")[0].lower()
+        if text.startswith("/") and not text.startswith("//") and name not in self.server_commands():
             return self.command(text)
-        if text.startswith("!"):
-            self.shell(text[1:].strip())
-            return None
-        self.send(line)
+        self.send(line)  # message, « !commande », /plan, /tests : traités par le serveur
         return None
+
+    def server_commands(self) -> set[str]:
+        if getattr(self, "_srv_cmds", None) is None:
+            try:
+                self._srv_cmds = [c for c in self.client.commands() if c.get("where") == "serveur"]
+            except (ApiError, httpx.HTTPError, AttributeError):
+                self._srv_cmds = [{"cmd": c, "args": "", "desc": ""} for c in sorted(SERVER_COMMANDS)]
+        return {c["cmd"] for c in self._srv_cmds} | SERVER_COMMANDS
 
     def command(self, text: str) -> str | None:
         name, _, arg = text.partition(" ")
@@ -333,10 +373,13 @@ class Session:
 
     def c_help(self, _arg: str = "") -> None:
         self.out(("title", "Seydam Code\n"))
+        self.server_commands()
         for c, d in COMMANDS:
-            self.out(("tool", f"  {c:<38}"), ("", d + "\n"))
-        self.out(("tool", f"  {'@fichier':<38}"), ("", "joint un fichier (ou un dossier) au message\n"),
-                 ("tool", f"  {'!commande':<38}"), ("", "lance une commande dans le dossier ; sa sortie est jointe au prochain message\n"),
+            self.out(("tool", f"  {c:<38}"), ("", tr(d) + "\n"))
+        for c in self._srv_cmds:
+            self.out(("tool", f"  {(c['cmd'] + ' ' + (c.get('args') or '')).strip():<38}"), ("", (c.get("desc") or "") + "\n"))
+        self.out(("tool", f"  {'@fichier':<38}"), ("", tr("joint un fichier (ou un dossier) au message") + "\n"),
+                 ("tool", f"  {'!commande':<38}"), ("", tr("lance une commande dans le dossier (sans le modèle)") + "\n"),
                  ("dim", "  Échap (ou Ctrl+C) interrompt la réponse · Alt+Entrée : nouvelle ligne · PgPréc/PgSuiv : défiler\n"))
 
     def c_mode(self, arg: str) -> None:
@@ -374,16 +417,22 @@ class Session:
         self.say(f"Modèle : {m['name']}", "ok"); self.ui.refresh()
 
     def c_undo(self, _arg: str = "") -> None:
-        ch = next((c for c in reversed(self.changes) if not c.get("undone")), None)
-        if not ch:
-            self.say("Aucune modification à annuler.", "warn"); return
-        msg = self.client.undo(ch["conv"], ch["id"])
-        ch["undone"] = True
-        self.say(f"↶ {msg}", "ok")
+        if not self.conv_id:
+            self.say(tr("Aucune modification à annuler."), "warn"); return
+        try:
+            r = self.client.undo_last(self.conv_id)
+        except ApiError as e:
+            self.say(str(e).split(" (HTTP")[0], "warn"); return
+        cid = (r.get("change") or {}).get("id")
+        for ch in self.changes:
+            if ch.get("id") == cid:
+                ch["undone"] = True
+        self.say(f"↶ {r.get('message')}", "ok")
 
     def c_diff(self, _arg: str = "") -> None:
-        if self.changes:
-            for ch in self.changes:
+        changes = self.client.diff(self.conv_id)["changes"] if self.conv_id else []
+        if changes:
+            for ch in changes:
                 self.out(("meta", f"{ch.get('path')} · {ch.get('kind')}" + (" (annulée)" if ch.get("undone") else "") + "\n"))
                 self.out(*diff_frags(ch.get("diff") or "", 400))
             return
@@ -460,68 +509,28 @@ class Session:
                 self.out(("assistant", (m.get("content") or "").strip() + "\n\n"))
         self.ui.refresh()
 
-    # « !commande »
-    def shell(self, command: str) -> None:
-        if not command:
-            return
-        self.out(("tool", f"$ {command}\n"))
-        try:
-            r = subprocess.run(shell_cmd(command), cwd=self.root, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
-            out, code = (r.stdout + r.stderr).decode("utf-8", "replace"), r.returncode
-        except subprocess.TimeoutExpired:
-            out, code = "(arrêtée : plus de 10 min)", -1
-        except OSError as e:
-            out, code = str(e), -1
-        lines = out.rstrip().splitlines()
-        for ln in lines[-40:]:
-            self.out(("result", "  " + ln + "\n"))
-        self.out(("ok" if code == 0 else "error", f"  code {code}\n"))
-        self.prefix.append(f"J'ai lancé `{command}` dans le dossier (code de retour {code}). Sortie :\n```\n{out[-6000:]}\n```")
-
-    # « @fichier »
+    # « @fichier » : le serveur joint le texte des fichiers du dossier (modes.expand) ; ici, seulement les images, PDF, documents
     def expand(self, text: str) -> tuple[str, list[dict]]:
-        blocks, atts = [], []
+        atts = []
+        if not self.client.is_local():
+            return text, atts
         for m in re.finditer(r'(?<![\w.@])@(?:"([^"]+)"|(\S+))', text):
             raw = (m.group(1) or m.group(2)).rstrip(",;:!?)")
             p = Path(raw).expanduser()
             p = p if p.is_absolute() else self.root / p
-            if not p.exists():
-                continue
-            try:
-                rel = Path(os.path.relpath(p.resolve(), self.root)).as_posix()
-                rel = rel if not rel.startswith("..") else str(p)
-            except ValueError:  # autre lecteur (Windows)
-                rel = str(p)
-            if p.is_dir():
-                names = sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir())[:300]
-                blocks.append(f"[Dossier joint : {rel}]\n" + "\n".join(names))
-                self.say(f"@ {rel}/ ({len(names)} éléments)")
-                continue
-            data = p.read_bytes()
-            txt = None
-            if p.suffix.lower() not in UPLOAD_EXT and b"\x00" not in data[:4096]:
-                try:
-                    txt = data.decode("utf-8")
-                except UnicodeDecodeError:
-                    txt = data.decode("cp1252", "replace")
-            if txt is not None:
-                cut = len(txt) > TEXT_LIMIT
-                lang = p.suffix.lstrip(".")
-                blocks.append(f"[Fichier joint : {rel}]\n```{lang}\n{txt[:TEXT_LIMIT]}\n```" + ("\n(tronqué)" if cut else ""))
-                self.say(f"@ {rel} ({len(txt.splitlines())} lignes)")
-            else:
+            if p.is_file() and p.suffix.lower() in UPLOAD_EXT:
                 try:
                     atts.append(self.client.upload(p))
-                    self.say(f"@ {rel} (pièce jointe)")
+                    self.say(f"@ {p.name} (pièce jointe)")
                 except ApiError as e:
-                    self.say(f"@ {rel} : {e}", "warn")
-        return (text + ("\n\n" + "\n\n".join(blocks) if blocks else "")), atts
+                    self.say(f"@ {p.name} : {e}", "warn")
+        return text, atts
 
     # envoi d'un message et affichage du flux
     def send(self, text: str) -> bool:
         self.cancelled, self.failed, self.answer, self.tools = False, False, "", []
         content, atts = self.expand(text)
-        if self.prefix:
+        if self.prefix and not text.lstrip().startswith(("!", "/")):  # « !commande », /plan, /tests : gardés en tête du message
             content = "\n\n".join(self.prefix + [content]); self.prefix = []
         body = {"conversationId": self.conv_id, "content": content, "attachments": atts, "settings": self.settings()}
         self.busy = True
@@ -602,7 +611,7 @@ class Session:
     def _approval(self, ev: dict) -> None:
         pv = ev.get("preview") or {}
         name = ev.get("name", "")
-        self.out(("ask", "  ? Autoriser " + {"write_file": "l'écriture de", "edit_file": "la modification de", "run_command": "la commande",
+        self.out(("ask", "  ? " + (tr("Autoriser ?") + " " if LANG != "fr" else "Autoriser ") + {"write_file": "l'écriture de", "edit_file": "la modification de", "run_command": "la commande",
                                              "delete_path": "la mise à la corbeille de", "move_path": "le déplacement"}.get(name, name) + " "),
                  ("tool.arg", str(pv.get("target") or "") + "\n"))
         if pv.get("error"):
@@ -613,7 +622,7 @@ class Session:
             self.out(("dim", f"    {pv['prompt']}\n"))
         ok, always = self.ui.ask(ev)
         self.client.approve(ev["id"], ok, always)
-        self.out(("ok" if ok else "warn", "    ✔ autorisé" + (" (et la suite de cette réponse)" if always else "") + "\n" if ok else "    ✖ refusé\n"))
+        self.out(("ok" if ok else "warn", tr("    ✔ autorisé") + (tr(" (et la suite de cette réponse)") if always else "") + "\n" if ok else tr("    ✖ refusé\n")))
 
 
 # ── Interface ligne à ligne (repli, et terminaux sans plein écran) ───────────
@@ -647,7 +656,7 @@ class LineUI:
         if self.approve_mode == "yes":
             return True, False
         while True:
-            self.emit([("ask", "    [o] oui · [n] non · [t] toujours pour cette réponse › ")])
+            self.emit([("ask", "    " + tr("[o] oui · [n] non · [t] toujours pour cette réponse › "))])
             try:
                 a = input().strip().lower()
             except EOFError:

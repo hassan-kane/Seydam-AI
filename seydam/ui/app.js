@@ -70,8 +70,8 @@ const icon = (n) => `<svg class="i" viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`
 const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) => { if (!el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)); });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtSize = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' ko');
-const fmtGB = (b) => (b >= GB ? (b / GB).toFixed(1) + ' Go' : Math.round(b / 1048576) + ' Mo');
+const fmtSize = (b) => I18N.size(b);   // unités et séparateurs selon la langue (ko / KB, 1,5 / 1.5)
+const fmtGB = (b) => I18N.size(b);
 
 async function api(path, opts = {}) {
   const init = { ...opts };
@@ -79,7 +79,8 @@ async function api(path, opts = {}) {
   const r = await fetch(path, init);
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json() : await r.text();
-  if (!r.ok) throw new Error((data && data.detail) || data || r.statusText);
+  // le serveur joint un code stable aux erreurs courantes : traduit par code, sinon le message reçu (français)
+  if (!r.ok) throw new Error((data && data.code && I18N.err(data.msgCode || data.code, data.vars, data.detail)) || (data && data.detail) || data || r.statusText);
   return data;
 }
 
@@ -117,7 +118,7 @@ function inline(s, cites) {
     .replace(/\u0001(\d+)\u0001/g, (_, k) => keep[+k]);
 }
 function codeBlock(code, lang) {
-  return `<div class="codeblock"><div class="code-head"><span class="lang">${esc(R.langLabel(lang))}</span><button type="button" class="copy" title="Copier le code">${icon('copy')}<span>Copier</span></button></div>`
+  return `<div class="codeblock"><div class="code-head"><span class="lang">${esc(R.langLabel(lang))}</span><button type="button" class="copy" title="${tr('Copier le code')}">${icon('copy')}<span>${tr('Copier')}</span></button></div>`
     + `<pre><code>${R.highlight(code, lang)}</code></pre></div>`;
 }
 function md(src, cites = new Set()) {
@@ -165,7 +166,7 @@ function splitThink(text, reasoning = '') {
   return { think: think.trim(), answer: answer.trim() };
 }
 const plain = (s) => splitThink(s).answer
-  .replace(/```[\s\S]*?(```|$)/g, ' (bloc de code) ')
+  .replace(/```[\s\S]*?(```|$)/g, ` (${tr('bloc de code')}) `)
   .replace(/^\s*\|?\s*:?-{3,}.*$/gm, '')                 // séparateurs de tableau
   .replace(/^\s*([-*+]|\d+[.)])\s+/gm, '')               // puces de liste
   .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1').replace(/https?:\/\/\S+/g, '')
@@ -225,55 +226,71 @@ async function loadConvs() {
 }
 function renderConvs() {
   const day = 86400000, now = new Date(); now.setHours(0, 0, 0, 0);
-  const groupOf = (t) => { const d = t * 1000; return d >= now ? "Aujourd'hui" : d >= now - day ? 'Hier' : d >= now - 7 * day ? '7 derniers jours' : 'Plus ancien'; };
+  const groupOf = (t) => { const d = t * 1000; return d >= now ? tr("Aujourd'hui") : d >= now - day ? tr('Hier') : d >= now - 7 * day ? tr('7 derniers jours') : tr('Plus ancien'); };
   let html = '', last = '';
   const inMode = (x) => S.mode === 'studio' ? !!x.studio && (!window.Studio?.cur || x.studio === Studio.cur.meta.id) : !x.studio && (S.mode === 'atelier') === !!x.workspace;
   for (const c of S.convs.filter(inMode)) {
     const g = groupOf(c.updated);
     if (g !== last) { html += `<div class="group">${g}</div>`; last = g; }
     html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}"><span class="t">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
-      <span class="acts"><button data-act="rename" title="Renommer" aria-label="Renommer">${icon('pencil')}</button><button data-act="del" title="Supprimer" aria-label="Supprimer">${icon('trash')}</button></span></div>`;
+      <span class="acts"><button data-act="rename" title="${tr('Renommer')}" aria-label="${tr('Renommer')}">${icon('pencil')}</button><button data-act="del" title="${tr('Supprimer')}" aria-label="${tr('Supprimer')}">${icon('trash')}</button></span></div>`;
   }
-  $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? 'Aucun résultat' : S.mode === 'atelier' ? 'Tes tâches d\'atelier apparaîtront ici' : S.mode === 'studio' ? 'Les conversations du projet ouvert apparaîtront ici' : 'Tes discussions apparaîtront ici'}</div>`;
+  $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? tr('Aucun résultat') : S.mode === 'atelier' ? tr("Tes tâches d'atelier apparaîtront ici") : S.mode === 'studio' ? tr('Les conversations du projet ouvert apparaîtront ici') : tr('Tes discussions apparaîtront ici')}</div>`;
 }
 $('#convList').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('conv')) { e.preventDefault(); e.target.click(); } });
 $('#convList').addEventListener('click', async (e) => {
   const row = e.target.closest('.conv'); if (!row) return;
   const act = e.target.closest('[data-act]')?.dataset.act, id = row.dataset.id;
   if (act === 'del') {
-    if (!confirm('Supprimer cette conversation ?')) return;
+    if (!confirm(tr('Supprimer cette conversation ?'))) return;
     await api('/api/conversations/' + id, { method: 'DELETE' });
-    if (S.conv?.id === id) { S.conv = null; renderMessages(); }
+    if (S.conv?.id === id) { S.conv = null; rememberConv(); renderMessages(); }
     return loadConvs();
   }
   if (act === 'rename') {
-    const t = prompt('Nouveau titre', row.querySelector('.t').textContent); if (!t) return;
+    const t = prompt(tr('Nouveau titre'), row.querySelector('.t').textContent); if (!t) return;
     await api('/api/conversations/' + id, { method: 'PATCH', json: { title: t } }); return loadConvs();
   }
   await openConv(id);
 });
+// La conversation ouverte est gardée dans l'adresse (#/c/<id>) : un rechargement de la page la rouvre,
+// et les boutons Précédent/Suivant du navigateur passent d'une conversation à l'autre.
+function rememberConv() {
+  const id = S.conv?.id || null, want = id ? '#/c/' + id : '';
+  if (location.hash !== want) history.replaceState(null, '', want || location.pathname + location.search);
+  if (id) localStorage.setItem('seydam.conv', id); else localStorage.removeItem('seydam.conv');
+}
+const convFromUrl = () => (location.hash.match(/^#\/c\/([\w-]+)$/) || [])[1] || null;
+async function restoreConv() {
+  const id = convFromUrl() || localStorage.getItem('seydam.conv');
+  if (!id || S.conv?.id === id) return;
+  try { await openConv(id); } catch { S.conv = null; rememberConv(); } // conversation supprimée ou d'un autre compte
+}
+window.addEventListener('hashchange', () => { const id = convFromUrl(); if (id && id !== S.conv?.id && !S.streaming) openConv(id).catch(() => {}); });
 async function openConv(id) {
   if (S.streaming) return;
-  S.conv = await api('/api/conversations/' + id);
+  S.conv = await api('/api/conversations/' + id); rememberConv();
   setMode(S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
   if (S.conv.studio) { renderConvs(); renderMessages(true); closeOverlays(); return; }
   if (S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
   renderConvs(); renderMessages(true); closeOverlays();
 }
-function newChat() { if (S.streaming) return; S.conv = null; renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
+function newChat() { if (S.streaming) return; S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
 $('#newChat').onclick = newChat;
 $('#newChatTop').onclick = newChat;
 let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadConvs, 200); };
 
 // ── Messages ──────────────────────────────────────────────────────────────────
+// noms des capacités utilisées par une réponse (envoyés par le serveur), traduits à l'affichage
+const KIT_BADGES = [nt('web'), nt('bibliothèque'), nt('code'), nt('données'), nt('mémoire'), nt('vision'), nt('apprentissage'), nt('encyclopédie')];
 const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad', 'encyclopédie': 'book' };
-const TOOL_LABEL = { research_plan: ['sparkles', 'Plan de recherche'], research_gaps: ['sparkles', 'Ce qui manque'], research_rank: ['book', 'Tri des passages'], switch_model: ['refresh', 'Changement de modèle'],
-  web_search: ['globe', 'Recherche web'], search_documents: ['book', 'Recherche dans tes documents'], run_python: ['code', 'Exécution de code'],
-  make_chart: ['chart', 'Graphique'], remember: ['database', 'Mémorisation'],
-  list_files: ['folder', 'Exploration du dossier'], read_file: ['file', 'Lecture'], search_files: ['book', 'Recherche dans le dossier'],
-  write_file: ['pencil', 'Écriture'], edit_file: ['pencil', 'Modification'], move_path: ['folder', 'Déplacement'],
-  delete_path: ['trash', 'Mise à la corbeille'], run_command: ['terminal', 'Commande'], create_document: ['word', 'Création de document'],
-  plan_taches: ['steps', 'Liste de tâches'] };
+const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], research_gaps: ['sparkles', nt('Ce qui manque')], research_rank: ['book', nt('Tri des passages')], switch_model: ['refresh', nt('Changement de modèle')],
+  web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')],
+  make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')],
+  list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
+  write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
+  delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')],
+  plan_taches: ['steps', nt('Liste de tâches')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
 const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
@@ -285,7 +302,7 @@ function userHTML(m) {
   return `${files ? `<div class="user-files">${files}</div>` : ''}${m.content ? `<div class="bubble">${esc(m.content)}</div>` : ''}`;
 }
 const CHEV = () => `<span class="chev">${icon('chevron')}</span>`;
-const toolLabel = (n) => TOOL_LABEL[n] || window.MCPUI?.label(n) || ['wrench', n];
+const toolLabel = (n) => { const l = TOOL_LABEL[n]; return l ? [l[0], tr(l[1])] : window.MCPUI?.label(n) || ['wrench', n]; };
 function toolHTML(t) {
   const [ic, label] = toolLabel(t.name);
   const a0 = t.args?.query || t.args?.path || t.args?.command || t.args?.source;
@@ -293,21 +310,21 @@ function toolHTML(t) {
   const mark = t.running ? '<span class="spin"></span>' : icon(ic);
   const sec = (title, html, cls = '') => `<div class="tool-sec ${cls}"><div class="tool-sec-h">${title}</div><pre><code>${html}</code></pre></div>`;
   let body = '';
-  if (t.code) body += sec('Code', R.highlight(t.code, t.name === 'run_python' ? 'python' : ''));
-  if (t.command) body += sec('Commande', R.highlight(t.command, 'shell'));
-  if (t.stdout) body += sec('Sortie', esc(t.stdout));
-  if (t.stderr) body += sec('Erreurs', esc(t.stderr), 'err');
-  if (t.change?.diff) body += sec('Diff', diffHTML(t.change.diff), 'diff');
+  if (t.code) body += sec(tr('Code'), R.highlight(t.code, t.name === 'run_python' ? 'python' : ''));
+  if (t.command) body += sec(tr('Commande'), R.highlight(t.command, 'shell'));
+  if (t.stdout) body += sec(tr('Sortie'), esc(t.stdout));
+  if (t.stderr) body += sec(tr('Erreurs'), esc(t.stderr), 'err');
+  if (t.change?.diff) body += sec(tr('Diff'), diffHTML(t.change.diff), 'diff');
   return `<details class="tool${t.running ? ' running' : ''}${t.stderr ? ' has-err' : ''}"><summary><span class="t-ic">${mark}</span>`
     + `<span class="t-label"><b>${label}</b>${arg}${t.summary ? `<span class="t-sum">${esc(t.summary)}</span>` : ''}</span>${CHEV()}</summary>`
-    + `<div class="tool-body">${body || '<small class="muted">Aucun détail.</small>'}</div></details>`;
+    + `<div class="tool-body">${body || `<small class="muted">${tr('Aucun détail.')}</small>`}</div></details>`;
 }
 function stepsHTML(tools, live) {
   if (window.Atelier?.compact()) return Atelier.stepsHTML(tools, live, toolHTML);  // mode libre : actions à plat, compactes
   if (!tools.length) return '';
   if (tools.length === 1) return `<div class="steps">${toolHTML(tools[0])}</div>`;
   const run = tools.find((t) => t.running);
-  const lbl = run ? `${toolLabel(run.name)[1]}…` : `${tools.length} étapes`;
+  const lbl = run ? `${toolLabel(run.name)[1]}…` : tr('{n} étapes', { n: tools.length });
   const names = [...new Set(tools.map((t) => toolLabel(t.name)[1]))].slice(0, 3).join(' · ');
   return `<details class="steps-group${run ? ' running' : ''}" ${live ? 'open' : ''}><summary><span class="t-ic">${run ? '<span class="spin"></span>' : icon('steps')}</span>`
     + `<span class="t-label"><b>${esc(lbl)}</b><span class="t-sum">${esc(names)}</span></span>${CHEV()}</summary><div class="steps">${tools.map(toolHTML).join('')}</div></details>`;
@@ -316,15 +333,15 @@ function assistantHTML(m, idx, live = false) {
   const corrected = m.feedback?.correction;
   const { think, answer } = splitThink(corrected || m.content, corrected ? '' : m.reasoning);
   const cites = new Set((m.sources || []).map((s) => s.n));
-  const skillBadge = m.skill ? `<span class="badge skill" title="${m.skill.auto ? 'Compétence choisie automatiquement' : 'Compétence appelée'}">${icon('sparkles')}@${esc(m.skill.slug)}${m.skill.auto ? ' · auto' : ''}</span>` : '';
-  const badges = skillBadge + (m.kits || []).map((k) => `<span class="badge">${icon(KIT_ICON[k] || 'sparkles')}${esc(k)}</span>`).join('');
+  const skillBadge = m.skill ? `<span class="badge skill" title="${m.skill.auto ? tr('Compétence choisie automatiquement') : tr('Compétence appelée')}">${icon('sparkles')}@${esc(m.skill.slug)}${m.skill.auto ? ' · auto' : ''}</span>` : '';
+  const badges = skillBadge + (m.kits || []).map((k) => `<span class="badge">${icon(KIT_ICON[k] || 'sparkles')}${esc(tr(k))}</span>`).join('');
   const thinking = live && !answer && !(m.tools || []).length;
   if (live && m.waiting) return `<div class="msg-wait">${icon('sparkles')}<span>${esc(m.waiting)}</span></div>`;
-  const thinkHTML = think ? `<details class="think${thinking ? ' running' : ''}" ${thinking ? 'open' : ''}><summary><span class="t-ic">${icon('sparkles')}</span><span class="t-label"><b>${thinking ? 'Réflexion en cours…' : 'Raisonnement'}</b></span>${CHEV()}</summary><div class="md think-body">${md(think)}</div></details>` : '';
+  const thinkHTML = think ? `<details class="think${thinking ? ' running' : ''}" ${thinking ? 'open' : ''}><summary><span class="t-ic">${icon('sparkles')}</span><span class="t-label"><b>${thinking ? tr('Réflexion en cours…') : tr('Raisonnement')}</b></span>${CHEV()}</summary><div class="md think-body">${md(think)}</div></details>` : '';
   const tools = stepsHTML(m.tools || [], live);
   const charts = (m.charts || []).map((c) => `<div class="chart">${chartSVG(c)}</div>`).join('');
   const outs = m.outputs || [], url = (o) => `/api/uploads/${o.id}/${encodeURIComponent(o.name)}`;
-  const images = outs.filter((o) => o.kind === 'image').map((o) => `<a class="figure" href="${url(o)}" target="_blank" title="Ouvrir en grand"><img src="${url(o)}" alt="${esc(o.name)}" loading="lazy"></a>`).join('');
+  const images = outs.filter((o) => o.kind === 'image').map((o) => `<a class="figure" href="${url(o)}" target="_blank" title="${tr('Ouvrir en grand')}"><img src="${url(o)}" alt="${esc(o.name)}" loading="lazy"></a>`).join('');
   const files = outs.filter((o) => o.kind !== 'image').map((o) => `<a class="file-out" href="${url(o)}" download="${esc(o.name)}">${icon('download')}<span><b>${esc(o.name)}</b><small>${fmtSize(o.size)}</small></span></a>`).join('');
   const produced = images + (files ? `<div class="files-out">${files}</div>` : '');
   const sources = (m.sources || []).length ? `<div class="sources">${m.sources.map((s) => {
@@ -335,13 +352,13 @@ function assistantHTML(m, idx, live = false) {
   const body = answer ? `<div class="md ${live ? 'cursor' : ''}">${md(answer, cites)}</div>` : (live && !think && !tools ? '<div class="typing"><i></i><i></i><i></i></div>' : '');
   const fb = m.feedback || {};
   const actions = live ? '' : `<div class="actions" data-i="${idx}">
-    <button class="icon-btn ${fb.rating === 'up' ? 'on' : ''}" data-a="up" title="Utile">${icon('up')}</button>
-    <button class="icon-btn ${fb.rating === 'down' ? 'on' : ''}" data-a="down" title="À revoir">${icon('down')}</button>
-    <button class="icon-btn ${corrected ? 'on' : ''}" data-a="edit" title="Corriger la réponse">${icon('pencil')}</button>
-    <button class="icon-btn" data-a="copy" title="Copier">${icon('copy')}</button>
-    ${S.status?.kits?.voice ? `<button class="icon-btn" data-a="speak" title="Lire à voix haute">${icon('volume')}</button>` : ''}
-    ${idx === S.conv?.messages.length - 1 ? `<button class="icon-btn" data-a="regen" title="Régénérer">${icon('refresh')}</button>` : ''}
-    ${m.stats?.tps ? `<span class="stats">${m.stats.tps} tok/s</span>` : ''}${corrected ? '<span class="tag">corrigée par toi</span>' : ''}</div>`;
+    <button class="icon-btn ${fb.rating === 'up' ? 'on' : ''}" data-a="up" title="${tr('Utile')}">${icon('up')}</button>
+    <button class="icon-btn ${fb.rating === 'down' ? 'on' : ''}" data-a="down" title="${tr('À revoir')}">${icon('down')}</button>
+    <button class="icon-btn ${corrected ? 'on' : ''}" data-a="edit" title="${tr('Corriger la réponse')}">${icon('pencil')}</button>
+    <button class="icon-btn" data-a="copy" title="${tr('Copier')}">${icon('copy')}</button>
+    ${S.status?.kits?.voice ? `<button class="icon-btn" data-a="speak" title="${tr('Lire à voix haute')}">${icon('volume')}</button>` : ''}
+    ${idx === S.conv?.messages.length - 1 ? `<button class="icon-btn" data-a="regen" title="${tr('Régénérer')}">${icon('refresh')}</button>` : ''}
+    ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
   const plan = window.Atelier?.planHTML(m, live) || '';
   return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
@@ -353,38 +370,38 @@ function diffHTML(d) {
     return `<span class="${c}">${esc(l) || ' '}</span>`;
   }).join('\n');
 }
-const APPROVE_TXT = { write_file: ['pencil', 'Écrire le fichier'], edit_file: ['pencil', 'Modifier le fichier'], move_path: ['folder', 'Déplacer'],
-  delete_path: ['trash', 'Mettre à la corbeille'], run_command: ['terminal', 'Exécuter la commande'] };
+const APPROVE_TXT = { write_file: ['pencil', nt('Écrire le fichier')], edit_file: ['pencil', nt('Modifier le fichier')], move_path: ['folder', nt('Déplacer')],
+  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')] };
 function approvalHTML(a) {
   if (window.MCPUI?.isConnected(a.name)) return MCPUI.approvalHTML(a);
-  const [ic, label] = APPROVE_TXT[a.name] || ['shield', a.name];
+  const [ic, label0] = APPROVE_TXT[a.name] || ['shield', a.name], label = tr(label0);
   const p = a.preview || {};
-  const target = a.name === 'run_command' ? `<pre class="ap-cmd"><code>${R.highlight(p.target || '', 'shell')}</code></pre>` : `<code class="ap-target">${esc(p.target || '')}</code>${p.new ? '<span class="tag">nouveau</span>' : ''}`;
+  const target = a.name === 'run_command' ? `<pre class="ap-cmd"><code>${R.highlight(p.target || '', 'shell')}</code></pre>` : `<code class="ap-target">${esc(p.target || '')}</code>${p.new ? `<span class="tag">${tr('nouveau')}</span>` : ''}`;
   const diff = p.diff ? `<pre class="diff"><code>${diffHTML(p.diff)}</code></pre>` : '';
-  const always = a.name === 'run_command' ? 'Autoriser toutes les commandes' : 'Autoriser toutes les modifications';
+  const always = a.name === 'run_command' ? tr('Autoriser toutes les commandes') : tr('Autoriser toutes les modifications');
   return `<div class="approval" data-ap="${a.id}"><div class="ap-head"><span class="ap-ic">${icon(ic)}</span><b>${label}</b> ${target}</div>
     ${p.error ? `<div class="ap-err">${esc(p.error)}</div>` : ''}${diff}
-    <div class="ap-actions"><button type="button" class="btn primary" data-ok="1">Autoriser</button>
-    <button type="button" class="btn" data-ok="1" data-always="1" title="Pour la suite de cette réponse">${always}</button>
-    <button type="button" class="btn ghost" data-ok="0">Refuser</button></div></div>`;
+    <div class="ap-actions"><button type="button" class="btn primary" data-ok="1">${tr('Autoriser')}</button>
+    <button type="button" class="btn" data-ok="1" data-always="1" title="${tr('Pour la suite de cette réponse')}">${always}</button>
+    <button type="button" class="btn ghost" data-ok="0">${tr('Refuser')}</button></div></div>`;
 }
-const CHANGE_TXT = { create: 'créé', modify: 'modifié', delete: 'à la corbeille', move: 'déplacé' };
+const CHANGE_TXT = { create: nt('créé'), modify: nt('modifié'), delete: nt('à la corbeille'), move: nt('déplacé') };
 function changesHTML(m, live) {
   const ch = m.changes || [];
   if (!ch.length) return '';
-  const rows = ch.map((c) => `<details class="change${c.undone ? ' undone' : ''}"><summary><span class="ch-kind k-${c.kind}">${CHANGE_TXT[c.kind] || c.kind}</span>
-      <code>${esc(c.from ? `${c.from} → ${c.path}` : c.path)}</code>${c.undone ? '<span class="tag">annulé</span>' : ''}
-      ${!live && !c.undone && S.conv?.id ? `<button type="button" class="icon-btn ch-undo" data-undo="${c.id}" title="Annuler cette modification">${icon('undo')}</button>` : ''}${CHEV()}</summary>
-      ${c.diff ? `<pre class="diff"><code>${diffHTML(c.diff)}</code></pre>` : '<small class="muted">Pas de détail.</small>'}</details>`).join('');
-  return `<div class="changes"><div class="changes-h">${icon('folder')}<b>${ch.length} fichier${ch.length > 1 ? 's' : ''} touché${ch.length > 1 ? 's' : ''}</b>
-    ${S.ws ? `<span class="muted">dans ${esc(S.ws.name)}</span>` : ''}</div>${rows}</div>`;
+  const rows = ch.map((c) => `<details class="change${c.undone ? ' undone' : ''}"><summary><span class="ch-kind k-${c.kind}">${CHANGE_TXT[c.kind] ? tr(CHANGE_TXT[c.kind]) : c.kind}</span>
+      <code>${esc(c.from ? `${c.from} → ${c.path}` : c.path)}</code>${c.undone ? `<span class="tag">${tr('annulé')}</span>` : ''}
+      ${!live && !c.undone && S.conv?.id ? `<button type="button" class="icon-btn ch-undo" data-undo="${c.id}" title="${tr('Annuler cette modification')}">${icon('undo')}</button>` : ''}${CHEV()}</summary>
+      ${c.diff ? `<pre class="diff"><code>${diffHTML(c.diff)}</code></pre>` : `<small class="muted">${tr('Pas de détail.')}</small>`}</details>`).join('');
+  return `<div class="changes"><div class="changes-h">${icon('folder')}<b>${tr('{n} fichiers touchés', { n: ch.length })}</b>
+    ${S.ws ? `<span class="muted">${tr('dans {name}', { name: esc(S.ws.name) })}</span>` : ''}</div>${rows}</div>`;
 }
 
-const ATELIER_SUG = [
-  ['book', 'Explique-moi ce dossier', 'structure, rôle de chaque fichier', 'Explore ce dossier et explique-moi ce qu\'il contient et comment il est organisé.'],
-  ['folder', 'Range et renomme', 'propose un classement, puis applique', 'Propose un rangement plus clair de ce dossier (sous-dossiers, noms de fichiers), puis applique-le après mon accord.'],
-  ['code', 'Écris ou corrige du code', 'lit, modifie, lance les tests', 'Trouve et corrige le problème suivant : '],
-  ['file', 'Rédige un document', 'à partir des fichiers du dossier', 'À partir des fichiers de ce dossier, rédige un document de synthèse en Markdown : '],
+const ATELIER_SUG = () => [
+  ['book', tr('Explique-moi ce dossier'), tr('structure, rôle de chaque fichier'), tr("Explore ce dossier et explique-moi ce qu'il contient et comment il est organisé.")],
+  ['folder', tr('Range et renomme'), tr('propose un classement, puis applique'), tr('Propose un rangement plus clair de ce dossier (sous-dossiers, noms de fichiers), puis applique-le après mon accord.')],
+  ['code', tr('Écris ou corrige du code'), tr('lit, modifie, lance les tests'), tr('Trouve et corrige le problème suivant : ')],
+  ['file', tr('Rédige un document'), tr('à partir des fichiers du dossier'), tr('À partir des fichiers de ce dossier, rédige un document de synthèse en Markdown : ')],
 ];
 function recentFolders() { try { return JSON.parse(localStorage.getItem('seydam.folders') || '[]'); } catch { return []; } }
 function rememberFolder(ws) {
@@ -395,27 +412,27 @@ function atelierHome() {
   if (S.ws?.mode === 'libre' && window.Atelier) return Atelier.homeHTML(S.ws);
   const ws = S.ws, recent = recentFolders().filter((f) => f.path !== ws?.path);
   const head = `<div class="logo atelier-logo">${icon('hammer')}</div>`;
-  if (!ws) return `<div class="empty atelier">${head}<h2>Atelier</h2>
-    <p class="empty-sub">Seydam lit, crée et modifie des fichiers et lance des commandes, <b>uniquement dans le dossier que tu choisis</b>.</p>
-    <div class="ws-hero"><button type="button" class="btn primary big" data-home="pick">${icon('folder')} Choisir un dossier de travail</button>
-      <small>Chaque modification est sauvegardée et peut être annulée · rien ne quitte ta machine</small></div>
-    ${recent.length ? `<div class="recent"><div class="recent-h">${icon('clock')} Dossiers récents</div>${recent.map((f) => `<button type="button" class="recent-row" data-folder="${esc(f.path)}">${icon('folder')}<span><b>${esc(f.name)}</b><small>${esc(f.path)}</small></span></button>`).join('')}</div>` : ''}</div>`;
+  if (!ws) return `<div class="empty atelier">${head}<h2>${tr('Atelier')}</h2>
+    <p class="empty-sub">${tr('Seydam lit, crée et modifie des fichiers et lance des commandes, <b>uniquement dans le dossier que tu choisis</b>.')}</p>
+    <div class="ws-hero"><button type="button" class="btn primary big" data-home="pick">${icon('folder')} ${tr('Choisir un dossier de travail')}</button>
+      <small>${tr('Chaque modification est sauvegardée et peut être annulée · rien ne quitte ta machine')}</small></div>
+    ${recent.length ? `<div class="recent"><div class="recent-h">${icon('clock')} ${tr('Dossiers récents')}</div>${recent.map((f) => `<button type="button" class="recent-row" data-folder="${esc(f.path)}">${icon('folder')}<span><b>${esc(f.name)}</b><small>${esc(f.path)}</small></span></button>`).join('')}</div>` : ''}</div>`;
   const files = (ws.preview || []).slice(0, 8);
-  return `<div class="empty atelier"><h2>Que fait-on dans « ${esc(ws.name)} » ?</h2>
+  return `<div class="empty atelier"><h2>${tr('Que fait-on dans « {name} » ?', { name: esc(ws.name) })}</h2>
     <div class="ws-card"><div class="ws-card-h">${icon('folder')}<span><b>${esc(ws.name)}</b><small>${esc(ws.path)}</small></span>
-      <button type="button" class="btn ghost" data-home="pick">Changer</button></div>
-      ${files.length ? `<div class="ws-files">${files.map((f) => `<span>${icon(/\/$/.test(f) ? 'folder' : 'file')}${esc(f)}</span>`).join('')}${(ws.preview || []).length > 8 ? `<span class="muted">+ ${ws.preview.length - 8}</span>` : ''}</div>` : '<div class="ws-files"><span class="muted">Dossier vide</span></div>'}
-      <div class="ws-policy">${WS_POLICY.map(([k, t]) => `<label class="${ws.policy === k ? 'on' : ''}"><input type="radio" name="homePolicy" value="${k}" ${ws.policy === k ? 'checked' : ''}>${t}</label>`).join('')}</div></div>
-    <div class="suggestions">${ATELIER_SUG.map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
+      <button type="button" class="btn ghost" data-home="pick">${tr('Changer')}</button></div>
+      ${files.length ? `<div class="ws-files">${files.map((f) => `<span>${icon(/\/$/.test(f) ? 'folder' : 'file')}${esc(f)}</span>`).join('')}${(ws.preview || []).length > 8 ? `<span class="muted">+ ${ws.preview.length - 8}</span>` : ''}</div>` : `<div class="ws-files"><span class="muted">${tr('Dossier vide')}</span></div>`}
+      <div class="ws-policy">${WS_POLICY.map(([k, t]) => `<label class="${ws.policy === k ? 'on' : ''}"><input type="radio" name="homePolicy" value="${k}" ${ws.policy === k ? 'checked' : ''}>${tr(t)}</label>`).join('')}</div></div>
+    <div class="suggestions">${ATELIER_SUG().map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
 }
 
-const SUGGESTIONS = [
-  ['book', 'Résume mes notes sur un sujet', 'utilise tes documents', 'Résume mes notes sur '],
-  ['chart', 'Analyse un fichier CSV', 'joins un fichier, j\'en tire des graphiques', 'Analyse ce fichier et fais un graphique des principales tendances.'],
-  ['globe', 'Quoi de neuf sur…', 'recherche web avec sources', 'Quelles sont les dernières nouveautés sur '],
-  ['code', 'Écris et teste un script', 'exécution en bac à sable', 'Écris une fonction Python qui '],
+const SUGGESTIONS = () => [
+  ['book', tr('Résume mes notes sur un sujet'), tr('utilise tes documents'), tr('Résume mes notes sur ')],
+  ['chart', tr('Analyse un fichier CSV'), tr("joins un fichier, j'en tire des graphiques"), tr('Analyse ce fichier et fais un graphique des principales tendances.')],
+  ['globe', tr('Quoi de neuf sur…'), tr('recherche web avec sources'), tr('Quelles sont les dernières nouveautés sur ')],
+  ['code', tr('Écris et teste un script'), tr('exécution en bac à sable'), tr('Écris une fonction Python qui ')],
 ];
-function greeting() { const h = new Date().getHours(); return h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour'; }
+function greeting() { const h = new Date().getHours(); return h < 5 || h >= 18 ? tr('Bonsoir, que veux-tu savoir ?') : tr('Bonjour, que veux-tu savoir ?'); }
 function renderMessages(scroll = true) {
   const box = $('#messages');
   const empty = !S.conv || !S.conv.messages.length;
@@ -424,9 +441,9 @@ function renderMessages(scroll = true) {
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
   if (empty) {
-    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}, que veux-tu savoir ?</h2>
-      <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${esc(shortName(S.status.model.name))} tourne en local sur ta machine` : '<span class="spin"></span> Chargement du modèle…'}</p>
-      <div class="suggestions">${SUGGESTIONS.map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
+    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}</h2>
+      <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${tr('{name} tourne en local sur ta machine', { name: esc(shortName(S.status.model.name)) })}` : `<span class="spin"></span> ${tr('Chargement du modèle…')}`}</p>
+      <div class="suggestions">${SUGGESTIONS().map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
     updateToBottom();
     return;
   }
@@ -444,7 +461,7 @@ $('#messages').addEventListener('click', async (e) => {
   if (apb) {
     const box = apb.closest('.approval'); box.querySelectorAll('button').forEach((b) => (b.disabled = true));
     try { await api('/api/approve', { method: 'POST', body: JSON.stringify({ id: box.dataset.ap, ok: apb.dataset.ok === '1', always: !!apb.dataset.always }) }); }
-    catch (err) { toast('Demande expirée : relance ta question.', { error: true }); }
+    catch (err) { toast(tr('Demande expirée : relance ta question.'), { error: true }); }
     return;
   }
   const und = e.target.closest('[data-undo]');
@@ -452,7 +469,7 @@ $('#messages').addEventListener('click', async (e) => {
     e.preventDefault(); und.disabled = true;
     try {
       const r = await api('/api/workspace/undo', { method: 'POST', body: JSON.stringify({ conversationId: S.conv.id, changeId: und.dataset.undo }) });
-      toast(r.message); S.conv = await api('/api/conversations/' + S.conv.id); renderMessages(false);
+      toast(r.code ? I18N.err(r.code, r.vars, r.message) : r.message); S.conv = await api('/api/conversations/' + S.conv.id); renderMessages(false);
     } catch (err) { und.disabled = false; toast(err.message, { error: true }); }
     return;
   }
@@ -465,8 +482,8 @@ $('#messages').addEventListener('click', async (e) => {
   const cp = e.target.closest('.codeblock .copy');
   if (cp) {
     navigator.clipboard.writeText(cp.closest('.codeblock').querySelector('code').textContent);
-    cp.classList.add('done'); cp.innerHTML = `${icon('check')}<span>Copié</span>`;
-    setTimeout(() => { cp.classList.remove('done'); cp.innerHTML = `${icon('copy')}<span>Copier</span>`; }, 1600);
+    cp.classList.add('done'); cp.innerHTML = `${icon('check')}<span>${tr('Copié')}</span>`;
+    setTimeout(() => { cp.classList.remove('done'); cp.innerHTML = `${icon('copy')}<span>${tr('Copier')}</span>`; }, 1600);
     return;
   }
   const cite = e.target.closest('.cite');
@@ -476,7 +493,7 @@ $('#messages').addEventListener('click', async (e) => {
   const btn = e.target.closest('.actions [data-a]'); if (!btn) return;
   const i = +btn.closest('.actions').dataset.i, m = S.conv.messages[i];
   const a = btn.dataset.a;
-  if (a === 'copy') { navigator.clipboard.writeText(splitThink(m.feedback?.correction || m.content).answer); toast('Copié'); }
+  if (a === 'copy') { navigator.clipboard.writeText(splitThink(m.feedback?.correction || m.content).answer); toast(tr('Copié')); }
   else if (a === 'speak') speak(m.feedback?.correction || m.content, btn);
   else if (a === 'regen') send({ regenerate: true });
   else if (a === 'up' || a === 'down') {
@@ -491,8 +508,8 @@ function editAnswer(i) {
   const card = $(`.msg[data-i="${i}"] .card`);
   card.classList.add('editing');
   card.innerHTML = `<textarea>${esc(m.feedback?.correction || splitThink(m.content).answer)}</textarea>
-    <div class="edit-acts"><small style="margin-right:auto;color:var(--muted)">Ta version sera réutilisée pour les questions proches (capacité Apprentissage).</small>
-    <button class="btn" data-x="cancel">Annuler</button><button class="btn primary" data-x="save">Enregistrer la correction</button></div>`;
+    <div class="edit-acts"><small style="margin-right:auto;color:var(--muted)">${tr('Ta version sera réutilisée pour les questions proches (capacité Apprentissage).')}</small>
+    <button class="btn" data-x="cancel">${tr('Annuler')}</button><button class="btn primary" data-x="save">${tr('Enregistrer la correction')}</button></div>`;
   card.querySelector('textarea').focus();
   card.onclick = async (e) => {
     const x = e.target.dataset.x; if (!x) return;
@@ -500,7 +517,7 @@ function editAnswer(i) {
       const correction = card.querySelector('textarea').value.trim();
       m.feedback = { ...(m.feedback || {}), correction: correction && correction !== splitThink(m.content).answer ? correction : null };
       renderStats(await api('/api/feedback', { json: { conversationId: S.conv.id, index: i, rating: m.feedback.rating || null, correction: m.feedback.correction } }));
-      toast(m.feedback.correction ? 'Correction enregistrée' : 'Aucune modification');
+      toast(m.feedback.correction ? tr('Correction enregistrée') : tr('Aucune modification'));
     }
     card.onclick = null; renderMessages(false);
   };
@@ -512,10 +529,10 @@ async function send({ regenerate = false } = {}) {
   const content = $('#input').value.trim();
   if (!regenerate && S.mode === 'atelier' && window.Atelier && await Atelier.intercept(content)) return;  // /diff, /annuler, /effacer, /aide
   if (!regenerate && !content && !S.pending.length) return;
-  if (S.pending.some((a) => a.loading)) return toast('Envoi des fichiers en cours…');
-  if (S.status?.status === 'error') return toast('Le modèle n\'a pas pu démarrer : ' + (S.status.error || 'voir Réglages'), { error: true });
-  if (S.mode === 'atelier' && !S.ws) return toast('Choisis d\'abord un dossier de travail.', { error: true });
-  if (S.mode === 'studio' && !window.Studio?.cur) return toast('Ouvre ou crée d\'abord un projet.', { error: true });
+  if (S.pending.some((a) => a.loading)) return toast(tr('Envoi des fichiers en cours…'));
+  if (S.status?.status === 'error') return toast(tr("Le modèle n'a pas pu démarrer : {error}", { error: S.status.error || tr('voir Réglages') }), { error: true });
+  if (S.mode === 'atelier' && !S.ws) return toast(tr("Choisis d'abord un dossier de travail."), { error: true });
+  if (S.mode === 'studio' && !window.Studio?.cur) return toast(tr("Ouvre ou crée d'abord un projet."), { error: true });
   const attachments = S.pending.map(({ id, name, kind }) => ({ id, name, kind }));
   if (!S.conv) S.conv = { id: null, title: content.slice(0, 60), messages: [] };
   if (regenerate) S.conv.messages.pop();
@@ -532,13 +549,13 @@ async function send({ regenerate = false } = {}) {
   let t0 = performance.now(), n = 0, streamed = false;
   try {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
-    if (!(await waitServer(m, paint, ctrl))) throw new Error('Seydam ne répond plus. Vérifie que le serveur tourne, puis renvoie ton message.');
+    if (!(await waitServer(m, paint, ctrl))) throw new Error(tr('Seydam ne répond plus. Vérifie que le serveur tourne, puis renvoie ton message.'));
     m.waiting = ''; paint(); t0 = performance.now();
     const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
       body: JSON.stringify({ conversationId: S.conv.id, content, attachments, regenerate,
-        settings: { temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio',
+        settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio',
           workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } }) });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d.code && I18N.err(d.msgCode || d.code, d.vars, d.detail)) || d.detail || res.statusText); }
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
     for (;;) {
@@ -550,10 +567,10 @@ async function send({ regenerate = false } = {}) {
         if (!p.startsWith('data: ')) continue;
         const ev = JSON.parse(p.slice(6));
         switch (ev.type) {
-          case 'conversation': if (!S.conv.id) { S.conv.id = ev.id; S.conv.title = ev.title; loadConvs(); } break;
+          case 'conversation': if (!S.conv.id) { S.conv.id = ev.id; S.conv.title = ev.title; rememberConv(); loadConvs(); } break;
           case 'title': S.conv.title = ev.title; loadConvs(); break;
           case 'delta': m.content += ev.text; n++; liveSpeed(n, t0); if (VM.on) vmFeed(m); break;
-          case 'tool_start': if (VM.on) vmState('thinking', TOOL_LABEL[ev.name]?.[1] ? TOOL_LABEL[ev.name][1] + '…' : 'Je cherche…');
+          case 'tool_start': if (VM.on) vmState('thinking', TOOL_LABEL[ev.name]?.[1] ? tr(TOOL_LABEL[ev.name][1]) + '…' : tr('Je cherche…'));
             m.tools.push({ name: ev.name, args: ev.args, running: true }); break;
           case 'reasoning': m.reasoning += ev.text; n++; liveSpeed(n, t0); break;
           case 'replace': m.content = ev.text; break;
@@ -584,7 +601,7 @@ async function send({ regenerate = false } = {}) {
             if (tm.prompt_n != null && S.status?.plan) setCtxBar((tm.prompt_n || 0) + (tm.predicted_n || 0) + (tm.cache_n || 0));
             break;
           }
-          case 'error': m.content += `\n\n**Erreur :** ${ev.error}`; break;
+          case 'error': m.content += `\n\n**${tr('Erreur :')}** ${ev.code ? I18N.err(ev.code, ev.vars, ev.error) : ev.error}`; break;
         }
         paint();
       }
@@ -592,9 +609,9 @@ async function send({ regenerate = false } = {}) {
   } catch (e) {
     if (e.name !== 'AbortError') {
       const net = /network|failed to fetch|load failed|networkerror/i.test(e.message);
-      m.content += net ? (streamed ? '\n\n*La connexion avec Seydam a été coupée (serveur redémarré ?). La réponse partielle est gardée : clique sur Régénérer pour reprendre.*'
-                                   : '\n\n*Seydam est injoignable pour le moment. Ton message est gardé : renvoie-le dans un instant.*')
-                       : `\n\n**Erreur :** ${e.message}`;
+      m.content += net ? (streamed ? `\n\n*${tr('La connexion avec Seydam a été coupée (serveur redémarré ?). La réponse partielle est gardée : clique sur Régénérer pour reprendre.')}*`
+                                   : `\n\n*${tr('Seydam est injoignable pour le moment. Ton message est gardé : renvoie-le dans un instant.')}*`)
+                       : `\n\n**${tr('Erreur :')}** ${e.message}`;
     }
     m.waiting = '';
   } finally {
@@ -615,11 +632,11 @@ async function waitServer(m, paint, ctrl) {
     try {
       const st = await api('/api/status'); S.status = st;
       if (st.status === 'ready') return true;
-      if (st.status === 'error') throw new Error(st.error || 'Le modèle n\'a pas pu démarrer.');
-      m.waiting = `Chargement de ${st.model?.name || 'du modèle'}…`;
+      if (st.status === 'error') throw new Error(st.error || tr("Le modèle n'a pas pu démarrer."));
+      m.waiting = st.model?.name ? tr('Chargement de {name}…', { name: st.model.name }) : tr('Chargement du modèle…');
     } catch (e) {
       if (!/network|failed to fetch|load failed|networkerror/i.test(e.message)) throw e;
-      m.waiting = 'Seydam redémarre…';
+      m.waiting = tr('Seydam redémarre…');
     }
     paint(); await new Promise((r) => setTimeout(r, 500));
   }
@@ -628,7 +645,7 @@ async function waitServer(m, paint, ctrl) {
 function liveSpeed(n, t0) { const s = (performance.now() - t0) / 1000; if (s > 0.6) $('#tps').textContent = (n / s).toFixed(1); }
 function setSendState() {
   const b = $('#sendBtn'); b.classList.toggle('stop', !!S.streaming);
-  b.innerHTML = icon(S.streaming ? 'stop' : 'arrow-up'); b.title = S.streaming ? 'Arrêter' : 'Envoyer';
+  b.innerHTML = icon(S.streaming ? 'stop' : 'arrow-up'); b.title = S.streaming ? tr('Arrêter') : tr('Envoyer'); b.setAttribute('aria-label', b.title);
 }
 $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
 $('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
@@ -640,7 +657,7 @@ async function addFiles(files) {
   for (const f of files) {
     const item = { name: f.name, kind: /^image\//.test(f.type) ? 'image' : /\.(csv|tsv|xlsx|xlsm|xls|ods)$/i.test(f.name) ? 'data' : 'doc', loading: true, preview: /^image\//.test(f.type) ? URL.createObjectURL(f) : null };
     if (item.kind === 'image' && S.status && !S.status.model?.vision) {
-      if (!(S.status.models || []).some((x) => x.vision)) toast('Aucun modèle installé ne voit les images : installe un modèle Qwen3-VL (Réglages → Modèles).', { error: true, ms: 6000 });
+      if (!(S.status.models || []).some((x) => x.vision)) toast(tr('Aucun modèle installé ne voit les images : installe un modèle Qwen3-VL (Réglages → Modèles).'), { error: true, ms: 6000 });
       else if (S.status.autoModel !== false) api('/api/prewarm', { json: { image: true } }).catch(() => {}); // le modèle de vision charge pendant que tu écris
     }
     S.pending.push(item); renderPending();
@@ -667,7 +684,7 @@ $('#input').addEventListener('paste', (e) => { const f = [...e.clipboardData.fil
 // ── Voix : dictée (whisper.cpp local) et lecture (voix locales du système) ─────
 let rec = null;
 $('#micBtn').onclick = async () => {
-  if (!S.status?.voice?.installed) { toast('Installe d\'abord la dictée : Réglages → Voix.'); openSettings('voice'); return; }
+  if (!S.status?.voice?.installed) { toast(tr("Installe d'abord la dictée : Réglages → Voix.")); openSettings('voice'); return; }
   if (rec) return stopRec();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -675,16 +692,16 @@ $('#micBtn').onclick = async () => {
     proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(proc); proc.connect(ac.destination);
     rec = { stream, ac, proc, src, chunks };
-    $('#micBtn').classList.add('rec'); $('#micBtn').title = 'Arrêter la dictée';
-  } catch (e) { toast('Micro inaccessible : ' + e.message, { error: true }); }
+    $('#micBtn').classList.add('rec'); $('#micBtn').title = tr('Arrêter la dictée');
+  } catch (e) { toast(tr('Micro inaccessible : {error}', { error: e.message }), { error: true }); }
 };
 async function stopRec() {
   const { stream, ac, proc, src, chunks } = rec; rec = null;
-  $('#micBtn').classList.remove('rec'); $('#micBtn').title = 'Dicter';
+  $('#micBtn').classList.remove('rec'); $('#micBtn').title = tr('Dicter');
   src.disconnect(); proc.disconnect(); stream.getTracks().forEach((t) => t.stop());
   const rate = ac.sampleRate; await ac.close();
   const wav = encodeWav(chunks, rate); if (!wav) return;
-  const t = $('#input'); const ph = t.placeholder; t.placeholder = 'Transcription…';
+  const t = $('#input'); const ph = t.placeholder; t.placeholder = tr('Transcription…');
   try {
     const r = await api('/api/voice/transcribe', { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
     t.value = (t.value ? t.value + ' ' : '') + r.text; autosize(); t.focus();
@@ -725,25 +742,25 @@ function detectLang(t) {
   const [a, b] = Object.entries(sc).sort((x, y) => y[1] - x[1]);
   return a[1] >= 2 && a[1] >= b[1] * 1.4 ? a[0] : null;
 }
-const LANG_NAME = { fr: 'française', en: 'anglaise', es: 'espagnole', de: 'allemande', it: 'italienne', ar: 'arabe' };
+const LANG_NAME = { fr: nt('français'), en: nt('anglais'), es: nt('espagnol'), de: nt('allemand'), it: nt('italien'), ar: nt('arabe') };
 const missingVoice = new Set();
 function pickVoice(lang) {
   const vs = localVoices(), mine = vs.find((v) => v.name === S.gen.ttsVoice);
-  if (!lang) return mine || vs.find((v) => /^fr/i.test(v.lang)) || vs[0] || null;
+  if (!lang) return mine || vs.find((v) => v.lang.toLowerCase().startsWith(I18N.lang)) || vs[0] || null;
   const of = (v) => v.lang.toLowerCase().startsWith(lang);
   if (mine && of(mine)) return mine;
   const v = vs.find((x) => of(x) && /natural|neural/i.test(x.name)) || vs.find(of);
   if (v) return v;
   if (!missingVoice.has(lang) && LANG_NAME[lang]) {
     missingVoice.add(lang);
-    toast(`Aucune voix ${LANG_NAME[lang]} n'est installée sur Windows : je lis avec la voix par défaut. Ajoute-en une dans Paramètres → Heure et langue → Voix.`, { ms: 9000 });
+    toast(tr("Aucune voix pour la langue « {lang} » n'est installée sur Windows : je lis avec la voix par défaut. Ajoute-en une dans Paramètres → Heure et langue → Voix.", { lang: tr(LANG_NAME[lang]) }), { ms: 9000 });
   }
   return mine || vs[0] || null;
 }
 function utter(text, lang) {
   const u = new SpeechSynthesisUtterance(text);
   u.voice = pickVoice(lang);
-  u.lang = u.voice?.lang || (lang ? lang : 'fr-FR');
+  u.lang = u.voice?.lang || lang || I18N.lang;
   return u;
 }
 function localVoices() { return speechSynthesis.getVoices().filter((v) => v.localService); }
@@ -757,25 +774,25 @@ function speak(text, btn) {
 
 // ── Mode agent : dossier de travail ─────────────────────────────────────────────
 S.ws = null;
-const WS_POLICY = [['ask', 'Demander avant chaque modification', 'Lecture libre ; écritures et commandes sur accord'],
-  ['edits', 'Modifications libres', 'Les commandes demandent toujours ton accord'], ['all', 'Tout autoriser', 'Aucune question (sauvegardes et annulation conservées)']];
+const WS_POLICY = [['ask', nt('Demander avant chaque modification'), nt('Lecture libre ; écritures et commandes sur accord')],
+  ['edits', nt('Modifications libres'), nt('Les commandes demandent toujours ton accord')], ['all', nt('Tout autoriser'), nt('Aucune question (sauvegardes et annulation conservées)')]];
 function setWorkspace(ws) {
   S.ws = ws;
   const b = $('#wsBtn'); b.classList.toggle('on', !!ws); b.setAttribute('aria-pressed', String(!!ws));
-  $('#wsLabel').textContent = ws ? ws.name : 'Dossier';
-  b.title = ws ? `Mode agent dans ${ws.path}` : 'Mode agent : Seydam travaille dans un dossier de ton choix';
+  $('#wsLabel').textContent = ws ? ws.name : tr('Dossier');
+  b.title = ws ? tr('Mode agent dans {path}', { path: ws.path }) : tr('Mode agent : Seydam travaille dans un dossier de ton choix');
   window.IDE?.onWorkspace(ws);
+  $('#input').placeholder = ws ? tr('Que dois-je faire dans « {name} » ?', { name: ws.name }) : S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : (S.deep ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI'));
   window.Atelier?.onWorkspace(ws);
-  $('#input').placeholder = ws ? `Que dois-je faire dans « ${ws.name} » ?` : S.mode === 'atelier' ? 'Choisis d\'abord un dossier de travail' : (S.deep ? 'Quel sujet veux-tu explorer en profondeur ?' : 'Pose ta question à Seydam AI');
 }
 function renderWsMenu() {
   const ws = S.ws;
-  $('#wsMenu').innerHTML = `<div class="mm-title">Atelier · dossier de travail</div>
-    ${ws ? `<div class="ws-current">${icon('folder')}<span><b>${esc(ws.name)}</b><small>${esc(ws.path)}</small></span></div>` : `<p class="ws-intro">Seydam lit, crée et modifie des fichiers et lance des commandes <b>uniquement dans ce dossier</b>. Chaque modification est sauvegardée et peut être annulée.</p>`}
-    <button type="button" class="mm-link" data-ws="pick">${icon('folder')} ${ws ? 'Changer de dossier…' : 'Choisir un dossier…'}</button>
-    <div class="ws-path"><input type="text" placeholder="ou colle un chemin, ex. C:\\Users\\toi\\Documents\\projet" value="" aria-label="Chemin du dossier"><button type="button" class="btn" data-ws="use">Utiliser</button></div>
-    ${ws ? `<div class="mm-sep"></div><div class="mm-title">Autorisations</div>${WS_POLICY.map(([k, t, s]) => `<label class="mm-row"><input type="radio" name="wsPolicy" value="${k}" ${ws.policy === k ? 'checked' : ''}><span class="txt">${t}<small>${s}</small></span></label>`).join('')}
-    <div class="mm-sep"></div><button type="button" class="mm-link danger" data-ws="leave">${icon('x')} Fermer ce dossier</button>` : ''}`;
+  $('#wsMenu').innerHTML = `<div class="mm-title">${tr('Atelier · dossier de travail')}</div>
+    ${ws ? `<div class="ws-current">${icon('folder')}<span><b>${esc(ws.name)}</b><small>${esc(ws.path)}</small></span></div>` : `<p class="ws-intro">${tr('Seydam lit, crée et modifie des fichiers et lance des commandes <b>uniquement dans ce dossier</b>. Chaque modification est sauvegardée et peut être annulée.')}</p>`}
+    <button type="button" class="mm-link" data-ws="pick">${icon('folder')} ${ws ? tr('Changer de dossier…') : tr('Choisir un dossier…')}</button>
+    <div class="ws-path"><input type="text" placeholder="${esc(tr('ou colle un chemin, ex. {path}', { path: 'C:\\Users\\toi\\Documents\\projet' }))}" value="" aria-label="${tr('Chemin du dossier')}"><button type="button" class="btn" data-ws="use">${tr('Utiliser')}</button></div>
+    ${ws ? `<div class="mm-sep"></div><div class="mm-title">${tr('Autorisations')}</div>${WS_POLICY.map(([k, t, s]) => `<label class="mm-row"><input type="radio" name="wsPolicy" value="${k}" ${ws.policy === k ? 'checked' : ''}><span class="txt">${tr(t)}<small>${tr(s)}</small></span></label>`).join('')}
+    <div class="mm-sep"></div><button type="button" class="mm-link danger" data-ws="leave">${icon('x')} ${tr('Fermer ce dossier')}</button>` : ''}`;
 }
 function toggleWsMenu(open = $('#wsMenu').hidden) {
   $('#wsMenu').hidden = !open; $('#wsBtn').setAttribute('aria-expanded', String(open));
@@ -787,7 +804,7 @@ async function useFolder(path) {
     if (S.mode !== 'atelier') setMode('atelier');
     setWorkspace({ path: r.path, name: r.name, preview: r.preview, policy: S.ws?.policy || 'ask' }); rememberFolder(S.ws); toggleWsMenu(false);
     if (!S.conv?.messages?.length) renderMessages();
-    toast(`Atelier ouvert dans « ${r.name} » : décris ce que je dois faire.`); $('#input').focus();
+    toast(tr('Atelier ouvert dans « {name} » : décris ce que je dois faire.', { name: r.name })); $('#input').focus();
   } catch (err) { toast(err.message, { error: true }); }
 }
 $('#wsBtn').onclick = (e) => { e.stopPropagation(); toggleWsMenu(); };
@@ -795,11 +812,11 @@ $('#wsMenu').addEventListener('click', async (e) => {
   e.stopPropagation();
   const b = e.target.closest('[data-ws]'); if (!b) return;
   if (b.dataset.ws === 'use') { const v = $('#wsMenu .ws-path input').value.trim(); if (v) useFolder(v); return; }
-  if (b.dataset.ws === 'leave') { setWorkspace(null); toggleWsMenu(false); toast('Dossier fermé.'); return; }
+  if (b.dataset.ws === 'leave') { setWorkspace(null); toggleWsMenu(false); toast(tr('Dossier fermé.')); return; }
   if (b.dataset.ws === 'pick') pickFolder(b);
 });
 async function pickFolder(b) {
-  b.disabled = true; toast('Choisis le dossier dans la fenêtre qui vient de s\'ouvrir…', { ms: 4000 });
+  b.disabled = true; toast(tr("Choisis le dossier dans la fenêtre qui vient de s'ouvrir…"), { ms: 4000 });
   try { const r = await api('/api/workspace/pick', { method: 'POST', body: JSON.stringify({ initial: S.ws?.path || null }) }); if (r.path) await useFolder(r.path); }
   catch (err) { toast(err.message, { error: true }); } finally { b.disabled = false; }
 }
@@ -816,13 +833,13 @@ function setMode(mode, { keep = false } = {}) {
   $('#app').classList.toggle('mode-studio', mode === 'studio');
   $('#app').dataset.mode = mode;
   for (const b of $$('.mode-switch [data-mode]')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
-  $('#newChatLbl').textContent = mode === 'atelier' ? 'Nouvelle tâche' : mode === 'studio' ? 'Nouvelle conversation' : 'Nouvelle discussion';
+  $('#newChatLbl').textContent = mode === 'atelier' ? tr('Nouvelle tâche') : mode === 'studio' ? tr('Nouvelle conversation') : tr('Nouvelle discussion');
   if (mode !== 'atelier') setWorkspace(null);
   if (mode === 'studio') window.Studio?.enter(); else if (was) window.Studio?.leave();
   window.IDE?.onMode(mode);
-  if (!keep) { S.conv = null; renderMessages(); }
+  if (!keep) { S.conv = null; rememberConv(); renderMessages(); }
   renderConvs();
-  if (mode === 'atelier' && !S.ws) $('#input').placeholder = 'Choisis d\'abord un dossier de travail';
+  if (mode === 'atelier' && !S.ws) $('#input').placeholder = tr("Choisis d'abord un dossier de travail");
 }
 for (const b of $$('.mode-switch [data-mode]')) b.onclick = () => { if (S.mode !== b.dataset.mode) setMode(b.dataset.mode); };
 setMode(S.mode, { keep: true });
@@ -834,8 +851,8 @@ $('#wsMenu').addEventListener('keydown', (e) => {
 $('#wsMenu').addEventListener('change', (e) => { if (e.target.name === 'wsPolicy' && S.ws) S.ws.policy = e.target.value; });
 document.addEventListener('click', (e) => { if (!$('#wsMenu').hidden && !e.target.closest('.ws-pick')) toggleWsMenu(false); });
 function notifyApproval() {
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Seydam AI attend ton accord');
-  document.title = '● Accord demandé · Seydam AI';
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(tr('Seydam AI attend ton accord'));
+  document.title = '● ' + tr('Accord demandé') + ' · Seydam AI';
   setTimeout(() => { if (!document.hidden) document.title = 'Seydam AI'; }, 4000);
 }
 
@@ -844,8 +861,8 @@ S.deep = false;
 function renderDeep() {
   const b = $('#deepBtn'), web = !!S.status?.kits?.web;
   b.classList.toggle('on', S.deep && web); b.setAttribute('aria-pressed', String(S.deep && web)); b.disabled = !web;
-  b.title = web ? 'Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé' : 'Active la capacité Recherche web pour utiliser la recherche approfondie';
-  if (!S.ws && S.mode !== 'studio') $('#input').placeholder = S.mode === 'atelier' ? 'Choisis d\'abord un dossier de travail' : S.deep && web ? 'Quel sujet veux-tu explorer en profondeur ?' : 'Pose ta question à Seydam AI';
+  b.title = web ? tr('Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé') : tr('Active la capacité Recherche web pour utiliser la recherche approfondie');
+  if (!S.ws && S.mode !== 'studio') $('#input').placeholder = S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : S.deep && web ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI');
 }
 $('#deepBtn').onclick = () => { S.deep = !S.deep; renderDeep(); $('#input').focus(); };
 
@@ -856,24 +873,24 @@ function renderModelBtn() {
   if (!s) return;
   if (S.switching) el.innerHTML = `<span class="spin"></span> ${esc(shortName(S.switching.name))}`;
   else if (s.status === 'loading') el.innerHTML = `<span class="spin"></span> ${esc(shortName(s.model?.name || '…'))}`;
-  else el.textContent = s.model ? shortName(s.model.name) : 'Aucun modèle';
+  else el.textContent = s.model ? shortName(s.model.name) : tr('Aucun modèle');
 }
 function renderModelMenu() {
   const s = S.status || {}, busy = !!(S.streaming || S.switching || s.status === 'loading');
   const items = (s.models || []).map((m) => {
     const on = m.id === s.model?.id;
     const tags = (m.tags || []).filter((t) => t !== 'vision').slice(0, 2);
-    const desc = [m.tps ? `${m.measured ? '' : '~'}${m.tps} tok/s` : null, m.ctx ? `${Math.round(m.ctx / 1024)}k de contexte` : null, m.quant, ...tags].filter(Boolean).join(' · ');
+    const desc = [m.tps ? `${m.measured ? '' : '~'}${I18N.number(m.tps)} tok/s` : null, m.ctx ? tr('{k}k de contexte', { k: Math.round(m.ctx / 1024) }) : null, m.quant, ...tags.map((x) => tr(x))].filter(Boolean).join(' · ');
     return `<button type="button" class="mm-item" role="menuitemradio" aria-checked="${on}" data-mid="${m.id}" ${busy && !on ? 'disabled' : ''}>
-      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? '<span class="tag-s acc">vision</span>' : ''}</b><small>${esc(desc)}</small></span></button>`;
-  }).join('') || '<div class="mm-row"><span class="txt">Aucun modèle installé</span></div>';
+      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
+  }).join('') || `<div class="mm-row"><span class="txt">${tr('Aucun modèle installé')}</span></div>`;
   const think = s.models?.find((m) => m.id === s.model?.id)?.thinking
-    ? `<label class="mm-row"><span class="txt">Réflexion approfondie<small>Raisonne avant de répondre : plus juste, plus lent</small></span><span class="switch"><input type="checkbox" id="mmThink" ${S.gen.thinking ? 'checked' : ''}><i></i></span></label>`
-    : `<div class="mm-row" style="cursor:default"><span class="txt">Réflexion approfondie<small>Non disponible avec ce modèle</small></span></div>`;
+    ? `<label class="mm-row"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Raisonne avant de répondre : plus juste, plus lent')}</small></span><span class="switch"><input type="checkbox" id="mmThink" ${S.gen.thinking ? 'checked' : ''}><i></i></span></label>`
+    : `<div class="mm-row" style="cursor:default"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Non disponible avec ce modèle')}</small></span></div>`;
   const auto = (s.models || []).length > 1
-    ? `<label class="mm-row"><span class="txt">Choix automatique<small>Image → vision, code → modèle code, problème difficile → modèle qui réfléchit</small></span><span class="switch"><input type="checkbox" id="mmAuto" ${s.autoModel !== false ? 'checked' : ''}><i></i></span></label>` : '';
-  $('#modelMenu').innerHTML = `<div class="mm-title">Modèle${busy ? ' · patiente…' : ''}</div>${items}<div class="mm-sep"></div>${think}${auto}<div class="mm-sep"></div>
-    <button type="button" class="mm-link" data-manage>${icon('download')} Installer ou optimiser des modèles…</button>`;
+    ? `<label class="mm-row"><span class="txt">${tr('Choix automatique')}<small>${tr('Image → vision, code → modèle code, problème difficile → modèle qui réfléchit')}</small></span><span class="switch"><input type="checkbox" id="mmAuto" ${s.autoModel !== false ? 'checked' : ''}><i></i></span></label>` : '';
+  $('#modelMenu').innerHTML = `<div class="mm-title">${tr('Modèle')}${busy ? ' · ' + tr('patiente…') : ''}</div>${items}<div class="mm-sep"></div>${think}${auto}<div class="mm-sep"></div>
+    <button type="button" class="mm-link" data-manage>${icon('download')} ${tr('Installer ou optimiser des modèles…')}</button>`;
 }
 function toggleModelMenu(open = $('#modelMenu').hidden) {
   $('#modelMenu').hidden = !open; $('#modelBtn').setAttribute('aria-expanded', open);
@@ -883,14 +900,14 @@ async function switchModel(id) {
   const s = S.status; const m = s.models.find((x) => x.id === id);
   toggleModelMenu(false);
   if (!m || id === s.model?.id) return;
-  if (S.streaming) return toast('Attends la fin de la réponse en cours.');
+  if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
   S.switching = m; renderModelBtn();
-  toast(`Chargement de ${shortName(m.name)}… (le modèle précédent est libéré de la mémoire)`, { ms: 5000 });
+  toast(tr('Chargement de {name}… (le modèle précédent est libéré de la mémoire)', { name: shortName(m.name) }), { ms: 5000 });
   setTimeout(refreshStatus, 400);
   try {
     const r = await api('/api/model', { json: { id } });
-    if (!r.ok) toast(`Échec du chargement : ${r.error}`, { error: true, ms: 8000 });
-    else toast(`${shortName(m.name)} est prêt`);
+    if (!r.ok) toast(tr('Échec du chargement : {error}', { error: r.error }), { error: true, ms: 8000 });
+    else toast(tr('{name} est prêt', { name: shortName(m.name) }));
   } catch (e) { toast(e.message, { error: true }); }
   S.switching = null;
   await refreshStatus();
@@ -920,16 +937,17 @@ const VAD = { minSpeech: 0.35, endSilence: 0.85, maxUtter: 30 };
 function vmState(phase, label) {
   VM.phase = phase;
   const el = $('#voiceMode'); el.classList.toggle('thinking', phase === 'thinking'); el.classList.toggle('speaking', phase === 'speaking');
-  $('#vmState').textContent = label || { listening: VM.muted ? 'Micro coupé' : "À l'écoute…", hearing: 'Je t\'écoute…', transcribing: 'Transcription…', thinking: 'Je réfléchis…', speaking: 'Seydam parle…' }[phase] || '';
+  const L = { listening: VM.muted ? nt('Micro coupé') : nt("À l'écoute…"), hearing: nt("Je t'écoute…"), transcribing: nt('Transcription…'), thinking: nt('Je réfléchis…'), speaking: nt('Seydam parle…') }[phase];
+  $('#vmState').textContent = label || (L ? tr(L) : '');
 }
 async function startVoiceMode() {
   if (VM.on) return;
-  if (!S.status?.voice?.installed) { toast('Le mode conversation utilise la dictée locale : installe-la dans Réglages → Voix.'); openSettings('voice'); return; }
-  if (S.status?.status !== 'ready') return toast('Le modèle n\'est pas encore prêt.', { error: true });
-  if (S.streaming) return toast('Attends la fin de la réponse en cours.');
+  if (!S.status?.voice?.installed) { toast(tr('Le mode conversation utilise la dictée locale : installe-la dans Réglages → Voix.')); openSettings('voice'); return; }
+  if (S.status?.status !== 'ready') return toast(tr("Le modèle n'est pas encore prêt."), { error: true });
+  if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
   try {
     VM.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch (e) { return toast('Micro inaccessible : ' + e.message, { error: true }); }
+  } catch (e) { return toast(tr('Micro inaccessible : {error}', { error: e.message }), { error: true }); }
   VM.ac = new AudioContext(); VM.src = VM.ac.createMediaStreamSource(VM.stream); VM.proc = VM.ac.createScriptProcessor(2048, 1, 1);
   VM.proc.onaudioprocess = (e) => vmAudio(e.inputBuffer.getChannelData(0));
   VM.src.connect(VM.proc); VM.proc.connect(VM.ac.destination);
@@ -1038,19 +1056,19 @@ document.addEventListener('keydown', (e) => {
 
 // ── Kits ──────────────────────────────────────────────────────────────────────
 const KITS = [
-  ['web', 'globe', 'Recherche web', () => (S.status?.web?.searxng ? 'SearXNG, sources citées' : 'DuckDuckGo, sources citées')],
-  ['memory', 'database', 'Mémoire', () => 'préférences long terme'],
-  ['docs', 'book', 'Documents', () => { const d = S.status?.docs || {}; return d.indexing ? `indexation ${d.done}/${d.total}…` : S.status?.folders?.length || d.chunks ? `tes documents · ${d.files} fichiers` : '<a data-open="docs">choisir ton coffre Obsidian</a>'; }],
-  ['code', 'code', 'Code', () => 'exécution en bac à sable'],
-  ['data', 'chart', 'Données', () => 'CSV, graphiques'],
-  ['vision', 'eye', 'Vision', () => (S.status?.model?.vision ? 'comprendre les images' : '<span class="warn">modèle sans vision</span> · <a data-open="models">changer</a>')],
-  ['voice', 'mic', 'Voix', () => (S.status?.voice?.installed ? 'dictée et lecture' : 'lecture · <a data-open="voice">installer la dictée</a>')],
-  ['knowledge', 'book', 'Encyclopédie', () => { const n = S.status?.knowledgePackages ?? 0; return n ? `hors ligne · ${n} paquet${n > 1 ? 's' : ''}` : '<a data-savoirs="connaissances">installer un paquet</a>'; }],
-  ['learn', 'grad', 'Apprentissage', () => 'corrections collectées'],
+  ['web', 'globe', nt('Recherche web'), () => (S.status?.web?.searxng ? tr('SearXNG, sources citées') : tr('DuckDuckGo, sources citées'))],
+  ['memory', 'database', nt('Mémoire'), () => tr('préférences long terme')],
+  ['docs', 'book', nt('Documents'), () => { const d = S.status?.docs || {}; return d.indexing ? tr('indexation {done}/{total}…', { done: d.done, total: d.total }) : S.status?.folders?.length || d.chunks ? tr('tes documents · {n} fichiers', { n: d.files }) : `<a data-open="docs">${tr('choisir ton coffre Obsidian')}</a>`; }],
+  ['code', 'code', nt('Code'), () => tr('exécution en bac à sable')],
+  ['data', 'chart', nt('Données'), () => tr('CSV, graphiques')],
+  ['vision', 'eye', nt('Vision'), () => (S.status?.model?.vision ? tr('comprendre les images') : `<span class="warn">${tr('modèle sans vision')}</span> · <a data-open="models">${tr('changer')}</a>`)],
+  ['voice', 'mic', nt('Voix'), () => (S.status?.voice?.installed ? tr('dictée et lecture') : `${tr('lecture')} · <a data-open="voice">${tr('installer la dictée')}</a>`)],
+  ['knowledge', 'book', nt('Encyclopédie'), () => { const n = S.status?.knowledgePackages ?? 0; return n ? tr('hors ligne · {n} paquets', { n }) : `<a data-savoirs="connaissances">${tr('installer un paquet')}</a>`; }],
+  ['learn', 'grad', nt('Apprentissage'), () => tr('corrections collectées')],
 ];
 function renderKits() {
   const k = S.status?.kits || {};
-  $('#kitList').innerHTML = KITS.map(([id, ic, name, sub]) => `<div class="kit${k[id] ? ' on' : ''}"><span class="kit-ic">${icon(ic)}</span><div class="txt"><b>${name}</b><small>${sub()}</small></div>
+  $('#kitList').innerHTML = KITS.map(([id, ic, name, sub]) => `<div class="kit${k[id] ? ' on' : ''}"><span class="kit-ic">${icon(ic)}</span><div class="txt"><b>${tr(name)}</b><small>${sub()}</small></div>
     <label class="switch"><input type="checkbox" data-kit="${id}" ${k[id] ? 'checked' : ''}><i></i></label></div>`).join('');
   $('#preset').value = S.status?.kitPreset || 'personnalise';
   $('#micBtn').style.display = $('#talkBtn').style.display = k.voice ? '' : 'none';
@@ -1067,29 +1085,31 @@ $('#kitList').addEventListener('click', (e) => { const a = e.target.closest('[da
 $('#preset').onchange = async (e) => { Object.assign(S.status, await api('/api/kits', { method: 'PUT', json: { preset: e.target.value } })); renderKits(); };
 $('#autoRead').onchange = (e) => api('/api/settings', { method: 'PUT', json: { autoRead: e.target.checked } }).then(refreshStatus);
 function renderStats(l) { if (!l) return; $('#stUp').textContent = l.utiles; $('#stDown').textContent = l.aRevoir; $('#stCorr').textContent = l.corrections; $('#stConv').textContent = l.conversations; }
-function setCtxBar(used) { const ctx = S.status.plan.ctx, pct = Math.min(100, (used / ctx) * 100); $('#ctxBar').style.width = pct + '%'; $('#ctxInfo').textContent = `${used.toLocaleString('fr')} / ${ctx.toLocaleString('fr')}`; }
+function setCtxBar(used) { const ctx = S.status.plan.ctx, pct = Math.min(100, (used / ctx) * 100); $('#ctxBar').style.width = pct + '%'; $('#ctxInfo').textContent = `${I18N.number(used)} / ${I18N.number(ctx)}`; }
 
 // ── Statut et tâches ──────────────────────────────────────────────────────────
 async function refreshStatus() {
-  let s; try { s = await api('/api/status'); } catch { $('#dot').className = 'dot error'; $('#statusTxt').textContent = 'serveur injoignable'; return; }
+  let s; try { s = await api('/api/status'); } catch { $('#dot').className = 'dot error'; $('#statusTxt').textContent = tr('serveur injoignable'); return; }
   const hadModel = !!S.status?.model;
   S.status = s;
   $('#dot').className = 'dot ' + s.status;
   const name = s.model?.id || 'seydam-ai';
-  $('#statusTxt').textContent = { ready: `${name} prêt`, loading: `chargement de ${name}…`, error: 'erreur moteur', stopped: 'arrêté' }[s.status] || s.status;
+  $('#statusTxt').textContent = { ready: tr('{name} prêt', { name }), loading: tr('chargement de {name}…', { name }), error: tr('erreur moteur'), stopped: tr('arrêté') }[s.status] || s.status;
   if (s.error) $('#statusTxt').title = s.error;
-  if (s.notice && s.notice !== S.lastNotice) toast(s.notice, { ms: 9000 }); // ex. débordement en mémoire partagée
+  if (s.notice && s.notice !== S.lastNotice) toast(s.noticeCode ? I18N.err(s.noticeCode, null, s.notice) : s.notice, { ms: 9000 }); // ex. débordement en mémoire partagée
   S.lastNotice = s.notice || null;
-  if (s.unifiedMemory && s.status === 'ready') $('#statusTxt').textContent += ' · mémoire partagée';
+  if (s.unifiedMemory && s.status === 'ready') $('#statusTxt').textContent += ' · ' + tr('mémoire partagée');
+  if (s.user?.prefs?.lang && s.user.prefs.lang !== I18N.pref && !S.langSynced) I18N.set(s.user.prefs.lang); // langue choisie sur un autre appareil
+  S.langSynced = true;
   $('#modelPill').textContent = s.model ? `${s.model.name} · ${s.model.quant}` : '—';
   if (s.plan) {
     const p = s.plan;
-    $('#split').textContent = p.mode === 'gpu' ? '100 % GPU' : p.mode === 'moe-hybrid' ? `GPU + ${p.nCpuMoe} couches d'experts en RAM` : p.mode === 'hybrid' ? `${p.ngl} couches GPU` : 'CPU';
-    if ($('#ctxInfo').textContent === '—') $('#ctxInfo').textContent = p.ctx.toLocaleString('fr') + ' tokens';
+    $('#split').textContent = p.mode === 'gpu' ? tr('100 % GPU') : p.mode === 'moe-hybrid' ? tr("GPU + {n} couches d'experts en RAM", { n: p.nCpuMoe }) : p.mode === 'hybrid' ? tr('{n} couches GPU', { n: p.ngl }) : 'CPU';
+    if ($('#ctxInfo').textContent === '—') $('#ctxInfo').textContent = tr('{n} tokens', { n: p.ctx });
     if ($('#tps').textContent === '—') $('#tps').textContent = p.measured ? p.measured.tg.toFixed(1) : '~' + (p.estimates?.tps ?? '—');
   }
   const g = s.hardware?.gpus?.find((x) => !x.integrated);
-  $('#gpuInfo').textContent = g ? `${g.name.replace(/NVIDIA GeForce |AMD Radeon |Laptop GPU/g, '').trim()} · ${Math.round(g.vram / GB)} Go` : 'aucun';
+  $('#gpuInfo').textContent = g ? `${g.name.replace(/NVIDIA GeForce |AMD Radeon |Laptop GPU/g, '').trim()} · ${I18N.size(Math.round(g.vram / GB) * GB)}` : tr('aucun');
   $('#autoRead').checked = !!s.voice?.autoRead;
   renderModelBtn(); renderDeep(); if (!$('#modelMenu').hidden) renderModelMenu();
   renderKits(); renderStats(s.learn);
@@ -1102,7 +1122,7 @@ function trackJobs(jobs) {
   for (const j of jobs) {
     const prev = S.jobs.get(j.id);
     if (prev?.status === 'running' && j.status !== 'running') {
-      toast(j.status === 'done' ? `✔ ${j.label}` : `✖ ${j.label} : ${j.error}`, { error: j.status === 'error', ms: 6000 });
+      toast(j.status === 'done' ? `✔ ${jobLabel(j)}` : `✖ ${jobLabel(j)} : ${j.error}`, { error: j.status === 'error', ms: 6000 });
       if (!$('#settings').hidden) renderTab();
     }
     S.jobs.set(j.id, j);
@@ -1121,62 +1141,77 @@ document.addEventListener('keydown', (e) => {
 });
 $('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) selectTab(b.dataset.tab); };
 function selectTab(t) { currentTab = t; $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); renderTab(); }
+// libellé d'une tâche longue : traduit par code quand le serveur en fournit un
+const jobLabel = (j) => (j.labelCode ? I18N.err(j.labelCode, j.labelVars, j.label) : j.label);
 const jobFor = (kind) => [...S.jobs.values()].find((j) => j.kind === kind && j.status === 'running');
-const jobBar = (j) => j ? `<small>${esc(j.file || j.label)} — ${j.total ? Math.round(j.done / j.total * 100) : 0} % ${j.speed ? '· ' + (j.speed / 1048576).toFixed(1) + ' Mo/s' : ''}</small><div class="progress"><i style="width:${j.total ? j.done / j.total * 100 : 3}%"></i></div>` : '';
+const jobBar = (j) => j ? `<small>${esc(j.file || jobLabel(j))} — ${I18N.number(j.total ? j.done / j.total : 0, { style: 'percent' })} ${j.speed ? '· ' + I18N.size(j.speed) + '/s' : ''}</small><div class="progress"><i style="width:${j.total ? j.done / j.total * 100 : 3}%"></i></div>` : '';
 function refreshTabLive() { if (['models', 'docs', 'voice'].includes(currentTab) && [...S.jobs.values()].some((j) => j.status === 'running') || (currentTab === 'docs' && S.status.docs?.indexing)) renderTab(); }
 
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
+  if (currentTab === 'general') {
+    const L = I18N.languages, th = localStorage.getItem('seydam.theme') || 'system';
+    B.innerHTML = `<h3>${tr('Langue')}</h3><p class="sub">${tr("Langue de l'interface, enregistrée avec ton compte. Seydam répond dans la langue de ton message.")}</p>
+      <div class="field"><select id="uiLang" style="flex:1" aria-label="${tr('Langue')}">
+        <option value="auto" ${I18N.pref === 'auto' ? 'selected' : ''}>${tr('Automatique (langue du système)')} · ${esc(L[I18N.resolve('auto')])}</option>
+        ${Object.entries(L).map(([k, v]) => `<option value="${k}" lang="${k}" ${I18N.pref === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+      <p class="fine">${tr("Une langue du système non disponible est remplacée par l'anglais. Les noms de tes conversations, documents et compétences ne sont pas traduits.")}</p>
+      <h3 style="margin-top:18px">${tr('Thème')}</h3>
+      <div class="field"><select id="uiTheme" style="flex:1" aria-label="${tr('Thème')}">${THEMES.map((k) => `<option value="${k}" ${th === k ? 'selected' : ''}>${tr(THEME_NAME[k])}</option>`).join('')}</select></div>`;
+    $('#uiLang').onchange = (e) => setLanguage(e.target.value);
+    $('#uiTheme').onchange = (e) => { const v = e.target.value; if (v === 'system') localStorage.removeItem('seydam.theme'); else localStorage.setItem('seydam.theme', v); applyTheme(v); };
+    return;
+  }
   if (currentTab === 'about') {  // filiale de Seydam Group
     B.innerHTML = `<div class="about"><div class="about-head"><div class="logo about-logo">${$('.brand .logo').innerHTML}</div><div><h3>Seydam AI</h3>
-      <p class="sub">Version ${esc(s.version || '—')} · une société de Seydam Group</p><div class="signature">by Seydam Group</div></div></div>
-      <p>Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.</p>
-      <p class="sub">Seydam AI est la filiale intelligence artificielle de Seydam Group, aux côtés de Seydam Pay et Seydam Telecom. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).</p>
-      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="La famille Seydam Group : Pay, AI, Telecom"></div></div>`;
+      <p class="sub">${tr('Version {version} · une société de Seydam Group', { version: esc(s.version || '—') })}</p><div class="signature">by Seydam Group</div></div></div>
+      <p>${tr("Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.")}</p>
+      <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group, aux côtés de Seydam Pay et Seydam Telecom. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p>
+      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="${tr('La famille Seydam Group : Pay, AI, Telecom')}"></div></div>`;
     return;
   }
   if (currentTab === 'models') {
     const cat = await api('/api/catalog');
     const installed = s.models || [];
-    B.innerHTML = `<h3>Modèles installés</h3><p class="sub">Le modèle actif est rechargé avec ses réglages optimisés pour ta machine.</p>
-      ${installed.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b> <span class="tag-s">${m.quant}</span>${m.vision ? '<span class="tag-s acc">vision</span>' : ''}${m.id === s.model?.id ? '<span class="tag-s acc">actif</span>' : ''}
-        <small>${fmtGB(m.fileBytes)} · ${m.tuned ? 'optimisé par mesures' : 'réglages estimés'}</small></div>
-        ${m.id !== s.model?.id ? `<button class="btn" data-use="${m.id}">Utiliser</button>` : ''}<button class="btn" data-tune="${m.id}">Optimiser</button></div>`).join('')}
+    B.innerHTML = `<h3>${tr('Modèles installés')}</h3><p class="sub">${tr('Le modèle actif est rechargé avec ses réglages optimisés pour ta machine.')}</p>
+      ${installed.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b> <span class="tag-s">${m.quant}</span>${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.id === s.model?.id ? `<span class="tag-s acc">${tr('actif')}</span>` : ''}
+        <small>${fmtGB(m.fileBytes)} · ${m.tuned ? tr('optimisé par mesures') : tr('réglages estimés')}</small></div>
+        ${m.id !== s.model?.id ? `<button class="btn" data-use="${m.id}">${tr('Utiliser')}</button>` : ''}<button class="btn" data-tune="${m.id}">${tr('Optimiser')}</button></div>`).join('')}
       ${jobBar(jobFor('tune'))}
-      <h3 style="margin-top:22px">Catalogue</h3><p class="sub">Quantification, contexte et vitesse calculés pour ton matériel. Objectif :
-        <select id="goal"><option value="speed">vitesse</option><option value="balanced">équilibré</option><option value="quality">qualité</option></select></p>
-      ${cat.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b>${m.vision ? '<span class="tag-s acc">vision</span>' : ''}${m.tags.filter((t) => t !== 'vision').slice(0, 3).map((t) => `<span class="tag-s">${esc(t)}</span>`).join('')}
-        <small>${m.fit ? `${m.fit.quant} · ${m.fit.fileGB} Go · contexte ${m.fit.ctx.toLocaleString('fr')} · ~${m.fit.tps} tok/s estimés · ${m.fit.mode}` : 'ne tient pas dans la mémoire'} · ${esc(m.license)}</small></div>
-        ${m.installed ? '<span class="tag-s acc">installé</span>' : m.fit ? `<button class="btn" data-install="${m.id}">Installer</button>` : ''}</div>`).join('')}
+      <h3 style="margin-top:22px">${tr('Catalogue')}</h3><p class="sub">${tr('Quantification, contexte et vitesse calculés pour ton matériel. Objectif :')}
+        <select id="goal"><option value="speed">${tr('vitesse')}</option><option value="balanced">${tr('équilibré')}</option><option value="quality">${tr('qualité')}</option></select></p>
+      ${cat.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b>${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.tags.filter((t) => t !== 'vision').slice(0, 3).map((t) => `<span class="tag-s">${esc(tr(t))}</span>`).join('')}
+        <small>${m.fit ? tr('{quant} · {size} · contexte {ctx} · ~{tps} tok/s estimés · {mode}', { quant: m.fit.quant, size: I18N.size(m.fit.fileGB * 1e9), ctx: m.fit.ctx, tps: m.fit.tps, mode: m.fit.mode }) : tr('ne tient pas dans la mémoire')} · ${esc(m.license)}</small></div>
+        ${m.installed ? `<span class="tag-s acc">${tr('installé')}</span>` : m.fit ? `<button class="btn" data-install="${m.id}">${tr('Installer')}</button>` : ''}</div>`).join('')}
       ${jobBar(jobFor('model'))}`;
     $('#goal').value = s.goal || 'balanced';
     $('#goal').onchange = (e) => api('/api/settings', { method: 'PUT', json: { goal: e.target.value } }).then(refreshStatus).then(renderTab);
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
       try {
-        if (t.dataset.use) { t.disabled = true; t.textContent = 'Chargement…'; setTimeout(refreshStatus, 300); await api('/api/model', { json: { id: t.dataset.use } }); }
-        if (t.dataset.install) { const m = cat.find((x) => x.id === t.dataset.install); if (!confirm(`Télécharger ${m.name} (${m.fit.quant}, ~${m.fit.fileGB} Go) ?`)) return; await api('/api/models/install', { json: { id: m.id } }); }
-        if (t.dataset.tune) { if (!confirm('L\'optimisation recharge le modèle plusieurs fois (quelques minutes). Continuer ?')) return; await api('/api/tune', { json: { id: t.dataset.tune } }); }
+        if (t.dataset.use) { t.disabled = true; t.textContent = tr('Chargement…'); setTimeout(refreshStatus, 300); await api('/api/model', { json: { id: t.dataset.use } }); }
+        if (t.dataset.install) { const m = cat.find((x) => x.id === t.dataset.install); if (!confirm(tr('Télécharger {name} ({quant}, ~{size}) ?', { name: m.name, quant: m.fit.quant, size: I18N.size(m.fit.fileGB * 1e9) }))) return; await api('/api/models/install', { json: { id: m.id } }); }
+        if (t.dataset.tune) { if (!confirm(tr("L'optimisation recharge le modèle plusieurs fois (quelques minutes). Continuer ?"))) return; await api('/api/tune', { json: { id: t.dataset.tune } }); }
       } catch (err) { toast(err.message, { error: true }); }
       await refreshStatus(); renderTab();
     };
   } else if (currentTab === 'docs') {
     const d = await api('/api/docs');
     const folders = d.folders;
-    B.innerHTML = `<h3>Documents</h3><p class="sub">Tes notes et fichiers sont indexés localement (mots-clés + sens) et cités dans les réponses. Formats : Markdown, texte, PDF, Word, HTML, code.</p>
-      ${d.embedder ? '' : `<div class="row"><div class="grow"><b>Recherche par le sens</b><small>Modèle d'embeddings (330 Mo) — sans lui, seule la recherche par mots-clés fonctionne.</small>${jobBar(jobFor('embedder'))}</div><button class="btn primary" id="instEmb">Installer</button></div>`}
-      <div class="row"><div class="grow"><b>${d.files} fichiers · ${d.chunks} passages</b><small>${d.indexing ? `Indexation… ${d.done}/${d.total}` : d.lastError ? 'Dernière erreur : ' + esc(d.lastError) : 'Index à jour'}</small>
-        ${d.indexing ? `<div class="progress"><i style="width:${d.total ? d.done / d.total * 100 : 2}%"></i></div>` : ''}</div><button class="btn" id="reindex">Réindexer</button></div>
-      <h3 style="margin-top:18px">Dossiers suivis</h3>
-      ${folders.map((f, i) => `<div class="row"><div class="grow">${esc(f)}</div><button class="btn danger" data-rmf="${i}">Retirer</button></div>`).join('') || '<p class="sub">Aucun dossier.</p>'}
-      ${d.vaults.filter((v) => !folders.includes(v)).map((v) => `<div class="row"><div class="grow">${icon('book')} Coffre Obsidian détecté : <b>${esc(v)}</b></div><button class="btn" data-addf="${esc(v)}">Ajouter</button></div>`).join('')}
-      <div class="field"><input id="newFolder" placeholder="Chemin d'un dossier, ex. C:\\Users\\moi\\Documents\\Notes"><button class="btn" id="addFolder">Ajouter</button></div>
-      <h3 style="margin-top:18px">Bibliothèque</h3><p class="sub">Ajoute des fichiers isolés (copiés dans la bibliothèque de Seydam AI).</p>
+    B.innerHTML = `<h3>${tr('Documents')}</h3><p class="sub">${tr('Tes notes et fichiers sont indexés localement (mots-clés + sens) et cités dans les réponses. Formats : Markdown, texte, PDF, Word, HTML, code.')}</p>
+      ${d.embedder ? '' : `<div class="row"><div class="grow"><b>${tr('Recherche par le sens')}</b><small>${tr("Modèle d'embeddings (330 Mo) — sans lui, seule la recherche par mots-clés fonctionne.")}</small>${jobBar(jobFor('embedder'))}</div><button class="btn primary" id="instEmb">${tr('Installer')}</button></div>`}
+      <div class="row"><div class="grow"><b>${tr('{n} fichiers', { n: d.files })} · ${tr('{n} passages', { n: d.chunks })}</b><small>${d.indexing ? tr('Indexation… {done}/{total}', { done: d.done, total: d.total }) : d.lastError ? tr('Dernière erreur : {error}', { error: esc(d.lastError) }) : tr('Index à jour')}</small>
+        ${d.indexing ? `<div class="progress"><i style="width:${d.total ? d.done / d.total * 100 : 2}%"></i></div>` : ''}</div><button class="btn" id="reindex">${tr('Réindexer')}</button></div>
+      <h3 style="margin-top:18px">${tr('Dossiers suivis')}</h3>
+      ${folders.map((f, i) => `<div class="row"><div class="grow">${esc(f)}</div><button class="btn danger" data-rmf="${i}">${tr('Retirer')}</button></div>`).join('') || `<p class="sub">${tr('Aucun dossier.')}</p>`}
+      ${d.vaults.filter((v) => !folders.includes(v)).map((v) => `<div class="row"><div class="grow">${icon('book')} ${tr('Coffre Obsidian détecté : {path}', { path: `<b>${esc(v)}</b>` })}</div><button class="btn" data-addf="${esc(v)}">${tr('Ajouter')}</button></div>`).join('')}
+      <div class="field"><input id="newFolder" placeholder="${esc(tr("Chemin d'un dossier, ex. {path}", { path: 'C:\\Users\\moi\\Documents\\Notes' }))}"><button class="btn" id="addFolder">${tr('Ajouter')}</button></div>
+      <h3 style="margin-top:18px">${tr('Bibliothèque')}</h3><p class="sub">${tr('Ajoute des fichiers isolés (copiés dans la bibliothèque de Seydam AI).')}</p>
       <input type="file" id="libFiles" multiple><span id="libMsg" class="sub"></span>`;
-    const setFolders = async (f) => { try { await api('/api/docs/folders', { method: 'PUT', json: { folders: f } }); toast('Indexation lancée'); } catch (e) { toast(e.message, { error: true }); } await refreshStatus(); renderTab(); };
+    const setFolders = async (f) => { try { await api('/api/docs/folders', { method: 'PUT', json: { folders: f } }); toast(tr('Indexation lancée')); } catch (e) { toast(e.message, { error: true }); } await refreshStatus(); renderTab(); };
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
-      if (t.id === 'instEmb') { await api('/api/embedder/install', { json: {} }); toast('Téléchargement du modèle d\'embeddings…'); refreshStatus(); }
+      if (t.id === 'instEmb') { await api('/api/embedder/install', { json: {} }); toast(tr("Téléchargement du modèle d'embeddings…")); refreshStatus(); }
       if (t.id === 'reindex') { await api('/api/docs/reindex', { json: {} }); refreshStatus(); setTimeout(renderTab, 400); }
       if (t.dataset.rmf) setFolders(folders.filter((_, i) => i !== +t.dataset.rmf));
       if (t.dataset.addf) setFolders([...folders, t.dataset.addf]);
@@ -1184,14 +1219,14 @@ async function renderTab() {
     };
     $('#libFiles').onchange = async (e) => {
       for (const f of e.target.files) { const fd = new FormData(); fd.append('file', f); $('#libMsg').textContent = ' ' + f.name + '…';
-        try { const r = await api('/api/docs/upload', { method: 'POST', body: fd }); toast(`${f.name} : ${r.chunks} passages indexés`); } catch (err) { toast(`${f.name} : ${err.message}`, { error: true }); } }
+        try { const r = await api('/api/docs/upload', { method: 'POST', body: fd }); toast(tr('{file} : {n} passages indexés', { file: f.name, n: r.chunks })); } catch (err) { toast(`${f.name} : ${err.message}`, { error: true }); } }
       $('#libMsg').textContent = ''; refreshStatus(); renderTab();
     };
   } else if (currentTab === 'memory') {
     const items = await api('/api/memory');
-    B.innerHTML = `<h3>Mémoire</h3><p class="sub">Ce que Seydam AI retient de toi d'une conversation à l'autre. Il mémorise quand tu le lui demandes (« retiens que… ») ou quand tu exprimes une préférence durable.</p>
-      <div class="field"><input id="memText" placeholder="Ex. : Je préfère des réponses courtes avec des exemples en Python"><button class="btn primary" id="memAdd">Ajouter</button></div>
-      ${items.map((m) => `<div class="row"><div class="grow">${esc(m.text)}<small>${new Date(m.created * 1000).toLocaleString('fr')} · ${esc(m.source)}</small></div><button class="btn danger" data-del="${m.id}">Oublier</button></div>`).join('') || '<p class="sub">Rien en mémoire pour l\'instant.</p>'}`;
+    B.innerHTML = `<h3>${tr('Mémoire')}</h3><p class="sub">${tr("Ce que Seydam AI retient de toi d'une conversation à l'autre. Il mémorise quand tu le lui demandes (« retiens que… ») ou quand tu exprimes une préférence durable.")}</p>
+      <div class="field"><input id="memText" placeholder="${tr('Ex. : Je préfère des réponses courtes avec des exemples en Python')}"><button class="btn primary" id="memAdd">${tr('Ajouter')}</button></div>
+      ${items.map((m) => `<div class="row"><div class="grow">${esc(m.text)}<small>${I18N.date(m.created)} · ${esc(tr(m.source))}</small></div><button class="btn danger" data-del="${m.id}">${tr('Oublier')}</button></div>`).join('') || `<p class="sub">${tr("Rien en mémoire pour l'instant.")}</p>`}`;
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.id === 'memAdd' && $('#memText').value.trim()) await api('/api/memory', { json: { text: $('#memText').value.trim() } });
@@ -1200,75 +1235,77 @@ async function renderTab() {
     };
   } else if (currentTab === 'voice') {
     const vs = localVoices();
-    B.innerHTML = `<h3>Dictée</h3><p class="sub">Reconnaissance vocale locale avec whisper.cpp : ta voix ne quitte pas ta machine.</p>
-      <div class="row"><div class="grow"><b>${s.voice?.installed ? 'Installée' : 'Non installée'}</b><small>${s.voice?.installed ? 'Micro : dicter un message. Bouton ondes : mode conversation mains libres.' : 'Télécharge whisper.cpp (~10 Mo) et un modèle de reconnaissance (~200 à 600 Mo selon ton processeur).'}</small>${jobBar(jobFor('voice'))}</div>
-        ${s.voice?.installed ? '' : '<button class="btn primary" id="instVoice">Installer</button>'}</div>
-      <div class="field"><label class="sub" style="align-self:center;margin:0">Langue parlée</label><select id="voiceLang" style="flex:1">
-        ${[['fr', 'Français'], ['en', 'Anglais'], ['es', 'Espagnol'], ['de', 'Allemand'], ['it', 'Italien'], ['ar', 'Arabe'], ['auto', 'Détection automatique (2× plus lent)']].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <h3 style="margin-top:18px">Lecture à voix haute</h3><p class="sub">Utilise uniquement les voix installées sur ton système (aucun service en ligne).</p>
-      <div class="field"><select id="ttsVoice" style="flex:1">${vs.map((v) => `<option ${v.name === S.gen.ttsVoice ? 'selected' : ''}>${esc(v.name)}</option>`).join('') || '<option>Aucune voix locale trouvée</option>'}</select><button class="btn" id="ttsTest">Tester</button></div>
-      <label class="switch-row"><span class="switch"><input type="checkbox" id="autoRead2" ${s.voice?.autoRead ? 'checked' : ''}><i></i></span> Lire automatiquement chaque réponse</label>`;
+    B.innerHTML = `<h3>${tr('Dictée')}</h3><p class="sub">${tr('Reconnaissance vocale locale avec whisper.cpp : ta voix ne quitte pas ta machine.')}</p>
+      <div class="row"><div class="grow"><b>${s.voice?.installed ? tr('Installée') : tr('Non installée')}</b><small>${s.voice?.installed ? tr('Micro : dicter un message. Bouton ondes : mode conversation mains libres.') : tr('Télécharge whisper.cpp (~10 Mo) et un modèle de reconnaissance (~200 à 600 Mo selon ton processeur).')}</small>${jobBar(jobFor('voice'))}</div>
+        ${s.voice?.installed ? '' : `<button class="btn primary" id="instVoice">${tr('Installer')}</button>`}</div>
+      <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Langue parlée')}</label><select id="voiceLang" style="flex:1">
+        ${[['fr', 'Français'], ['en', 'English'], ['es', 'Español'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ar', 'العربية'], ['auto', tr('Détection automatique (2× plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <h3 style="margin-top:18px">${tr('Lecture à voix haute')}</h3><p class="sub">${tr('Utilise uniquement les voix installées sur ton système (aucun service en ligne).')}</p>
+      <div class="field"><select id="ttsVoice" style="flex:1">${vs.map((v) => `<option ${v.name === S.gen.ttsVoice ? 'selected' : ''}>${esc(v.name)}</option>`).join('') || `<option>${tr('Aucune voix locale trouvée')}</option>`}</select><button class="btn" id="ttsTest">${tr('Tester')}</button></div>
+      <label class="switch-row"><span class="switch"><input type="checkbox" id="autoRead2" ${s.voice?.autoRead ? 'checked' : ''}><i></i></span> ${tr('Lire automatiquement chaque réponse')}</label>`;
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
-      if (t.id === 'instVoice') { await api('/api/voice/install', { json: {} }); toast('Installation de la dictée…'); refreshStatus(); setTimeout(renderTab, 500); }
-      if (t.id === 'ttsTest') speak('Bonjour, je suis Seydam AI. Je fonctionne entièrement sur ton ordinateur.');
+      if (t.id === 'instVoice') { await api('/api/voice/install', { json: {} }); toast(tr('Installation de la dictée…')); refreshStatus(); setTimeout(renderTab, 500); }
+      if (t.id === 'ttsTest') speak(tr('Bonjour, je suis Seydam AI. Je fonctionne entièrement sur ton ordinateur.'));
     };
     $('#ttsVoice').onchange = (e) => { S.gen.ttsVoice = e.target.value; saveGen(); };
-    $('#voiceLang').onchange = (e) => api('/api/settings', { method: 'PUT', json: { voiceLang: e.target.value } }).then(refreshStatus).then(() => toast('Langue de dictée enregistrée'));
+    $('#voiceLang').onchange = (e) => api('/api/settings', { method: 'PUT', json: { voiceLang: e.target.value } }).then(refreshStatus).then(() => toast(tr('Langue de dictée enregistrée')));
     $('#autoRead2').onchange = (e) => api('/api/settings', { method: 'PUT', json: { autoRead: e.target.checked } }).then(refreshStatus);
   } else if (currentTab === 'web') {
-    B.innerHTML = `<h3>Recherche web</h3><p class="sub">Ordre utilisé : ton instance SearXNG (si renseignée) → DuckDuckGo → Wikipédia. Seule la requête est envoyée, jamais tes conversations ni tes documents. Les pages trouvées sont lues localement pour extraire les passages utiles.</p>
-      <div class="field"><input id="searx" placeholder="URL d'une instance SearXNG (facultatif), ex. http://localhost:8888" value="${esc(s.web?.searxng || '')}"><button class="btn primary" id="saveSearx">Enregistrer</button></div>
-      <p class="sub">DuckDuckGo peut refuser les requêtes automatiques par moments ; Seydam AI bascule alors sur Wikipédia et l'indique sous la recherche.</p>`;
-    B.onclick = async (e) => { if (e.target.id === 'saveSearx') { await api('/api/settings', { method: 'PUT', json: { searxng: $('#searx').value } }); toast('Enregistré'); refreshStatus(); } };
+    B.innerHTML = `<h3>${tr('Recherche web')}</h3><p class="sub">${tr('Ordre utilisé : ton instance SearXNG (si renseignée) → DuckDuckGo → Wikipédia. Seule la requête est envoyée, jamais tes conversations ni tes documents. Les pages trouvées sont lues localement pour extraire les passages utiles.')}</p>
+      <div class="field"><input id="searx" placeholder="${tr("URL d'une instance SearXNG (facultatif), ex. http://localhost:8888")}" value="${esc(s.web?.searxng || '')}"><button class="btn primary" id="saveSearx">${tr('Enregistrer')}</button></div>
+      <p class="sub">${tr("DuckDuckGo peut refuser les requêtes automatiques par moments ; Seydam AI bascule alors sur Wikipédia et l'indique sous la recherche.")}</p>`;
+    B.onclick = async (e) => { if (e.target.id === 'saveSearx') { await api('/api/settings', { method: 'PUT', json: { searxng: $('#searx').value } }); toast(tr('Enregistré')); refreshStatus(); } };
   } else if (currentTab === 'gen') {
-    B.innerHTML = `<h3>Génération</h3><p class="sub">Réglages appliqués à tes prochains messages.</p>
-      <label class="sub">Température : <b id="tv">${S.gen.temperature}</b></label><input type="range" id="temp" min="0" max="1.5" step="0.05" value="${S.gen.temperature}" style="width:100%;accent-color:var(--accent)">
-      <div class="field"><label class="sub" style="align-self:center">Longueur max (tokens)</label><input type="number" id="maxTok" min="256" step="256" value="${S.gen.maxTokens}"></div>
-      <label class="switch-row"><span class="switch"><input type="checkbox" id="thinking" ${S.gen.thinking ? 'checked' : ''}><i></i></span> Raisonnement visible (modèles « thinking »)</label>
-      <h3 style="margin-top:18px">Instructions personnelles</h3><div class="field"><textarea id="sys" rows="5" placeholder="Ex. : Réponds en français, de façon concise, avec des exemples concrets.">${esc(S.gen.system)}</textarea></div>`;
+    B.innerHTML = `<h3>${tr('Génération')}</h3><p class="sub">${tr('Réglages appliqués à tes prochains messages.')}</p>
+      <label class="sub">${tr('Température :')} <b id="tv">${S.gen.temperature}</b></label><input type="range" id="temp" min="0" max="1.5" step="0.05" value="${S.gen.temperature}" style="width:100%;accent-color:var(--accent)">
+      <div class="field"><label class="sub" style="align-self:center">${tr('Longueur max (tokens)')}</label><input type="number" id="maxTok" min="256" step="256" value="${S.gen.maxTokens}"></div>
+      <label class="switch-row"><span class="switch"><input type="checkbox" id="thinking" ${S.gen.thinking ? 'checked' : ''}><i></i></span> ${tr('Raisonnement visible (modèles « thinking »)')}</label>
+      <h3 style="margin-top:18px">${tr('Instructions personnelles')}</h3><div class="field"><textarea id="sys" rows="5" placeholder="${tr('Ex. : Réponds de façon concise, avec des exemples concrets.')}">${esc(S.gen.system)}</textarea></div>`;
     $('#temp').oninput = (e) => { S.gen.temperature = +e.target.value; $('#tv').textContent = e.target.value; saveGen(); };
     $('#maxTok').onchange = (e) => { S.gen.maxTokens = Math.max(256, +e.target.value || 4096); saveGen(); };
     $('#thinking').onchange = (e) => { S.gen.thinking = e.target.checked; saveGen(); };
     $('#sys').oninput = (e) => { S.gen.system = e.target.value; saveGen(); };
   } else if (currentTab === 'learn') {
     const l = s.learn || {};
-    B.innerHTML = `<h3>Apprentissage</h3><p class="sub">👍 marque une réponse utile, 👎 une réponse à revoir, ✏️ enregistre ta propre version. Les réponses validées ou corrigées sont réinjectées quand une question proche revient, et tu peux les exporter pour affiner un modèle.</p>
-      <div class="tiles" style="max-width:420px"><div class="tile"><b>${l.utiles}</b><span>utiles</span></div><div class="tile"><b>${l.aRevoir}</b><span>à revoir</span></div><div class="tile"><b>${l.corrections}</b><span>corrections</span></div><div class="tile"><b>${l.conversations}</b><span>conversations</span></div></div>
-      <div class="field" style="margin-top:16px"><a class="btn" href="/api/learn/export?kind=dpo" download>${icon('download')} Exporter DPO (corrections)</a><a class="btn" href="/api/learn/export?kind=sft" download>${icon('download')} Exporter SFT (réponses validées)</a></div>`;
+    B.innerHTML = `<h3>${tr('Apprentissage')}</h3><p class="sub">${tr('👍 marque une réponse utile, 👎 une réponse à revoir, ✏️ enregistre ta propre version. Les réponses validées ou corrigées sont réinjectées quand une question proche revient, et tu peux les exporter pour affiner un modèle.')}</p>
+      <div class="tiles" style="max-width:420px"><div class="tile"><b>${l.utiles}</b><span>${tr('utiles')}</span></div><div class="tile"><b>${l.aRevoir}</b><span>${tr('à revoir')}</span></div><div class="tile"><b>${l.corrections}</b><span>${tr('corrections')}</span></div><div class="tile"><b>${l.conversations}</b><span>${tr('conversations')}</span></div></div>
+      <div class="field" style="margin-top:16px"><a class="btn" href="/api/learn/export?kind=dpo" download>${icon('download')} ${tr('Exporter DPO (corrections)')}</a><a class="btn" href="/api/learn/export?kind=sft" download>${icon('download')} ${tr('Exporter SFT (réponses validées)')}</a></div>`;
   } else if (currentTab === 'tools') {
     window.MCPUI?.render(B);
   } else if (currentTab === 'machine') {
     B.innerHTML = window.Studio ? Studio.machineHTML(null) : '';
-    api('/api/profile').then((p) => { if (currentTab === 'machine') B.innerHTML = Studio.machineHTML(p) + '<p class="fine">Après un changement de matériel, lance <code>seydam tune</code> pour mesurer à nouveau.</p>'; }).catch(() => {});
+    api('/api/profile').then((p) => { if (currentTab === 'machine') B.innerHTML = Studio.machineHTML(p) + `<p class="fine">${tr('Après un changement de matériel, lance <code>seydam tune</code> pour mesurer à nouveau.')}</p>`; }).catch(() => {});
   } else if (currentTab === 'system') {
     const h = s.hardware || {}, p = s.plan || {};
-    B.innerHTML = `<h3>Système</h3><p class="sub">Matériel détecté à l'installation et réglages appliqués au moteur.</p>
-      <div class="kv"><span>Système</span><span>${esc(h.os)}</span></div><div class="kv"><span>CPU</span><span>${esc(h.cpu)} · ${h.cores} cœurs</span></div>
-      <div class="kv"><span>RAM</span><span>${fmtGB(h.ram || 0)} · ~${h.ramBW} Go/s</span></div>
-      ${(h.gpus || []).map((g) => `<div class="kv"><span>GPU</span><span>${esc(g.name)} · ${fmtGB(g.vram)}${g.integrated ? ' (intégré)' : ''} · ~${g.bw} Go/s</span></div>`).join('')}
-      <div class="kv"><span>Moteur</span><span>llama.cpp ${esc(s.engine?.build)} · ${esc(s.engine?.backend)}${s.engine?.cuda ? ' CUDA ' + s.engine.cuda : ''}</span></div>
-      <h3 style="margin-top:18px">Réglages du modèle actif</h3>
-      <div class="kv"><span>Contexte</span><span>${p.ctx?.toLocaleString('fr')} tokens</span></div><div class="kv"><span>Couches GPU</span><span>${p.ngl === 999 ? 'toutes' : p.ngl}${p.nCpuMoe ? ` · ${p.nCpuMoe} couches d'experts en RAM` : ''}</span></div>
-      <div class="kv"><span>Threads</span><span>${p.threads}</span></div><div class="kv"><span>Cache KV</span><span>${p.kvType} · ubatch ${p.ubatch} · flash attention</span></div>
-      <div class="kv"><span>Vitesse</span><span>${p.measured ? p.measured.tg.toFixed(1) + ' tok/s mesurés' : '~' + p.estimates?.tps + ' tok/s estimés'}</span></div>
-      <h3 style="margin-top:18px">API compatible OpenAI</h3><p class="sub">Utilisable par d'autres applications : <code>${location.origin}/v1</code> (modèle : <code>${esc(s.model?.id)}</code>).</p>`;
+    const gbs = (v) => tr('{n} Go/s', { n: v });
+    B.innerHTML = `<h3>${tr('Système')}</h3><p class="sub">${tr("Matériel détecté à l'installation et réglages appliqués au moteur.")}</p>
+      <div class="kv"><span>${tr('Système')}</span><span>${esc(h.os)}</span></div><div class="kv"><span>CPU</span><span>${esc(h.cpu)} · ${tr('{n} cœurs', { n: h.cores })}</span></div>
+      <div class="kv"><span>RAM</span><span>${fmtGB(h.ram || 0)} · ~${gbs(h.ramBW)}</span></div>
+      ${(h.gpus || []).map((g) => `<div class="kv"><span>GPU</span><span>${esc(g.name)} · ${fmtGB(g.vram)}${g.integrated ? ` (${tr('intégré')})` : ''} · ~${gbs(g.bw)}</span></div>`).join('')}
+      <div class="kv"><span>${tr('Moteur')}</span><span>llama.cpp ${esc(s.engine?.build)} · ${esc(s.engine?.backend)}${s.engine?.cuda ? ' CUDA ' + s.engine.cuda : ''}</span></div>
+      <h3 style="margin-top:18px">${tr('Réglages du modèle actif')}</h3>
+      <div class="kv"><span>${tr('Contexte')}</span><span>${tr('{n} tokens', { n: p.ctx ?? 0 })}</span></div><div class="kv"><span>${tr('Couches GPU')}</span><span>${p.ngl === 999 ? tr('toutes') : p.ngl}${p.nCpuMoe ? ` · ${tr("{n} couches d'experts en RAM", { n: p.nCpuMoe })}` : ''}</span></div>
+      <div class="kv"><span>Threads</span><span>${p.threads}</span></div><div class="kv"><span>${tr('Cache KV')}</span><span>${p.kvType} · ubatch ${p.ubatch} · flash attention</span></div>
+      <div class="kv"><span>${tr('Vitesse')}</span><span>${p.measured ? tr('{n} tok/s mesurés', { n: +p.measured.tg.toFixed(1) }) : tr('~{n} tok/s estimés', { n: p.estimates?.tps ?? '—' })}</span></div>
+      <h3 style="margin-top:18px">${tr('API compatible OpenAI')}</h3><p class="sub">${tr("Utilisable par d'autres applications : {url} (modèle : {model}).", { url: `<code>${location.origin}/v1</code>`, model: `<code>${esc(s.model?.id)}</code>` })}</p>`;
   }
   hydrateIcons(B);
 }
 
 // ── Mise en page : thème, barre latérale, panneau Kits ────────────────────────
 const THEMES = ['system', 'light', 'dark'];
-const THEME_UI = { system: ['monitor', 'Thème : système'], light: ['sun', 'Thème : clair'], dark: ['moon', 'Thème : sombre'] };
+const THEME_NAME = { system: nt('Système (automatique)'), light: nt('Clair'), dark: nt('Sombre') };
+const THEME_UI = { system: ['monitor', nt('Thème : système')], light: ['sun', nt('Thème : clair')], dark: ['moon', nt('Thème : sombre')] };
 function applyTheme(t) {
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  const [ic, label] = THEME_UI[t] || THEME_UI.system;
-  $('#themeBtn').innerHTML = icon(ic); $('#themeBtn').title = label + ' (cliquer pour changer)'; $('#themeBtn').setAttribute('aria-label', label);
+  const [ic, label0] = THEME_UI[t] || THEME_UI.system, label = tr(label0);
+  $('#themeBtn').innerHTML = icon(ic); $('#themeBtn').title = tr('{theme} (cliquer pour changer)', { theme: label }); $('#themeBtn').setAttribute('aria-label', label);
 }
 $('#themeBtn').onclick = () => {
   const cur = localStorage.getItem('seydam.theme') || 'system', next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
   if (next === 'system') localStorage.removeItem('seydam.theme'); else localStorage.setItem('seydam.theme', next);
-  applyTheme(next); toast(THEME_UI[next][1], { ms: 1400 });
+  applyTheme(next); toast(tr(THEME_UI[next][1]), { ms: 1400 });
 };
 const narrow = () => matchMedia('(max-width: 760px)').matches;
 const midWidth = () => matchMedia('(max-width: 1180px)').matches;
@@ -1303,8 +1340,29 @@ if (!midWidth() && localStorage.getItem('seydam.kits') === '1') setKits(true);
 requestAnimationFrame(() => document.body.classList.add('ready'));
 new ResizeObserver(([e]) => $('#chat').style.setProperty('--composer-h', e.contentRect.height + 'px')).observe($('#composer'));
 
+// ── Langue de l'interface ────────────────────────────────────────────────────
+// Choix enregistré dans le navigateur (I18N) et avec le compte (préférences côté serveur, suivies d'un appareil à l'autre).
+async function setLanguage(p) {
+  await I18N.set(p);
+  try { const r = await api('/api/auth/prefs', { method: 'PUT', json: { lang: p } }); if (S.status?.user) S.status.user.prefs = r.prefs; }
+  catch (e) { /* hors ligne ou serveur ancien : le choix reste dans ce navigateur */ }
+}
+// Changement de langue sans recharger : chaque zone dessinée par le code est redessinée.
+window.addEventListener('seydam:lang', () => {
+  $('#newChatLbl').textContent = S.mode === 'atelier' ? tr('Nouvelle tâche') : S.mode === 'studio' ? tr('Nouvelle conversation') : tr('Nouvelle discussion');
+  if (S.ws) { $('#wsLabel').textContent = S.ws.name; $('#wsBtn').title = tr('Mode agent dans {path}', { path: S.ws.path }); $('#input').placeholder = tr('Que dois-je faire dans « {name} » ?', { name: S.ws.name }); }
+  else $('#wsLabel').textContent = tr('Dossier');
+  renderDeep(); setSendState(); renderModelBtn(); renderKits(); renderConvs(); renderMessages(false);
+  applyTheme(localStorage.getItem('seydam.theme') || 'system');
+  if (VM.on) vmState(VM.phase);
+  if (!$('#modelMenu').hidden) renderModelMenu();
+  if (!$('#wsMenu').hidden) renderWsMenu();
+  refreshStatus();
+  if (!$('#settings').hidden) renderTab();
+});
+
 // ── Démarrage ─────────────────────────────────────────────────────────────────
 hydrateIcons();
 speechSynthesis.onvoiceschanged = () => { if (currentTab === 'voice' && !$('#settings').hidden) renderTab(); };
-renderMessages(); loadConvs(); refreshStatus();
+renderMessages(); loadConvs(); refreshStatus(); restoreConv();
 setInterval(() => { if (!S.streaming) refreshStatus(); }, 8000);

@@ -10,18 +10,18 @@
     slash: '<path d="M16 4 8 20"/>',
     at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
   });
-  const MODES = [['guide', 'compass', 'Guidé', 'Choix du dossier, suggestions, étapes et cartes d\'accord'],
-    ['libre', 'chat', 'Libre', 'Une simple discussion : Seydam explore, planifie, modifie, teste et itère seul']];
+  const MODES = [['guide', 'compass', nt('Guidé'), nt("Choix du dossier, suggestions, étapes et cartes d'accord")],
+    ['libre', 'chat', nt('Libre'), nt('Une simple discussion : Seydam explore, planifie, modifie, teste et itère seul')]];
   const CMDS_LOCAL = ['/diff', '/annuler', '/effacer', '/aide'];
-  let CMDS = [
-    { cmd: '/plan', args: '<demande>', desc: 'Établir la liste de tâches sans rien modifier, puis attendre ton feu vert' },
-    { cmd: '/tests', args: '', desc: 'Lancer les tests du projet et corriger ce qui échoue' },
-    { cmd: '/diff', args: '', desc: 'Voir toutes les modifications de cette conversation' },
-    { cmd: '/annuler', args: '', desc: 'Annuler la dernière modification de fichier' },
-    { cmd: '/effacer', args: '', desc: 'Repartir d\'une conversation vide (le dossier reste ouvert)' },
-    { cmd: '/aide', args: '', desc: 'Rappeler les commandes' },
+  // mêmes commandes que modes.COMMANDS côté serveur (descriptions traduites ici)
+  const CMDS = [
+    { cmd: '/plan', args: nt('<demande>'), desc: nt('Établir la liste de tâches sans rien modifier, puis attendre ton feu vert') },
+    { cmd: '/tests', args: '', desc: nt('Lancer les tests du projet et corriger ce qui échoue') },
+    { cmd: '/diff', args: '', desc: nt('Voir toutes les modifications de cette conversation') },
+    { cmd: '/annuler', args: '', desc: nt('Annuler la dernière modification de fichier') },
+    { cmd: '/effacer', args: '', desc: nt("Repartir d'une conversation vide (le dossier reste ouvert)") },
+    { cmd: '/aide', args: '', desc: nt('Rappeler les commandes') },
   ];
-  api('/api/atelier/commands').then((r) => { if (r?.commands?.length) CMDS = r.commands; }).catch(() => {});
   const A = { files: null, filesFor: null, pop: null, sel: 0, plan: null };
   const libre = () => S.mode === 'atelier' && S.ws?.mode === 'libre';
   const studioLibre = () => S.mode === 'studio' && window.Studio?.cur?.meta?.mode === 'libre';
@@ -37,13 +37,13 @@
     if (!on) return;
     const pol = WS_POLICY.find(([k]) => k === ws.policy) || WS_POLICY[0];
     h.innerHTML = `<button type="button" class="at-folder" data-at="folder" title="${esc(ws.path)}">${icon('folder')}<b>${esc(ws.name)}</b></button>
-      <div class="at-seg" role="radiogroup" aria-label="Façon de travailler">${MODES.map(([k, ic, l, d]) => `<button type="button" role="radio" aria-checked="${ws.mode === k}" class="${ws.mode === k ? 'on' : ''}" data-at-mode="${k}" title="${esc(d)}">${icon(ic)}<span>${l}</span></button>`).join('')}</div>
-      <label class="at-pol" title="${esc(pol[2])}">${icon('shield')}<select data-at="policy" aria-label="Niveau d'accord">${WS_POLICY.map(([k, t]) => `<option value="${k}" ${ws.policy === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-      ${ws.mode === 'libre' ? `<span class="at-tip">${icon('slash')} commandes · <b>@</b> fichier · <b>!</b> commande</span>` : ''}`;
+      <div class="at-seg" role="radiogroup" aria-label="${esc(tr('Façon de travailler'))}">${MODES.map(([k, ic, l, d]) => `<button type="button" role="radio" aria-checked="${ws.mode === k}" class="${ws.mode === k ? 'on' : ''}" data-at-mode="${k}" title="${esc(tr(d))}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>
+      <label class="at-pol" title="${esc(tr(pol[2]))}">${icon('shield')}<select data-at="policy" aria-label="${esc(tr("Niveau d'accord"))}">${WS_POLICY.map(([k, t]) => `<option value="${k}" ${ws.policy === k ? 'selected' : ''}>${esc(tr(t))}</option>`).join('')}</select></label>
+      ${ws.mode === 'libre' ? `<span class="at-tip">${icon('slash')} ${tr('commandes')} · <b>@</b> ${tr('fichier')} · <b>!</b> ${tr('commande')}</span>` : ''}`;
   }
   function placeholder() {
     if (S.mode !== 'atelier' || !S.ws) return;
-    $('#input').placeholder = S.ws.mode === 'libre' ? `Discute avec Seydam de « ${S.ws.name} »… ( / commandes · @ fichier · ! commande )` : `Que dois-je faire dans « ${S.ws.name} » ?`;
+    $('#input').placeholder = S.ws.mode === 'libre' ? tr('Discute avec Seydam de « {name} »… ( / commandes · @ fichier · ! commande )', { name: S.ws.name }) : tr('Que dois-je faire dans « {name} » ?', { name: S.ws.name });
   }
   async function setAtelierMode(mode) {
     const ws = S.ws; if (!ws || ws.mode === mode) return;
@@ -52,7 +52,7 @@
       ws.mode = r.mode; ws.tests = r.tests;
       renderHead(); placeholder();
       if (!S.conv?.messages?.length) renderMessages();
-      toast(mode === 'libre' ? 'Mode libre : discute, Seydam planifie et itère seul. Tape / pour les commandes.' : 'Mode guidé : suggestions, étapes et cartes d\'accord.');
+      toast(mode === 'libre' ? tr('Mode libre : discute, Seydam planifie et itère seul. Tape / pour les commandes.') : tr("Mode guidé : suggestions, étapes et cartes d'accord."));
     } catch (e) { toast(e.message, { error: true }); }
   }
   $('#atHead').addEventListener('click', (e) => {
@@ -70,11 +70,11 @@
 
   // ── accueil du mode libre ──
   function homeHTML(ws) {
-    const cmds = CMDS.map((c) => `<button type="button" class="at-chip" data-insert="${esc(c.cmd + (c.args ? ' ' : ''))}" title="${esc(c.desc)}"><code>${esc(c.cmd)}</code></button>`).join('');
+    const cmds = CMDS.map((c) => `<button type="button" class="at-chip" data-insert="${esc(c.cmd + (c.args ? ' ' : ''))}" title="${esc(tr(c.desc))}"><code>${esc(c.cmd)}</code></button>`).join('');
     return `<div class="empty atelier at-home"><div class="logo atelier-logo">${icon('chat')}</div>
-      <h2>On discute de « ${esc(ws.name)} » ?</h2>
-      <p class="empty-sub">Décris ce que tu veux, comme à un collègue. Seydam explore le dossier, établit sa liste de tâches, modifie, lance les tests et itère jusqu'au résultat. Il ne te pose de question que si c'est nécessaire.</p>
-      ${ws.tests ? `<small class="at-tests">${icon('check')} Tests détectés : <code>${esc(ws.tests)}</code></small>` : ''}
+      <h2>${tr('On discute de « {name} » ?', { name: esc(ws.name) })}</h2>
+      <p class="empty-sub">${tr("Décris ce que tu veux, comme à un collègue. Seydam explore le dossier, établit sa liste de tâches, modifie, lance les tests et itère jusqu'au résultat. Il ne te pose de question que si c'est nécessaire.")}</p>
+      ${ws.tests ? `<small class="at-tests">${icon('check')} ${tr('Tests détectés :')} <code>${esc(ws.tests)}</code></small>` : ''}
       <div class="at-chips">${cmds}
         <button type="button" class="at-chip" data-insert="@" title="${esc(tr('Joindre le contenu d\'un fichier du dossier'))}"><code>@${esc(tr('fichier'))}</code></button>
         <button type="button" class="at-chip" data-insert="!" title="${esc(tr('Lancer toi-même une commande dans le dossier'))}"><code>!${esc(tr('commande'))}</code></button></div>
@@ -92,7 +92,7 @@
   function planHTML(m, live) {
     const items = m.plan; if (!items?.length) return '';
     const done = items.filter((t) => t.status === 'done').length;
-    return `<details class="at-plan-card" ${live || done < items.length ? 'open' : ''}><summary>${icon('list-check')}<b>Liste de tâches</b><span class="t-sum">${done}/${items.length}</span>${CHEV()}</summary>${planList(items)}</details>`;
+    return `<details class="at-plan-card" ${live || done < items.length ? 'open' : ''}><summary>${icon('list-check')}<b>${tr('Liste de tâches')}</b><span class="t-sum">${done}/${items.length}</span>${CHEV()}</summary>${planList(items)}</details>`;
   }
   function onPlan(items) { A.plan = items; dock(); }
   function dock() {
@@ -100,7 +100,7 @@
     const show = !!(S.streaming && items?.length && (libre() || studioLibre() || S.mode === 'atelier'));
     d.hidden = !show; if (!show) return;
     const done = items.filter((t) => t.status === 'done').length, cur = items.find((t) => t.status === 'doing');
-    d.innerHTML = `<details ${d.querySelector('details')?.open === false ? '' : 'open'}><summary>${icon('list-check')}<b>${cur ? esc(cur.title) : done === items.length ? 'Tout est fait' : 'Liste de tâches'}</b><span class="t-sum">${done}/${items.length}</span>${CHEV()}</summary>${planList(items)}</details>`;
+    d.innerHTML = `<details ${d.querySelector('details')?.open === false ? '' : 'open'}><summary>${icon('list-check')}<b>${cur ? esc(cur.title) : done === items.length ? tr('Tout est fait') : tr('Liste de tâches')}</b><span class="t-sum">${done}/${items.length}</span>${CHEV()}</summary>${planList(items)}</details>`;
   }
 
   // ── actions compactes (mode libre) ──
@@ -121,10 +121,10 @@
     if (S.mode !== 'atelier' || !S.ws) return closePop();
     const t = $('#input'), v = t.value, pos = t.selectionStart;
     if (/^\/\S*$/.test(v) && pos === v.length) {
-      const items = CMDS.filter((c) => c.cmd.startsWith(v.toLowerCase())).map((c) => ({ kind: 'cmd', value: c.cmd + (c.args ? ' ' : ''), label: c.cmd, hint: (c.args ? c.args + ' · ' : '') + c.desc }));
+      const items = CMDS.filter((c) => c.cmd.startsWith(v.toLowerCase())).map((c) => ({ kind: 'cmd', value: c.cmd + (c.args ? ' ' : ''), label: c.cmd, hint: (c.args ? tr(c.args) + ' · ' : '') + tr(c.desc) }));
       return showPop(items, { start: 0, end: v.length });
     }
-    if (v.startsWith('!')) return showPop([{ kind: 'info', label: '!commande', hint: 'Entrée : exécutée tout de suite dans le dossier (c\'est toi qui la lances, sans accord demandé)' }], null);
+    if (v.startsWith('!')) return showPop([{ kind: 'info', label: '!' + tr('commande'), hint: tr("Entrée : exécutée tout de suite dans le dossier (c'est toi qui la lances, sans accord demandé)") }], null);
     const m = /(^|\s)@([^\s@]*)$/.exec(v.slice(0, pos));
     if (m) {
       const q = m[2], start = pos - q.length - 1;
@@ -132,7 +132,7 @@
       fileT = setTimeout(async () => {
         const files = await loadFiles(q);
         if ($('#input').value.slice(0, $('#input').selectionStart) !== v.slice(0, pos)) return;  // texte changé entre-temps
-        showPop(files.map((f) => ({ kind: 'file', value: '@' + f + (f.endsWith('/') ? '' : ' '), label: f, hint: f.endsWith('/') ? 'dossier' : '' })), { start, end: pos }, q ? 'Aucun fichier ne correspond' : 'Dossier vide');
+        showPop(files.map((f) => ({ kind: 'file', value: '@' + f + (f.endsWith('/') ? '' : ' '), label: f, hint: f.endsWith('/') ? tr('dossier') : '' })), { start, end: pos }, q ? tr('Aucun fichier ne correspond') : tr('Dossier vide'));
       }, 120);
       return;
     }
@@ -178,17 +178,17 @@
     if (!c.startsWith('/') || !CMDS_LOCAL.includes(low.split(/\s/)[0])) return false;
     const clear = () => { $('#input').value = ''; autosize(); closePop(); };
     const cmd = low.split(/\s/)[0];
-    if (cmd === '/effacer') { clear(); newChat(); toast(`Conversation vide · le dossier « ${S.ws?.name} » reste ouvert.`); return true; }
-    if (cmd === '/aide') { clear(); sheet('Commandes de l\'Atelier', `<div class="at-cmds">${CMDS.map((x) => `<div class="at-cmd"><code>${esc(x.cmd)}${x.args ? ' ' + esc(x.args) : ''}</code><span>${esc(x.desc)}</span></div>`).join('')}
-      <div class="at-cmd"><code>@fichier</code><span>Joint le contenu d'un fichier (ou la liste d'un dossier) au message</span></div>
-      <div class="at-cmd"><code>!commande</code><span>Lance la commande dans le dossier, sans passer par le modèle</span></div></div>`); return true; }
-    if (!S.conv?.id) { toast('Aucune modification pour l\'instant dans cette conversation.'); clear(); return true; }
+    if (cmd === '/effacer') { clear(); newChat(); toast(tr('Conversation vide · le dossier « {name} » reste ouvert.', { name: S.ws?.name || '' })); return true; }
+    if (cmd === '/aide') { clear(); sheet(tr("Commandes de l'Atelier"), `<div class="at-cmds">${CMDS.map((x) => `<div class="at-cmd"><code>${esc(x.cmd)}${x.args ? ' ' + esc(tr(x.args)) : ''}</code><span>${esc(tr(x.desc))}</span></div>`).join('')}
+      <div class="at-cmd"><code>@${esc(tr('fichier'))}</code><span>${tr("Joint le contenu d'un fichier (ou la liste d'un dossier) au message")}</span></div>
+      <div class="at-cmd"><code>!${esc(tr('commande'))}</code><span>${tr('Lance la commande dans le dossier, sans passer par le modèle')}</span></div></div>`); return true; }
+    if (!S.conv?.id) { toast(tr("Aucune modification pour l'instant dans cette conversation.")); clear(); return true; }
     if (cmd === '/diff') {
       clear();
       try {
         const r = await api('/api/atelier/diff', { json: { conversationId: S.conv.id } });
-        sheet(`Modifications de la conversation · ${r.active} en place`, r.changes.length ? r.changes.map((ch) => `<details class="change${ch.undone ? ' undone' : ''}" open><summary><span class="ch-kind k-${ch.kind}">${esc(ch.kind === 'create' ? 'créé' : ch.kind === 'modify' ? 'modifié' : ch.kind === 'delete' ? 'à la corbeille' : 'déplacé')}</span><code>${esc(ch.from ? `${ch.from} → ${ch.path}` : ch.path)}</code>${ch.undone ? '<span class="tag">annulé</span>' : ''}</summary>
-          ${ch.diff ? `<pre class="diff"><code>${diffHTML(ch.diff)}</code></pre>` : '<small class="muted">Pas de détail.</small>'}</details>`).join('') : '<p class="muted">Aucune modification dans cette conversation.</p>');
+        sheet(tr('Modifications de la conversation · {n} en place', { n: r.active }), r.changes.length ? r.changes.map((ch) => `<details class="change${ch.undone ? ' undone' : ''}" open><summary><span class="ch-kind k-${ch.kind}">${esc(tr(ch.kind === 'create' ? 'créé' : ch.kind === 'modify' ? 'modifié' : ch.kind === 'delete' ? 'à la corbeille' : 'déplacé'))}</span><code>${esc(ch.from ? `${ch.from} → ${ch.path}` : ch.path)}</code>${ch.undone ? `<span class="tag">${tr('annulé')}</span>` : ''}</summary>
+          ${ch.diff ? `<pre class="diff"><code>${diffHTML(ch.diff)}</code></pre>` : `<small class="muted">${tr('Pas de détail.')}</small>`}</details>`).join('') : `<p class="muted">${tr('Aucune modification dans cette conversation.')}</p>`);
       } catch (e) { toast(e.message, { error: true }); }
       return true;
     }
@@ -196,7 +196,7 @@
       clear();
       try {
         const r = await api('/api/atelier/undo-last', { json: { conversationId: S.conv.id } });
-        toast(`${r.message}${r.left ? ` · encore ${r.left} modification${r.left > 1 ? 's' : ''} annulable${r.left > 1 ? 's' : ''}` : ''}`);
+        toast(r.message + (r.left ? ' · ' + tr('encore annulables : {n}', { n: r.left }) : ''));
         S.conv = await api('/api/conversations/' + S.conv.id); renderMessages(false);
       } catch (e) { toast(e.message, { error: true }); }
       return true;
@@ -206,7 +206,7 @@
   function sheet(title, html) {
     $('#atSheet')?.remove();
     document.body.insertAdjacentHTML('beforeend', `<div class="modal at-sheet" id="atSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div><div class="at-sheet-body">${html}</div></div></div>`);
+      <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="${esc(tr('Fermer'))}">${icon('x')}</button></div><div class="at-sheet-body">${html}</div></div></div>`);
     const m = $('#atSheet'); m.querySelector('[data-close]').focus();
     const close = () => { m.remove(); $('#input').focus(); };
     m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) close(); });
@@ -233,5 +233,6 @@
     sync() { renderHead(); placeholder(); if (!S.streaming) { A.plan = null; dock(); } },
     mode: () => S.ws?.mode || 'guide',
   };
+  window.addEventListener('seydam:lang', () => { renderHead(); placeholder(); dock(); });
   renderHead();
 })();

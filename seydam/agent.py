@@ -61,11 +61,23 @@ def _attachment_path(a: dict) -> Path:
     return UPLOADS() / a["id"] / a["name"]
 
 
-def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str) -> str:
+# Langue de l'interface (envoyée par le client) : sert quand la langue du message n'est pas claire.
+UI_LANG_NAMES = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "pt": "portugais"}
+
+
+def _lang_rule(lang: str | None) -> str:
+    """Consigne de langue : ces instructions sont en français, mais la réponse suit la langue du message."""
+    base = ("Langue : réponds toujours dans la langue du dernier message de l'utilisateur, même si ces instructions, "
+            "les documents ou les résultats d'outils sont dans une autre langue")
+    name = UI_LANG_NAMES.get((lang or "").split("-")[0].lower())
+    return base + (f" ; si elle n'est pas claire (message très court, code seul), réponds en {name}." if name else ".")
+
+
+def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None) -> str:
     now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
     parts = [
         "Tu es Seydam AI, un assistant qui fonctionne entièrement en local sur l'ordinateur de l'utilisateur. "
-        f"Nous sommes le {now}. Réponds dans la langue de l'utilisateur, de façon exacte, claire et structurée (Markdown). "
+        f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
     ]
@@ -125,7 +137,7 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
 
 
 def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
-                   skill: dict | None = None) -> tuple[list[dict], dict]:
+                   skill: dict | None = None, lang: str | None = None) -> tuple[list[dict], dict]:
     """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
     from . import knowledge
     user = conv["messages"][-1]
@@ -190,7 +202,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
     text = preface + q + extra
     last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
 
-    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom)}
+    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang)}
     budget = int(ctx_tokens * 3.0) - max_tokens * 3 - len(system["content"]) - len(text) - 1500 * len(parts)
     hist = []
     for m in reversed(conv["messages"][:-1]):
@@ -436,7 +448,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             text2 = last_msg.get("content") or ""
         if text2 != last_msg.get("content"):
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "content": text2}]}
-    messages, ctx =await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill)
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"))
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge

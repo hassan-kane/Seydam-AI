@@ -9,12 +9,15 @@
     pause: '<path d="M8 5v14M16 5v14"/>',
     'external': '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
   });
-  TOOL_LABEL.search_knowledge = ['book', 'Recherche dans l\'encyclopédie'];
+  TOOL_LABEL.search_knowledge = ['book', nt("Recherche dans l'encyclopédie")];
 
   const V = { tab: 'competences', view: 'list', skills: [], tools: {}, criteria: {}, know: null, kits: null, mcp: [], draft: null, learned: [],
     evalRun: null, preview: null, pollT: 0, uninstall: null, openColl: null, zimSearch: null, remote: null };
-  const TABS = [['competences', 'sparkles', 'Compétences'], ['connaissances', 'book', 'Connaissances'], ['kits', 'package', 'Kits']];
-  const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  const TABS = [['competences', 'sparkles', nt('Compétences')], ['connaissances', 'book', nt('Connaissances')], ['kits', 'package', nt('Kits')]];
+  // « 3 fichiers » : formes plurielles de chaque langue (catalogues), le mot français sert de repère
+  const PL = { fichier: nt('{n} fichiers'), exemple: nt('{n} exemples'), test: nt('{n} tests'), correction: nt('{n} corrections'), source: nt('{n} sources'),
+    article: nt('{n} articles'), 'compétence': nt('{n} compétences'), collection: nt('{n} collections'), 'outil connecté': nt('{n} outils connectés'), paquet: nt('{n} paquets') };
+  const plural = (n, w) => (PL[w] ? tr(PL[w], { n }) : `${n} ${w}${n > 1 ? 's' : ''}`);
   const size = (b) => (!b ? '' : b < 1048576 ? fmtSize(b) : fmtGB(b));
   const host = (u) => { try { return new URL(u).hostname; } catch (e) { return ''; } };
   const isAdmin = () => (S.status?.user?.role || 'admin') === 'admin';
@@ -23,16 +26,16 @@
   // ── Entrées de la barre latérale et fenêtre ────────────────────────────────
   const side = (id, ic, label, tab) => {
     const b = document.createElement('button');
-    b.className = 'side-item'; b.id = id; b.innerHTML = `${icon(ic)}<span>${label}</span>`; b.onclick = () => open(tab);
+    b.className = 'side-item'; b.id = id; b.innerHTML = `${icon(ic)}<span>${tr(label)}</span>`; b.dataset.label = label; b.onclick = () => open(tab);
     return b;
   };
-  ($('#schedBtn') || $('#kitsSideBtn')).before(side('skillsBtn', 'sparkles', 'Compétences', 'competences'), side('knowBtn', 'book', 'Connaissances', 'connaissances'));
+  ($('#schedBtn') || $('#kitsSideBtn')).before(side('skillsBtn', 'sparkles', nt('Compétences'), 'competences'), side('knowBtn', 'book', nt('Connaissances'), 'connaissances'));
 
   const modal = document.createElement('div');
   modal.className = 'modal'; modal.id = 'svModal'; modal.hidden = true;
   modal.innerHTML = `<div class="sheet sv-sheet" role="dialog" aria-modal="true" aria-labelledby="svTitle">
-    <div class="sheet-head"><h2 id="svTitle">Savoirs</h2><button class="icon-btn" data-sv-close aria-label="Fermer">${icon('x')}</button></div>
-    <div class="sheet-body"><nav class="tabs" id="svTabs" aria-label="Sections">${TABS.map(([id, ic, l]) => `<button data-tab="${id}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>
+    <div class="sheet-head"><h2 id="svTitle">${tr('Savoirs')}</h2><button class="icon-btn" data-sv-close aria-label="${tr('Fermer')}">${icon('x')}</button></div>
+    <div class="sheet-body"><nav class="tabs" id="svTabs" aria-label="Sections">${TABS.map(([id, ic, l]) => `<button data-tab="${id}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</nav>
     <div class="tab-body sv-body" id="svBody"></div></div></div>`;
   document.body.append(modal);
   modal.addEventListener('click', (e) => {
@@ -55,7 +58,7 @@
   async function show(tab) {
     V.tab = tab;
     $$('#svTabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    $('#svTitle').textContent = TABS.find((t) => t[0] === tab)[2];
+    $('#svTitle').textContent = tr(TABS.find((t) => t[0] === tab)[2]);
     try { await load(tab); } catch (e) { err(e); }
     render();
   }
@@ -80,18 +83,17 @@
 
   // ── Compétences : liste ────────────────────────────────────────────────────
   function scorePill(s) {
-    const e = s.lastEval; if (!e) return '<span class="sv-pill">non évaluée</span>';
+    const e = s.lastEval; if (!e) return `<span class="sv-pill">${tr('non évaluée')}</span>`;
     const cls = e.score >= 80 ? 'ok' : e.score >= 50 ? 'mid' : 'bad';
-    return `<span class="sv-pill ${cls}" title="${e.passed}/${e.total} tests réussis">${e.score} %</span>`;
+    return `<span class="sv-pill ${cls}" title="${tr('{passed}/{total} tests réussis', { passed: e.passed, total: e.total })}">${e.score} %</span>`;
   }
   function renderSkills(body) {
     const list = V.skills;
-    body.innerHTML = `<div class="sv-head"><div><h3>Compétences</h3>
-      <p class="sub">Un savoir-faire décrit : consignes, exemples, sources et outils autorisés. Appelle-la dans la discussion avec <code>@nom</code> ;
-      Seydam peut aussi la choisir d'office quand elle est clairement pertinente. Elle progresse par ses exemples, tes corrections et ses tests, sans réentraîner le modèle.</p></div>
-      <button class="btn primary" data-a="new">${icon('plus')}<span>Nouvelle compétence</span></button></div>
-      ${list.length ? `<div class="sv-cards">${list.map(cardHTML).join('')}</div>` : `<div class="sv-empty">${icon('sparkles')}<h4>Aucune compétence pour l'instant</h4>
-        <p>Par exemple : « Rédacteur juridique » qui suit ton modèle de courrier, « Analyste » qui répond toujours avec un tableau, ou « Support » nourri de ta documentation produit.</p></div>`}`;
+    body.innerHTML = `<div class="sv-head"><div><h3>${tr('Compétences')}</h3>
+      <p class="sub">${tr("Un savoir-faire décrit : consignes, exemples, sources et outils autorisés. Appelle-la dans la discussion avec {mention} ; Seydam peut aussi la choisir d'office quand elle est clairement pertinente. Elle progresse par ses exemples, tes corrections et ses tests, sans réentraîner le modèle.", { mention: '<code>@nom</code>' })}</p></div>
+      <button class="btn primary" data-a="new">${icon('plus')}<span>${tr('Nouvelle compétence')}</span></button></div>
+      ${list.length ? `<div class="sv-cards">${list.map(cardHTML).join('')}</div>` : `<div class="sv-empty">${icon('sparkles')}<h4>${tr("Aucune compétence pour l'instant")}</h4>
+        <p>${tr('Par exemple : « Rédacteur juridique » qui suit ton modèle de courrier, « Analyste » qui répond toujours avec un tableau, ou « Support » nourri de ta documentation produit.')}</p></div>`}`;
     body.onclick = async (e) => {
       const b = e.target.closest('[data-a]'); if (!b) return;
       const s = V.skills.find((x) => x.id === b.closest('[data-id]')?.dataset.id);
@@ -101,23 +103,23 @@
       if (b.dataset.a === 'dup') return edit({ ...s, id: null, name: `${s.name} (copie)`, slug: '', mine: true });
       if (b.dataset.a === 'eval') return startEval(s);
       if (b.dataset.a === 'del') {
-        if (!confirm(`Supprimer la compétence « ${s.name} » ? Ses consignes, exemples et tests seront effacés.`)) return;
+        if (!confirm(tr('Supprimer la compétence « {name} » ? Ses consignes, exemples et tests seront effacés.', { name: s.name }))) return;
         await api(`/api/skills/${s.id}`, { method: 'DELETE' }).catch(err); await show('competences');
       }
     };
   }
   function cardHTML(s) {
-    const meta = [s.auto ? `<span class="sv-tag acc">choix automatique</span>` : '', s.kit ? `<span class="sv-tag">${icon('package')}kit</span>` : '',
-      s.visibility === 'tous' ? '<span class="sv-tag">partagée</span>' : '', !s.mine ? '<span class="sv-tag">lecture seule</span>' : '',
+    const meta = [s.auto ? `<span class="sv-tag acc">${tr('choix automatique')}</span>` : '', s.kit ? `<span class="sv-tag">${icon('package')}kit</span>` : '',
+      s.visibility === 'tous' ? `<span class="sv-tag">${tr('partagée')}</span>` : '', !s.mine ? `<span class="sv-tag">${tr('lecture seule')}</span>` : '',
       `<span>${plural(s.examples.length, 'exemple')}</span>`, `<span>${plural(s.tests.length, 'test')}</span>`,
       s.learned ? `<span>${plural(s.learned, 'correction')}</span>` : '', s.sources.length ? `<span>${plural(s.sources.length, 'source')}</span>` : ''].filter(Boolean).join('');
     return `<div class="sv-card" data-id="${s.id}"><div class="sv-card-top"><span class="sv-ic">${icon('sparkles')}</span>
       <div class="grow"><b>${esc(s.name)}</b><code>@${esc(s.slug)}</code></div>${scorePill(s)}</div>
-      <p>${esc(s.description || 'Pas de description.')}</p><div class="sv-meta">${meta}</div>
-      <div class="sv-acts"><button class="btn primary" data-a="use">Utiliser</button>
-      <button class="btn" data-a="eval" ${s.tests.length ? '' : 'disabled title="Ajoute d\'abord des tests"'}>${icon('target')}<span>Évaluer</span></button>
-      ${s.mine ? `<button class="icon-btn" data-a="edit" title="Modifier" aria-label="Modifier">${icon('pencil')}</button>` : ''}
-      <button class="icon-btn" data-a="dup" title="Dupliquer" aria-label="Dupliquer">${icon('copy')}</button>
+      <p>${esc(s.description || tr('Pas de description.'))}</p><div class="sv-meta">${meta}</div>
+      <div class="sv-acts"><button class="btn primary" data-a="use">${tr('Utiliser')}</button>
+      <button class="btn" data-a="eval" ${s.tests.length ? '' : `disabled title="${tr("Ajoute d'abord des tests")}"`}>${icon('target')}<span>${tr('Évaluer')}</span></button>
+      ${s.mine ? `<button class="icon-btn" data-a="edit" title="${tr('Modifier')}" aria-label="${tr('Modifier')}">${icon('pencil')}</button>` : ''}
+      <button class="icon-btn" data-a="dup" title="${tr('Dupliquer')}" aria-label="${tr('Dupliquer')}">${icon('copy')}</button>
       ${s.mine ? `<button class="icon-btn sv-del" data-a="del" title="Supprimer" aria-label="Supprimer">${icon('trash')}</button>` : ''}</div></div>`;
   }
 
@@ -276,36 +278,34 @@
     const running = k.jobs.filter((j) => j.status === 'running');
     const byCat = {}; k.catalog.forEach((c) => (byCat[c.category] ||= []).push(c));
     const docsN = S.status?.docs?.files || 0;
-    body.innerHTML = `<section class="sv-sec"><div class="sv-head"><div><h3>Encyclopédie hors ligne</h3>
-      <p class="sub">Paquets Kiwix (.zim) : Wikipédia, Wiktionnaire, médecine, Stack Exchange… Une fois téléchargés, ils se consultent sans Internet ; Seydam y cherche,
-      lit les articles et les cite dans ses réponses (capacité « Encyclopédie »). Rien n'est téléchargé sans que tu le demandes.</p></div></div>
-      <div class="sv-engine">${icon('info')}<span>Moteur de lecture : <b>${k.backend === 'libzim' ? 'libzim (recherche plein texte)' : 'lecteur intégré'}</b>${k.engineHelp ? ` — ${esc(k.engineHelp)}` : ''}</span></div>
+    body.innerHTML = `<section class="sv-sec"><div class="sv-head"><div><h3>${tr('Encyclopédie hors ligne')}</h3>
+      <p class="sub">${tr("Paquets Kiwix (.zim) : Wikipédia, Wiktionnaire, médecine, Stack Exchange… Une fois téléchargés, ils se consultent sans Internet ; Seydam y cherche, lit les articles et les cite dans ses réponses (capacité « Encyclopédie »). Rien n'est téléchargé sans que tu le demandes.")}</p></div></div>
+      <div class="sv-engine">${icon('info')}<span>${tr('Moteur de lecture :')} <b>${k.backend === 'libzim' ? tr('libzim (recherche plein texte)') : tr('lecteur intégré')}</b>${k.engineHelp ? ` — ${esc(k.engineHelp)}` : ''}</span></div>
       ${k.packages.length ? `<div class="sv-list">${k.packages.map((p) => pkgRow(p, k.admin)).join('')}</div>
-        <div class="sv-search"><input id="svZimQ" type="search" placeholder="Chercher dans l'encyclopédie installée" value="${esc(V.zimSearch?.q || '')}"><button class="btn" data-a="zim-search">${icon('search')}<span>Chercher</span></button></div>
+        <div class="sv-search"><input id="svZimQ" type="search" placeholder="${tr("Chercher dans l'encyclopédie installée")}" value="${esc(V.zimSearch?.q || '')}"><button class="btn" data-a="zim-search">${icon('search')}<span>${tr('Chercher')}</span></button></div>
         <div id="svZimRes">${zimResults()}</div>`
-        : '<p class="sv-none">Aucun paquet installé.</p>'}
+        : `<p class="sv-none">${tr('Aucun paquet installé.')}</p>`}
       ${running.map((j) => `<div class="sv-job"><div class="grow"><b>${esc(j.label)}</b><small>${j.total ? `${fmtGB(j.done)} sur ${fmtGB(j.total)}` : 'préparation…'}${j.speed ? ` · ${fmtGB(j.speed)}/s` : ''}${j.file === 'Vérification' ? ' · vérification' : ''}</small>
         <div class="sv-bar"><i style="width:${j.total ? Math.round(100 * j.done / j.total) : 2}%"></i></div></div>${k.admin ? `<button class="btn" data-a="zim-cancel" data-job="${j.id}">${icon('pause')}<span>Pause</span></button>` : ''}</div>`).join('')}
       ${k.jobs.filter((j) => j.status === 'error').map((j) => `<p class="sv-err">${esc(j.label)} : ${esc(j.error)}</p>`).join('')}
       ${k.partials.filter((p) => !running.length).map((p) => `<p class="sv-note">${icon('download')}Téléchargement interrompu : <b>${esc(p.file)}</b> (${fmtGB(p.done)} reçus). Relance-le depuis le catalogue : il reprendra là où il s'est arrêté.</p>`).join('')}
-      ${k.admin ? `<h4 class="sv-h4">Catalogue</h4>
-        <div class="sv-cat-acts"><button class="btn" data-a="cat-refresh" title="Interroge library.kiwix.org">${icon('refresh')}<span>Actualiser tailles et dates</span></button>
-        <span class="sv-search sv-inline"><input id="svRemoteQ" type="search" placeholder="Chercher dans toute la bibliothèque Kiwix" value="${esc(V.remote?.q || '')}"><button class="btn" data-a="remote">${icon('globe')}<span>Chercher</span></button></span></div>
+      ${k.admin ? `<h4 class="sv-h4">${tr('Catalogue')}</h4>
+        <div class="sv-cat-acts"><button class="btn" data-a="cat-refresh" title="${tr('Interroge library.kiwix.org')}">${icon('refresh')}<span>${tr('Actualiser tailles et dates')}</span></button>
+        <span class="sv-search sv-inline"><input id="svRemoteQ" type="search" placeholder="${tr('Chercher dans toute la bibliothèque Kiwix')}" value="${esc(V.remote?.q || '')}"><button class="btn" data-a="remote">${icon('globe')}<span>${tr('Chercher')}</span></button></span></div>
         ${V.remote ? `<div class="sv-list sv-remote">${V.remote.results.length ? V.remote.results.map((r, i) => `<div class="sv-row"><div class="grow"><b>${esc(r.title)}</b><small>${esc([r.lang, r.flavour, r.date, r.size ? fmtGB(r.size) : '', r.articles ? plural(r.articles, 'article') : ''].filter(Boolean).join(' · '))}</small></div>
           <button class="btn" data-a="dl-remote" data-i="${i}">${icon('download')}<span>Télécharger</span></button></div>`).join('') : '<p class="sv-none">Aucun résultat.</p>'}</div>` : ''}
         ${Object.entries(byCat).map(([cat, items]) => `<div class="sv-cat"><small class="sv-cat-name">${esc(cat)}</small>${items.map((c) => `<div class="sv-row"><div class="grow"><b>${esc(c.title)}</b>
           <small>${c.lang} · ${c.size ? fmtGB(c.size) : `≈ ${fmtGB(c.approx)}`}${c.date ? ` · ${c.date}` : ''}</small></div>
-          ${c.installed ? `<span class="sv-tag acc">${icon('check')}installé</span>` : `<button class="btn" data-a="dl" data-name="${esc(c.name)}" data-flavour="${esc(c.flavour)}">${icon('download')}<span>Télécharger</span></button>`}</div>`).join('')}</div>`).join('')}
+          ${c.installed ? `<span class="sv-tag acc">${icon('check')}${tr('installé')}</span>` : `<button class="btn" data-a="dl" data-name="${esc(c.name)}" data-flavour="${esc(c.flavour)}">${icon('download')}<span>${tr('Télécharger')}</span></button>`}</div>`).join('')}</div>`).join('')}
         ${k.host ? `<h4 class="sv-h4">Paquet déjà présent sur la machine</h4><div class="sv-search"><input id="svZimPath" placeholder="C:\\Kiwix\\wikipedia_fr_all_nopic.zim"><button class="btn" data-a="zim-add">${icon('plus')}<span>Ajouter</span></button></div>
           <p class="sv-hint">Le fichier est référencé, pas copié ; il n'est jamais effacé par Seydam. Tu peux aussi déposer un .zim dans le dossier des paquets de Seydam.</p>` : ''}`
         : '<p class="sv-hint">Les paquets sont communs à la machine : demande à un administrateur d\'en installer.</p>'}
     </section>
-    <section class="sv-sec"><div class="sv-head"><div><h3>Collections de documents</h3>
-      <p class="sub">Regroupe des documents par thème (contrats, recettes, documentation d'un produit…) et relie-les à une compétence. Ils rejoignent ta bibliothèque
-      (${plural(docsN, 'fichier')} indexés · <a href="#" data-a="lib">réglages de la bibliothèque</a>) et restent privés sauf si tu les partages.</p></div>
-      <button class="btn primary" data-a="coll-new">${icon('plus')}<span>Nouvelle collection</span></button></div>
+    <section class="sv-sec"><div class="sv-head"><div><h3>${tr('Collections de documents')}</h3>
+      <p class="sub">${tr("Regroupe des documents par thème (contrats, recettes, documentation d'un produit…) et relie-les à une compétence. Ils rejoignent ta bibliothèque ({files} · {link}) et restent privés sauf si tu les partages.", { files: plural(docsN, 'fichier'), link: `<a href="#" data-a="lib">${tr('réglages de la bibliothèque')}</a>` })}</p></div>
+      <button class="btn primary" data-a="coll-new">${icon('plus')}<span>${tr('Nouvelle collection')}</span></button></div>
       <div id="svCollNew"></div>
-      ${k.collections.length ? `<div class="sv-list">${k.collections.map(collRow).join('')}</div>` : '<p class="sv-none">Aucune collection.</p>'}
+      ${k.collections.length ? `<div class="sv-list">${k.collections.map(collRow).join('')}</div>` : `<p class="sv-none">${tr('Aucune collection.')}</p>`}
     </section>`;
     body.onclick = knowledgeClick;
     body.onkeydown = (e) => {
@@ -427,16 +427,14 @@
     const k = V.kits; if (!k) { body.innerHTML = ''; return; }
     const kn = V.know || { collections: [], packages: [] };
     const box = (name, items) => items.length ? `<div class="sv-checks">${items.map(([v, l]) => `<label class="sv-check"><input type="checkbox" name="${name}" value="${esc(v)}"><span>${esc(l)}</span></label>`).join('')}</div>` : '<p class="sv-none">Rien à proposer.</p>';
-    body.innerHTML = `<section class="sv-sec"><div class="sv-head"><div><h3>Kits installables</h3>
-      <p class="sub">Un kit (fichier <code>${esc(k.ext)}</code>) regroupe des compétences, des collections, des références de paquets d'encyclopédie, un réglage des capacités et des outils connectés.
-      Tu vois tout son contenu avant de l'installer, et rien de ce qui exécute quelque chose n'est ajouté sans ton accord explicite.</p></div>
-      <label class="btn primary">${icon('upload')}<span>Importer un kit</span><input type="file" id="svKitFile" accept="${esc(k.ext)},.zip" hidden></label></div>
+    body.innerHTML = `<section class="sv-sec"><div class="sv-head"><div><h3>${tr('Kits installables')}</h3>
+      <p class="sub">${tr("Un kit (fichier {ext}) regroupe des compétences, des collections, des références de paquets d'encyclopédie, un réglage des capacités et des outils connectés. Tu vois tout son contenu avant de l'installer, et rien de ce qui exécute quelque chose n'est ajouté sans ton accord explicite.", { ext: `<code>${esc(k.ext)}</code>` })}</p></div>
+      <label class="btn primary">${icon('upload')}<span>${tr('Importer un kit')}</span><input type="file" id="svKitFile" accept="${esc(k.ext)},.zip" hidden></label></div>
       <div id="svPreview">${V.preview ? previewHTML(V.preview) : ''}</div>
-      <h4 class="sv-h4">Installés</h4>
-      ${k.installed.length ? `<div class="sv-list">${k.installed.map(kitRow).join('')}</div>` : '<p class="sv-none">Aucun kit installé.</p>'}
+      <h4 class="sv-h4">${tr('Installés')}</h4>
+      ${k.installed.length ? `<div class="sv-list">${k.installed.map(kitRow).join('')}</div>` : `<p class="sv-none">${tr('Aucun kit installé.')}</p>`}
     </section>
-    <section class="sv-sec"><h3>Exporter un kit</h3><p class="sub">Partage tes compétences et collections avec d'autres utilisateurs de Seydam. Les secrets des outils connectés ne sont jamais exportés,
-      ni ta bibliothèque personnelle ; les paquets .zim sont exportés comme références (téléchargées par celui qui installe).</p>
+    <section class="sv-sec"><h3>${tr('Exporter un kit')}</h3><p class="sub">${tr("Partage tes compétences et collections avec d'autres utilisateurs de Seydam. Les secrets des outils connectés ne sont jamais exportés, ni ta bibliothèque personnelle ; les paquets .zim sont exportés comme références (téléchargées par celui qui installe).")}</p>
       <form class="sv-form" id="svExport" autocomplete="off">
         <div class="sv-grid"><label class="sv-lbl">Nom du kit<input name="name" required maxlength="80" placeholder="Kit juridique"></label>
         <label class="sv-lbl">Version<input name="version" value="1.0.0" pattern="\\d+\\.\\d+\\.\\d+.*"></label>
@@ -586,5 +584,10 @@
     return { set, hide, refresh: () => { loaded = false; } };
   })();
 
+  window.addEventListener('seydam:lang', () => {   // libellés fixes et vue ouverte redessinés dans la nouvelle langue
+    document.querySelectorAll('.side-item[data-label]').forEach((b) => { b.querySelector('span').textContent = tr(b.dataset.label); });
+    document.querySelectorAll('#svTabs [data-tab]').forEach((b) => { const t = TABS.find((x) => x[0] === b.dataset.tab); if (t) b.querySelector('span').textContent = tr(t[2]); });
+    if (!modal.hidden && V.tab) { $('#svTitle').textContent = tr(TABS.find((t) => t[0] === V.tab)[2]); render(); }
+  });
   window.Savoirs = { open, close, isOpen: () => !modal.hidden };
 })();

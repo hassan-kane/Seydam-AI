@@ -36,15 +36,24 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 | `seydam setup [--model id] [--yes]` | Installe le moteur et le modèle, puis optimise |
 | `seydam serve [--port N]` | Lance l'interface et l'API compatible OpenAI (`/v1`) |
 | `seydam models` | Catalogue, avec ce qui tient sur ta machine |
-| `seydam pull <id>` / `seydam use <id>` | Installe un modèle / change de modèle actif |
+| `seydam pull <id>` / `seydam use <id>` | Installe un modèle / impose le modèle par défaut (`auto` : choix automatique ; `--role code` : modèle d'un rôle) |
 | `seydam import <fichier.gguf> [--mmproj f]` | Ajoute un GGUF déjà présent |
-| `seydam tune [id]` | Relance l'optimisation par mesures |
+| `seydam tune [id]` | Relance l'optimisation par mesures (dont la mesure du disque) |
 
 ## Optimisation du matériel
 
 - **Moteur** : CUDA, avec la version adaptée au pilote NVIDIA (Blackwell compris), sinon Vulkan (AMD/Intel), Metal (Mac) ou CPU. En cas d'échec, Seydam AI repasse automatiquement au moteur suivant.
 - **Plan** : poids + cache KV (q8_0) + tampons de calcul comparés à la VRAM et à la RAM réellement libres. Les modèles MoE gardent l'attention sur le GPU et placent seulement les experts en RAM (`--n-cpu-moe`). Les modèles denses sont répartis par couches.
 - **Autotune** : lancements réels du moteur ; on mesure les tok/s, on recule en cas de manque de mémoire, puis on pousse au maximum sur le GPU et on teste plusieurs nombres de threads.
+
+## Réglage automatique par machine
+
+Rien n'est supposé de la machine : chaque réglage sensible est mesuré là où Seydam tourne, puis retenu dans `state.json`.
+
+- **Mode de chargement** (`seydam/loadmode.py`) : à l'installation d'un modèle, à son premier lancement (ou s'il change de disque ou de moteur) et à chaque `seydam tune`, Seydam lit quelques centaines de Mo du fichier du modèle, sans le GPU et en lecture seule : lecture directe (O_DIRECT, ou sans cache sous Windows), projection mémoire (mmap) et lecture simple, chacune sur une zone différente du fichier et limitée à 4 s. Le moteur Linux de WSL est mesuré dans WSL, avec `dd`, sur le fichier qu'il lira. Le mode le plus rapide parmi ceux que llama.cpp propose est retenu : `dio` (`--load-mode dio`), `mmap` (le défaut du moteur) ou `none` (`--no-mmap`). mmap reste le choix sauf gain d'au moins 25 %. Sous Windows natif, `dio` n'est utilisé que si le moteur le propose. Le plan du modèle garde `loadMode` et `loadProbe` (débits en Mo/s, date). Si un lancement échoue avec ce mode (option refusée, O_DIRECT impossible, erreur d'E/S), Seydam relance aussitôt avec le réglage par défaut. Si ce second essai passe, il retient l'échec dans `loadModeRefused` pour cette version du moteur.
+- **Modèle par défaut et rôles** (`seydam/autopick.py`) : après chaque installation, `seydam tune` et `seydam bench`, Seydam choisit le modèle par défaut et celui de chaque rôle (général, code, raisonnement, vision). Seuls comptent les modèles qui tiennent sur la machine, d'après le plan de l'optimiseur (VRAM, RAM, bande passante détectées). Score : qualité du catalogue, plus 10 × borne(log2(tok/s ÷ vitesse visée), −3, +1), moins 15 sous la vitesse visée, moins 3 × borne(log2(loadS ÷ seuil rapide), 0, 3), plus 60 × (réussite au banc − 0,75) × n ÷ (n + 4), moins 15 en cas de débordement en mémoire partagée, plus 5 pour un spécialiste du rôle. Les tok/s et les loadS mesurés remplacent les estimations dès qu'ils existent. `/api/status` expose le résultat dans `choice`, avec une raison lisible (« choisi pour : rapide à charger (4 s), 45 tok/s, 18/20 au banc »). Un choix manuel (`seydam use <id> [--role r]`, ou `POST /api/choice {"slot": "default"|rôle, "id": id|null}`) n'est jamais écrasé. Le modèle par défaut imposé est aussi celui chargé au démarrage. `null` ou `seydam use auto` rend le choix à l'automatique.
+- **Seuil du routeur** (`router.quick_load_s`) : en discussion, Seydam ne change de modèle pour une seule réponse que si le nouveau modèle charge vite *pour cette machine* : seuil = borne(1,5 × le plus court loadS mesuré parmi les modèles installés, 5 s, 20 s), et 8 s tant que rien n'est mesuré. Un loadS est mesuré à chaque lancement.
+- **Moteur WSL** : la publication llama.cpp et la version CUDA du moteur Linux sont lues dans les publications officielles, selon le pilote détecté, et non fixées dans le code.
 
 ## Capacités
 
@@ -149,6 +158,27 @@ schtasks /Create /TN "Seydam AI" /SC ONLOGON /RL LIMITED /TR "\"C:\chemin\vers\s
 - **Recherche approfondie** (bouton dans la barre de saisie) : 4 à 6 recherches, une relance sur ce qui manque, un tri des passages par sens, puis un rapport structuré et sourcé. Les citations qui ne renvoient à aucune source sont retirées automatiquement.
 - **Choix automatique du modèle** (menu des modèles) : quand plusieurs modèles sont installés, une image va au modèle vision, le code au modèle code et un problème difficile au modèle qui réfléchit.
 - **Modèles 2025 au catalogue** : gpt-oss 20B (OpenAI), Qwen3 30B-A3B Thinking et Instruct 2507, Qwen3 Coder 30B-A3B.
+
+## Langue de l'interface
+
+Réglages → Général → **Langue** : *Automatique (langue du système)* par défaut, ou français, anglais, allemand.
+En automatique, la première langue du navigateur disponible est prise, sinon l'anglais. Le choix est enregistré
+dans le navigateur et avec le compte (`/api/auth/prefs`), et s'applique tout de suite, sans recharger la page.
+Les pages de connexion et d'invitation suivent la langue du navigateur (ou le dernier choix fait dans ce navigateur).
+Le modèle répond dans la langue du message reçu ; si elle n'est pas claire, dans la langue de l'interface.
+
+Pour les développeurs :
+- `seydam/ui/i18n.js` est chargé en premier. Dans le code, `tr('Phrase française', { nom })` traduit (variables `{nom}`,
+  pluriels avec `{n}` via `Intl.PluralRules`) ; `nt('…')` marque un libellé de tableau traduit plus tard avec `tr(x)` ;
+  `I18N.date`, `I18N.number`, `I18N.size`, `I18N.ago` formatent selon la langue. Les textes fixes de `index.html` et
+  `login.html` sont traduits d'après leur texte français (zones `data-i18n-skip` exclues). Un changement de langue
+  émet l'évènement `seydam:lang`, sur lequel chaque module redessine ce qu'il affiche.
+- Catalogues : `seydam/ui/locales/<langue>.json`, la phrase française sert de clé (`fr.json` est la liste de référence).
+  `python tests/i18n_tool.py sync` ajoute les nouvelles phrases à `fr.json` ; `python tests/i18n_tool.py` donne la couverture.
+  `tests/test_i18n.py` vérifie que chaque langue livrée a toutes les clés et les mêmes `{variables}`.
+- Erreurs et statuts du serveur : `seydam/errors.py` reconnaît les messages connus et ajoute un `code` stable à la
+  réponse (clé `error.<code>` des catalogues) ; un message sans code reste affiché en français.
+- Ajouter une langue : copier `en.json` en `xx.json`, le traduire, ajouter `xx` à `LANGS` dans `i18n.js`.
 
 ## Tests
 

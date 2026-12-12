@@ -14,6 +14,11 @@ if os.environ.get("MOCK_OOM_UNLESS_UNIFIED") and os.environ.get("GGML_CUDA_ENABL
     print("ggml_backend_cuda_buffer_type_alloc_buffer: allocating 9000 MiB on device 0: cudaMalloc failed: out of memory", flush=True)
     sys.exit(1)
 
+# simule un disque ou un système de fichiers qui refuse la lecture directe (O_DIRECT)
+if os.environ.get("MOCK_REFUSE_DIO") and "--load-mode" in args and args[args.index("--load-mode") + 1] == "dio":
+    print("llama_model_load: error loading model: failed to open model file with O_DIRECT: Invalid argument", flush=True)
+    sys.exit(1)
+
 
 def chunk(w, obj):
     w.write(f"data: {json.dumps(obj)}\n\n".encode()); w.flush()

@@ -36,8 +36,10 @@
     if (window.monaco?.editor) return Promise.resolve(window.monaco);
     const script = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Éditeur introuvable (ui/vendor/monaco).')); document.head.append(s); });
     return loading ||= (async () => {
-      // textes de l'éditeur en français : ce fichier définit _VSCODE_NLS_MESSAGES (script simple, pas un module AMD), à charger avant l'éditeur
-      await script(`${VS}/nls/lang/fr.js`).catch(() => {});
+      // textes de l'éditeur dans la langue de l'interface (anglais : textes d'origine de Monaco) : ce fichier définit
+      // _VSCODE_NLS_MESSAGES (script simple, pas un module AMD), à charger avant l'éditeur ; langue figée jusqu'au rechargement
+      const nls = { fr: 'fr', de: 'de', es: 'es', it: 'it', pt: 'pt-br' }[window.I18N?.lang || 'fr'];
+      if (nls) await script(`${VS}/nls/lang/${nls}.js`).catch(() => {});
       await script(`${VS}/loader.js`);
       window.require.config({ paths: { vs: VS } });
       await new Promise((res, rej) => window.require(['vs/editor/editor.main'], res, rej));

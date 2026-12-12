@@ -499,7 +499,10 @@ def main(models: list[str] | None = None, task_ids: list[str] | None = None, url
                 print(f"  {mark} {t['id']:<16} {row['s']:>6.0f} s  {row['tools']:>2} outils  " + ("" if row["ok2"] else (row["why2"] or row["why1"] or row["error"] or "").splitlines()[0][:110]), flush=True)
             s = summarize(results[mid])
             print(f"  → {s['pass1']} % du premier coup, {s['pass2']} % après un retour, {s['falseClaims']} fausse(s) réussite(s), {s['totalMin']} min", flush=True)
-            st = config.load(); st.setdefault("bench", {})[mid] = {**s, "date": time.time()}; config.save(st)
+            st = config.load(); st.setdefault("bench", {})[mid] = {**s, "date": time.time()}
+            from . import autopick
+            autopick.apply(st)  # la fiabilité mesurée compte dans le choix du modèle par défaut et des rôles (choix manuels gardés)
+            config.save(st)
             (out_dir / f"{stamp}.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
         shutil.rmtree(base, ignore_errors=True)

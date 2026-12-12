@@ -105,3 +105,4 @@ button.at-cmd:hover { border-color: var(--line-2); background: var(--hover); }
 .np-mode input:checked + span { border-color: var(--accent); background: var(--accent-soft); }
 .np-mode input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 @media (max-width: 600px) { .np-modes { grid-template-columns: 1fr; } }
+.at-sheet-body pre.diff, .at-sheet-body pre.diff > code { white-space: normal; }

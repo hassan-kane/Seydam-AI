@@ -179,6 +179,36 @@ def public(u: dict) -> dict:
             "passkeys": [{"id": k["id"], "name": k["name"], "created": k["created"], "lastUsed": k.get("lastUsed")} for k in u.get("passkeys", [])]}
 
 
+# ── préférences d'interface, par compte (langue…) ; « Cet ordinateur » sans compte : localPrefs ──
+UI_LANGS = ("auto", "fr", "en", "es", "de", "it", "pt")
+
+
+def get_prefs(uid: str, d: dict | None = None) -> dict:
+    d = d or load()
+    if uid == LOCAL["id"]:
+        return dict(d.get("localPrefs") or {})
+    return dict((d["users"].get(uid) or {}).get("prefs") or {})
+
+
+def set_prefs(uid: str, lang: str | None = None) -> dict:
+    """Enregistre les préférences connues (les autres clés sont ignorées) et renvoie l'ensemble."""
+    if lang is not None and lang not in UI_LANGS:
+        raise AuthError("Langue inconnue.")
+    with _LOCK:
+        d = load()
+        if uid == LOCAL["id"]:
+            p = d.setdefault("localPrefs", {})
+        else:
+            u = d["users"].get(uid)
+            if not u:
+                raise AuthError("Compte introuvable.", 404)
+            p = u.setdefault("prefs", {})
+        if lang is not None:
+            p["lang"] = lang
+        save(d)
+        return dict(p)
+
+
 def users(d: dict | None = None) -> list[dict]:
     d = d or load()
     return sorted(d["users"].values(), key=lambda u: u["created"])

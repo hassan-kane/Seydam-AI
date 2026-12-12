@@ -385,9 +385,11 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
         raise KitError("Les outils connectés, les capacités et les paquets d'encyclopédie d'un kit ne peuvent être installés que par un administrateur.")
     if want_mcp and not host:
         raise KitError("Les outils connectés demandent l'accès à la machine hôte.")
+    # Mise à jour : la nouvelle version est installée d'abord, l'ancienne n'est retirée qu'une fois la nouvelle en place.
+    # Si l'installation échoue, seule la nouvelle est défaite et l'ancienne reste intacte.
     prev = next((i for i in installed() if i["id"] == m["id"]), None)
-    if prev:  # mise à jour : on retire l'ancienne version (en gardant ses paquets .zim)
-        uninstall(m["id"], delete_zim=False)
+    prev_mcp = {(x["kind"], x["name"]) for x in (prev["items"]["mcp"] if prev else [])}
+    kept_mcp: set[tuple[str, str]] = set()
     rec = {"id": m["id"], "name": m["name"], "version": m["version"], "fingerprint": k["fingerprint"], "signature": k["signature"]["status"],
            "keyFingerprint": k["signature"].get("keyFingerprint"), "owner": owner, "installed": time.time(), "author": m.get("author", ""),
            "description": m.get("description", ""),
@@ -416,8 +418,13 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
                 e = {**x["entry"], "approval": "ask"}  # un outil venu d'un kit demande toujours l'accord avant d'agir
                 if x["secrets"]:
                     e["env" if x["kind"] == "mcp" and not e.get("url") else "headers"] = {s: "" for s in x["secrets"]}
+                base = mcp.safe_name(x["name"])
+                if (x["kind"], base) in prev_mcp:  # même outil que l'ancienne version : on le garde tel que l'utilisateur l'a réglé (secrets compris)
+                    kept_mcp.add((x["kind"], base))
+                    rec["items"]["mcp"].append({"name": base, "kind": x["kind"]})
+                    continue
                 taken = set(mcp.load_config()["mcpServers" if x["kind"] == "mcp" else "openapi"])
-                name, n = mcp.safe_name(x["name"]), 2
+                name, n = base, 2
                 while name in taken:  # ne jamais remplacer une source déjà configurée
                     name = f"{mcp.safe_name(x['name'])[:28]}-{n}"; n += 1
                 name = mcp.save_server(name, e, x["kind"])
@@ -429,8 +436,16 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
             st["kitPreset"] = next((n for n, v in config.PRESETS.items() if v == st["kits"]), "personnalise")
             config.save(st)
     except Exception:
-        _rollback(rec)
+        _rollback({**rec, "items": {**rec["items"], "mcp": [x for x in rec["items"]["mcp"] if (x["kind"], x["name"]) not in kept_mcp]}})
         raise
+    if prev:  # la nouvelle version est en place : on retire ce qui reste de l'ancienne
+        before = prev["items"].get("capabilitiesBefore")
+        if want_caps and before is not None:
+            rec["items"]["capabilitiesBefore"] = before  # « avant » = l'état d'origine, pas celui laissé par l'ancienne version
+        _rollback({**prev, "items": {**prev["items"], "zim": [],
+                                      "mcp": [x for x in prev["items"]["mcp"] if (x["kind"], x["name"]) not in kept_mcp],
+                                      "capabilitiesBefore": None if want_caps else before}})
+        rec["items"]["zim"] = sorted(set(rec["items"]["zim"]) | set(prev["items"].get("zim") or []))  # paquets déjà téléchargés : gardés
     items = [i for i in installed() if i["id"] != m["id"]] + [rec]
     _save_installed(items)
     f.unlink(missing_ok=True)

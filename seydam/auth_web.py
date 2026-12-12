@@ -36,7 +36,7 @@ PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/")  # polices : p
 PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css"}
 ADMIN_ONLY = ("/api/models/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
               "/api/learn/export", "/api/auth/admin/")
-ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/settings")}
+ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/capabilities"), ("PUT", "/api/settings")}
 HOST_ONLY = ("/api/terminal/", "/api/workspace/", "/api/approve")
 STUDIO_WRITE = {"/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta", "/api/studio/checkpoint",
                 "/api/studio/restore", "/api/studio/run", "/api/studio/stop"}

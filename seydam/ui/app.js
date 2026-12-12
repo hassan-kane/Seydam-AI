@@ -266,7 +266,7 @@ $('#newChatTop').onclick = newChat;
 let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadConvs, 200); };
 
 // ── Messages ──────────────────────────────────────────────────────────────────
-const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad' };
+const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad', 'encyclopédie': 'book' };
 const TOOL_LABEL = { research_plan: ['sparkles', 'Plan de recherche'], research_gaps: ['sparkles', 'Ce qui manque'], research_rank: ['book', 'Tri des passages'], switch_model: ['refresh', 'Changement de modèle'],
   web_search: ['globe', 'Recherche web'], search_documents: ['book', 'Recherche dans tes documents'], run_python: ['code', 'Exécution de code'],
   make_chart: ['chart', 'Graphique'], remember: ['database', 'Mémorisation'],
@@ -313,7 +313,8 @@ function assistantHTML(m, idx, live = false) {
   const corrected = m.feedback?.correction;
   const { think, answer } = splitThink(corrected || m.content, corrected ? '' : m.reasoning);
   const cites = new Set((m.sources || []).map((s) => s.n));
-  const badges = (m.kits || []).map((k) => `<span class="badge">${icon(KIT_ICON[k] || 'sparkles')}${esc(k)}</span>`).join('');
+  const skillBadge = m.skill ? `<span class="badge skill" title="${m.skill.auto ? 'Compétence choisie automatiquement' : 'Compétence appelée'}">${icon('sparkles')}@${esc(m.skill.slug)}${m.skill.auto ? ' · auto' : ''}</span>` : '';
+  const badges = skillBadge + (m.kits || []).map((k) => `<span class="badge">${icon(KIT_ICON[k] || 'sparkles')}${esc(k)}</span>`).join('');
   const thinking = live && !answer && !(m.tools || []).length;
   if (live && m.waiting) return `<div class="msg-wait">${icon('sparkles')}<span>${esc(m.waiting)}</span></div>`;
   const thinkHTML = think ? `<details class="think${thinking ? ' running' : ''}" ${thinking ? 'open' : ''}><summary><span class="t-ic">${icon('sparkles')}</span><span class="t-label"><b>${thinking ? 'Réflexion en cours…' : 'Raisonnement'}</b></span>${CHEV()}</summary><div class="md think-body">${md(think)}</div></details>` : '';
@@ -324,9 +325,9 @@ function assistantHTML(m, idx, live = false) {
   const files = outs.filter((o) => o.kind !== 'image').map((o) => `<a class="file-out" href="${url(o)}" download="${esc(o.name)}">${icon('download')}<span><b>${esc(o.name)}</b><small>${fmtSize(o.size)}</small></span></a>`).join('');
   const produced = images + (files ? `<div class="files-out">${files}</div>` : '');
   const sources = (m.sources || []).length ? `<div class="sources">${m.sources.map((s) => {
-    const where = s.url ? new URL(s.url).hostname.replace(/^www\./, '') : (s.file || '').split(/[\\/]/).pop();
-    const attrs = s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"` : `data-doc="${s.n}"`;
-    return `<a class="src" ${attrs} data-src="${s.n}" title="${esc((s.text || s.excerpt || s.snippet || '').slice(0, 400))}"><span class="src-n">${s.n}</span><span class="src-t"><b>${esc(s.title)}</b><small>${icon(s.url ? 'globe' : 'file')}${esc(where)}</small></span></a>`;
+    const where = s.url ? new URL(s.url).hostname.replace(/^www\./, '') : s.kind === 'zim' ? s.packageTitle : (s.file || '').split(/[\\/]/).pop();
+    const attrs = s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"` : s.kind === 'zim' && s.link ? `href="${esc(s.link)}" target="_blank" rel="noopener"` : `data-doc="${s.n}"`;
+    return `<a class="src" ${attrs} data-src="${s.n}" title="${esc((s.text || s.excerpt || s.snippet || '').slice(0, 400))}"><span class="src-n">${s.n}</span><span class="src-t"><b>${esc(s.title)}</b><small>${icon(s.url ? 'globe' : s.kind === 'zim' ? 'book' : 'file')}${esc(where)}</small></span></a>`;
   }).join('')}</div>` : '';
   const body = answer ? `<div class="md ${live ? 'cursor' : ''}">${md(answer, cites)}</div>` : (live && !think && !tools ? '<div class="typing"><i></i><i></i><i></i></div>' : '');
   const fb = m.feedback || {};
@@ -484,7 +485,7 @@ function editAnswer(i) {
   const card = $(`.msg[data-i="${i}"] .card`);
   card.classList.add('editing');
   card.innerHTML = `<textarea>${esc(m.feedback?.correction || splitThink(m.content).answer)}</textarea>
-    <div class="edit-acts"><small style="margin-right:auto;color:var(--muted)">Ta version sera réutilisée pour les questions proches (kit Apprentissage).</small>
+    <div class="edit-acts"><small style="margin-right:auto;color:var(--muted)">Ta version sera réutilisée pour les questions proches (capacité Apprentissage).</small>
     <button class="btn" data-x="cancel">Annuler</button><button class="btn primary" data-x="save">Enregistrer la correction</button></div>`;
   card.querySelector('textarea').focus();
   card.onclick = async (e) => {
@@ -551,6 +552,7 @@ async function send({ regenerate = false } = {}) {
           case 'replace': m.content = ev.text; break;
           case 'round': if (m.content && !m.content.endsWith('\n\n')) m.content += '\n\n'; break;
           case 'kits': m.kits = ev.kits; break;
+          case 'skill': m.skill = ev.skill; break;
           case 'model': refreshStatus(); break;
           case 'studio_tasks': if (S.mode === 'studio') Studio.onTasks(ev); break;
           case 'approval': m.approvals.push({ ...ev, state: 'pending' }); notifyApproval(); break;
@@ -833,7 +835,7 @@ S.deep = false;
 function renderDeep() {
   const b = $('#deepBtn'), web = !!S.status?.kits?.web;
   b.classList.toggle('on', S.deep && web); b.setAttribute('aria-pressed', String(S.deep && web)); b.disabled = !web;
-  b.title = web ? 'Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé' : 'Active le kit Recherche web pour utiliser la recherche approfondie';
+  b.title = web ? 'Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé' : 'Active la capacité Recherche web pour utiliser la recherche approfondie';
   if (!S.ws && S.mode !== 'studio') $('#input').placeholder = S.mode === 'atelier' ? 'Choisis d\'abord un dossier de travail' : S.deep && web ? 'Quel sujet veux-tu explorer en profondeur ?' : 'Pose ta question à Seydam AI';
 }
 $('#deepBtn').onclick = () => { S.deep = !S.deep; renderDeep(); $('#input').focus(); };
@@ -1034,6 +1036,7 @@ const KITS = [
   ['data', 'chart', 'Données', () => 'CSV, graphiques'],
   ['vision', 'eye', 'Vision', () => (S.status?.model?.vision ? 'comprendre les images' : '<span class="warn">modèle sans vision</span> · <a data-open="models">changer</a>')],
   ['voice', 'mic', 'Voix', () => (S.status?.voice?.installed ? 'dictée et lecture' : 'lecture · <a data-open="voice">installer la dictée</a>')],
+  ['knowledge', 'book', 'Encyclopédie', () => { const n = S.status?.knowledgePackages ?? 0; return n ? `hors ligne · ${n} paquet${n > 1 ? 's' : ''}` : '<a data-savoirs="connaissances">installer un paquet</a>'; }],
   ['learn', 'grad', 'Apprentissage', () => 'corrections collectées'],
 ];
 function renderKits() {

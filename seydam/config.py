@@ -21,8 +21,16 @@ class P:
     state = HOME / "state.json"
 
 
+# Capacités (appelées « kits » avant l'arrivée des kits installables : les clés « kits » et « kitPreset » de l'état
+# et la route /api/kits sont gardées telles quelles pour la compatibilité).
 DEFAULT_KITS = {"web": True, "memory": True, "docs": True, "code": True, "data": True,
-                "vision": True, "voice": True, "learn": True}
+                "vision": True, "voice": True, "learn": True, "knowledge": True}
+PRESETS = {
+    "complet": dict.fromkeys(DEFAULT_KITS, True),
+    "hors-ligne": {**dict.fromkeys(DEFAULT_KITS, True), "web": False},
+    "recherche": {k: k in ("web", "docs", "memory", "learn", "knowledge") for k in DEFAULT_KITS},
+    "minimal": dict.fromkeys(DEFAULT_KITS, False),
+}
 
 DEFAULT = {
     "version": 1,

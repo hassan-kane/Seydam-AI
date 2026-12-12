@@ -4,7 +4,7 @@
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
   const $ = (s) => document.querySelector(s);
   const typing = () => { const a = document.activeElement; return a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
-  const overlayOpen = () => !$('#settings')?.hidden || !$('#kbHelp')?.hidden;
+  const overlayOpen = () => !$('#settings')?.hidden || !$('#kbHelp')?.hidden || !$('#svModal')?.hidden;
   const click = (sel) => () => { const el = $(sel); if (el && !el.disabled && el.offsetParent !== null) el.click(); };
 
   // id, combinaison par défaut, groupe, libellé, action, utilisable pendant la saisie
@@ -14,6 +14,7 @@
     ['sidebar', 'Mod+B', 'Général', 'Afficher ou masquer la barre latérale', () => setSidebar(narrow() ? !$('#app').classList.contains('side-open') : $('#app').classList.contains('side-collapsed')), false],
     ['settings', 'Mod+,', 'Général', 'Ouvrir les réglages', () => openSettings(), true],
     ['kits', 'Mod+Shift+K', 'Général', 'Panneau des capacités', () => setKits(!$('#app').classList.contains(midWidth() ? 'kits-float' : 'kits-open')), true],
+    ['skills', 'Alt+C', 'Général', 'Ouvrir les compétences', () => (window.Savoirs?.isOpen() ? window.Savoirs.close() : window.Savoirs?.open('competences')), true],
     ['help', 'Mod+/', 'Général', 'Afficher les raccourcis', () => toggleHelp(), true],
     ['chat', 'Alt+1', 'Modes', 'Discussion', () => setMode('chat'), true],
     ['atelier', 'Alt+2', 'Modes', 'Atelier', () => setMode('atelier'), true],
@@ -79,7 +80,7 @@
     // dans l'éditeur de code (Monaco), ses propres raccourcis passent avant (Ctrl+K, Ctrl+/, Alt+↑…) ; seuls les modes et le terminal restent globaux
     if (e.target.closest?.('.monaco-editor, .ide-qo, .ide-modal') && !['chat', 'atelier', 'studio', 'terminal'].includes(id)) return;
     if (id === 'stop') { if (!S.streaming || overlayOpen()) return; } // Échap ferme d'abord les fenêtres
-    else if (overlayOpen() && id !== 'help') return;
+    else if (overlayOpen() && id !== 'help' && id !== 'skills') return;
     if (typing() && !inInput) return;
     e.preventDefault(); e.stopPropagation();
     try { run(); } catch (err) { console.error(err); }

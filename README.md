@@ -46,9 +46,11 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 - **Plan** : poids + cache KV (q8_0) + tampons de calcul comparés à la VRAM et à la RAM réellement libres. Les modèles MoE gardent l'attention sur le GPU et placent seulement les experts en RAM (`--n-cpu-moe`). Les modèles denses sont répartis par couches.
 - **Autotune** : lancements réels du moteur ; on mesure les tok/s, on recule en cas de manque de mémoire, puis on pousse au maximum sur le GPU et on teste plusieurs nombres de threads.
 
-## Kits
+## Capacités
 
-| Kit | Ce qu'il fait |
+Les capacités s'activent dans le panneau « Capacités et moteur » (Ctrl+Maj+K). Elles s'appelaient « kits » : l'API `/api/kits` et les réglages `kits` / `kitPreset` restent valables (`/api/capabilities` en est le nouveau nom).
+
+| Capacité | Ce qu'elle fait |
 |---|---|
 | Recherche web | SearXNG (facultatif) → DuckDuckGo → Wikipédia, avec les pages lues localement et les sources citées [n] |
 | Mémoire | Préférences durables (« retiens que… »), modifiables dans les réglages |
@@ -57,9 +59,35 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 | Données | CSV analysés, graphiques (barres, courbes, secteurs, nuages de points) |
 | Vision | Images jointes, comprises par les modèles Qwen3-VL |
 | Voix | Dictée avec whisper.cpp local, lecture avec les voix installées sur le système, et **mode conversation** mains libres (bouton ondes) : tu parles, Seydam répond à voix haute puis réécoute ; Espace ou un toucher interrompt |
+| Encyclopédie | Paquets Kiwix .zim hors ligne (voir « Connaissances ») : recherche, lecture et citation des articles |
 | Apprentissage | 👍 / 👎 / ✏️ : les réponses validées ou corrigées sont réutilisées pour les questions proches ; export au format DPO/SFT |
 
-Rien ne quitte ta machine, sauf les requêtes de recherche web quand ce kit est activé.
+Rien ne quitte ta machine, sauf les requêtes de recherche web quand cette capacité est activée.
+
+## Connaissances
+
+- **Encyclopédie hors ligne** : paquets Kiwix `.zim` (Wikipédia, Wiktionnaire, médecine, Stack Exchange, documentation…). Le catalogue affiche les tailles ; « Actualiser » lit tailles et dates exactes sur library.kiwix.org, et une recherche couvre toute la bibliothèque Kiwix. Rien n'est téléchargé sans que tu le demandes. Le téléchargement reprend après une coupure (fichier `.part`), puis le paquet est vérifié : taille, SHA-256 publié par Kiwix, somme de contrôle interne du ZIM. Paquets rangés dans `~/.seydam-ai/knowledge/zim` ; un `.zim` déjà présent ailleurs peut être référencé (sans copie, jamais effacé). Gestion réservée aux administrateurs.
+- **Moteur de lecture** : avec `libzim` (`python -m pip install libzim` dans l'environnement de Seydam, roues disponibles pour Windows, Linux et macOS), recherche plein texte dans l'index du paquet. Sans libzim, un lecteur intégré en Python pur prend le relais : recherche par titres puis classement par le texte, paquets non compressés ou xz ; les paquets zstd (les plus récents) demandent libzim ou le module `zstandard`. L'interface indique le moteur utilisé. Seydam n'installe jamais ce module tout seul.
+- **Collections** : la bibliothèque de documents devient une source parmi d'autres ; une collection regroupe des fichiers déposés (et, pour un compte avec accès à la machine, des dossiers). Elle appartient à son créateur, privée ou visible de tous en lecture.
+- Les articles trouvés nourrissent la réponse et sont cités [n] ; chaque source ouvre l'article en lecture (texte seul, le HTML du paquet n'est jamais exécuté).
+
+## Compétences
+
+Une compétence = nom, nom d'appel, description, consignes, exemples de référence, sources liées (bibliothèque, collections, paquets), outils autorisés et tests d'évaluation. Pas d'entraînement des poids : elle progresse par ses exemples, par tes corrections (✏️ sur une réponse produite par la compétence, rangée à part et proposée comme nouvel exemple) et par ses tests.
+
+- Dans la discussion, `@nom` l'appelle, avec autocomplétion (↑↓, Entrée ou Tab). Marquée « choix automatique », Seydam la prend aussi d'office quand une question lui correspond clairement (seuil prudent et écart net avec la suivante) ; le badge de la réponse le signale.
+- Elle n'utilise que les outils qu'elle autorise, et seulement s'ils sont activés dans les capacités.
+- « Évaluer » lance ses tests (critères : contient, ne contient pas, expression régulière, cite une source, jugé par le modèle) et donne un score, avec l'historique des derniers scores.
+- Écran : barre latérale → Compétences, ou **Alt+C**.
+
+## Kits installables (.seydamkit)
+
+Un kit est une archive zip avec un `manifest.json` versionné (`format`, `formatVersion`, `id`, `version`, contenu) et l'empreinte SHA-256 de chaque fichier, signée en Ed25519 par la clé d'éditeur de la machine (facultatif). Il peut contenir des compétences, des collections, des références de paquets `.zim` (jamais le paquet lui-même), un réglage des capacités et des outils connectés (sans aucun secret).
+
+- **Import** : aperçu complet avant installation (signature, empreinte, risques, commande exacte de chaque outil connecté). Rien n'est installé sans la case d'accord ; outils connectés, paquets et capacités se cochent un par un et demandent un administrateur. Un outil venu d'un kit demande toujours l'accord avant d'agir, ne remplace jamais une source existante, et le kit ne peut fournir ni valeurs d'environnement ni dossier de travail.
+- Un kit modifié ou mal signé est refusé ; les chemins hors de l'archive sont refusés.
+- **Désinstallation** propre : compétences, collections, outils connectés et réglage des capacités d'avant ; paquets `.zim` seulement si demandé.
+- **Export** depuis l'onglet Kits. La structure (identifiant, version, empreinte, éditeur, fiche `catalog_entry`, éditeurs de confiance) est prête pour une future boutique, qui n'existe pas encore.
 
 ## Trois modes
 

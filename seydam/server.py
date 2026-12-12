@@ -24,12 +24,7 @@ from .optimizer import make_plan
 from .util import bold, cyan, green, info, step, warn
 
 UI = Path(__file__).parent / "ui"
-PRESETS = {
-    "complet": dict.fromkeys(config.DEFAULT_KITS, True),
-    "hors-ligne": {**dict.fromkeys(config.DEFAULT_KITS, True), "web": False},
-    "recherche": {k: k in ("web", "docs", "memory", "learn") for k in config.DEFAULT_KITS},
-    "minimal": dict.fromkeys(config.DEFAULT_KITS, False),
-}
+PRESETS = config.PRESETS  # préréglages des capacités
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 DATA_EXT = {".csv", ".tsv", ".xlsx", ".xlsm", ".xls", ".ods"}
 
@@ -138,6 +133,8 @@ app = FastAPI(title="Seydam AI", docs_url=None, redoc_url=None)
 from . import ide as _ide  # éditeur de code intégré et « Ouvrir dans… »
 app.include_router(_ide.router)
 auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
+from . import savoirs_web  # noqa: E402
+app.include_router(savoirs_web.router)  # connaissances, compétences, kits installables
 
 
 @app.get("/")
@@ -261,7 +258,8 @@ def status():
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],
                             "os": hw["os"]["name"]},
         "models": [_model_card(st, x) for x in st["models"]], "autoModel": st.get("autoModel", True),
-        "kits": st["kits"], "kitPreset": st["kitPreset"], "goal": st["goal"],
+        "kits": st["kits"], "kitPreset": st["kitPreset"], "capabilities": st["kits"], "capabilityPreset": st["kitPreset"], "goal": st["goal"],
+        "knowledgePackages": len(__import__("seydam.knowledge", fromlist=["x"]).enabled_packages()),
         "voice": {"installed": st["voice"].get("installed", False), "autoRead": st["voice"].get("autoRead", False), "lang": st["voice"].get("lang") or "fr"},
         "web": st.get("web", {}), "embedder": embedder.installed(),
         "learn": learn.stats(store.count()), "docs": docs.counts(), "folders": st["docs"]["folders"],
@@ -638,6 +636,7 @@ def jobs():
 
 
 @app.put("/api/kits")
+@app.put("/api/capabilities")  # nouveau nom ; /api/kits reste pour la compatibilité
 async def set_kits(req: Request):
     b = await req.json()
     st = config.load()
@@ -787,6 +786,18 @@ async def chat(req: Request):
                                        load_s={k: p.get("loadS") for k, p in st["plans"].items()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
         switch_to, why = None, ""
+    # Compétence : « @nom » dans le message, sinon choix automatique si une compétence est clairement pertinente
+    settings = dict(b.get("settings") or {})
+    settings.pop("skill", None)  # jamais fournie par le navigateur : résolue ici, avec les droits du compte
+    if last.get("content") and not (c.get("workspace") or {}).get("path"):
+        from . import skills
+        sk, _ = await asyncio.to_thread(skills.find_mention, last["content"], me)
+        auto = False
+        if not sk and settings.get("autoSkill", True) and not settings.get("voice"):
+            sk, _score = await asyncio.to_thread(skills.auto_pick, last["content"], me)
+            auto = bool(sk)
+        if sk:
+            settings.update(skill=sk, skillAuto=auto)
 
     async def gen():
         busy = auth_web.busy_enter()
@@ -810,9 +821,11 @@ async def chat(req: Request):
         msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
         yield _sse({"type": "conversation", "id": c["id"], "title": c["title"]})
         try:
-            async for ev in agent.run(c, st, rt, b.get("settings") or {}):
+            async for ev in agent.run(c, st, rt, settings):
                 t = ev["type"]
-                if t == "delta":
+                if t == "skill":
+                    msg["skill"] = ev["skill"]
+                elif t == "delta":
                     msg["content"] += ev["text"]
                 elif t == "reasoning":
                     msg["reasoning"] += ev["text"]
@@ -877,7 +890,8 @@ async def feedback(req: Request):
     m = c["messages"][i]
     m["feedback"] = {"rating": b.get("rating"), "correction": b.get("correction")}
     store.save(c)
-    await asyncio.to_thread(learn.record, c["id"], i, q, agent.strip_think(m["content"]), b.get("rating"), b.get("correction"))
+    await asyncio.to_thread(learn.record, c["id"], i, q, agent.strip_think(m["content"]), b.get("rating"), b.get("correction"),
+                            (m.get("skill") or {}).get("id"))
     return learn.stats(store.count())
 
 
@@ -902,13 +916,15 @@ async def docs_folders(req: Request):
     st = config.load()
     st["docs"]["folders"] = folders
     config.save(st)
-    threading.Thread(target=docs.reindex, args=(folders,), daemon=True).start()
+    from . import knowledge
+    threading.Thread(target=docs.reindex, args=(knowledge.index_folders(folders),), daemon=True).start()
     return {"ok": True}
 
 
 @app.post("/api/docs/reindex")
 def docs_reindex():
-    threading.Thread(target=docs.reindex, args=(config.load()["docs"]["folders"],), daemon=True).start()
+    from . import knowledge
+    threading.Thread(target=docs.reindex, args=(knowledge.index_folders(config.load()["docs"]["folders"]),), daemon=True).start()
     return {"ok": True}
 
 
@@ -1163,7 +1179,8 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     threading.Thread(target=RT.launch, args=(st["active"],), daemon=True).start()
     if st["docs"]["folders"] or P.library.exists():
-        threading.Thread(target=docs.reindex, args=(st["docs"]["folders"],), daemon=True).start()
+        from . import knowledge
+        threading.Thread(target=docs.reindex, args=(knowledge.index_folders(st["docs"]["folders"]),), daemon=True).start()
     if open_browser:
         import webbrowser
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}" if not ssl else f"https://localhost:{port}")).start()

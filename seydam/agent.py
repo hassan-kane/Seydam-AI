@@ -17,7 +17,8 @@ from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
 from . import router
 
-KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage"}
+KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
+             "knowledge": "encyclopédie"}
 UPLOADS = lambda: P.home / "uploads"
 MAX_ROUNDS = 6
 
@@ -41,6 +42,10 @@ TOOLS = {
                  "labels": {"type": "array", "items": {"type": "string"}},
                  "series": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "values": {"type": "array", "items": {"type": "number"}}}}},
                  "x_label": {"type": "string"}, "y_label": {"type": "string"}}, "required": ["type", "labels", "series"]}}},
+    "knowledge": {"type": "function", "function": {"name": "search_knowledge", "description":
+                  "Cherche dans l'encyclopédie hors ligne installée sur la machine ({packages}). Pour les faits de référence, définitions, "
+                  "notions techniques ou médicales. Renvoie des extraits d'articles numérotés à citer [n].",
+                  "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "mots-clés ou titre d'article"}}, "required": ["query"]}}},
     "memory": {"type": "function", "function": {"name": "remember", "description":
                "Mémorise durablement une préférence ou un fait utile sur l'utilisateur (nom, métier, préférences de réponse…). "
                "À utiliser quand l'utilisateur le demande ou exprime une préférence durable.",
@@ -88,7 +93,7 @@ def _fmt_sources(items: list[dict], start: int) -> tuple[str, list[dict]]:
         n = start + i
         src = {"n": n, **it}
         srcs.append(src)
-        where = it.get("url") or Path(it.get("file", "")).name
+        where = it.get("url") or it.get("packageTitle") or Path(it.get("file", "")).name
         lines.append(f"[{n}] {it['title']} ({where})\n{(it.get('excerpt') or it.get('text') or it.get('snippet') or '')[:1500]}")
     return "\n\n".join(lines) or "Aucun résultat.", srcs
 
@@ -119,13 +124,18 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
             f"{head}\n[…]\n{body}")
 
 
-def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str) -> tuple[list[dict], dict]:
+def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
+                   skill: dict | None = None) -> tuple[list[dict], dict]:
     """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
+    from . import knowledge
     user = conv["messages"][-1]
     q = user["content"]
+    if skill:  # « @nom » n'a pas de sens pour le modèle
+        from . import skills as skillsmod
+        q = skillsmod.strip_mention(q, skill)
     owner = conv.get("owner")  # mémoire du compte propriétaire de la conversation
     mems = memory.relevant(q, owner=owner) if kits.get("memory") else []
-    corr = learn.examples(q) if kits.get("learn") else []
+    corr = learn.examples(q, skill=skill["id"] if skill else None) if kits.get("learn") else []
     ctx = {"kits": set(), "sources": [], "files": {}, "owner": owner}
     if mems and memory.is_relevant(q, owner=owner):
         ctx["kits"].add("memory")
@@ -134,10 +144,19 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
 
     # Documents : récupération automatique si un passage est vraiment pertinent
     preface = ""
-    if kits.get("docs") and q.strip():
+    if skill and skill.get("sources") and q.strip():
+        # compétence : ses sources liées sont consultées d'office (collections, encyclopédie, bibliothèque)
+        hits = [h for h in knowledge.search_sources(q, skill["sources"], owner)
+                if h["kind"] == "zim" or h["semantic"] >= 0.5 or overlap(q, h.get("title", "") + " " + h["text"])]
+        if hits:
+            txt, srcs = _fmt_sources(hits, 1)
+            ctx["sources"] += srcs
+            ctx["kits"].update({"knowledge" if h["kind"] == "zim" else "docs" for h in hits})
+            preface = f"Passages des sources de la compétence « {skill['name']} », possiblement utiles :\n\n" + txt + "\n\n"
+    elif kits.get("docs") and q.strip():
         # Seuils mesurés sur EmbeddingGemma : questions pertinentes 0,53–0,70, hors sujet < 0,3.
         # (Le score par mots-clés est relatif au meilleur résultat : il ne peut pas servir de seuil seul.)
-        hits = [h for h in docs.search(q, 4) if h["semantic"] >= 0.5 or overlap(q, h.get("title", "") + " " + h["text"])]
+        hits = [h for h in knowledge.search_docs(q, 4, owner) if h["semantic"] >= 0.5 or overlap(q, h.get("title", "") + " " + h["text"])]
         if hits:
             txt, srcs = _fmt_sources([{**h, "kind": "doc"} for h in hits], 1)
             ctx["sources"] += srcs; ctx["kits"].add("docs")
@@ -159,7 +178,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
                 parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(p.read_bytes()).decode()}"}})
                 ctx["kits"].add("vision")
             else:
-                extra += f"\n\n[Image jointe « {a['name']} » : le modèle actuel ne peut pas la voir ou le kit Vision est désactivé.]"
+                extra += f"\n\n[Image jointe « {a['name']} » : le modèle actuel ne peut pas la voir ou la capacité Vision est désactivée.]"
         elif a["kind"] == "data":
             from . import office
             raw = p.read_bytes()
@@ -306,8 +325,17 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
         ctx["sources"] += srcs; ctx["kits"].add("web")
         eng = res[0]["engine"] if res else "web"
         return txt, {"summary": f"{len(res)} résultat{'s' if len(res) > 1 else ''} ({eng})", "sources": srcs}
+    if name == "search_knowledge":
+        from . import knowledge
+        only = ctx.get("zimOnly")
+        res = await asyncio.to_thread(knowledge.search_zim, args.get("query", ""), only, 3)
+        txt, srcs = _fmt_sources(res, n0)
+        ctx["sources"] += srcs; ctx["kits"].add("knowledge")
+        return txt, {"summary": f"{len(res)} article{'s' if len(res) > 1 else ''}", "sources": srcs}
     if name == "search_documents":
-        res = await asyncio.to_thread(docs.search, args.get("query", ""), 5)
+        from . import knowledge
+        only = ctx.get("collectionsOnly")
+        res = await asyncio.to_thread(knowledge.search_docs, args.get("query", ""), 5, ctx.get("owner"), only)
         txt, srcs = _fmt_sources([{**r, "kind": "doc"} for r in res], n0)
         ctx["sources"] += srcs; ctx["kits"].add("docs")
         return txt, {"summary": f"{len(res)} passages", "sources": srcs}
@@ -380,6 +408,10 @@ def _last_user_text(conv: dict) -> str:
 async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIterator[dict]:
     """Événements : meta, delta, reasoning, tool_start, tool_end, replace, done, error."""
     kits = state["kits"]
+    skill = settings.get("skill")  # compétence appelée (« @nom ») ou choisie d'office, résolue par le serveur
+    if skill:
+        from . import skills as skillsmod
+        kits = skillsmod.allowed_kits(skill, kits)
     smeta = None  # fiche du projet Studio, si la conversation en est une
     vision = bool(runtime.get("vision"))
     max_tokens = int(settings.get("maxTokens") or 4096)
@@ -388,14 +420,33 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         custom = (custom + "\n" if custom else "") + ("Conversation orale : la réponse sera lue à voix haute. Réponds en quelques phrases naturelles, "
                   "sans tableau, sans liste à puces ni bloc de code (sauf demande explicite), sans émojis ; mentionne les sources simplement (« d'après tes notes… »).")
         settings = {**settings, "thinking": False}
-    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom)
+    if skill:
+        custom = skillsmod.prompt(skill) + ("\n\n" + custom if custom else "")
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill)
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
+    if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
+        from . import knowledge
+        zim_refs = [r[4:] for r in (skill or {}).get("sources") or [] if r.startswith("zim:")] or None
+        pk = await asyncio.to_thread(knowledge.enabled_packages, zim_refs)
+        if pk:
+            ctx["zimOnly"] = zim_refs
+            t = json.loads(json.dumps(TOOLS["knowledge"]))
+            t["function"]["description"] = t["function"]["description"].format(packages=", ".join(p["title"] for p in pk[:6]))
+            tools.append(t)
+    if skill:
+        cols = [r.split(":", 1)[1] for r in skill.get("sources") or [] if r.startswith("collection:")]
+        if cols and "docs" not in skill.get("sources"):
+            ctx["collectionsOnly"] = cols
+        yield {"type": "skill", "skill": {"id": skill["id"], "name": skill["name"], "slug": skill["slug"], "auto": bool(settings.get("skillAuto")),
+                                          "icon": skill.get("icon") or "sparkles"}}
     if not settings.get("voice"):
         from . import office
         tools.append(office.TOOL)  # créer un .docx ou un .xlsx à télécharger
     if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools"):
         from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
         extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))
+        if skill:  # une compétence n'utilise que les outils connectés qu'elle autorise
+            extra = [t for t in extra if skillsmod.mcp_allowed(skill, t["function"]["name"])]
         if extra:
             tools = tools + extra
             messages[0]["content"] += "\n\n" + mcpmod.SYSTEM_HINT

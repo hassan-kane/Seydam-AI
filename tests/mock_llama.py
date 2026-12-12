@@ -1,6 +1,7 @@
 """Faux llama-server (API OpenAI en flux) qui sait déclencher des appels d'outils, pour tester l'agent et l'interface."""
 import json
 import os
+import re
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,8 +31,11 @@ class H(BaseHTTPRequestHandler):
         msgs = body["messages"]
         last = msgs[-1]
         if not body.get("stream"):
+            prompt = last["content"] if isinstance(last["content"], str) else ""
+            # juge des tests de compétence : OUI si la réponse évaluée contient un tableau
+            content = ("OUI" if "| a | b |" in prompt else "NON") if "Réponds uniquement OUI ou NON" in prompt else "Titre de test"
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
-            self.wfile.write(json.dumps({"choices": [{"message": {"content": "Titre de test"}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())
+            self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())
             return
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         user = next(m for m in reversed(msgs) if m["role"] == "user")
@@ -80,13 +84,17 @@ class H(BaseHTTPRequestHandler):
             args = {"nom": "Point du matin", "consigne": "Résume l'actualité du jour.", "planification": {"type": "daily", "time": "08:00"}}
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "s1", "function": {"name": "programmer_tache", "arguments": json.dumps(args)}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "encyclopédie" in text.lower() and "search_knowledge" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "k1", "function": {"name": "search_knowledge", "arguments": json.dumps({"query": "paracétamol dose adulte"})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
         elif last["role"] == "user" and "cherche" in text.lower() and "web_search" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"content": '<tool_call>\n{"name": "web_search", "arguments": {"query": "HTTP/3 GOAWAY"}}\n</tool_call>'}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         else:
             had_tool = last["role"] == "tool"
             sys_has_docs = "Passages de la bibliothèque" in text
-            reply = ("Voici le résultat de l'outil, avec la source [1]. " if had_tool else "") + \
+            skill = re.search(r"Compétence active : « ([^»]+) »", msgs[0]["content"] if msgs[0]["role"] == "system" else "")
+            reply = (f"(compétence {skill[1]}) " if skill else "") + ("Voici le résultat de l'outil, avec la source [1]. " if had_tool else "") + \
                     ("D'après tes notes, le type de trame GOAWAY est **0x07** [1]." if sys_has_docs else "Réponse de **test** :\n\n- un\n- deux\n\n| a | b |\n|---|---|\n| 1 | 2 |")
             chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Je réfléchis brièvement."}}]})
             for i in range(0, len(reply), 6):

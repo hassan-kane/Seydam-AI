@@ -152,10 +152,12 @@ def counts() -> dict:
     return status
 
 
-def add_upload(name: str, data: bytes) -> dict:
+def add_upload(name: str, data: bytes, folder: Path | None = None) -> dict:
+    """Fichier ajouté à la bibliothèque (ou au dossier d'une collection), indexé tout de suite."""
     safe = re.sub(r'[<>:"|?*\\/]', "_", Path(name).name)
-    dest = P.library / safe
-    P.library.mkdir(parents=True, exist_ok=True)
+    folder = folder or P.library
+    dest = folder / safe
+    folder.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     text = read_bytes(safe, data)
     if not text or not text.strip():
@@ -168,6 +170,6 @@ def add_upload(name: str, data: bytes) -> dict:
     return {"ok": True, "file": str(dest), "chunks": len(pieces)}
 
 
-def search(query: str, k: int = 5) -> list[dict]:
+def search(query: str, k: int = 5, flt=None) -> list[dict]:
     return [{"title": d["title"], "file": d["file"], "text": d["text"], "score": d["score"], "lexical": d["lexical"], "semantic": d["semantic"]}
-            for d in index().search(query, k)]
+            for d in index().search(query, k, flt)]

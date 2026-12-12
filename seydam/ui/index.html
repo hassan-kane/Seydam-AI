@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/ui/style.css">
 <link rel="stylesheet" href="/ui/ide.css">
 <link rel="stylesheet" href="/ui/schedule.css">
+<link rel="stylesheet" href="/ui/savoirs.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -35,7 +36,7 @@
     <label class="search-wrap"><span data-icon="search"></span><input class="search" id="search" type="search" placeholder="Rechercher" aria-label="Rechercher dans l'historique"></label>
     <nav id="convList" class="conv-list"></nav>
     <div class="side-foot">
-      <button class="side-item" id="kitsSideBtn"><span data-icon="sliders"></span><span>Kits et moteur</span></button>
+      <button class="side-item" id="kitsSideBtn"><span data-icon="sliders"></span><span>Capacités et moteur</span></button>
       <button class="side-item" id="settingsBtn"><span data-icon="settings"></span><span>Réglages</span></button>
       <div class="local-note"><span data-icon="lock"></span>100 % local · rien ne quitte ta machine</div>
       <div class="group-note signature" title="Seydam AI, une société de Seydam Group">by Seydam Group</div>
@@ -60,7 +61,7 @@
       <div class="tb-right">
         <button class="tb-btn term-btn" id="termBtn" title="Terminal du système (Ctrl+`)" aria-pressed="false"><span data-icon="terminal"></span><span class="lbl">Terminal</span></button>
         <button class="icon-btn" id="themeBtn" title="Thème" aria-label="Changer de thème" data-icon="monitor"></button>
-        <button class="tb-btn" id="kitsBtn" title="Kits et moteur" aria-expanded="false"><span data-icon="sliders"></span><span class="lbl">Kits</span><span class="count" id="kitCount"></span></button>
+        <button class="tb-btn" id="kitsBtn" title="Capacités et moteur" aria-expanded="false"><span data-icon="sliders"></span><span class="lbl">Capacités</span><span class="count" id="kitCount"></span></button>
       </div>
     </header>
 
@@ -121,12 +122,12 @@
     </section>
   </main>
 
-  <!-- Panneau Kits et moteur -->
-  <aside class="kits" id="kitsPanel" aria-label="Kits et moteur">
+  <!-- Panneau Capacités et moteur (identifiants « kits » gardés pour la compatibilité) -->
+  <aside class="kits" id="kitsPanel" aria-label="Capacités et moteur">
     <div class="kits-inner">
       <div class="kits-head">
-        <h2>Kits</h2>
-        <select id="preset" aria-label="Préréglage des kits">
+        <h2>Capacités</h2>
+        <select id="preset" aria-label="Préréglage des capacités">
           <option value="personnalise">Personnalisé</option>
           <option value="complet">Complet</option>
           <option value="hors-ligne">Hors ligne</option>
@@ -198,5 +199,6 @@
 <script src="/ui/auth.js"></script>
 <script src="/ui/shortcuts.js"></script>
 <script src="/ui/schedule.js"></script>
+<script src="/ui/savoirs.js"></script>
 </body>
 </html>

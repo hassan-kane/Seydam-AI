@@ -810,7 +810,7 @@
  "{size} libres": "{size} free",
  "Ce que tu peux faire, et en combien de temps": "What you can do, and how long it takes",
  "Modèles attribués": "Assigned models",
- "Outils de développement": "Development tools",
+ "Outils de développement installés sur cet ordinateur": "Development tools installed on this computer",
  "Durées estimées à partir des vitesses mesurées sur cette machine. Outils vérifiés dans le PATH uniquement.": "Durations estimated from the speeds measured on this machine. Tools checked in the PATH only.",
  "De l'idée au logiciel fini, étape par étape : cadrage, cahier des charges, maquettes, technique, plan, construction et livraison. Le tout avec les modèles de ta machine.": "From idea to finished software, step by step: scoping, specification, mockups, technology, plan, build and delivery. All with the models on your machine.",
  "Nouveau projet": "New project",

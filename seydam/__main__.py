@@ -62,7 +62,7 @@ def print_profile(state: dict) -> None:
     for w in p["works"]:
         print(f"    {mark.get(w['verdict'], '●')} {w['label']:<42} {w['time']}")
     tools = [t["name"] for t in p["toolchains"] if t["available"]]
-    print(dim(f"    Outils de développement : {', '.join(tools) or 'aucun'} · détail dans Studio et Réglages → Ta machine"))
+    print(dim(f"    Outils de développement installés : {', '.join(tools) or 'aucun'} · détail dans Studio et Réglages → Ta machine"))
 
 
 def print_plan(p: dict) -> None:

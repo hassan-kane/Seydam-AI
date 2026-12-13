@@ -139,7 +139,11 @@ def human(sec: float | None) -> str:
 def tier(state: dict, rl: dict) -> str:
     hw = state.get("hardware") or {}
     vram = max([g.get("vram", 0) for g in hw.get("gpus", []) if not g.get("integrated")] or [0]) / GB
-    code = (rl.get("code") or rl.get("general") or {}).get("tg", 0)
+    # Niveau = ce que la MACHINE sait faire : le modèle de code le plus rapide installé, pas celui choisi en ce moment
+    # (sinon choisir un modèle plus capable mais plus lent ferait « descendre » la machine d'un niveau).
+    installed = state.get("models") or []
+    coders = [m for m in installed if "code" in roles(m)] or installed
+    code = max([_speed(state, m["id"]).get("tg") or 0 for m in coders] + [(rl.get("code") or rl.get("general") or {}).get("tg", 0)])
     ctx = max([(p.get("ctx") or 0) for p in (state.get("plans") or {}).values()] or [0])
     if code >= 40 and vram >= 22 and ctx >= 65536:
         return "expert"

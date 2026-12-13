@@ -81,7 +81,7 @@
       <div class="tier-bar">${p.tiers.map((t) => `<span class="${t.id === p.tier ? 'on' : ''}">${esc(tr(t.name))}</span>`).join('')}</div>
       <h4>${tr('Ce que tu peux faire, et en combien de temps')}</h4><ul class="works">${works}</ul>
       <h4>${tr('Modèles attribués')}</h4><div class="roles">${roles}</div>
-      <h4>${tr('Outils de développement')}</h4><div class="tools">${tools}</div>
+      <h4>${tr('Outils de développement installés sur cet ordinateur')}</h4><div class="tools">${tools}</div>
       <p class="fine">${tr('Durées estimées à partir des vitesses mesurées sur cette machine. Outils vérifiés dans le PATH uniquement.')}</p></section>`;
   }
   function renderHome() {

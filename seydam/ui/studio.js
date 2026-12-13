@@ -10,11 +10,12 @@
     external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
     save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     bug: '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M3 13h5M16 13h5M4 7l4 2M20 7l-4 2M4 19l4-2M20 19l-4-2M9 4l1.5 2M15 4l-1.5 2"/>',
   });
 
   const ST = { cur: null, profile: null, tab: 'preview', device: 'desktop', errors: [], file: null, editor: null, doc: 'SPEC.md', mock: null,
-    tree: [], out: null, poll: null, cmLoading: null, refreshT: 0 };
+    tree: [], out: null, poll: null, cmLoading: null, refreshT: 0, solo: null, solos: null, dmeta: null };
   const TYPE_ICON = { web: 'globe', jeu: 'gamepad', mobile: 'phone', bureau: 'monitor', cli: 'terminal', api: 'database', donnees: 'chart', autre: 'sparkles' };
   const TYPE_WORK = { web: 'page', jeu: 'game', mobile: 'app', bureau: 'app', cli: 'script', api: 'script', donnees: 'script', autre: 'page' };
   const VERDICT = { ok: ['ok', nt('Recommandé ici')], slow: ['slow', nt('Possible, mais long')], no: ['no', nt('Déconseillé ici')], unknown: ['slow', nt('Non mesuré')] };
@@ -51,6 +52,7 @@
     $('#studio').hidden = false;
     if (S.conv?.studio && S.conv.workspace?.path && S.conv.workspace.path !== P()) return openProject(S.conv.workspace.path, { keepConv: true });
     if (ST.cur) { mountChat(); return; }
+    if (ST.solo && $('#stSoloBody')) return;  // design autonome ouvert : la toile reste en place
     renderHome();
     ST.profile = ST.profile || await api('/api/profile').catch(() => null);
     if (!ST.cur) renderHome();
@@ -110,8 +112,94 @@
         <div class="st-side">${machineHTML(p)}
           <section class="st-card"><div class="st-card-h">${icon('folder')}<div><h3>Projets</h3><small>Rouvrir un projet, ou faire entrer un dossier existant dans le Studio</small></div></div>
             ${rec.map((r) => `<button type="button" class="recent-row" data-open="${esc(r.path)}">${icon(TYPE_ICON[r.type] || 'folder')}<span><b>${esc(r.name)}</b><small>${esc(r.path)}</small></span></button>`).join('') || '<p class="muted fine">Aucun projet pour l\'instant.</p>'}
-            <div class="row2"><input id="opPath" placeholder="Chemin d'un projet ou d'un dossier existant"><button type="button" class="btn" id="opGo">Ouvrir</button></div></section></div>
+            <div class="row2"><input id="opPath" placeholder="Chemin d'un projet ou d'un dossier existant"><button type="button" class="btn" id="opGo">Ouvrir</button></div></section>
+          <section class="st-card st-designs" id="stDesigns">${solosHTML()}</section></div>
       </div></div>`;
+    loadSolos();
+  }
+
+  // ── designs autonomes : affiche, logo, maquette… sans projet, ou liés à un projet dont ils deviennent le front-end ──
+  async function loadSolos() {
+    try {
+      const [l, m] = await Promise.all([api('/api/design/solo/list', { json: {} }), ST.dmeta || api('/api/design/meta')]);
+      ST.solos = l.designs; ST.dmeta = m;
+    } catch { ST.solos ||= []; }
+    const box = $('#stDesigns'); if (box && !ST.cur && !ST.solo) box.innerHTML = solosHTML();
+  }
+  function solosHTML() {
+    const L = ST.solos, M = ST.dmeta;
+    const cats = M ? [...new Set(M.presets.map((p) => p.cat))] : [];
+    const presets = cats.map((c) => `<optgroup label="${esc(tr(c))}">${M.presets.filter((p) => p.cat === c).map((p) => `<option value="${p.id}" ${p.id === 'affiche' ? 'selected' : ''}>${esc(tr(p.label))} · ${p.w} × ${p.h}</option>`).join('')}</optgroup>`).join('');
+    const row = (d) => `<div class="sd-row"><button type="button" class="recent-row" data-solo="${esc(d.id)}">${icon(d.project ? 'link' : 'pencil')}<span><b>${esc(d.name)}</b>
+      <small>${d.project ? (d.broken ? tr('Projet lié introuvable') : tr('Front-end de « {name} »', { name: esc(d.projectName || '') })) : tr('Design autonome')} · ${d.mode === 'libre' ? tr('Libre') : tr('Projet')} · ${tr('{n} cadres', { n: d.frames })}</small></span></button>
+      <button type="button" class="icon-btn" data-solo-del="${esc(d.id)}" title="${tr('Mettre à la corbeille')}">${icon('trash')}</button></div>`;
+    return `<div class="st-card-h">${icon('pencil')}<div><h3>${tr('Designs')}</h3><small>${tr('Affiche, logo, maquette, carte, diapositive… sans projet. Tu pourras le lier à un projet pour en faire le front-end.')}</small></div></div>
+      ${L === null ? `<p class="muted fine"><span class="spin"></span> ${tr('Chargement…')}</p>` : L.map(row).join('') || `<p class="muted fine">${tr('Aucun design pour l\'instant.')}</p>`}
+      <h4>${tr('Nouveau design')}</h4>
+      <div class="sd-new"><input id="sdName" placeholder="${tr('ex. Page d\'accueil, Logo, Affiche du concert')}" aria-label="${tr('Nom')}">
+        <select id="sdPreset" aria-label="${tr('Format')}">${presets}</select>
+        <select id="sdMode" aria-label="${tr('Façon de travailler')}"><option value="libre">${tr('Libre')}</option><option value="projet">${tr('Projet')}</option></select>
+        <button type="button" class="btn primary" id="sdCreate" ${M ? '' : 'disabled'}>${icon('sparkles')} ${tr('Créer le design')}</button></div>`;
+  }
+  async function createSolo() {
+    const btn = $('#sdCreate'); btn.disabled = true;
+    try {
+      const r = await api('/api/design/solo/create', { json: { name: $('#sdName').value.trim() || tr('Design'), preset: $('#sdPreset').value, mode: $('#sdMode').value } });
+      openSolo(r.solo);
+    } catch (e) { toast(e.message, { error: true }); btn.disabled = false; }
+  }
+  function openSolo(d) {
+    if (!d) return;
+    if (window.Design?.mounted) Design.unmount();
+    ST.solo = d;
+    $('#studio').className = 'studio solo';
+    $('#studio').innerHTML = `<div class="st-top st-solo-top" id="stSoloTop"></div><div class="st-solo-body st-pbody" id="stSoloBody"></div>`;
+    renderSoloTop();
+    Design.mount($('#stSoloBody'), { design: d.id, file: d.file, solo: d, path: d.project && !d.broken ? d.project : null, meta: { mode: d.mode },
+      onBack: soloHome, onLink: linkMenu, onSolo: (s) => { ST.solo = s; renderSoloTop(); } });
+  }
+  function soloHome() { window.Design?.flush?.(); window.Design?.unmount(); ST.solo = null; renderHome(); }
+  function renderSoloTop() {
+    const d = ST.solo, top = $('#stSoloTop'); if (!d || !top) return;
+    const status = d.project ? (d.broken ? `<span class="chip warn">${tr('Projet lié introuvable')}</span>` : `<span class="chip">${icon('link')} ${tr('Front-end de « {name} »', { name: esc(d.projectName || '') })}</span>`)
+      : `<span class="chip">${tr('Design autonome')}</span>`;
+    top.innerHTML = `<button type="button" class="st-home-btn icon-btn" id="sdHome" title="${tr('Accueil du Studio')}">${icon('folder')}</button>
+      <div class="st-proj"><b>${esc(d.name)}</b><small>${tr('Design')}</small></div>${status}
+      <span class="spacer"></span>
+      <div class="st-act">${d.project && !d.broken ? `<button type="button" class="btn" id="sdOpenProj">${icon('external')} ${tr('Ouvrir le projet')}</button>` : ''}
+        <button type="button" class="btn" id="sdLink">${icon('link')} ${d.project ? tr('Changer de projet') : tr('Lier à un projet…')}</button>
+        ${d.project ? `<button type="button" class="btn" id="sdUnlink">${tr('Délier')}</button>` : ''}</div>`;
+  }
+  function linkMenu() {
+    $('#sdMenu')?.remove();
+    const rec = recent(), m = document.createElement('div'); m.className = 'st-link-menu'; m.id = 'sdMenu';
+    m.innerHTML = `<b>${tr('Lier à un projet')}</b>
+      <p class="fine muted">${tr('Le design reste ici, à un seul endroit. Le projet le voit dans son onglet Design et « Transformer en code » écrit dans ce projet.')}</p>
+      ${rec.length ? `<label class="fld"><span>${tr('Projets récents')}</span><select id="sdLinkRec"><option value="">—</option>${rec.map((r) => `<option value="${esc(r.path)}">${esc(r.name)} · ${esc(r.path)}</option>`).join('')}</select></label>` : ''}
+      <label class="fld"><span>${tr('Dossier du projet')}</span><input id="sdLinkPath" placeholder="${esc(tr('Chemin d\'un projet, ou d\'un dossier où en créer un'))}"></label>
+      <div class="row2"><button type="button" class="btn primary" id="sdLinkGo">${icon('link')} ${tr('Lier')}</button><button type="button" class="btn" id="sdLinkCancel">${tr('Annuler')}</button></div>`;
+    const b = $('#sdLink')?.getBoundingClientRect();
+    if (b) Object.assign(m.style, { top: b.bottom + 6 + 'px', right: Math.max(8, innerWidth - b.right) + 'px' });
+    document.body.append(m); $('#sdLinkPath').focus();
+  }
+  async function doLink(project) {
+    const d = ST.solo; if (!d) return;
+    try {
+      let create = false;
+      if (project) {
+        const st = await api('/api/studio/open', { json: { path: project } });
+        if (st.project === null) {
+          if (!confirm(tr('Ce dossier n\'est pas encore un projet du Studio. Y créer un projet dont ce design sera le front-end ?'))) return;
+          create = true;
+        }
+      }
+      const r = await api('/api/design/solo/link', { json: { design: d.id, project, create, name: d.name } });
+      $('#sdMenu')?.remove();
+      ST.solo = r.solo; renderSoloTop();
+      Design.update({ path: r.solo.project && !r.solo.broken ? r.solo.project : null, solo: r.solo });
+      if (r.solo.project) { const pm = await api('/api/studio/open', { json: { path: r.solo.project } }).catch(() => null); if (pm?.meta) remember(pm); }
+      toast(project ? tr('Design lié au projet « {name} ».', { name: r.solo.projectName || '' }) : tr('Design délié : il reste dans tes designs autonomes.'));
+    } catch (e) { toast(e.message, { error: true }); }
   }
   async function pickInto(input) {
     toast(tr("Choisis le dossier dans la fenêtre qui vient de s'ouvrir…"), { ms: 4000 });
@@ -145,6 +233,7 @@
   // ── projet ouvert ──
   async function openProject(path, { state = null, keepConv = false, newConv = false } = {}) {
     const st = state || await api('/api/studio/open', { json: { path } });
+    if (ST.solo) { window.Design?.flush?.(); window.Design?.unmount(); ST.solo = null; }
     ST.cur = st; ST.errors = []; ST.file = null; ST.mock = null; ST.tab = st.preview ? 'preview' : 'docs';
     remember(st);
     $('#studio').className = 'studio project';
@@ -314,6 +403,17 @@
     const t = e.target.closest('button, [data-open]'); if (!t) return;
     if (t.id === 'npPick') return pickInto($('#npPath'));
     if (t.id === 'npCreate') return create();
+    if (t.id === 'sdCreate') return createSolo();
+    if (t.dataset.solo) return openSolo(ST.solos?.find((d) => d.id === t.dataset.solo));
+    if (t.dataset.soloDel) {
+      if (!confirm(tr('Mettre ce design à la corbeille de Seydam ?'))) return;
+      try { await api('/api/design/solo/delete', { json: { design: t.dataset.soloDel } }); ST.solos = ST.solos.filter((d) => d.id !== t.dataset.soloDel); $('#stDesigns').innerHTML = solosHTML(); } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
+    if (t.id === 'sdHome') return soloHome();
+    if (t.id === 'sdLink') return linkMenu();
+    if (t.id === 'sdUnlink') { if (confirm(tr('Délier ce design du projet ? Il reste dans les designs autonomes du Studio.'))) doLink(''); return; }
+    if (t.id === 'sdOpenProj') { const path = ST.solo.project; await openProject(path); ST.tab = 'design'; renderPanel(); return; }
     if (t.dataset.open) return openPath(t.dataset.open);
     if (t.id === 'opGo') { const v = $('#opPath').value.trim(); if (v) openPath(v); return; }
     if (t.id === 'stHome') { if (S.streaming) return; ST.cur = null; S.conv = null; const main = $('.main'); main.append($('#chat')); renderHome(); renderConvs(); ST.profile ||= await api('/api/profile').catch(() => null); renderHome(); return; }
@@ -372,7 +472,14 @@
     if (t.id === 'outStop') { await call('/api/studio/stop').catch(() => {}); return; }
     if (t.id === 'outFix') return fix('output');
   });
+  document.addEventListener('click', (e) => {  // menu « Lier à un projet » (posé sur <body>, hors de #studio)
+    const m = $('#sdMenu'); if (!m) return;
+    if (e.target.id === 'sdLinkCancel') return m.remove();
+    if (e.target.closest('#sdLinkGo')) { const v = $('#sdLinkPath').value.trim() || $('#sdLinkRec')?.value || ''; if (v) doLink(v); return; }
+    if (!e.target.closest('#sdMenu') && !e.target.closest('#sdLink,#dzNeedLink')) m.remove();
+  });
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'sdLinkRec' && e.target.value) $('#sdLinkPath').value = e.target.value;
     if (e.target.name === 'npMode') $('#npModeTxt').textContent = e.target.value === 'libre' ? tr("Pas d'étapes imposées : Seydam construit dès ton premier message.") : tr('Rien ne sera codé avant que le cahier des charges soit validé.');
     if (e.target.id === 'stPolicy') localStorage.setItem('seydam.studioPolicy.' + ST.cur.meta.id, e.target.value);
     if (e.target.id === 'pvMock') { ST.mock = e.target.value || null; renderPanel(); }

@@ -180,9 +180,18 @@ def install(langs: list[str] | None = None, on_progress=None) -> dict:
 def remove(lang: str) -> None:
     v = VOICES.get(lang)
     if v:
+        _VOICE_CACHE.pop(lang, None)  # libère la session ONNX avant d'effacer le fichier (Windows le verrouille)
+        import gc
+        gc.collect()
         for ext in (".onnx", ".onnx.json"):
-            (voices_dir() / f"{v['id']}{ext}").unlink(missing_ok=True)
-        _VOICE_CACHE.pop(lang, None)
+            for i in range(10):
+                try:
+                    (voices_dir() / f"{v['id']}{ext}").unlink(missing_ok=True)
+                    break
+                except PermissionError:  # fichier encore ouvert (antivirus, lecture en cours) : on réessaie un instant
+                    if i == 9:
+                        raise RuntimeError("Voix en cours d'utilisation : réessaie dans un instant.") from None
+                    time.sleep(0.2)
 
 
 def status() -> dict:

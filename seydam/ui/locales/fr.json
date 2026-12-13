@@ -1409,5 +1409,9 @@
  "{e} erreurs · {w} mots": "{e} erreurs · {w} mots",
  "Aucune séance pour le moment.": "Aucune séance pour le moment.",
  "Installation des voix…": "Installation des voix…",
- "Réviser les mots vus ({n})": "Réviser les mots vus ({n})"
+ "Réviser les mots vus ({n})": "Réviser les mots vus ({n})",
+ "Installation de la voix neuronale…": "Installation de la voix neuronale…",
+ "Installation de la reconnaissance vocale rapide…": "Installation de la reconnaissance vocale rapide…",
+ "Voix prête : Seydam parle maintenant avec une voix naturelle.": "Voix prête : Seydam parle maintenant avec une voix naturelle.",
+ "Reconnaissance vocale rapide prête.": "Reconnaissance vocale rapide prête."
 }

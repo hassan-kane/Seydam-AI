@@ -1409,5 +1409,9 @@
  "Dans le mode conversation, « Apprendre une langue » : Seydam converse à ton niveau, corrige tes erreurs à l'écrit et enregistre un récapitulatif à la fin de chaque séance.": "In conversation mode, “Learn a language”: Seydam chats at your level, corrects your mistakes in writing and saves a summary at the end of each session.",
  "{e} erreurs · {w} mots": "{e} mistakes · {w} words",
  "Aucune séance pour le moment.": "No sessions yet.",
- "Installation des voix…": "Installing voices…"
+ "Installation des voix…": "Installing voices…",
+ "Installation de la voix neuronale…": "Installing the neural voice…",
+ "Installation de la reconnaissance vocale rapide…": "Installing fast speech recognition…",
+ "Voix prête : Seydam parle maintenant avec une voix naturelle.": "Voice ready: Seydam now speaks with a natural voice.",
+ "Reconnaissance vocale rapide prête.": "Fast speech recognition ready."
 }

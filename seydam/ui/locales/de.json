@@ -1409,5 +1409,9 @@
  "Dans le mode conversation, « Apprendre une langue » : Seydam converse à ton niveau, corrige tes erreurs à l'écrit et enregistre un récapitulatif à la fin de chaque séance.": "Im Gesprächsmodus „Eine Sprache lernen“: Seydam spricht auf deinem Niveau, korrigiert deine Fehler schriftlich und speichert am Ende jeder Sitzung eine Zusammenfassung.",
  "{e} erreurs · {w} mots": "{e} Fehler · {w} Wörter",
  "Aucune séance pour le moment.": "Noch keine Sitzungen.",
- "Installation des voix…": "Stimmen werden installiert…"
+ "Installation des voix…": "Stimmen werden installiert…",
+ "Installation de la voix neuronale…": "Neuronale Stimme wird installiert…",
+ "Installation de la reconnaissance vocale rapide…": "Schnelle Spracherkennung wird installiert…",
+ "Voix prête : Seydam parle maintenant avec une voix naturelle.": "Stimme bereit: Seydam spricht jetzt mit einer natürlichen Stimme.",
+ "Reconnaissance vocale rapide prête.": "Schnelle Spracherkennung bereit."
 }

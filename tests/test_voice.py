@@ -164,3 +164,67 @@ def test_endpoints_apprentissage(home):
     assert c.post("/api/voice/learn/recap", json={"lang": "en", "level": "B2"}).json()["turns"] == 0  # séance vide : rien d'enregistré
     assert c.get("/api/voice/learn/sessions").json() == []
     assert c.get("/api/voice/learn/review?lang=en").json()["words"] == []
+
+
+# ── Conversation fluide (voix2) ──────────────────────────────────────────────
+from seydam.kits import voice as whisper  # noqa: E402
+
+
+def test_modele_de_conversation_rapide_distinct_de_la_dictee():
+    assert whisper.conv_model({"cpu": {"physicalCores": 24}}) == "ggml-small-q8_0.bin"
+    assert whisper.conv_model({"cpu": {"physicalCores": 6}}) == "ggml-base-q8_0.bin"
+    assert whisper.pick_model({"cpu": {"physicalCores": 24}}) == "ggml-large-v3-turbo-q5_0.bin"  # la dictée garde le modèle précis
+    assert whisper.CONV_PORT != whisper.PORT
+    # contexte audio réduit à la durée du morceau (1500 = 30 s) : c'est ce qui rend un morceau d'1 s quasi instantané
+    assert whisper.audio_ctx(b"\0" * (44 + 32000)) == 114
+    assert whisper.audio_ctx(b"\0" * (44 + 32000 * 60)) == 1500
+
+
+class _Srv:
+    def __init__(self):
+        self.JOBS, self.started = {}, []
+        self.RT = type("RT", (), {"info": {"status": "ready", "model": {"name": "M"}}})()
+
+    def job(self, kind, label, fn):
+        j = {"id": kind + "1", "kind": kind, "label": label, "status": "running", "started": time.time()}
+        self.JOBS[j["id"]] = j; self.started.append(kind)
+        return j
+
+
+def test_premiere_ouverture_installe_reconnaissance_rapide_et_voix(home, monkeypatch):
+    from seydam import voice_web
+    monkeypatch.delenv("SEYDAM_TTS_FAKE", raising=False)
+    monkeypatch.setattr(config.P, "state", home / "state.json")
+    st = config.load(); st["voice"].update(installed=True, model="x.bin", server="w.exe"); st["hardware"] = {"cpu": {"physicalCores": 24}}
+    config.save(st)
+    srv = _Srv()
+    monkeypatch.setattr(voice_web, "_srv", lambda: srv)
+    monkeypatch.setattr(voice_web, "_warm", lambda langs: None)
+    monkeypatch.setattr(voice_web, "_watch", lambda: None)
+    monkeypatch.setitem(voice_web.SESSION, "open", False)
+    r = _client().post("/api/voice/session", json={"open": True, "uiLang": "de"}).json()
+    assert sorted(r["installing"]) == ["tts", "voiceconv"] and sorted(srv.started) == ["tts", "voiceconv"]
+    assert "Deutsch" not in r["jobs"][0]["label"] and any("allemand" in j["label"] for j in r["jobs"])  # voix de la langue de l'interface
+    # session déjà ouverte : pas de nouveau téléchargement
+    _client().post("/api/voice/session", json={"open": True, "uiLang": "de"})
+    assert len(srv.started) == 2
+    monkeypatch.setattr(whisper, "stop_conv", lambda: srv.started.append("stop"))
+    _client().post("/api/voice/session", json={"open": False})
+    assert srv.started[-1] == "stop" and not voice_web.session_open()  # le whisper de conversation s'arrête avec la session
+
+
+def test_morceaux_sans_rejet_et_reponse_anticipee_retiree(home, monkeypatch):
+    from seydam import store, voice_web
+    monkeypatch.setattr(config.P, "conversations", home / "conversations")
+    calls = []
+    monkeypatch.setattr(vad, "analyse", lambda wav: calls.append("vad") or {"ok": False, "speech": 0, "trimmed": wav})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None: {"text": "bonjour", "lang": "fr", "ms": 80})
+    c = _client()
+    assert c.post("/api/voice/turn?lang=auto&chunk=1", content=b"RIFF").json()["text"] == "bonjour" and not calls
+    assert c.post("/api/voice/turn?lang=auto", content=b"RIFF").json()["skipped"] and calls == ["vad"]
+    conv = store.new("t")
+    conv["messages"] += [{"role": "user", "content": "Avant"}, {"role": "assistant", "content": "ok"},
+                         {"role": "user", "content": "Quel temps fait"}, {"role": "assistant", "content": "Il fait"}]
+    store.save(conv)
+    r = c.post("/api/voice/retract", json={"conversationId": conv["id"], "text": "Quel temps fait"}).json()
+    assert r["messages"] == 2 and [m["content"] for m in store.get(conv["id"])["messages"]] == ["Avant", "ok"]

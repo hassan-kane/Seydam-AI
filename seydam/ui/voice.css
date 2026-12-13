@@ -1,0 +1,77 @@
+/* Seydam AI — mode conversation vocale, apprentissage des langues, réglages Voix (voir voice.js). Les bases (.voice-mode, .orb) sont dans style.css. */
+.voice-mode { gap: 14px; overflow: auto; }
+.voice-mode .vm-top { flex-wrap: wrap; padding: 0 16px; }
+.vm-select { font: inherit; font-size: 12.5px; padding: 4px 8px; border-radius: var(--r-full); border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.vm-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: var(--r-full);
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.vm-chip:hover { background: var(--elev); }
+.vm-chip svg.i { width: 14px; height: 14px; }
+.voice-mode.learning .vm-chip { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+
+.vm-main { display: flex; gap: 24px; align-items: center; justify-content: center; width: 100%; max-width: 1100px; padding: 56px 16px 40px; }
+.vm-center { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.vm-said .partial { opacity: .7; }
+.vm-lat { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.vm-lat.slow { color: var(--danger); }
+.vm-type { display: flex; gap: 6px; width: min(520px, 100%); padding: 4px 4px 4px 14px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--panel); }
+.vm-type input { flex: 1; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; outline: none; min-width: 0; }
+.vm-type:focus-within { border-color: var(--accent); }
+
+/* états : écoute (anneau qui suit la voix), transcription (rotation discrète) */
+.voice-mode.hearing .orb i:nth-child(3) { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent), 0 18px 50px color-mix(in srgb, var(--accent) 45%, transparent); }
+.voice-mode.transcribing .orb i:nth-child(2) { animation: ripple 1s ease-out infinite; }
+.voice-mode.thinking .vm-state::after, .voice-mode.transcribing .vm-state::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: vm-dots 1.2s steps(4) infinite; }
+@keyframes vm-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+
+/* panneau d'apprentissage : corrections écrites à côté du fil oral */
+.vm-side { width: 300px; flex: none; align-self: stretch; max-height: 70vh; overflow: auto; text-align: left; display: flex; flex-direction: column; gap: 8px;
+  padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--panel); box-shadow: var(--shadow-sm); }
+.vm-side[hidden] { display: none; }
+.vm-side-h { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; }
+.vm-side .count, .vm-card .count { font-size: 11px; padding: 1px 7px; border-radius: var(--r-full); background: var(--elev); color: var(--muted); font-weight: 600; }
+.vm-list { display: flex; flex-direction: column; gap: 6px; }
+.vm-corr { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 13.5px; padding: 7px 9px; border-radius: 8px; background: var(--elev); }
+.vm-corr s { color: var(--danger); text-decoration-thickness: 1.5px; }
+.vm-corr b { color: var(--ink); }
+.vm-corr small { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.vm-word { display: inline-flex; gap: 6px; align-items: baseline; font-size: 13px; padding: 5px 9px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); }
+.vm-word b { color: var(--accent-text); }
+.vm-list .vm-word { display: flex; }
+.vm-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.vm-trans { font-size: 13px; color: var(--ink-2, var(--ink)); font-style: italic; margin: 0; }
+.vm-speed, .vt-speed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.vm-speed input, .vt-speed input { flex: 1; accent-color: var(--accent); }
+.vm-side-a { display: flex; gap: 8px; margin-top: auto; padding-top: 8px; }
+.vm-side-a .btn { flex: 1; justify-content: center; }
+
+/* fiche (réglage d'une séance, récapitulatif) */
+.vm-sheet { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(4px); }
+.vm-sheet[hidden] { display: none; }
+.vm-card { width: min(460px, 100%); max-height: 85vh; overflow: auto; text-align: left; display: flex; flex-direction: column; gap: 10px; padding: 20px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow-lg, var(--shadow-sm)); }
+.vm-card h3 { margin: 0; font-family: var(--font-display); }
+.vm-card h4 { margin: 8px 0 0; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.vm-card label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.vm-card select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.vm-card .warn { font-size: 12.5px; color: var(--danger); margin: 0; }
+.vm-card-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+
+/* notes sous une réponse du mode apprentissage */
+.learn-notes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.learn-notes .vm-corr { flex-basis: 100%; }
+
+/* Réglages → Voix */
+.vt-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.vt-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.vt-row .grow { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.vt-row small { color: var(--muted); font-size: 12px; }
+.vt-lang { width: 80px; font-weight: 600; font-size: 13px; }
+.vt-sessions { display: flex; flex-direction: column; gap: 6px; }
+.vt-session { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.vt-session summary { display: flex; gap: 12px; align-items: baseline; cursor: pointer; font-size: 13.5px; flex-wrap: wrap; }
+.vt-session summary .sub { margin: 0; }
+
+@media (max-width: 820px) {
+  .vm-main { flex-direction: column; padding-top: 80px; }
+  .vm-side { width: 100%; max-height: none; }
+}

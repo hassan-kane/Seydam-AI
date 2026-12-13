@@ -165,6 +165,8 @@ from . import atelier_web  # noqa: E402
 app.include_router(atelier_web.router)  # Atelier guidé / libre : mode par dossier, commandes « / », complétion « @ »
 from . import design_web  # noqa: E402
 app.include_router(design_web.router)  # espace Design du Studio (toile, IA, design ↔ code)
+from . import voice_web  # noqa: E402
+app.include_router(voice_web.router)  # mode vocal : voix neuronales, tours de parole, apprentissage des langues
 
 
 @app.get("/")
@@ -295,7 +297,8 @@ def status():
         "choice": __import__("seydam.autopick", fromlist=["x"]).public(st),
         "kits": st["kits"], "kitPreset": st["kitPreset"], "capabilities": st["kits"], "capabilityPreset": st["kitPreset"], "goal": st["goal"],
         "knowledgePackages": len(__import__("seydam.knowledge", fromlist=["x"]).enabled_packages()),
-        "voice": {"installed": st["voice"].get("installed", False), "autoRead": st["voice"].get("autoRead", False), "lang": st["voice"].get("lang") or "fr"},
+        "voice": {"installed": st["voice"].get("installed", False), "autoRead": st["voice"].get("autoRead", False), "lang": st["voice"].get("lang") or "fr",
+                  **voice_web.status_extra()},
         "web": st.get("web", {}), "embedder": embedder.installed(),
         "learn": learn.stats(store.count()), "docs": docs.counts(), "folders": st["docs"]["folders"],
         "jobs": [j for j in JOBS.values() if j["status"] == "running" or time.time() - j["started"] < 30],
@@ -331,7 +334,8 @@ def _route_kw(st: dict) -> dict:
     """Mesures et choix par rôle transmis au routeur."""
     from . import autopick
     return {"speeds": {k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
-            "load_s": {k: p.get("loadS") for k, p in st["plans"].items()}, "preferred": autopick.preferred(st)}
+            "load_s": {k: p.get("loadS") for k, p in st["plans"].items()}, "preferred": autopick.preferred(st),
+            "voice": voice_web.session_open()}  # conversation vocale ouverte : aucun rechargement de modèle
 
 
 def _prewarm_role(meta: dict | None) -> None:
@@ -716,7 +720,7 @@ async def set_settings(req: Request):
         st["voice"]["autoRead"] = bool(b["autoRead"])
     if "autoModel" in b:
         st["autoModel"] = bool(b["autoModel"])
-    if b.get("voiceLang") in ("fr", "en", "es", "de", "it", "ar", "auto"):
+    if b.get("voiceLang") in ("fr", "en", "es", "de", "it", "pt", "ar", "auto"):
         st["voice"]["lang"] = b["voiceLang"]
     config.save(st)
     return {"ok": True}
@@ -836,7 +840,8 @@ async def chat(req: Request):
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
-        switch_to, why = router.choose(last.get("content", ""), has_img, st["models"], (RT.info["model"] or {}).get("id"), want=studio_role, **_route_kw(st))
+        switch_to, why = router.choose(last.get("content", ""), has_img, st["models"], (RT.info["model"] or {}).get("id"), want=studio_role,
+                                       **{**_route_kw(st), "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
         switch_to, why = None, ""
     # Compétence : « @nom » dans le message, sinon choix automatique si une compétence est clairement pertinente
@@ -1027,7 +1032,7 @@ def voice_install():
 async def voice_transcribe(req: Request):
     wav = await req.body()
     lang = req.query_params.get("lang")
-    lang = lang if lang in ("fr", "en", "es", "de", "it", "ar", "auto") else None
+    lang = lang if lang in ("fr", "en", "es", "de", "it", "pt", "ar", "auto") else None
     try:
         return {"text": await asyncio.to_thread(voice.transcribe, wav, lang)}
     except (RuntimeError, httpx.HTTPError) as e:
@@ -1075,6 +1080,8 @@ async def _run_scheduled(task: dict) -> dict:
     elif st.get("autoModel", True):
         want = router.choose(task["prompt"], False, st["models"], cur, **_route_kw(st))[0] or cur
     note = None
+    if want != cur and voice_web.session_open():  # conversation vocale en cours : aucun rechargement
+        want, note = cur, "modèle actuel conservé (conversation vocale en cours)"
     if want != cur:
         heavy = ((st["plans"].get(want) or {}).get("loadS") or 99) > router.quick_load_s(_route_kw(st)["load_s"])
         if heavy and time.time() - ACTIVE["last"] < 600:  # l'utilisateur est actif : pas de long changement de modèle
@@ -1232,6 +1239,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     from . import autopick
     threading.Thread(target=RT.launch, args=(autopick.startup_model(st),), daemon=True).start()
+    voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     if st["docs"]["folders"] or P.library.exists():
         from . import knowledge
         threading.Thread(target=docs.reindex, args=(knowledge.index_folders(st["docs"]["folders"]),), daemon=True).start()

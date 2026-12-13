@@ -430,10 +430,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     vision = bool(runtime.get("vision"))
     max_tokens = int(settings.get("maxTokens") or 4096)
     custom = settings.get("system", "")
-    if settings.get("voice"):  # mode conversation : la réponse sera lue à voix haute
-        custom = (custom + "\n" if custom else "") + ("Conversation orale : la réponse sera lue à voix haute. Réponds en quelques phrases naturelles, "
-                  "sans tableau, sans liste à puces ni bloc de code (sauf demande explicite), sans émojis ; mentionne les sources simplement (« d'après tes notes… »).")
-        settings = {**settings, "thinking": False}
+    if settings.get("voice"):  # mode conversation : réponse orale courte, dans la langue du tour (ou mode « Apprendre une langue »)
+        from .kits import voicechat
+        custom, settings = voicechat.adapt(custom, settings)
+        if settings.get("learn"):  # partenaire de langue : ni outils ni recherche dans les documents, réponse immédiate
+            kits = dict.fromkeys(kits, False)
     if skill:
         custom = skillsmod.prompt(skill) + ("\n\n" + custom if custom else "")
     from . import modes

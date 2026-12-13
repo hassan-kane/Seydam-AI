@@ -67,11 +67,34 @@ Les capacités s'activent dans le panneau « Capacités et moteur » (Ctrl+Maj+K
 | Code | Exécution Python en bac à sable : dossier temporaire, réseau, sous-processus et écriture hors du dossier bloqués, limite de 60 s ; pandas, matplotlib et Excel disponibles |
 | Données | CSV analysés, graphiques (barres, courbes, secteurs, nuages de points) |
 | Vision | Images jointes, comprises par les modèles Qwen3-VL |
-| Voix | Dictée avec whisper.cpp local, lecture avec les voix installées sur le système, et **mode conversation** mains libres (bouton ondes) : tu parles, Seydam répond à voix haute puis réécoute ; Espace ou un toucher interrompt |
+| Voix | Dictée avec whisper.cpp local, lecture avec des **voix neuronales locales** (Piper, une par langue) ou, à défaut, les voix du système, et **mode conversation** mains libres (bouton ondes) — voir « Conversation vocale » |
 | Encyclopédie | Paquets Kiwix .zim hors ligne (voir « Connaissances ») : recherche, lecture et citation des articles |
 | Apprentissage | 👍 / 👎 / ✏️ : les réponses validées ou corrigées sont réutilisées pour les questions proches ; export au format DPO/SFT |
 
 Rien ne quitte ta machine, sauf les requêtes de recherche web quand cette capacité est activée.
+
+## Conversation vocale
+
+Le bouton ondes (ou Alt+V) ouvre une vraie conversation orale, entièrement locale :
+
+- **Écoute** : détecteur de parole adaptatif dans le navigateur (énergie sur la bande de la voix, bruit de fond suivi en continu) ; côté serveur, **Silero VAD** (MIT) vérifie qu'il y a bien de la voix et retire les silences avant **whisper.cpp**, qui détecte la langue de chaque tour. La transcription s'affiche en direct.
+- **Réponse** : consignes orales (phrases courtes, sans markdown ni listes) dans la langue parlée ; la lecture commence dès la première phrase, avec la voix de la langue de chaque phrase. On peut fixer la langue dans la conversation, et écrire pendant le mode vocal.
+- **Interruption** : parle (ou touche le cercle, ou Espace) pendant que Seydam répond : la lecture s'arrête et Seydam écoute.
+- **Aucun rechargement** : tant que le mode vocal est ouvert, le choix automatique garde le modèle chargé (seul un choix explicite dans le menu des modèles en change), whisper et les voix restent préchargés. Si le modèle charge encore, Seydam le dit (« un instant, je me prépare »). Les latences du dernier tour s'affichent (transcription, début de réponse, premier son).
+- **Apprendre une langue** : langue cible et niveau (A1 à C2). Seydam converse au niveau choisi, reformule les erreurs à l'oral et les note à l'écrit à côté (corrections, mots utiles, traduction sur demande), sans casser le fil. Débit de lecture réglable. En fin de séance, un récapitulatif (erreurs, mots) est enregistré ; « Réviser » relance une séance qui réemploie ces mots.
+
+Voix neuronales (Réglages → Voix, à la demande) : modèles **Piper** (dépôt rhasspy/piper-voices, MIT), ~63 Mo par langue, exécutés par **onnxruntime** (MIT) dans le processus de Seydam — aucun exécutable téléchargé, donc rien que Smart App Control puisse bloquer. Phonèmes : **espeak-ng** (GPL-3.0, bibliothèque chargée depuis le paquet espeakng-loader, MIT). Bibliothèques installées dans `~/.seydam-ai/engine/tts-py`, voix dans `~/.seydam-ai/models/voices`.
+
+| Langue | Voix | Licence du jeu de données |
+|---|---|---|
+| Français | fr_FR-siwis-medium | CC-BY 4.0 (mention : SIWIS) |
+| Anglais | en_US-ljspeech-medium | domaine public |
+| Espagnol | es_ES-davefx-medium | CC0 |
+| Allemand | de_DE-thorsten-medium | CC0 |
+| Italien | it_IT-paola-medium | CC0 |
+| Portugais | pt_BR-faber-medium | CC0 |
+
+Pourquoi Piper plutôt que Kokoro-82M (Apache-2.0, plus expressif) : Kokoro n'a pas d'allemand et son modèle unique est plus lourd sur processeur ; Piper synthétise une phrase en 40 à 100 ms, ce qui permet un premier son en moins d'une seconde et demie.
 
 ## Connaissances
 

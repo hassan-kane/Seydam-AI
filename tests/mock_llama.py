@@ -147,6 +147,18 @@ class H(BaseHTTPRequestHandler):
             else:
                 chunk(self.wfile, {"choices": [{"delta": {"content": "Fait : calc.py créé et vérifié."}}]})
                 chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and msgs[0]["role"] == "system" and "Conversation orale" in msgs[0]["content"]:
+            # mode vocal : réponse orale courte (et notes écrites en mode « Apprendre une langue »)
+            if "partenaire de conversation" in msgs[0]["content"]:
+                reply = ("Oh, you went to the park yesterday! That sounds nice. What did you do there?\n<note>\n"
+                         "ERREUR: I go to the park yesterday => I went to the park yesterday | passé : went\nMOT: park = parc\n</note>")
+            elif "English" in msgs[0]["content"].split("vient de parler en")[-1][:40]:
+                reply = "Sure! Here is a short spoken answer. I can switch languages whenever you want."
+            else:
+                reply = "D'accord, je t'écoute. Voici une réponse courte pour tester la voix. Et je peux changer de langue quand tu veux."
+            for i in range(0, len(reply), 8):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 8]}}]}); time.sleep(0.02)
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"prompt_n": 80, "prompt_per_second": 900.0, "predicted_n": 30, "predicted_per_second": 40.0}})
         else:
             had_tool = last["role"] == "tool"
             sys_has_docs = "Passages de la bibliothèque" in text

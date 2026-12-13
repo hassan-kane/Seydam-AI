@@ -1,6 +1,8 @@
-"""Kit Voix : dictée locale avec whisper.cpp (whisper-server). La lecture utilise les voix locales du système (navigateur)."""
+"""Kit Voix : dictée locale avec whisper.cpp (whisper-server). La lecture passe par les voix neuronales locales (kits/tts.py),
+sinon par les voix du système (navigateur)."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -15,7 +17,7 @@ import httpx
 from ..config import P, load, save
 from ..util import NO_WINDOW, download, find_file, get_json, spawn
 
-PORT = 8094
+PORT = int(os.environ.get("SEYDAM_WHISPER_PORT") or 8094)
 RELEASES = "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=6"
 _proc: subprocess.Popen | None = None
 _lock = threading.Lock()
@@ -77,7 +79,7 @@ def _start() -> bool:
             return False
         cores = (load().get("hardware") or {}).get("cpu", {}).get("physicalCores", 8)
         threads = str(max(4, min(16, cores * 2 // 3)))
-        lang = v.get("lang") or "fr"  # langue fixée : ~2× plus rapide que la détection automatique
+        lang = v.get("lang") or "fr"  # langue par défaut ; chaque requête peut la changer (« auto » : détection, mode conversation)
         P.logs.mkdir(parents=True, exist_ok=True)
         log = open(P.logs / "whisper.log", "w", encoding="utf-8", errors="replace")
         _proc = spawn([v["server"], "-m", v["model"], "--host", "127.0.0.1", "--port", str(PORT), "-t", threads, "-l", lang, "-nf"],
@@ -95,12 +97,51 @@ def _start() -> bool:
 
 def transcribe(wav: bytes, language: str | None = None) -> str:
     """Le navigateur envoie un WAV 16 kHz mono ; whisper-server renvoie le texte."""
+    return transcribe_turn(wav, language)["text"]
+
+
+# whisper renvoie le nom complet de la langue détectée (« french ») : on garde le code court
+WHISPER_LANGS = {"french": "fr", "english": "en", "spanish": "es", "german": "de", "italian": "it", "portuguese": "pt", "arabic": "ar",
+                 "dutch": "nl", "russian": "ru", "chinese": "zh", "japanese": "ja", "polish": "pl", "turkish": "tr", "catalan": "ca"}
+
+
+def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None = None) -> dict:
+    """Un tour de parole : {text, lang (détectée ou imposée), ms}. `language` : code, « auto » ou None (réglage)."""
     if not _start():
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
-    r = httpx.post(f"http://127.0.0.1:{PORT}/inference", files={"file": ("audio.wav", wav, "audio/wav")},
-                   data={"response_format": "json", "language": language or load()["voice"].get("lang") or "fr", "temperature": "0"}, timeout=120)
+    lang = language or load()["voice"].get("lang") or "fr"
+    data = {"response_format": "verbose_json", "language": lang, "temperature": "0"}
+    if prompt:  # quelques mots du contexte : aide whisper sur les noms propres et la langue
+        data["prompt"] = prompt[-200:]
+    t0 = time.perf_counter()
+    r = httpx.post(f"http://127.0.0.1:{PORT}/inference", files={"file": ("audio.wav", wav, "audio/wav")}, data=data, timeout=120)
     r.raise_for_status()
-    return (r.json().get("text") or "").strip()
+    j = r.json()
+    got = (j.get("detected_language") or j.get("language") or "").lower()
+    code = WHISPER_LANGS.get(got, got if len(got) == 2 else None)
+    return {"text": (j.get("text") or "").strip(), "lang": code if lang == "auto" else (code or lang),
+            "ms": round((time.perf_counter() - t0) * 1000)}
+
+
+def preload() -> bool:
+    """Démarre whisper-server et le fait tourner une fois sur un court silence : le premier vrai tour est rapide."""
+    if not _start():
+        return False
+    import io
+    import wave
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * 8000)
+    try:
+        httpx.post(f"http://127.0.0.1:{PORT}/inference", files={"file": ("w.wav", b.getvalue(), "audio/wav")},
+                   data={"response_format": "json", "language": "fr"}, timeout=60)
+    except httpx.HTTPError:
+        pass
+    return True
+
+
+def running() -> bool:
+    return bool(_proc and _proc.poll() is None)
 
 
 def stop() -> None:

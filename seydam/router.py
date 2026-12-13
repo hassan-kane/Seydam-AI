@@ -52,12 +52,17 @@ def quick_load_s(load_s: dict | None) -> float:
 
 
 def choose(text: str, has_image: bool, installed: list[dict], current_id: str | None, want: str | None = None,
-           speeds: dict | None = None, load_s: dict | None = None, preferred: dict | None = None) -> tuple[str | None, str]:
+           speeds: dict | None = None, load_s: dict | None = None, preferred: dict | None = None,
+           voice: bool = False) -> tuple[str | None, str]:
     """Renvoie (id du modèle à utiliser ou None pour garder l'actuel, raison). `want` impose un rôle (étape du Studio), sauf image jointe.
     `speeds` : {id: tokens/s mesurés} ; parmi les modèles qui ont le rôle, le plus rapide est préféré.
     `load_s` : {id: secondes de chargement mesurées} ; en discussion, un modèle lent à charger n'est pris que pour une image.
-    `preferred` : {rôle: {"id", "manual"}} choisi par autopick (ou imposé par l'utilisateur, manual=True)."""
+    `preferred` : {rôle: {"id", "manual"}} choisi par autopick (ou imposé par l'utilisateur, manual=True).
+    `voice` : conversation vocale en cours → jamais de changement (un rechargement couperait la conversation) ;
+    seul un choix explicite de l'utilisateur (menu des modèles) change alors de modèle."""
     speeds, load_s, preferred = speeds or {}, load_s or {}, preferred or {}
+    if voice and current_id:
+        return None, ""
     if len(installed) < 2:
         return None, ""
     studio = want is not None
@@ -86,6 +91,12 @@ def choose(text: str, has_image: bool, installed: list[dict], current_id: str | 
         return None, ""
     label = {"vision": "image jointe", "code": "question de code", "reasoning": "problème de raisonnement"}.get(want, want)
     return (pid or (fastest if speeds else cands[0])["id"]), label
+
+
+def voice_pick(loaded: list[str], speeds: dict | None = None) -> str | None:
+    """Modèle pour la conversation vocale : le plus rapide parmi ceux DÉJÀ chargés (jamais de chargement)."""
+    speeds = speeds or {}
+    return max(loaded, key=lambda m: speeds.get(m, 0), default=None)
 
 
 def reasoning_kwargs(model_id: str | None, thinking: bool) -> dict:

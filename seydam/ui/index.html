@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/ui/ide.css">
 <link rel="stylesheet" href="/ui/schedule.css">
 <link rel="stylesheet" href="/ui/savoirs.css">
+<link rel="stylesheet" href="/ui/voice.css">
 <link rel="stylesheet" href="/ui/atelier.css">
 <link rel="stylesheet" href="/ui/design.css">
 </head>
@@ -72,18 +73,7 @@
     <section class="chat is-empty" id="chat">
       <div class="messages" id="messages" data-i18n-skip></div>
       <button class="to-bottom" id="toBottom" title="Aller en bas" aria-label="Aller en bas" data-icon="arrow-down" hidden></button>
-      <div class="voice-mode" id="voiceMode" hidden>
-        <div class="vm-top"><span class="vm-badge">Mode conversation</span><span class="vm-model" id="vmModel" data-i18n-skip></span></div>
-        <button class="orb" id="orb" title="Toucher pour interrompre"><i></i><i></i><i></i></button>
-        <div class="vm-state" id="vmState">À l'écoute…</div>
-        <div class="vm-said" id="vmSaid" data-i18n-skip></div>
-        <div class="vm-reply" id="vmReply" data-i18n-skip></div>
-        <div class="vm-actions">
-          <button class="vm-btn" id="vmMute" title="Couper le micro" data-icon="mic"></button>
-          <button class="vm-btn end" id="vmEnd" title="Terminer la conversation" data-icon="x"></button>
-        </div>
-        <div class="vm-hint">Parle naturellement · une pause termine ta phrase · touche le cercle ou Espace pour interrompre · Échap pour quitter</div>
-      </div>
+      <div class="voice-mode" id="voiceMode" hidden data-i18n-skip></div>
       <div class="dropzone" id="dropzone"><div><span data-icon="upload"></span>Dépose tes fichiers ici<small>images, PDF, Word, Excel, PowerPoint, CSV, texte</small></div></div>
       <form class="composer" id="composer">
         <div class="box">
@@ -193,6 +183,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite" data-i18n-skip></div>
 <!-- scripts chargés dans l'ordre une fois la langue prête (voir i18n.js) -->
-<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js']);</script>
+<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js']);</script>
 </body>
 </html>

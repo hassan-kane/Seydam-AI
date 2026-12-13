@@ -505,6 +505,7 @@
     onChange(change) {
       clearTimeout(ST.refreshT);
       ST.refreshT = setTimeout(async () => {
+        if (!ST.cur) return;  // design autonome ouvert hors d'un projet : rien à rafraîchir
         await refresh(); loadTree(); window.IDE?.onExternalChange(change?.path);
         if (change && ST.file && change.path === ST.file.name && !ST.file.dirty) {
           try { const r = await api('/api/studio/file', { json: { path: P(), file: ST.file.name } }); ST.file.content = r.content; if (ST.editor) ST.editor.setDoc(r.content); } catch {}

@@ -21,4 +21,10 @@ $env:PYTHONPATH = $here
 if (-not (Test-Path "$venv\Scripts\python.exe")) { & ([scriptblock]::Create("$py -m venv `"$venv`"")) }
 & "$venv\Scripts\python.exe" -m pip install --upgrade --quiet pip
 & "$venv\Scripts\python.exe" -m pip install --quiet -r "$here\requirements.txt"
+# Commande « seydam » disponible dans tout terminal (seydam code, seydam serve…) : dossier ajouté au PATH de l'utilisateur
+$userPath = [Environment]::GetEnvironmentVariable('Path','User')
+if (-not (($userPath -split ';') -contains $here)) {
+  [Environment]::SetEnvironmentVariable('Path', ((@($userPath, $here) | Where-Object { $_ }) -join ';'), 'User')
+  Write-Host "Commande 'seydam' ajoutée au PATH (ouvre un nouveau terminal pour l'utiliser)."
+}
 & "$venv\Scripts\python.exe" -m seydam setup @args

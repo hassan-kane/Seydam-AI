@@ -1,0 +1,726 @@
+/* Seydam AI — voix : dictée (whisper.cpp local), lecture (voix neuronales locales Piper, repli : voix du système),
+   mode conversation mains libres et mode « Apprendre une langue ».
+
+   Chaîne d'un tour : micro → détecteur de parole (énergie adaptative sur la bande de la voix) → fin de parole →
+   /api/voice/turn (Silero VAD + whisper, langue détectée) → /api/chat (réponse orale courte dans la langue du tour) →
+   découpage en phrases au fil du flux → /api/voice/speak (une phrase = un WAV, voix de la langue de la phrase) → Web Audio.
+   Pendant la réponse, le micro reste ouvert : si l'utilisateur parle, la lecture s'arrête et Seydam écoute (interruption).
+   Accroches utilisées par app.js : VM, vmFeed, vmState, speak, startVoiceMode, stopVoiceMode, encodeWav, Voice.* */
+
+const VOICE_LANGS = { fr: 'Français', en: 'English', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português', ar: 'العربية' };
+const LEARN_LANGS = ['en', 'es', 'de', 'it', 'pt', 'fr'];
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const VPREF = Object.assign({ lang: 'auto', speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2' },
+  (() => { try { return JSON.parse(localStorage.getItem('seydam.voice') || '{}'); } catch { return {}; } })());
+const saveVPref = () => localStorage.setItem('seydam.voice', JSON.stringify(VPREF));
+const LANG_NAME = { fr: nt('français'), en: nt('anglais'), es: nt('espagnol'), de: nt('allemand'), it: nt('italien'), pt: nt('portugais'), ar: nt('arabe') };
+const sec = (ms) => (ms == null ? '—' : I18N.number(Math.round(ms / 100) / 10) + ' s');
+
+// ── Langue d'une phrase (mots courants + lettres propres) : choisit la voix qui a le bon accent ──
+const LANG_WORDS = {
+  fr: "le la les des est et une un que qui pour pas vous je tu du au avec ce cette dans sur mais très tout être fait comme ont sont nous il elle c'est j'ai bonjour salut merci oui non comment aujourd'hui pourquoi",
+  en: "the and is are you to of in that it for what with this have be your do did we can was how about would like my me there they will i'm it's hello hi thanks yes today why",
+  es: 'el los las es y una que por para con como pero muy usted yo está qué hay tiene también del soy estoy hola gracias hoy sí bien cómo',
+  de: 'der die das und ist nicht ich du ein eine mit zu auf für sie wir auch sehr haben bin bist hallo danke heute ja gut wie',
+  it: 'il gli è una che per non con sono questo della anche come più molto io sei ciao grazie oggi bene buongiorno',
+  pt: 'o os as é e um uma que não com para você eu está muito também isso tem são obrigado olá obrigada hoje tudo',
+};
+const LANG_SETS = Object.fromEntries(Object.entries(LANG_WORDS).map(([k, v]) => [k, new Set(v.split(' '))]));
+function detectLang(t) {
+  const ar = (t.match(/[؀-ۿ]/g) || []).length;
+  if (ar > 3 && ar > t.length * 0.25) return 'ar';
+  const words = t.toLowerCase().match(/\p{L}+(?:'\p{L}+)?/gu) || [];
+  if (words.length < 2) return null;
+  const sc = Object.fromEntries(Object.keys(LANG_SETS).map((k) => [k, 0]));
+  for (const w of words) for (const k in LANG_SETS) if (LANG_SETS[k].has(w)) sc[k]++;
+  if (/[éèêàçùœ]/i.test(t)) sc.fr += 1.5;
+  if (/[ñ¿¡]/i.test(t)) sc.es += 2;
+  if (/[äöüß]/i.test(t)) sc.de += 2;
+  if (/[ãõ]|ção\b/i.test(t)) sc.pt += 2;
+  const [a, b] = Object.entries(sc).sort((x, y) => y[1] - x[1]);
+  return a[1] >= 1.5 && a[1] >= b[1] * 1.4 ? a[0] : null;
+}
+// Découpe un texte qui arrive en flux : phrases complètes + reste (même règle que tts.split_sentences côté serveur).
+const ABBR = /\b(M|Mme|Mlle|Dr|Pr|St|Mr|Mrs|Ms|etc|ex|cf|p|vs|Sr|Sra)\.$/i;
+function splitSentences(text, first = false) {
+  const out = []; let start = 0, m;
+  const re = /([.!?…;:]+)(?=\s)|\n+/g;
+  while ((m = re.exec(text))) {
+    const piece = text.slice(start, re.lastIndex);
+    if (m[1] === '.' && ABBR.test(piece.trimEnd())) continue;
+    if (piece.replace(/[\W_]+/gu, '').length >= 2) { out.push(piece.trim()); start = re.lastIndex; }
+    else if (!/\p{L}|\p{N}/u.test(piece)) start = re.lastIndex;
+  }
+  // première phrase longue sans point : on coupe à la dernière virgule pour parler plus tôt
+  if (first && !out.length) {
+    const rest = text.slice(start), c = rest.lastIndexOf(', ');
+    if (rest.length > 90 && c > 25) { out.push(rest.slice(0, c + 1).trim()); start += c + 1; }
+  }
+  return { sentences: out, rest: text.slice(start) };
+}
+const speechText = (s) => plain(s).replace(/<\/?[a-z][^>]*>?/gi, ' ').replace(/\s+/g, ' ').trim();
+
+// ── Voix du système (repli quand aucune voix neuronale ne convient) ──
+const missingVoice = new Set();
+function localVoices() { return speechSynthesis.getVoices().filter((v) => v.localService); }
+function pickVoice(lang) {
+  const vs = localVoices(), mine = vs.find((v) => v.name === S.gen.ttsVoice);
+  if (!lang) return mine || vs.find((v) => v.lang.toLowerCase().startsWith(I18N.lang)) || vs[0] || null;
+  const of = (v) => v.lang.toLowerCase().startsWith(lang);
+  if (mine && of(mine)) return mine;
+  const v = vs.find((x) => of(x) && /natural|neural/i.test(x.name)) || vs.find(of);
+  if (v) return v;
+  if (!missingVoice.has(lang) && LANG_NAME[lang]) {
+    missingVoice.add(lang);
+    toast(tr('Aucune voix {lang} installée : installe-la dans Réglages → Voix (voix neuronales).', { lang: tr(LANG_NAME[lang]) }), { ms: 7000 });
+  }
+  return mine || vs[0] || null;
+}
+function utter(text, lang) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = pickVoice(lang);
+  u.lang = u.voice?.lang || lang || I18N.lang;
+  u.rate = VPREF.speed;
+  return u;
+}
+
+// ── Lecteur : file de phrases, synthèse en avance d'une phrase, lecture Web Audio ──
+const Player = {
+  ctx: null, gain: null, queue: [], busy: false, cur: null, gen: 0, onstart: null, hold: false,
+  audio() {
+    if (!this.ctx) { this.ctx = new AudioContext(); this.gain = this.ctx.createGain(); this.gain.connect(this.ctx.destination); }
+    if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx;
+  },
+  /** baisse la voix dès que l'utilisateur commence à parler (avant même de décider qu'il interrompt) */
+  duck(on) { if (this.gain) this.gain.gain.setTargetAtTime(on ? 0.15 : 1, this.ctx.currentTime, 0.015); },
+  hasNeural(lang) { const l = S.status?.voice?.tts || []; return l.length && (!lang || l.includes(lang)); },
+  enqueue(text, lang) {
+    const item = { text, lang, gen: this.gen, ctrl: new AbortController() };
+    item.ready = this.load(item);
+    this.queue.push(item); this.pump();
+  },
+  async load(item) {
+    if (this.hasNeural(item.lang)) {
+      try {
+        const r = await fetch('/api/voice/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: item.ctrl.signal,
+          body: JSON.stringify({ text: item.text, lang: item.lang, speed: VPREF.speed }) });
+        if (r.ok) { item.synthMs = +r.headers.get('X-Synth-Ms'); item.voice = r.headers.get('X-Voice'); return { buf: await this.audio().decodeAudioData(await r.arrayBuffer()) }; }
+      } catch (e) { if (e.name === 'AbortError') return null; }
+    }
+    return { system: true };
+  },
+  async pump() {
+    if (this.busy) return;
+    this.busy = true;
+    while (this.queue.length) {
+      const item = this.queue[0], res = await item.ready;
+      if (this.queue[0] !== item) continue;       // file vidée pendant le chargement
+      while (this.hold && item.gen === this.gen) await new Promise((r) => setTimeout(r, 15));   // réponse anticipée : attend la confirmation
+      if (this.queue[0] !== item) continue;
+      this.queue.shift();
+      if (!res || item.gen !== this.gen) continue;
+      this.onstart?.(item);
+      await (res.buf ? this.playBuf(res.buf) : this.playSystem(item.text, item.lang));
+    }
+    this.busy = false;
+  },
+  playBuf(buf) {
+    return new Promise((done) => {
+      const s = this.audio().createBufferSource(); s.buffer = buf; s.connect(this.gain);
+      const end = () => { this.cur = null; done(); };
+      s.onended = end; this.cur = { stop: () => { s.onended = null; try { s.stop(); } catch {} end(); } }; s.start();
+    });
+  },
+  playSystem(text, lang) {
+    return new Promise((done) => {
+      const u = utter(text, lang), end = () => { this.cur = null; done(); };
+      u.onend = u.onerror = end; this.cur = { stop: () => { speechSynthesis.cancel(); end(); } }; speechSynthesis.speak(u);
+    });
+  },
+  stop() { this.gen++; this.hold = false; this.queue.forEach((i) => i.ctrl.abort()); this.queue = []; this.cur?.stop(); this.duck(false); },
+};
+
+// Lecture à voix haute d'une réponse (bouton haut-parleur, lecture automatique)
+function speak(text, btn) {
+  if (Player.busy) { Player.stop(); return; }
+  const say = speechText(text); if (!say) return;
+  const { sentences, rest } = splitSentences(say + ' ');
+  const all = [...sentences, rest.trim()].filter(Boolean), whole = detectLang(say);
+  for (const s of all) Player.enqueue(s, detectLang(s) || whole || I18N.lang);
+  if (btn) { btn.classList.add('on'); const iv = setInterval(() => { if (!Player.busy) { btn.classList.remove('on'); clearInterval(iv); } }, 200); }
+}
+
+// ── Dictée (bouton micro) ──
+let rec = null;
+$('#micBtn').onclick = async () => {
+  if (!S.status?.voice?.installed) { toast(tr("Installe d'abord la dictée : Réglages → Voix.")); openSettings('voice'); return; }
+  if (rec) return stopRec();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    const ac = new AudioContext(), src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(4096, 1, 1), chunks = [];
+    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc); proc.connect(ac.destination);
+    rec = { stream, ac, proc, src, chunks };
+    $('#micBtn').classList.add('rec'); $('#micBtn').title = tr('Arrêter la dictée');
+  } catch (e) { toast(tr('Micro inaccessible : {error}', { error: e.message }), { error: true }); }
+};
+async function stopRec() {
+  const { stream, ac, proc, src, chunks } = rec; rec = null;
+  $('#micBtn').classList.remove('rec'); $('#micBtn').title = tr('Dicter');
+  src.disconnect(); proc.disconnect(); stream.getTracks().forEach((t) => t.stop());
+  const rate = ac.sampleRate; await ac.close();
+  const wav = encodeWav(chunks, rate); if (!wav) return;
+  const t = $('#input'); const ph = t.placeholder; t.placeholder = tr('Transcription…');
+  try {
+    const r = await api('/api/voice/transcribe', { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+    t.value = (t.value ? t.value + ' ' : '') + r.text; autosize(); t.focus();
+  } catch (e) { toast(e.message, { error: true }); }
+  t.placeholder = ph;
+}
+function encodeWav(chunks, rate) {
+  const len = chunks.reduce((s, c) => s + c.length, 0); if (len < rate * 0.3) return null;
+  const pcm = new Float32Array(len); let o = 0; for (const c of chunks) { pcm.set(c, o); o += c.length; }
+  const ratio = rate / 16000, out = new Int16Array(Math.floor(len / ratio));
+  for (let i = 0; i < out.length; i++) { // moyenne sur la fenêtre : évite le repliement en passant de 48 à 16 kHz
+    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio)); let s = 0;
+    for (let j = a; j < b && j < len; j++) s += pcm[j];
+    const v = Math.max(-1, Math.min(1, s / (b - a))); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const wav = new DataView(new ArrayBuffer(44 + out.length * 2));
+  const w = (p, s) => [...s].forEach((ch, i) => wav.setUint8(p + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); wav.setUint32(4, 36 + out.length * 2, true); w(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+  wav.setUint32(24, 16000, true); wav.setUint32(28, 32000, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); w(36, 'data'); wav.setUint32(40, out.length * 2, true);
+  out.forEach((v, i) => wav.setInt16(44 + i * 2, v, true));
+  return wav.buffer;
+}
+
+// ── Mode conversation vocale ─────────────────────────────────────────────────
+const VM = { on: false, phase: 'off', muted: false, mic: false, stream: null, ac: null, proc: null, src: null, frames: [], pre: [], speech: 0, silence: 0,
+  onset: 0, floor: 0.004, echo: 0.004, barge: 0, spoken: 0, turn: 0, turnLang: null, replyLang: null, lat: null, learn: null, notes: { errors: [], words: [], translations: [] },
+  utt: null, whisperMs: 0, beat: 0, log: [] };
+// onset : voix soutenue pour démarrer · pause : coupe un morceau · spec : réponse anticipée · endMin/endMax : fin de parole adaptative
+const VAD = { onset: 0.12, pause: 0.18, spec: 0.3, endMin: 0.4, endMax: 0.52, minSpeech: 0.25, maxUtter: 30, preroll: 0.35, barge: 0.1 };
+const PHASES = { listening: nt("À l'écoute…"), hearing: nt("Je t'écoute…"), transcribing: nt('Transcription…'), thinking: nt('Je réfléchis…'), speaking: nt('Seydam parle…'), typing: nt('Écris ton message, Seydam répond à voix haute.') };
+
+function tone(kind) {
+  if (!VPREF.sounds || !VM.on) return;
+  const ac = Player.audio(), t = ac.currentTime, g = ac.createGain(); g.connect(ac.destination);
+  const notes = { listen: [[660, 0], [880, 0.09]], got: [[520, 0]], error: [[300, 0], [240, 0.12]] }[kind] || [];
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09 * notes.length + 0.12);
+  for (const [f, d] of notes) { const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(g); o.start(t + d); o.stop(t + d + 0.12); }
+}
+
+function vmState(phase, label) {
+  VM.phase = phase;
+  const el = $('#voiceMode'); if (!el) return;
+  for (const p of ['thinking', 'speaking', 'hearing', 'transcribing']) el.classList.toggle(p, phase === p);
+  const L = phase === 'listening' && VM.muted ? nt('Micro coupé') : phase === 'listening' && !VM.mic ? PHASES.typing : PHASES[phase];
+  const s = $('#vmState'); if (s) s.textContent = label || (L ? tr(L) : '');
+}
+
+function vmRender() {
+  const el = $('#voiceMode');
+  el.setAttribute('data-i18n-skip', '');
+  const langOpts = [['auto', tr('Langue : automatique')], ...Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar').map(([k, n]) => [k, n])]
+    .map(([v, l]) => `<option value="${v}" ${VPREF.lang === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  el.innerHTML = `
+    <div class="vm-top">
+      <span class="vm-badge" id="vmBadge"></span><span class="vm-model" id="vmModel"></span>
+      <select class="vm-select" id="vmLang" title="${tr('Langue de la conversation')}" aria-label="${tr('Langue de la conversation')}">${langOpts}</select>
+      <button class="vm-chip" id="vmLearnBtn">${icon('grad')}<span>${tr('Apprendre une langue')}</span></button>
+    </div>
+    <div class="vm-main">
+      <div class="vm-center">
+        <button class="orb" id="orb" title="${tr('Toucher pour interrompre')}"><i></i><i></i><i></i></button>
+        <div class="vm-state" id="vmState" aria-live="polite"></div>
+        <div class="vm-said" id="vmSaid"></div>
+        <div class="vm-reply" id="vmReply"></div>
+        <div class="vm-install" id="vmInstall" hidden></div>
+        <div class="vm-lat" id="vmLat" title="${tr('Latences du dernier tour')}"></div>
+        <div class="vm-actions">
+          <button class="vm-btn" id="vmMute" title="${tr('Couper le micro')}">${icon('mic')}</button>
+          <button class="vm-btn end" id="vmEnd" title="${tr('Terminer la conversation')}">${icon('x')}</button>
+        </div>
+        <form class="vm-type" id="vmType"><input id="vmInput" autocomplete="off" placeholder="${tr('Écrire pendant la conversation…')}" aria-label="${tr('Écrire pendant la conversation…')}">
+          <button class="icon-btn" title="${tr('Envoyer')}">${icon('arrow-up')}</button></form>
+      </div>
+      <aside class="vm-side" id="vmSide" hidden></aside>
+    </div>
+    <div class="vm-sheet" id="vmSheet" hidden></div>
+    <div class="vm-hint">${tr('Parle naturellement · une pause termine ta phrase · parle ou touche le cercle pour interrompre · Échap pour quitter')}</div>`;
+  $('#vmEnd').onclick = stopVoiceMode;
+  $('#orb').onclick = () => { if (VM.phase === 'speaking' || VM.phase === 'thinking') vmInterrupt(); };
+  $('#vmMute').onclick = () => {
+    if (!VM.mic) return toast(tr('Micro indisponible : écris tes messages, Seydam répond à voix haute.'));
+    VM.muted = !VM.muted; VM.utt = null; VM.speech = 0;
+    $('#vmMute').classList.toggle('off', VM.muted); $('#vmMute').innerHTML = icon(VM.muted ? 'mic-off' : 'mic');
+    $('#voiceMode').classList.toggle('muted', VM.muted); if (VM.phase === 'listening' || VM.phase === 'hearing') vmState('listening');
+  };
+  $('#vmLang').onchange = (e) => { VPREF.lang = e.target.value; saveVPref(); };
+  $('#vmLearnBtn').onclick = () => (VM.learn ? vmLearnEnd() : vmLearnSetup());
+  $('#vmType').onsubmit = (e) => { e.preventDefault(); const t = $('#vmInput').value.trim(); if (!t) return; $('#vmInput').value = ''; vmInterrupt(); vmAsk(t, null); };
+  vmHeader(); vmSide();
+}
+function vmHeader() {
+  if (!$('#vmBadge')) return;
+  $('#vmBadge').textContent = VM.learn ? tr('Apprentissage · {lang} {level}', { lang: VOICE_LANGS[VM.learn.lang], level: VM.learn.level }) : tr('Mode conversation');
+  $('#vmModel').textContent = S.status?.model?.name || '';
+  $('#vmLearnBtn').querySelector('span').textContent = VM.learn ? tr('Terminer la séance') : tr('Apprendre une langue');
+  $('#vmLang').hidden = !!VM.learn;
+  $('#voiceMode').classList.toggle('learning', !!VM.learn);
+}
+
+async function startVoiceMode() {
+  if (VM.on) return;
+  if (S.status?.status === 'error') return toast(tr("Le modèle n'est pas encore prêt."), { error: true });
+  if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
+  Player.audio(); // créé pendant le clic : le navigateur autorise le son
+  Object.assign(VM, { on: true, muted: false, mic: false, utt: null, feed: false, pre: [], speech: 0, silence: 0, onset: 0, barge: 0, turnLang: null, replyLang: null, lat: null, log: [] });
+  vmRender();
+  $('#voiceMode').hidden = false; $('#voiceMode').classList.remove('muted');
+  const whisper = !!S.status?.voice?.installed;
+  if (whisper) {
+    try {
+      VM.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      VM.ac = new AudioContext(); vmMicGraph(VM.ac.createMediaStreamSource(VM.stream)); VM.mic = true;
+    } catch (e) { toast(tr('Micro inaccessible : {error}', { error: e.message }), { error: true }); }
+  } else toast(tr('Installe la dictée (Réglages → Voix) pour parler à Seydam ; en attendant, écris tes messages.'), { ms: 6000 });
+  if (!VM.mic) { $('#vmMute').classList.add('off'); $('#vmMute').innerHTML = icon('mic-off'); }
+  vmState('listening');
+  vmBeat(true);
+  if (!VM.mic) $('#vmInput').focus();
+}
+function vmMicGraph(src) {
+  // canal 0 : son brut (envoyé à whisper) ; canal 1 : bande de la voix (300–3400 Hz) pour la détection de parole
+  if (VM.proc) { VM.proc.onaudioprocess = null; try { VM.proc.disconnect(); VM.src?.disconnect(); } catch {} }   // un seul graphe à la fois
+  const ac = VM.ac; VM.src = src;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400;
+  const mg = ac.createChannelMerger(2); src.connect(mg, 0, 0); src.connect(hp); hp.connect(lp); lp.connect(mg, 0, 1);
+  VM.proc = ac.createScriptProcessor(1024, 2, 1);
+  VM.proc.onaudioprocess = (e) => vmAudio(e.inputBuffer.getChannelData(0), e.inputBuffer.getChannelData(1));
+  mg.connect(VM.proc); VM.proc.connect(ac.destination);
+}
+// Signe de vie : le serveur garde whisper et les voix chargés et ne change pas de modèle tant que la session est ouverte.
+async function vmBeat(first = false) {
+  if (!VM.on) return;
+  try {
+    const langs = [...new Set([VM.learn?.lang, VPREF.lang !== 'auto' ? VPREF.lang : null, I18N.lang, 'fr', 'en'].filter(Boolean))];
+    const r = await api('/api/voice/session', { json: { open: true, langs, uiLang: I18N.lang } });
+    if (first && r.modelStatus === 'loading') vmSay(tr('Un instant, je me prépare.'));
+    if (first) vmInstalls(r);
+  } catch {}
+  clearTimeout(VM.beat); VM.beat = setTimeout(vmBeat, 20000);
+}
+// Première ouverture : la reconnaissance rapide et la voix de la langue de l'interface s'installent d'office (message visible)
+function vmInstalls(r) {
+  const box = $('#vmInstall'); if (!box) return;
+  const jobs = (r.jobs || []).map((j) => j.id);
+  if (!jobs.length) { box.hidden = true; return; }
+  const label = { tts: nt('Installation de la voix neuronale…'), voiceconv: nt('Installation de la reconnaissance vocale rapide…') };
+  const draw = async () => {
+    if (!VM.on) return;
+    let st; try { st = await api('/api/status'); S.status = st; } catch { return setTimeout(draw, 1500); }
+    const run = (st.jobs || []).filter((j) => jobs.includes(j.id) && j.status === 'running');
+    box.hidden = !run.length;
+    box.innerHTML = run.map((j) => `<div>${esc(tr(label[j.kind] || j.label))} ${j.total ? Math.round(100 * j.done / j.total) + ' %' : ''}</div>`).join('');
+    if (run.length) setTimeout(draw, 1000);
+    else { const k = (r.jobs || []).map((j) => j.kind); if (k.includes('tts')) toast(tr('Voix prête : Seydam parle maintenant avec une voix naturelle.')); if (k.includes('voiceconv')) toast(tr('Reconnaissance vocale rapide prête.')); vmHeader(); }
+  };
+  draw();
+}
+function vmSay(text, lang = I18N.lang) { Player.enqueue(text, lang); }
+
+function stopVoiceMode() {
+  if (!VM.on) return;
+  if (VM.learn) return vmLearnEnd(true);
+  VM.on = false; clearTimeout(VM.beat);
+  Player.stop(); if (S.streaming) S.streaming.abort();
+  try { VM.src?.disconnect(); VM.proc?.disconnect(); } catch {}
+  VM.stream?.getTracks().forEach((t) => t.stop()); VM.ac?.close(); VM.stream = VM.ac = null;
+  api('/api/voice/session', { json: { open: false } }).catch(() => {});
+  $('#voiceMode').hidden = true; vmState('off');
+}
+
+const rms = (b) => { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Un énoncé en cours : l'audio est transcrit PENDANT que l'utilisateur parle, par morceaux coupés aux petites pauses (~1 s).
+// À la fin, il ne reste que le dernier morceau (souvent vide) : la réponse peut partir presque aussitôt.
+function vmNewUtterance(pre) {
+  return { frames: pre, cut: 0, voicedSinceCut: 0, text: '', lang: null, chain: Promise.resolve(), inflight: 0, interimAt: 0, interim: '',
+    spec: null, confirmed: false, endAt: 0 };
+}
+function vmFramesWav(U, from, to) { return encodeWav(U.frames.slice(from, to), VM.ac.sampleRate); }
+const vmAsrLang = (U) => (VPREF.lang !== 'auto' && !VM.learn ? VPREF.lang : U?.lang || 'auto');
+async function vmAsr(wav, U, chunk = true) {
+  const prompt = (U.text || VM.log.slice(-1).map((x) => x.text).join(' ')).slice(-160);
+  return api(`/api/voice/turn?lang=${vmAsrLang(U)}${chunk ? '&chunk=1' : ''}${prompt ? '&prompt=' + encodeURIComponent(prompt) : ''}`,
+    { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+}
+// Morceau terminé (pause) : transcrit dans l'ordre et ajouté au texte définitif de l'énoncé
+function vmCommit(U, upto) {
+  const from = U.cut; U.cut = upto; U.voicedSinceCut = 0;
+  const wav = vmFramesWav(U, from, upto); if (!wav) return U.chain;
+  U.inflight++;
+  U.chain = U.chain.then(async () => {
+    try {
+      const r = await vmAsr(wav, U);
+      if (r?.ms) VM.whisperMs = r.ms;
+      const t = (r?.text || '').trim();
+      if (t && !/^[[(].*[\])]$/.test(t)) { U.text = (U.text + ' ' + t).trim(); if (!U.lang && r.lang) U.lang = r.lang; }
+    } catch (e) { toast(e.message, { error: true }); }
+    U.inflight--; vmShowSaid(U);
+  });
+  return U.chain;
+}
+// Aperçu du morceau en cours (affiché, jamais gardé) quand whisper est libre
+async function vmInterim(U) {
+  const now = performance.now();
+  if (U.inflight || U.interimBusy || now - U.interimAt < 900 || U.frames.length - U.cut < 20) return;
+  U.interimBusy = true; U.interimAt = now;
+  try { const r = await vmAsr(vmFramesWav(U, U.cut, U.frames.length), U); if (VM.utt === U && !U.spec) { U.interim = (r?.text || '').trim(); vmShowSaid(U); } } catch {}
+  U.interimBusy = false;
+}
+function vmShowSaid(U) {
+  if (VM.utt !== U) return;
+  const t = (U.text + ' ' + (U.interim || '')).trim();
+  $('#vmSaid').innerHTML = t ? `<span class="${U.spec || U.confirmed ? '' : 'partial'}">« ${esc(t)}${U.confirmed ? '' : ' …'} »</span>` : '';
+}
+
+function vmAudio(raw, band) {
+  if (!VM.on || !VM.ac) return;
+  const e = rms(band), dt = raw.length / VM.ac.sampleRate, frame = new Float32Array(raw);
+  const listening = VM.phase === 'listening' || VM.phase === 'hearing';
+  $('#orb')?.style.setProperty('--lvl', !VM.muted && (listening || VM.phase === 'speaking') ? Math.min(1, e * 18) : 0);
+  if (VM.muted) return;
+  VM.pre.push(frame); while (VM.pre.length * dt > VAD.preroll) VM.pre.shift();   // garde le début du mot
+  const start = Math.max(0.006, VM.floor * 3.2), keep = Math.max(0.004, VM.floor * 2);
+  if (!listening) {
+    // Seydam parle ou réfléchit : la voix baisse dès le premier mot de l'utilisateur et se coupe en ~0,1 s
+    if (!VPREF.barge) return;
+    const thr = Math.max(0.02, VM.echo * 3.5, start * 2);
+    if (e > thr) {
+      VM.barge += dt; Player.duck(true);
+      if (VM.barge >= VAD.barge) { const pre = VM.pre.slice(); vmInterrupt(); VM.utt = vmNewUtterance(pre); Object.assign(VM, { speech: VM.barge, silence: 0 }); vmState('hearing'); }
+    } else { if (VM.barge) Player.duck(false); VM.barge = 0; VM.echo = VM.echo * 0.97 + e * 0.03; }
+    return;
+  }
+  if (VM.phase === 'listening') {
+    if (e > start) { VM.onset += dt; if (VM.onset >= VAD.onset) { VM.utt = vmNewUtterance(VM.pre.slice()); Object.assign(VM, { speech: VM.onset, silence: 0 }); vmState('hearing'); } }
+    else { VM.onset = 0; VM.floor = e < VM.floor ? VM.floor * 0.9 + e * 0.1 : VM.floor * 0.995 + e * 0.005; }   // bruit de fond : suit vite vers le bas, lentement vers le haut
+    return;
+  }
+  const U = VM.utt; if (!U) return;
+  U.frames.push(frame);
+  if (e > keep) {
+    if (VM.silence > 0 && U.spec && !U.confirmed && e > start) { vmCancelSpec(U); }   // il reprend la parole : la réponse anticipée est annulée
+    VM.silence = 0; VM.speech += dt; U.voicedSinceCut += dt;
+  } else VM.silence += dt;
+  if (VM.speech > VAD.maxUtter) VM.silence = 9;
+  const silentFrames = Math.round(VM.silence / dt);
+  // petite pause après ~0,8 s de voix : le morceau part à whisper pendant que l'utilisateur continue
+  if (VM.silence >= VAD.pause && U.voicedSinceCut >= 0.8) vmCommit(U, U.frames.length);
+  else if (U.voicedSinceCut >= 5) vmCommit(U, U.frames.length);       // longue phrase sans pause
+  else if (!VM.silence) vmInterim(U);
+  // fin de parole : silence adaptatif (court après une phrase brève, plus patient après une longue)
+  const endSil = VM.speech < 1.2 ? VAD.endMin : VM.speech > 4 ? VAD.endMax : (VAD.endMin + VAD.endMax) / 2;
+  if (VM.silence >= VAD.spec && !U.spec && !U.specWait) {
+    if (VM.speech < VAD.minSpeech) { VM.utt = null; vmState('listening'); return; }
+    U.endAt = performance.now() - VM.silence * 1000;  // fin réelle de la voix : point de départ des latences
+    vmSpeculate(U, silentFrames);
+  }
+  if (VM.silence >= endSil && U.spec && !U.confirmed) vmConfirm(U);
+}
+// Dès ~300 ms de silence : derniers mots transcrits, la réponse commence (sans être lue tant que la fin n'est pas confirmée)
+async function vmSpeculate(U) {
+  U.specWait = true; tone('got');
+  if (U.frames.length > U.cut) vmCommit(U, U.frames.length);
+  await U.chain;
+  U.specWait = false;
+  if (!VM.on || VM.utt !== U || VM.silence < VAD.spec) return;  // il a repris la parole entre-temps
+  const text = U.text.trim();
+  if (!text || text.replace(/[^\p{L}\p{N}]/gu, '').length < 2) { VM.utt = null; $('#vmSaid').textContent = ''; vmState('listening'); return; }
+  U.spec = { text, at: performance.now() };
+  U.interim = '';
+  vmShowSaid(U);
+  const lat = { end: U.endAt, tr: performance.now() - U.endAt, asr: VM.whisperMs };
+  Player.hold = !U.confirmed;
+  const endSil = VM.speech < 1.2 ? VAD.endMin : VM.speech > 4 ? VAD.endMax : (VAD.endMin + VAD.endMax) / 2;
+  if (VM.silence >= endSil) { U.confirmed = true; Player.hold = false; }
+  vmAsk(text, U.lang, lat, U);
+}
+function vmConfirm(U) {
+  U.confirmed = true; Player.hold = false; vmShowSaid(U);
+  if (VM.phase === 'hearing') vmState('thinking');
+}
+function vmCancelSpec(U) {
+  const spec = U.spec; U.spec = null; VM.turn++;
+  Player.stop();
+  const ctrl = S.streaming; if (ctrl) ctrl.abort();
+  VM.spoken = 1e9;
+  // l'échange anticipé est retiré de la conversation (serveur et affichage) une fois le flux fermé
+  vmIdle(true).then(async () => {
+    await sleep(250);
+    if (S.conv?.id) await api('/api/voice/retract', { json: { conversationId: S.conv.id, text: spec.text } }).catch(() => {});
+    const ms = S.conv?.messages || [];
+    while (ms.length && ms.at(-1).role === 'assistant') ms.pop();
+    if (ms.length && ms.at(-1).role === 'user' && (ms.at(-1).content || '').trim() === spec.text) ms.pop();
+    renderMessages(false);
+  });
+  vmState('hearing');
+}
+
+// Un tour : la question part au modèle ; la réponse est lue au fil de l'eau ; puis Seydam se remet à l'écoute.
+async function vmAsk(text, lang, lat = null, U = null) {
+  const id = VM.turn = VM.turn + 1;
+  if (VPREF.lang !== 'auto' && !VM.learn) VM.turnLang = VPREF.lang;
+  else VM.turnLang = lang || detectLang(text) || VM.turnLang || (VM.learn ? VM.learn.lang : I18N.lang);
+  VM.replyLang = VM.learn ? VM.learn.lang : VM.turnLang;
+  VM.lat = lat || { end: performance.now(), tr: 0 };
+  VM.spoken = 0;
+  if (!U) { $('#vmSaid').textContent = '« ' + text + ' »'; VM.utt = null; vmState('thinking'); }
+  $('#vmReply').textContent = '';
+  if (S.status?.status !== 'ready') vmSay(tr('Un instant, je me prépare.'));
+  if (S.streaming) { S.streaming.abort(); await vmIdle(true); }
+  if (id !== VM.turn) return;
+  $('#input').value = text;
+  await send();
+  if (id !== VM.turn) return;                     // annulée (reprise de parole) ou interrompue
+  if (U) { while (VM.on && id === VM.turn && !U.confirmed) await sleep(40); if (id !== VM.turn) return; }
+  VM.log.push({ who: 'me', text });
+  await vmIdle();
+  if (VM.on && id === VM.turn && (!VM.utt || VM.utt === U)) { VM.utt = null; vmState('listening'); tone('listen'); }
+}
+function vmIdle(streamOnly = false) {
+  return new Promise((res) => { const iv = setInterval(() => { if (!VM.on || (!S.streaming && (streamOnly || !Player.busy))) { clearInterval(iv); res(); } }, 80); });
+}
+Player.onstart = (item) => {
+  if (!VM.on || item.gen !== Player.gen) return;
+  if (VM.lat && VM.lat.sound == null) { VM.lat.sound = performance.now() - VM.lat.end; vmShowLat(); }
+  if (VM.phase !== 'hearing' && VM.phase !== 'transcribing') vmState('speaking');
+};
+function vmShowLat() {
+  const L = VM.lat; if (!L || !$('#vmLat')) return;
+  $('#vmLat').textContent = tr('Transcription {a} · début de réponse {b} · premier son {c}', { a: sec(L.tr), b: sec(L.reply), c: sec(L.sound) });
+  $('#vmLat').classList.toggle('slow', (L.sound || 0) > 1500);
+}
+
+// Lit la réponse au fil de l'eau, phrase par phrase, dès les premiers mots ; la voix suit la langue de chaque phrase.
+function vmFeed(m, final = false) {
+  if (!VM.on) return;
+  const answer = splitThink(m.content).answer;
+  if (VM.learn) vmNotes(m.content, final);
+  if (answer && VM.lat && VM.lat.reply == null) { VM.lat.reply = performance.now() - VM.lat.end; vmShowLat(); }
+  $('#vmReply').textContent = speechText(answer).slice(-600);
+  let rest = answer.slice(VM.spoken);
+  if (!final) {
+    const fence = rest.indexOf('```'); if (fence >= 0 && rest.indexOf('```', fence + 3) < 0) rest = rest.slice(0, fence); // bloc de code pas encore fermé
+    const lt = rest.lastIndexOf('<'); if (lt >= 0 && rest.indexOf('>', lt) < 0) rest = rest.slice(0, lt);               // balise en cours d'arrivée
+  }
+  let { sentences, rest: tail } = splitSentences(rest, VM.spoken === 0);
+  if (final && tail.trim()) sentences = [...sentences, tail.trim()];
+  const used = final ? rest.length : rest.length - tail.length;
+  VM.spoken += Math.max(0, used);
+  for (const s of sentences) {
+    const say = speechText(s); if (!say) continue;
+    const lang = (VPREF.lang !== 'auto' && !VM.learn) ? VPREF.lang : detectLang(say) || VM.replyLang || I18N.lang;
+    Player.enqueue(say, lang);
+  }
+  if (final && answer) VM.log.push({ who: 'seydam', text: speechText(answer) });
+}
+function vmInterrupt() {
+  if (!VM.on) return;
+  VM.turn++;
+  Player.stop(); VM.barge = 0;   // la voix se coupe tout de suite
+  if (S.streaming) S.streaming.abort();
+  VM.spoken = 1e9; // ignore la suite de la réponse interrompue
+  if (VM.phase !== 'hearing') { VM.utt = null; vmState('listening'); }
+}
+document.addEventListener('keydown', (e) => {
+  if (!VM.on || e.target.id === 'vmInput' || e.target.closest?.('.vm-sheet')) return;
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); stopVoiceMode(); }
+  else if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); vmInterrupt(); }
+}, true);
+$('#talkBtn').onclick = startVoiceMode;
+
+// ── Apprendre une langue ─────────────────────────────────────────────────────
+async function vmLearnSetup() {
+  const sh = $('#vmSheet');
+  let review = null;
+  const draw = () => {
+    sh.innerHTML = `<div class="vm-card"><h3>${tr('Apprendre une langue')}</h3>
+      <p class="sub">${tr('Seydam converse avec toi dans la langue choisie, à ton niveau, et note les corrections à côté sans couper la conversation.')}</p>
+      <label>${tr('Langue à pratiquer')}<select id="lnLang">${LEARN_LANGS.filter((l) => l !== I18N.lang).map((l) => `<option value="${l}" ${VPREF.learnLang === l ? 'selected' : ''}>${VOICE_LANGS[l]}</option>`).join('')}</select></label>
+      <label>${tr('Niveau')}<select id="lnLevel">${LEVELS.map((l) => `<option ${VPREF.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>${tr('Débit de lecture')} <b id="lnSpeedV">${I18N.number(VPREF.speed)}×</b><input type="range" id="lnSpeed" min="0.6" max="1.3" step="0.05" value="${VPREF.speed}"></label>
+      ${(S.status?.voice?.tts || []).includes(VPREF.learnLang) ? '' : `<p class="warn">${tr('Aucune voix neuronale pour cette langue : la voix du système sera utilisée. Installe-la dans Réglages → Voix.')}</p>`}
+      <div class="vm-card-actions"><button class="btn" id="lnCancel">${tr('Annuler')}</button>
+        <button class="btn" id="lnReview" ${review?.words?.length || review?.errors?.length ? '' : 'disabled'}>${tr('Réviser les mots vus ({n})', { n: review?.words?.length || 0 })}</button>
+        <button class="btn primary" id="lnGo">${tr('Commencer')}</button></div></div>`;
+    $('#lnLang').onchange = async (e) => { VPREF.learnLang = e.target.value; saveVPref(); review = await api('/api/voice/learn/review?lang=' + VPREF.learnLang).catch(() => null); draw(); };
+    $('#lnLevel').onchange = (e) => { VPREF.level = e.target.value; saveVPref(); };
+    $('#lnSpeed').oninput = (e) => { VPREF.speed = +e.target.value; saveVPref(); $('#lnSpeedV').textContent = I18N.number(VPREF.speed) + '×'; };
+    $('#lnCancel').onclick = () => { sh.hidden = true; };
+    $('#lnGo').onclick = () => vmLearnStart(null);
+    $('#lnReview').onclick = () => vmLearnStart(review?.prompt);
+  };
+  sh.hidden = false; draw();
+  review = await api('/api/voice/learn/review?lang=' + VPREF.learnLang).catch(() => null); if (!sh.hidden) draw();
+}
+function vmLearnStart(review) {
+  $('#vmSheet').hidden = true;
+  vmInterrupt();
+  // nouvelle conversation dédiée : le récapitulatif porte sur cette séance seulement
+  S.conv = null; renderMessages(); loadConvs?.();
+  VM.learn = { lang: VPREF.learnLang, level: VPREF.level, native: I18N.lang, review, started: Date.now() / 1000 };
+  VM.notes = { errors: [], words: [], translations: [] };
+  vmHeader(); vmSide(); vmBeat();
+  const hello = { en: 'Hi! Shall we chat a little? How are you today?', es: '¡Hola! ¿Charlamos un poco? ¿Qué tal estás hoy?', de: 'Hallo! Wollen wir ein bisschen plaudern? Wie geht es dir heute?',
+    it: 'Ciao! Facciamo due chiacchiere? Come stai oggi?', pt: 'Olá! Vamos conversar um pouco? Como você está hoje?', fr: 'Bonjour ! On discute un peu ? Comment vas-tu aujourd\'hui ?' }[VM.learn.lang];
+  if (hello) { VM.replyLang = VM.learn.lang; $('#vmReply').textContent = hello; vmSay(hello, VM.learn.lang); }
+}
+function parseNotes(content, complete = true) {
+  const n = { errors: [], words: [], translations: [] };
+  for (const [whole, block] of (content || '').matchAll(/<note>([\s\S]*?)(?:<\/note>|$)/gi)) {
+    const lines = block.split('\n');
+    if (!complete && !/<\/note>$/i.test(whole)) lines.pop(); // ligne encore en cours d'écriture
+    for (let line of lines) {
+      line = line.trim().replace(/^[-•*]\s*/, '');
+      const m = line.match(/^(ERREUR|ERROR|MOT|WORD|TRAD|TRANSLATION)\s*:\s*(.+)$/i); if (!m) continue;
+      const k = m[1].toUpperCase(), body = m[2].trim();
+      if (k === 'ERREUR' || k === 'ERROR') { const [said, r = ''] = body.split('=>'); const [fix, why = ''] = r.split('|'); if (fix.trim()) n.errors.push({ said: said.trim(), fix: fix.trim(), why: why.trim() }); }
+      else if (k === 'MOT' || k === 'WORD') { const [w, meaning = ''] = body.split('='); if (w.trim()) n.words.push({ word: w.trim(), meaning: meaning.trim() }); }
+      else n.translations.push(body);
+    }
+  }
+  return n;
+}
+function vmNotes(content, final = true) {
+  const n = parseNotes(content, final);
+  const add = (list, items, key) => { for (const x of items) { const i = list.findIndex((y) => y[key].toLowerCase() === x[key].toLowerCase()); if (i < 0) list.push(x); else list[i] = x; } };
+  add(VM.notes.errors, n.errors, 'said'); add(VM.notes.words, n.words, 'word');
+  if (n.translations.length) VM.notes.lastTranslation = n.translations.at(-1);
+  vmSide();
+}
+function vmSide() {
+  const side = $('#vmSide'); if (!side) return;
+  side.hidden = !VM.learn; if (!VM.learn) return;
+  const N = VM.notes;
+  side.innerHTML = `<div class="vm-side-h"><b>${tr('Corrections')}</b><span class="count">${N.errors.length}</span></div>
+    <div class="vm-list">${N.errors.slice().reverse().map((e) => `<div class="vm-corr"><s>${esc(e.said)}</s><span>→ <b>${esc(e.fix)}</b></span>${e.why ? `<small>${esc(e.why)}</small>` : ''}</div>`).join('') || `<p class="sub">${tr('Les corrections apparaissent ici, sans interrompre la conversation.')}</p>`}</div>
+    <div class="vm-side-h"><b>${tr('Mots appris')}</b><span class="count">${N.words.length}</span></div>
+    <div class="vm-list">${N.words.slice().reverse().map((w) => `<div class="vm-word"><b>${esc(w.word)}</b><span>${esc(w.meaning)}</span></div>`).join('') || `<p class="sub">—</p>`}</div>
+    ${N.lastTranslation ? `<div class="vm-side-h"><b>${tr('Traduction')}</b></div><p class="vm-trans">${esc(N.lastTranslation)}</p>` : ''}
+    <label class="vm-speed">${tr('Débit de lecture')} <input type="range" id="vmSpeed" min="0.6" max="1.3" step="0.05" value="${VPREF.speed}"></label>
+    <div class="vm-side-a"><button class="btn" id="vmTranslate">${icon('globe')}${tr('Traduire')}</button><button class="btn primary" id="vmFinish">${tr('Terminer la séance')}</button></div>`;
+  $('#vmSpeed').oninput = (e) => { VPREF.speed = +e.target.value; saveVPref(); };
+  $('#vmTranslate').onclick = () => { vmInterrupt(); vmAsk(tr('Traduis ta dernière réponse en {lang}, s\'il te plaît.', { lang: tr(LANG_NAME[I18N.lang] || 'français') }), I18N.lang); };
+  $('#vmFinish').onclick = () => vmLearnEnd();
+}
+async function vmLearnEnd(close = false) {
+  const L = VM.learn; if (!L) return;
+  vmInterrupt();
+  let r = null;
+  try { r = await api('/api/voice/learn/recap', { json: { conversationId: S.conv?.id, lang: L.lang, level: L.level, started: L.started } }); } catch (e) { toast(e.message, { error: true }); }
+  VM.learn = null; vmHeader(); vmSide();
+  const sh = $('#vmSheet'); sh.hidden = false;
+  sh.innerHTML = `<div class="vm-card recap"><h3>${tr('Récapitulatif de la séance')}</h3>
+    <p class="sub">${tr('{lang} · niveau {level} · {n} échanges', { lang: VOICE_LANGS[L.lang], level: L.level, n: r?.turns ?? 0 })}${r?.turns ? ' · ' + tr('enregistré pour la révision') : ''}</p>
+    ${recapHTML(r)}
+    <div class="vm-card-actions"><button class="btn" id="rcClose">${close ? tr('Fermer') : tr('Continuer en conversation libre')}</button></div></div>`;
+  $('#rcClose').onclick = () => { sh.hidden = true; if (close) stopVoiceMode(); };
+}
+function recapHTML(r) {
+  const er = r?.errors || [], wd = r?.words || [];
+  return `<h4>${tr('Erreurs corrigées')} <span class="count">${er.length}</span></h4>
+    ${er.map((e) => `<div class="vm-corr"><s>${esc(e.said)}</s><span>→ <b>${esc(e.fix)}</b></span>${e.why ? `<small>${esc(e.why)}</small>` : ''}</div>`).join('') || `<p class="sub">${tr('Aucune erreur relevée.')}</p>`}
+    <h4>${tr('Mots appris')} <span class="count">${wd.length}</span></h4>
+    <div class="vm-words">${wd.map((w) => `<span class="vm-word"><b>${esc(w.word)}</b> ${esc(w.meaning)}</span>`).join('') || `<p class="sub">—</p>`}</div>`;
+}
+
+// ── Réglages → Voix ──────────────────────────────────────────────────────────
+async function renderVoiceSettings(B, s) {
+  const vs = localVoices();
+  let st = null, sessions = [];
+  try { [st, sessions] = await Promise.all([api('/api/voice/tts'), api('/api/voice/learn/sessions')]); } catch {}
+  if (currentTab !== 'voice') return;
+  const inst = st?.installed || [];
+  B.innerHTML = `<h3>${tr('Dictée')}</h3><p class="sub">${tr('Reconnaissance vocale locale avec whisper.cpp : ta voix ne quitte pas ta machine.')}</p>
+    <div class="row"><div class="grow"><b>${s.voice?.installed ? tr('Installée') : tr('Non installée')}</b><small>${s.voice?.installed ? tr('Micro : dicter un message. Bouton ondes : mode conversation mains libres.') : tr('Télécharge whisper.cpp (~10 Mo) et un modèle de reconnaissance (~200 à 600 Mo selon ton processeur).')}</small>${jobBar(jobFor('voice'))}</div>
+      ${s.voice?.installed ? '' : `<button class="btn primary" id="instVoice">${tr('Installer')}</button>`}</div>
+    <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Langue de la dictée')}</label><select id="voiceLang" style="flex:1">
+      ${[...Object.entries(VOICE_LANGS), ['auto', tr('Détection automatique (plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <p class="sub">${tr('En mode conversation, la langue de chaque tour est détectée automatiquement (tu peux aussi la fixer dans la conversation).')}</p>
+    <h3 style="margin-top:18px">${tr('Voix neuronales')}</h3>
+    <p class="sub">${tr('Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.')}</p>
+    ${jobBar(jobFor('tts'))}
+    <div class="vt-list">${(st?.voices || []).map((v) => `<div class="vt-row"><span class="vt-lang">${VOICE_LANGS[v.lang] || v.lang}</span><span class="grow"><b>${esc(v.name)}</b><small>${esc(v.license)}</small></span>
+      ${v.installed ? `<button class="btn" data-tts-test="${v.lang}">${icon('volume')}${tr('Tester')}</button><button class="icon-btn" data-tts-del="${v.lang}" title="${tr('Supprimer')}">${icon('trash')}</button>`
+        : `<button class="btn" data-tts-inst="${v.lang}">${tr('Installer')}</button>`}</div>`).join('') || `<p class="sub">${tr('Moteur de voix indisponible.')}</p>`}</div>
+    ${inst.length ? '' : `<button class="btn primary" id="ttsInstAll">${tr('Installer les voix français, anglais, espagnol et allemand')}</button>`}
+    <h3 style="margin-top:18px">${tr('Lecture')}</h3>
+    <label class="vt-speed">${tr('Débit de lecture')} <b id="vtSpeedV">${I18N.number(VPREF.speed)}×</b><input type="range" id="vtSpeed" min="0.6" max="1.4" step="0.05" value="${VPREF.speed}"></label>
+    <label class="switch-row"><span class="switch"><input type="checkbox" id="vtBarge" ${VPREF.barge ? 'checked' : ''}><i></i></span> ${tr('Interrompre Seydam en parlant (avec un casque, c\'est encore plus fiable)')}</label>
+    <label class="switch-row"><span class="switch"><input type="checkbox" id="vtSounds" ${VPREF.sounds ? 'checked' : ''}><i></i></span> ${tr('Petits sons d\'écoute')}</label>
+    <label class="switch-row"><span class="switch"><input type="checkbox" id="autoRead2" ${s.voice?.autoRead ? 'checked' : ''}><i></i></span> ${tr('Lire automatiquement chaque réponse')}</label>
+    <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Voix du système (repli)')}</label><select id="ttsVoice" style="flex:1">${vs.map((v) => `<option ${v.name === S.gen.ttsVoice ? 'selected' : ''}>${esc(v.name)}</option>`).join('') || `<option>${tr('Aucune voix locale trouvée')}</option>`}</select></div>
+    <h3 style="margin-top:18px">${tr('Apprendre une langue')}</h3>
+    <p class="sub">${tr('Dans le mode conversation, « Apprendre une langue » : Seydam converse à ton niveau, corrige tes erreurs à l\'écrit et enregistre un récapitulatif à la fin de chaque séance.')}</p>
+    <div class="vt-sessions">${sessions.slice(0, 12).map((x) => `<details class="vt-session"><summary><b>${VOICE_LANGS[x.lang] || x.lang} ${esc(x.level)}</b><span>${new Date(x.ts * 1000).toLocaleString(I18N.lang)}</span><span class="sub">${tr('{e} erreurs · {w} mots', { e: x.errors.length, w: x.words.length })}</span></summary>${recapHTML(x)}
+      <div class="vm-card-actions"><button class="icon-btn" data-ln-del="${x.id}" title="${tr('Supprimer')}">${icon('trash')}</button></div></details>`).join('') || `<p class="sub">${tr('Aucune séance pour le moment.')}</p>`}</div>`;
+  B.onclick = async (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'instVoice') { await api('/api/voice/install', { json: {} }); toast(tr('Installation de la dictée…')); refreshStatus(); setTimeout(renderTab, 500); }
+    if (t.id === 'ttsInstAll' || t.dataset.ttsInst) {
+      await api('/api/voice/tts/install', { json: { langs: t.dataset.ttsInst ? [t.dataset.ttsInst] : ['fr', 'en', 'es', 'de'] } }).catch((er) => toast(er.message, { error: true }));
+      toast(tr('Installation des voix…')); refreshStatus(); setTimeout(renderTab, 500);
+    }
+    if (t.dataset.ttsTest) {
+      const hello = { fr: 'Bonjour, je suis Seydam. Je parle avec une voix calculée sur ton ordinateur.', en: 'Hello, I am Seydam. This voice runs entirely on your computer.',
+        es: 'Hola, soy Seydam. Esta voz funciona en tu ordenador.', de: 'Hallo, ich bin Seydam. Diese Stimme läuft auf deinem Computer.',
+        it: 'Ciao, sono Seydam. Questa voce funziona sul tuo computer.', pt: 'Olá, eu sou o Seydam. Esta voz funciona no seu computador.' }[t.dataset.ttsTest];
+      Player.stop(); Player.enqueue(hello, t.dataset.ttsTest);
+    }
+    if (t.dataset.ttsDel) { await api('/api/voice/tts/' + t.dataset.ttsDel, { method: 'DELETE' }); refreshStatus(); renderTab(); }
+    if (t.dataset.lnDel) { await api('/api/voice/learn/sessions/' + t.dataset.lnDel, { method: 'DELETE' }); renderTab(); }
+  };
+  $('#ttsVoice').onchange = (e) => { S.gen.ttsVoice = e.target.value; saveGen(); };
+  $('#voiceLang').onchange = (e) => api('/api/settings', { method: 'PUT', json: { voiceLang: e.target.value } }).then(refreshStatus).then(() => toast(tr('Langue de dictée enregistrée')));
+  $('#autoRead2').onchange = (e) => api('/api/settings', { method: 'PUT', json: { autoRead: e.target.checked } }).then(refreshStatus);
+  $('#vtSpeed').oninput = (e) => { VPREF.speed = +e.target.value; saveVPref(); $('#vtSpeedV').textContent = I18N.number(VPREF.speed) + '×'; };
+  $('#vtBarge').onchange = (e) => { VPREF.barge = e.target.checked; saveVPref(); };
+  $('#vtSounds').onchange = (e) => { VPREF.sounds = e.target.checked; saveVPref(); };
+}
+speechSynthesis.onvoiceschanged = () => { if (currentTab === 'voice' && !$('#settings').hidden) renderTab(); };
+window.addEventListener('seydam:lang', () => { if (VM.on) { const keep = { said: $('#vmSaid')?.textContent, reply: $('#vmReply')?.textContent }; vmRender(); vmState(VM.phase); $('#vmSaid').textContent = keep.said || ''; $('#vmReply').textContent = keep.reply || ''; } });
+
+// ── Accroches pour app.js ────────────────────────────────────────────────────
+window.Voice = {
+  /** réglages ajoutés à /api/chat pendant le mode conversation */
+  chatSettings: () => ({ voiceLang: VM.learn ? VM.learn.lang : VM.turnLang, voiceLangFixed: VPREF.lang !== 'auto' && !VM.learn, maxTokens: 700,
+    ...(VM.learn ? { learn: { lang: VM.learn.lang, level: VM.learn.level, native: VM.learn.native, review: VM.learn.review || undefined } } : {}) }),
+  /** retire les notes d'apprentissage du texte affiché ou lu */
+  stripNotes: (s) => (s || '').replace(/<note>[\s\S]*?(<\/note>|$)/gi, ''),
+  /** notes d'apprentissage d'un message, affichées sous la réponse */
+  notesHTML(content) {
+    if (!/<note>/i.test(content || '')) return '';
+    const n = parseNotes(content);
+    if (!n.errors.length && !n.words.length && !n.translations.length) return '';
+    return `<div class="learn-notes">${n.errors.map((e) => `<div class="vm-corr"><s>${esc(e.said)}</s><span>→ <b>${esc(e.fix)}</b></span>${e.why ? `<small>${esc(e.why)}</small>` : ''}</div>`).join('')}
+      ${n.words.map((w) => `<span class="vm-word"><b>${esc(w.word)}</b> ${esc(w.meaning)}</span>`).join('')}${n.translations.map((x) => `<p class="vm-trans">${esc(x)}</p>`).join('')}</div>`;
+  },
+  renderSettings: renderVoiceSettings,
+  /** essais sans micro : joue un WAV (ArrayBuffer) comme si l'utilisateur venait de parler */
+  async feedAudio(buf, { silence = 1.2 } = {}) {
+    if (!VM.on) await startVoiceMode();
+    if (!VM.ac) { VM.ac = new AudioContext(); VM.feed = true; }
+    const ab = await VM.ac.decodeAudioData(buf.slice(0));
+    const src = VM.ac.createBufferSource(); src.buffer = ab;
+    if (!VM.feed) throw new Error('feedAudio : micro actif');
+    vmMicGraph(src);
+    const t0 = performance.now(); src.start();
+    await sleep(ab.duration * 1000 + silence * 1000);   // le son passe en temps réel, puis un silence
+    return { lat: VM.lat, lang: VM.turnLang, text: VM.log.at(-1)?.text, ms: performance.now() - t0 };
+  },
+  splitSentences, detectLang, Player, VM,
+};

@@ -1,0 +1,417 @@
+/* Seydam Studio — de l'idée au logiciel fini (voir docs/studio-spec.md).
+   Utilise les fonctions globales de app.js : $, $$, api, toast, icon, esc, md, S, send, openConv, renderConvs, renderMessages. */
+(() => {
+  Object.assign(ICONS, {
+    play: '<path d="M7 4v16l13-8z"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    tablet: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/>',
+    gamepad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><rect x="2" y="6" width="20" height="12" rx="6"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    flag: '<path d="M4 22V4M4 4h13l-2 4 2 4H4"/>',
+    save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+    bug: '<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M3 13h5M16 13h5M4 7l4 2M20 7l-4 2M4 19l4-2M20 19l-4-2M9 4l1.5 2M15 4l-1.5 2"/>',
+  });
+
+  const ST = { cur: null, profile: null, tab: 'preview', device: 'desktop', errors: [], file: null, editor: null, doc: 'SPEC.md', mock: null,
+    tree: [], out: null, poll: null, cmLoading: null, refreshT: 0 };
+  const TYPE_ICON = { web: 'globe', jeu: 'gamepad', mobile: 'phone', bureau: 'monitor', cli: 'terminal', api: 'database', donnees: 'chart', autre: 'sparkles' };
+  const TYPE_WORK = { web: 'page', jeu: 'game', mobile: 'app', bureau: 'app', cli: 'script', api: 'script', donnees: 'script', autre: 'page' };
+  const VERDICT = { ok: ['ok', nt('Recommandé ici')], slow: ['slow', nt('Possible, mais long')], no: ['no', nt('Déconseillé ici')], unknown: ['slow', nt('Non mesuré')] };
+  const STUDIO_TYPES = { web: nt('Site ou appli web'), jeu: nt('Jeu vidéo'), mobile: nt('Appli mobile'), bureau: nt('Logiciel de bureau'), cli: nt('Outil / script'), api: nt('API ou serveur'), donnees: nt('Données / analyse'), autre: nt('Autre') };
+  const HINT = {
+    idee: nt('Décris ton idée, ou corrige la reformulation de Seydam…'), cadrage: nt('Réponds à la question de Seydam…'),
+    specs: nt('Demande une correction du cahier des charges…'), maquettes: nt("Décris l'écran voulu, ou joins un croquis…"),
+    technique: nt("Une préférence de langage ou d'outil ?"), plan: nt("Demande d'ajuster le plan…"),
+    construction: nt('Demande la tâche suivante, ou décris un problème…'), livraison: nt('Que faut-il vérifier ou préparer ?'),
+  };
+  // suggestions seulement : n'importe quel langage ou framework peut être saisi
+  const LANG_SUGGEST = ['Python', 'JavaScript', 'TypeScript', 'HTML/CSS/JavaScript', 'Three.js', 'Phaser', 'Babylon.js', 'PixiJS', 'React', 'Vue', 'Svelte',
+    'Next.js', 'Angular', 'Node.js', 'Express', 'FastAPI', 'Django', 'Flask', 'Pygame', 'Godot (GDScript)', 'Godot (C#)', 'Unity (C#)', 'Unreal (C++)',
+    'Bevy (Rust)', 'Love2D (Lua)', 'Raylib (C)', 'C', 'C++', 'C#', '.NET / WPF', 'Avalonia', 'Java', 'Spring Boot', 'Kotlin', 'Jetpack Compose', 'Swift',
+    'SwiftUI', 'Flutter (Dart)', 'React Native', 'Expo', 'Electron', 'Tauri', 'Qt (C++)', 'PyQt / PySide', 'Tkinter', 'Go', 'Rust', 'Zig', 'PHP', 'Laravel',
+    'Ruby', 'Ruby on Rails', 'Elixir', 'Haskell', 'OCaml', 'Scala', 'R', 'Julia', 'MATLAB', 'SQL', 'Bash', 'PowerShell', 'Lua', 'Arduino (C++)',
+    'MicroPython', 'Solidity', 'WebAssembly'];
+
+  // ── utilitaires ──
+  const P = () => ST.cur?.path;
+  const call = (url, json = {}) => api(url, { json: { path: P(), ...json } });
+  const ago = (ts) => I18N.ago(ts);
+  const stepName = (id) => ST.cur?.steps.find((s) => s.id === id)?.name ? tr(ST.cur.steps.find((s) => s.id === id).name) : id;
+  function recent() { try { return JSON.parse(localStorage.getItem('seydam.projects') || '[]'); } catch { return []; } }
+  function remember(st) { localStorage.setItem('seydam.projects', JSON.stringify([{ path: st.path, name: st.meta.name, type: st.meta.type }, ...recent().filter((p) => p.path !== st.path)].slice(0, 6))); }
+  function policy() { return localStorage.getItem('seydam.studioPolicy.' + ST.cur?.meta.id) || 'edits'; }
+  function loadCM() {
+    if (window.CM) return Promise.resolve();
+    return ST.cmLoading ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/ui/codemirror.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
+  }
+
+  // ── entrée / sortie du mode ──
+  async function enter() {
+    $('#studio').hidden = false;
+    if (S.conv?.studio && S.conv.workspace?.path && S.conv.workspace.path !== P()) return openProject(S.conv.workspace.path, { keepConv: true });
+    if (ST.cur) { mountChat(); return; }
+    renderHome();
+    ST.profile = ST.profile || await api('/api/profile').catch(() => null);
+    if (!ST.cur) renderHome();
+  }
+  function leave() {
+    $('#studio').hidden = true;
+    const main = $('.main'); if ($('#chat').parentElement !== main) main.append($('#chat'));
+    stopPoll();
+    ST.cur = null; renderConvs();
+  }
+  function mountChat() { const slot = $('#stChat'); if (slot && $('#chat').parentElement !== slot) slot.append($('#chat')); placeholder(); }
+  const isFree = () => ST.cur?.meta?.mode === 'libre';  // « Libre » : on décrit et on itère, sans étapes imposées
+  function placeholder() { if (S.mode === 'studio' && ST.cur) $('#input').placeholder = isFree() ? tr('Décris ce que tu veux, ou ce qu\'il faut changer…') : tr(HINT[ST.cur.meta.step] || 'Écris à Seydam…'); }
+
+  // ── accueil : ta machine + nouveau projet ──
+  function machineHTML(p) {
+    if (!p) return `<div class="st-card"><p class="muted"><span class="spin"></span> ${tr('Analyse de ta machine…')}</p></div>`;
+    const m = p.machine;
+    const works = p.works.map((w) => `<li class="w-${(VERDICT[w.verdict] || VERDICT.unknown)[0]}"><i></i><span>${esc(tr(w.label))}</span><b>${esc(tr(w.time))}</b></li>`).join('');
+    const roles = Object.entries({ general: tr('Discussion'), reasoning: tr('Réflexion'), code: tr('Code'), vision: tr('Images') })
+      .map(([k, l]) => k === 'vision' && (!p.roles[k] || p.roles[k].fallback) ? `<span class="chip">${l} : <b>${tr('aucun modèle')}</b></span>`
+        : p.roles[k] ? `<span class="chip">${l} : <b>${esc(p.roles[k].name)}</b>${p.roles[k].fallback ? ` <small>(${tr('polyvalent')})</small>` : ''}</span>` : '').join('');
+    const tools = p.toolchains.map((t) => `<span class="tool ${t.available ? 'on' : ''}" title="${esc(t.version || tr('non installé'))}">${t.available ? icon('check') : ''}${esc(t.name)}</span>`).join('');
+    return `<section class="st-card st-machine">
+      <div class="st-card-h">${icon('cpu')}<div><h3>${tr('Ta machine')}</h3><small>${esc([m.gpu && `${m.gpu} · ${I18N.size(m.vram * 1e9)}`, tr('{size} de RAM', { size: I18N.size(m.ram * 1e9) }), tr('{size} libres', { size: I18N.size(m.disk * 1e9) })].filter(Boolean).join(' · '))}</small></div>
+        <span class="tier tier-${p.tier}">${esc(tr(p.tierName))}</span></div>
+      <p class="st-tier-txt">${esc(tr(p.tierText))}</p>
+      <div class="tier-bar">${p.tiers.map((t) => `<span class="${t.id === p.tier ? 'on' : ''}">${esc(tr(t.name))}</span>`).join('')}</div>
+      <h4>${tr('Ce que tu peux faire, et en combien de temps')}</h4><ul class="works">${works}</ul>
+      <h4>${tr('Modèles attribués')}</h4><div class="roles">${roles}</div>
+      <h4>${tr('Outils de développement')}</h4><div class="tools">${tools}</div>
+      <p class="fine">${tr('Durées estimées à partir des vitesses mesurées sur cette machine. Outils vérifiés dans le PATH uniquement.')}</p></section>`;
+  }
+  function renderHome() {
+    const p = ST.profile, rec = recent();
+    const verdictOf = (t) => { const w = p?.works.find((x) => x.id === TYPE_WORK[t]); return w ? VERDICT[w.verdict] || VERDICT.unknown : null; };
+    const TYPES = Object.fromEntries(Object.entries(STUDIO_TYPES).map(([k, v]) => [k, tr(v)]));
+    $('#studio').className = 'studio home';
+    $('#studio').innerHTML = `<div class="st-home">
+      <div class="st-hero"><div class="logo">${icon('code')}</div><div><h1>Studio</h1><p>${tr("De l'idée au logiciel fini, étape par étape : cadrage, cahier des charges, maquettes, technique, plan, construction et livraison. Le tout avec les modèles de ta machine.")}</p></div></div>
+      <div class="st-cols">
+        <section class="st-card st-new"><div class="st-card-h">${icon('sparkles')}<div><h3>${tr('Nouveau projet')}</h3><small id="npModeTxt">${tr('Rien ne sera codé avant que le cahier des charges soit validé.')}</small></div></div>
+          <div class="fld"><span>${tr('Façon de travailler')} <small>(${tr('modifiable ensuite')})</small></span><div class="np-modes" role="radiogroup">
+            <label class="np-mode"><input type="radio" name="npMode" value="projet" checked><span><b>${icon('flag')} ${tr('Projet')}</b><small>${tr('Étapes guidées : brief, cahier des charges, maquettes, plan, livrables.')}</small></span></label>
+            <label class="np-mode"><input type="radio" name="npMode" value="libre"><span><b>${icon('chat')} ${tr('Libre')}</b><small>${tr("Tu décris, Seydam construit tout de suite et vous itérez en discutant ; l'aperçu suit.")}</small></span></label></div></div>
+          <label class="fld"><span>${tr('Dossier du projet')}</span><div class="row2"><input id="npPath" placeholder="${esc(tr('ex. {path} (dossier vide de préférence)', { path: 'C:\\Users\\toi\\Projets\\mon-jeu' }))}"><button type="button" class="btn" id="npPick">${icon('folder')} ${tr('Choisir…')}</button></div></label>
+          <label class="fld"><span>${tr('Nom')}</span><input id="npName" placeholder="${tr('ex. Fruit Ninja des montagnes')}"></label>
+          <div class="fld"><span>${tr('Type de projet')}</span><div class="types">${Object.entries(TYPES).map(([k, l], i) => { const v = verdictOf(k);
+            return `<label class="type"><input type="radio" name="npType" value="${k}" ${i === 0 ? 'checked' : ''}><span>${icon(TYPE_ICON[k])}<b>${l}</b>${v ? `<small class="v-${v[0]}">${tr(v[1])}</small>` : ''}</span></label>`; }).join('')}</div></div>
+          <div class="fld two"><label><span>${tr('Ton niveau')}</span><select id="npLevel"><option value="debutant">${tr('Débutant — explique-moi tout')}</option><option value="confirme">${tr('Confirmé — va droit au but')}</option></select></label>
+            <label><span>${tr('Langage ou framework')} <small>(${tr('facultatif')})</small></span><input id="npLang" list="npLangList" placeholder="${tr('Laisse vide : Seydam te proposera les plus adaptés')}" autocomplete="off">
+              <datalist id="npLangList">${LANG_SUGGEST.map((v) => `<option value="${esc(v)}">`).join('')}</datalist></label></div>
+          <p class="fine">${tr("N'importe quel langage ou framework. Laissé vide, Seydam te proposera à l'étape Technique ceux qui conviennent au projet et à ta machine : tu acceptes ou tu imposes le tien.")}</p>
+          <label class="fld"><span>${tr('Ton idée')}</span><textarea id="npIdea" rows="4" placeholder="${tr('Décris librement ce que tu veux créer : à quoi ça sert, pour qui, ce qui compte le plus…')}"></textarea></label>
+          <div class="st-new-foot"><button type="button" class="btn primary big" id="npCreate">${icon('flag')} ${tr('Créer le projet et commencer')}</button></div>
+        </section>
+        <div class="st-side">${machineHTML(p)}
+          <section class="st-card"><div class="st-card-h">${icon('folder')}<div><h3>Projets</h3><small>Rouvrir un projet, ou faire entrer un dossier existant dans le Studio</small></div></div>
+            ${rec.map((r) => `<button type="button" class="recent-row" data-open="${esc(r.path)}">${icon(TYPE_ICON[r.type] || 'folder')}<span><b>${esc(r.name)}</b><small>${esc(r.path)}</small></span></button>`).join('') || '<p class="muted fine">Aucun projet pour l\'instant.</p>'}
+            <div class="row2"><input id="opPath" placeholder="Chemin d'un projet ou d'un dossier existant"><button type="button" class="btn" id="opGo">Ouvrir</button></div></section></div>
+      </div></div>`;
+  }
+  async function pickInto(input) {
+    toast(tr("Choisis le dossier dans la fenêtre qui vient de s'ouvrir…"), { ms: 4000 });
+    try { const r = await api('/api/workspace/pick', { json: { initial: input.value || null } }); if (r.path) input.value = r.path; } catch (e) { toast(e.message, { error: true }); }
+  }
+  async function create() {
+    const path = $('#npPath').value.trim(), idea = $('#npIdea').value.trim();
+    if (!path) return toast(tr('Choisis un dossier pour le projet.'), { error: true });
+    if (!idea) return toast(tr('Décris ton idée en quelques phrases.'), { error: true });
+    const btn = $('#npCreate'); btn.disabled = true;
+    try {
+      const mode = $('input[name=npMode]:checked')?.value || 'projet';
+      let st = await api('/api/studio/create', { json: { path, name: $('#npName').value.trim(), type: $('input[name=npType]:checked').value, level: $('#npLevel').value, idea, mode } });
+      if ($('#npLang').value.trim()) st = await api('/api/studio/meta', { json: { path: st.path, fields: { preferred: $('#npLang').value.trim() } } });
+      await openProject(st.path, { state: st, newConv: true });
+      kickoff(mode === 'libre' ? tr('Voici ce que je veux :') + `\n\n${idea}\n\n` + tr('Construis-en tout de suite une première version.') : tr('Voici mon idée :') + `\n\n${idea}`);
+    } catch (e) { toast(e.message, { error: true }); } finally { btn.disabled = false; }
+  }
+  async function openPath(path) {
+    try {
+      const st = await api('/api/studio/open', { json: { path } });
+      if (st.project === null) {  // dossier sans projet : on prépare la création
+        renderHome(); $('#npPath').value = st.path; $('#npName').value = st.name;
+        toast(st.empty ? tr('Dossier vide : décris ton idée pour créer le projet.') : tr('Ce dossier contient déjà des fichiers : Seydam les analysera avant toute modification.'), { ms: 6000 });
+        $('#npIdea').focus(); return;
+      }
+      await openProject(st.path, { state: st });
+    } catch (e) { toast(e.message, { error: true }); }
+  }
+
+  // ── projet ouvert ──
+  async function openProject(path, { state = null, keepConv = false, newConv = false } = {}) {
+    const st = state || await api('/api/studio/open', { json: { path } });
+    ST.cur = st; ST.errors = []; ST.file = null; ST.mock = null; ST.tab = st.preview ? 'preview' : 'docs';
+    remember(st);
+    $('#studio').className = 'studio project';
+    $('#studio').innerHTML = `<div class="st-top" id="stTop"></div><div class="st-body"><aside class="st-left" id="stLeft"></aside>
+      <div class="st-chat" id="stChat"></div><section class="st-panel"><nav class="st-tabs" id="stTabs"></nav><div class="st-pbody" id="stPanel"></div></section></div>`;
+    mountChat();
+    renderTop(); renderLeft(); renderPanel(); loadTree();
+    if (!keepConv) {
+      S.conv = null;
+      if (!newConv) {
+        const convs = await api('/api/conversations').catch(() => []);
+        const last = convs.filter((c) => c.studio === st.meta.id).sort((a, b) => b.updated - a.updated)[0];
+        if (last) { await openConv(last.id); mountChat(); }
+      }
+      renderMessages();
+    }
+    renderConvs(); placeholder();
+    if (st.running) pollOut();
+  }
+  async function refresh() {
+    if (!ST.cur) return;
+    try { ST.cur = await api('/api/studio/open', { json: { path: P() } }); } catch { return; }
+    if (isFree() && ST.cur.preview && ST.tab === 'docs') ST.tab = 'preview';  // mode libre : l'aperçu apparaît dès la première page
+    renderTop(); renderLeft(); if (ST.tab !== 'code') renderPanel(); placeholder();
+  }
+  function renderTop() {
+    const st = ST.cur, m = st.meta, cur = m.step;
+    const items = st.steps.map((s, i) => {
+      const cls = s.id === cur ? 'cur' : m.review?.includes(s.id) ? 'review' : m.done.includes(s.id) ? 'done' : 'todo';
+      const mark = cls === 'done' ? icon('check') : cls === 'review' ? '!' : i + 1;
+      return `<li class="${cls}"><button type="button" data-step="${s.id}" title="${esc(tr(s.goal))}${cls === 'done' || cls === 'review' ? ' — ' + tr('cliquer pour revenir à cette étape') : ''}"><i>${mark}</i><span>${esc(tr(s.name))}</span></button></li>`;
+    }).join('');
+    const finished = cur === 'livraison' && m.done.includes('livraison');
+    const free = isFree();
+    const modeSw = `<div class="st-mode" role="radiogroup" aria-label="${tr('Façon de travailler')}">${[['projet', nt('Projet'), nt('Étapes guidées : brief, cahier des charges, plan, livrables')], ['libre', nt('Libre'), nt('On décrit et on itère en discutant, sans étapes imposées')]]
+      .map(([k, l, d]) => `<button type="button" role="radio" aria-checked="${(m.mode || 'projet') === k}" class="${(m.mode || 'projet') === k ? 'on' : ''}" data-st-mode="${k}" title="${esc(tr(d))}">${tr(l)}</button>`).join('')}</div>`;
+    $('#stTop').innerHTML = `<button type="button" class="st-home-btn icon-btn" id="stHome" title="${tr('Tous les projets')}">${icon('folder')}</button>
+      <div class="st-proj"><b>${esc(m.name)}</b><small>${esc(tr(st.types[m.type] || m.type))} · ${esc(tr(st.levels[m.level] || ''))}${m.stack?.language ? ' · ' + esc(m.stack.language) : ''}</small></div>
+      ${modeSw}
+      ${free ? `<span class="st-free-note">${tr("Mode libre : décris, Seydam modifie, l'aperçu se met à jour au fil de l'eau.")}</span>` : `<ol class="st-steps">${items}</ol>`}
+      <div class="st-act">${st.estimate?.seconds ? `<span class="chip" title="${tr('Estimation sur ta machine, tâches restantes ({model})', { model: esc(st.estimate.model || '') })}">${icon('clock')} ${esc(st.estimate.text)}</span>` : ''}
+        ${free ? '' : finished ? `<span class="chip ok">${tr('Projet livré')}</span>` : `<button type="button" class="btn primary" id="stValidate" title="${tr('Valide l\'étape « {step} » et passe à la suivante', { step: esc(stepName(cur)) })}">${icon('check')} ${tr("Valider l'étape")}</button>`}</div>`;
+  }
+  function renderLeft() {
+    const st = ST.cur, tasks = st.tasks;
+    const pol = policy();
+    const taskHTML = tasks.length ? `<section class="st-sec"><h4>${tr('Tâches')} <small>${tasks.filter((t) => t.done).length}/${tasks.length}</small></h4>
+      <div class="tasks">${tasks.map((t) => `<div class="task ${t.done ? 'done' : ''} p-${t.priority.replace(' ', '-')}" title="${esc(t.criterion ? tr('Critère : {text}', { text: t.criterion }) : '')}">
+        <span class="tk">${t.done ? icon('check') : ''}</span><span class="tt"><b>${esc(t.id)}</b> ${esc(t.title)}</span>
+        ${!t.done && st.meta.step === 'construction' ? `<button type="button" class="icon-btn" data-task="${esc(t.id)}" title="${tr('Réaliser cette tâche')}">${icon('play')}</button>` : ''}</div>`).join('')}</div></section>` : '';
+    const files = ST.tree.filter((f) => !f.dir).slice(0, 400);
+    $('#stLeft').innerHTML = `${taskHTML}
+      <section class="st-sec"><h4>${tr('Fichiers')} <button type="button" class="icon-btn" id="stTreeRefresh" title="${tr('Actualiser')}">${icon('refresh')}</button></h4>
+        <div class="files">${files.map((f) => `<button type="button" class="file ${ST.file?.name === f.path ? 'on' : ''}" data-file="${esc(f.path)}" title="${esc(f.path)}">${icon('file')}<span>${esc(f.path)}</span></button>`).join('') || `<p class="muted fine">${tr("Aucun fichier pour l'instant.")}</p>`}</div></section>
+      <section class="st-sec"><h4>${tr('Points de restauration')}</h4>${st.git ? (st.checkpoints.map((c, i) => `<div class="cp"><span><b>${esc(c.message)}</b><small>${ago(c.ts)}</small></span>${i ? `<button type="button" class="btn ghost sm" data-restore="${esc(c.id)}">${tr('Revenir')}</button>` : `<small class="muted">${tr('actuel')}</small>`}</div>`).join('') || `<p class="muted fine">${tr('Créés à chaque étape validée et à chaque tâche terminée.')}</p>`)
+        : `<p class="muted fine">${tr('Installe Git pour avoir des points de restauration.')}</p>`}</section>
+      <section class="st-sec"><h4>${tr('Autorisations')}</h4><select id="stPolicy">
+        <option value="ask" ${pol === 'ask' ? 'selected' : ''}>${tr('Demander avant chaque modification')}</option>
+        <option value="edits" ${pol === 'edits' ? 'selected' : ''}>${tr('Modifications libres, commandes sur accord')}</option>
+        <option value="all" ${pol === 'all' ? 'selected' : ''}>${tr('Tout autoriser')}</option></select>
+        <p class="fine">${isFree() ? tr('Mode libre : Seydam peut modifier tous les fichiers du projet (sauvegardes et points de restauration conservés).') : tr('Avant la construction, Seydam ne peut écrire que les documents du projet.')}</p></section>`;
+  }
+
+  // ── panneau de droite ──
+  const TABS = [['preview', 'eye', nt('Aperçu')], ['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
+  function renderTabs() {
+    $('#stTabs').innerHTML = TABS.map(([k, ic, l]) => `<button type="button" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
+  }
+  function pvBarHTML() {
+    const st = ST.cur, mocks = st.mockups || [];
+    return `<div class="pv-bar"><div class="seg">${[['desktop', 'monitor'], ['tablet', 'tablet'], ['phone', 'phone']].map(([d, ic]) => `<button type="button" data-device="${d}" class="${ST.device === d ? 'on' : ''}" title="${d === 'desktop' ? tr('Ordinateur') : d === 'tablet' ? tr('Tablette') : tr('Téléphone')}">${icon(ic)}</button>`).join('')}</div>
+        ${mocks.length ? `<select id="pvMock"><option value="">${st.preview ? tr('Application') : tr('Choisir une maquette')}</option>${mocks.map((m) => `<option ${ST.mock === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : ''}
+        <span class="spacer"></span>
+        ${ST.errors.length ? `<button type="button" class="btn danger sm" id="pvFix" title="${esc(ST.errors.slice(-3).join('\n'))}">${icon('bug')} ${ST.errors.length} erreur${ST.errors.length > 1 ? 's' : ''} · Corriger</button>` : ''}
+        <button type="button" class="icon-btn" id="pvReload" title="Recharger">${icon('refresh')}</button>
+        <button type="button" class="icon-btn" id="pvOpen" title="Ouvrir dans un onglet">${icon('external')}</button></div>`;
+  }
+  function renderPanel() {
+    renderTabs();
+    const B = $('#stPanel'), st = ST.cur;
+    if (ST.tab !== 'code' && ST.editor) { ST.editor.destroy(); ST.editor = null; }
+    if (ST.tab !== 'code' && $('#stIde')) { window.IDE.unmount(); $('#studio').classList.remove('ide-wide'); }
+    if (ST.tab !== 'design' && window.Design?.mounted) Design.unmount();  // espace Design (design.js)
+    if (ST.tab === 'design' && window.Design) { if (Design.mounted && Design.root === P() && B.querySelector('#dz')) Design.update({ meta: st.meta }); else Design.mount(B, { path: P(), meta: st.meta, onWide: (on) => $('#studio').classList.toggle('design-wide', on) }); return; }
+    if (ST.tab === 'preview') {
+      const url = ST.mock ? null : st.preview;
+      B.innerHTML = `${pvBarHTML()}
+        <div class="pv-stage d-${ST.device}" id="pvStage">${url || ST.mock ? `<iframe id="pvFrame" title="${tr('Aperçu')}" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-popups"></iframe>`
+          : `<div class="pv-empty">${icon('eye')}<p>${st.meta.stack?.preview === 'run' ? tr("Ce projet s'ouvre dans sa propre fenêtre : utilise l'onglet <b>Sortie</b> → Lancer.") : tr("L'aperçu apparaît dès qu'il y a quelque chose à montrer : maquettes (étape 4) ou page du projet.")}</p></div>`}</div>`;
+      if (ST.mock) api('/api/studio/mockup', { json: { path: P(), file: ST.mock } }).then((r) => { const f = $('#pvFrame'); if (f) f.src = r.url; });
+      else if (url) $('#pvFrame').src = url;
+    } else if (ST.tab === 'code' && window.IDE) { // éditeur intégré (Monaco) : explorateur, recherche, Git, exécution
+      if (!($('#stIde') && IDE.mounted && IDE.root === P())) {
+        B.innerHTML = '<div class="st-ide" id="stIde"></div>';
+        IDE.mount($('#stIde'), { root: P(), ctx: 'studio', title: st.meta.name, onWide: (on) => $('#studio').classList.toggle('ide-wide', on) });
+      }
+    } else if (ST.tab === 'code') {
+      B.innerHTML = `<div class="ed-bar"><span class="ed-name">${ST.file ? `${icon('file')}<b>${esc(ST.file.name)}</b>${ST.file.dirty ? `<i class="dirty" title="${tr('Modifié, non enregistré')}"></i>` : ''}` : `<span class="muted">${tr('Choisis un fichier à gauche')}</span>`}</span>
+        <span class="spacer"></span>${ST.file ? `<button type="button" class="btn sm" id="edSave" ${ST.file.dirty ? '' : 'disabled'}>${icon('save')} ${tr('Enregistrer')} <kbd>${tr('Ctrl')} S</kbd></button>` : ''}</div><div class="ed-host" id="edHost"></div>`;
+      if (ST.file) mountEditor();
+    } else if (ST.tab === 'docs') {
+      const docs = Object.entries(st.docs).filter(([, v]) => v).map(([k]) => k);
+      if (!docs.includes(ST.doc)) ST.doc = docs[0];
+      B.innerHTML = `<div class="doc-bar">${docs.map((d) => `<button type="button" data-doc="${esc(d)}" class="${ST.doc === d ? 'on' : ''}">${esc(d)}</button>`).join('') || `<span class="muted">${tr('Les documents du projet (cahier des charges, technique, plan…) apparaîtront ici.')}</span>`}
+        <span class="spacer"></span>${ST.doc ? `<button type="button" class="btn ghost sm" data-edit="${esc(ST.doc)}">${icon('pencil')} ${tr('Modifier')}</button>` : ''}</div><div class="doc-body md" id="docBody"></div>`;
+      if (ST.doc) api('/api/studio/file', { json: { path: P(), file: ST.doc } }).then((r) => { const el = $('#docBody'); if (el) el.innerHTML = md(r.content); }).catch(() => {});
+    } else if (ST.tab === 'output') {
+      const o = ST.out || {}, run = st.meta.stack?.run || '';
+      B.innerHTML = `<div class="out-bar"><input id="outCmd" value="${esc(o.command || run)}" placeholder="${tr("Commande de lancement (choisie à l'étape Technique)")}">
+        ${o.running ? `<button type="button" class="btn sm" id="outStop">${icon('stop')} ${tr('Arrêter')}</button>` : `<button type="button" class="btn primary sm" id="outRun">${icon('play')} ${tr('Lancer')}</button>`}
+        ${o.code ? `<button type="button" class="btn danger sm" id="outFix">${icon('bug')} ${tr('Corriger')}</button>` : ''}</div>
+        <pre class="out" id="outPre">${esc((o.lines || []).join('\n')) || `<span class="muted">${tr("La sortie du programme s'affiche ici.")}</span>`}${o.running === false && o.code !== undefined && o.code !== null ? `\n<span class="${o.code ? 'bad' : 'good'}">— ${tr('terminé, code {code}', { code: o.code })}</span>` : ''}</pre>`;
+      const pre = $('#outPre'); pre.scrollTop = pre.scrollHeight;
+    }
+  }
+  async function openFile(name) {
+    if (window.IDE) { ST.tab = 'code'; renderPanel(); return IDE.openFile(name); }
+    if (ST.file?.dirty && !confirm(tr('{file} a des modifications non enregistrées. Les abandonner ?', { file: ST.file.name }))) return;
+    try {
+      const r = await api('/api/studio/file', { json: { path: P(), file: name } });
+      ST.file = { name: r.file, content: r.content, dirty: false }; ST.tab = 'code';
+      await loadCM(); renderPanel(); renderLeft();
+    } catch (e) { toast(e.message, { error: true }); }
+  }
+  function mountEditor() {
+    if (!window.CM) { loadCM().then(() => ST.tab === 'code' && renderPanel()); return; }
+    if (ST.editor) ST.editor.destroy();
+    ST.editor = CM.createEditor($('#edHost'), { doc: ST.file.content, name: ST.file.name,
+      onChange: (t) => { const was = ST.file.dirty; ST.file.dirty = t !== ST.file.content; if (was !== ST.file.dirty) { $('#edSave') && ($('#edSave').disabled = !ST.file.dirty); renderEdName(); } },
+      onSave: () => saveFile() });
+  }
+  function renderEdName() { const n = $('.ed-name'); if (n && ST.file) n.innerHTML = `${icon('file')}<b>${esc(ST.file.name)}</b>${ST.file.dirty ? `<i class="dirty" title="${tr('Modifié, non enregistré')}"></i>` : ''}`; }
+  async function saveFile() {
+    if (!ST.file || !ST.editor) return;
+    const text = ST.editor.getDoc();
+    try { await api('/api/studio/file', { json: { path: P(), file: ST.file.name, content: text } }); ST.file.content = text; ST.file.dirty = false; renderEdName(); $('#edSave') && ($('#edSave').disabled = true); toast(tr('Enregistré')); }
+    catch (e) { toast(e.message, { error: true }); }
+  }
+  async function loadTree() { try { ST.tree = (await call('/api/studio/tree')).files; } catch { ST.tree = []; } renderLeft(); }
+
+  // ── exécution ──
+  function stopPoll() { clearInterval(ST.poll); ST.poll = null; }
+  function pollOut() {
+    stopPoll();
+    const tick = async () => {
+      if (!ST.cur) return stopPoll();
+      try { ST.out = await call('/api/studio/output'); } catch { return; }
+      if (ST.tab === 'output') renderPanel(); else if ($('#stTabs')) renderTabs();
+      if (!ST.out.running) { stopPoll(); renderPanel(); }
+    };
+    tick(); ST.poll = setInterval(tick, 700);
+  }
+
+  // ── conversation guidée ──
+  function kickoff(text) { if (S.streaming) return; $('#input').value = text; send(); }
+  function fix(kind) {
+    const errs = kind === 'preview' ? ST.errors.slice(-8) : (ST.out?.lines || []).slice(-40);
+    if (!errs.length) return;
+    kickoff(kind === 'preview' ? tr("L'aperçu affiche ces erreurs, corrige-les :") + `\n\n${errs.map((e) => '- ' + e).join('\n')}`
+      : tr("Le programme (commande : {command}) s'est terminé avec le code {code}. Voici la fin de sa sortie, corrige le problème :", { command: ST.out.command, code: ST.out.code }) + `\n\n\`\`\`\n${errs.join('\n')}\n\`\`\``);
+    ST.errors = [];
+  }
+
+  // ── événements ──
+  document.addEventListener('click', async (e) => {
+    if (S.mode !== 'studio' || !e.target.closest('#studio')) return;
+    const t = e.target.closest('button, [data-open]'); if (!t) return;
+    if (t.id === 'npPick') return pickInto($('#npPath'));
+    if (t.id === 'npCreate') return create();
+    if (t.dataset.open) return openPath(t.dataset.open);
+    if (t.id === 'opGo') { const v = $('#opPath').value.trim(); if (v) openPath(v); return; }
+    if (t.id === 'stHome') { if (S.streaming) return; ST.cur = null; S.conv = null; const main = $('.main'); main.append($('#chat')); renderHome(); renderConvs(); ST.profile ||= await api('/api/profile').catch(() => null); renderHome(); return; }
+    if (t.id === 'stValidate') {
+      const step = ST.cur.meta.step;
+      t.disabled = true;
+      try {
+        ST.cur = await call('/api/studio/validate', { step });
+        renderTop(); renderLeft(); renderPanel(); placeholder();
+        toast(tr('Étape « {step} » validée.', { step: stepName(step) }) + (ST.cur.git ? ' ' + tr('Point de restauration créé.') : ''));
+        if (ST.cur.meta.step !== step) kickoff(tr("L'étape « {step} » est validée. Passons à l'étape « {next} ».", { step: stepName(step), next: stepName(ST.cur.meta.step) }));
+      } catch (err) { toast(err.message, { error: true }); t.disabled = false; }
+      return;
+    }
+    if (t.dataset.step) {
+      const id = t.dataset.step, li = t.parentElement;
+      if (!li.classList.contains('done') && !li.classList.contains('review')) return toast(li.classList.contains('cur') ? tr("C'est l'étape en cours.") : tr('Cette étape se débloque quand les précédentes sont validées.'));
+      if (S.streaming) return;
+      if (!confirm(tr("Revenir à l'étape « {step} » ? Les étapes suivantes resteront faites mais seront marquées « à revoir ».", { step: stepName(id) }))) return;
+      try { ST.cur = await call('/api/studio/back', { step: id }); renderTop(); renderLeft(); renderPanel(); placeholder(); } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
+    if (t.dataset.stMode) {
+      const mode = t.dataset.stMode; if (mode === (ST.cur.meta.mode || 'projet') || S.streaming) return;
+      try {
+        ST.cur = await call('/api/studio/meta', { fields: { mode } });
+        renderTop(); renderLeft(); renderPanel(); placeholder(); if (!S.conv?.messages?.length) renderMessages();
+        toast(mode === 'libre' ? tr("Mode libre : décris ce que tu veux, Seydam construit et l'aperçu suit.") : tr("Mode projet : on reprend à l'étape « {step} ».", { step: stepName(ST.cur.meta.step) }));
+      } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
+    if (t.dataset.task) return kickoff(tr('Réalise la tâche {id} du plan.', { id: t.dataset.task }));
+    if (t.dataset.file) return openFile(t.dataset.file);
+    if (t.id === 'stTreeRefresh') return loadTree();
+    if (t.dataset.restore) {
+      if (S.streaming) return;
+      if (!confirm(tr("Revenir à ce point ? L'état actuel est d'abord sauvegardé : tu pourras y revenir."))) return;
+      try { const r = await call('/api/studio/restore', { id: t.dataset.restore }); ST.cur = r; toast(r.message); ST.file = null; renderTop(); renderLeft(); renderPanel(); loadTree(); } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
+    if (t.dataset.tab) { if (ST.tab === 'code' && t.dataset.tab !== 'code' && ST.file?.dirty && !confirm(tr('Modifications non enregistrées : les abandonner ?'))) return;
+      if (t.dataset.tab !== 'code' && ST.file?.dirty) ST.file.dirty = false;
+      ST.tab = t.dataset.tab; if (ST.tab === 'code' && !window.IDE) await loadCM().catch(() => {}); renderPanel(); return; }
+    if (t.dataset.device) { ST.device = t.dataset.device; renderPanel(); return; }
+    if (t.id === 'pvReload') { const f = $('#pvFrame'); if (f) f.src = f.src; return; }
+    if (t.id === 'pvOpen') { const f = $('#pvFrame'); if (f?.src) window.open(f.src, '_blank', 'noopener'); return; }
+    if (t.id === 'pvFix') return fix('preview');
+    if (t.dataset.doc) { ST.doc = t.dataset.doc; renderPanel(); return; }
+    if (t.dataset.edit) return openFile(t.dataset.edit);
+    if (t.id === 'edSave') return saveFile();
+    if (t.id === 'outRun') {
+      const cmd = $('#outCmd').value.trim();
+      try { await call('/api/studio/run', { command: cmd }); ST.out = { running: true, lines: [], command: cmd }; renderPanel(); pollOut(); } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
+    if (t.id === 'outStop') { await call('/api/studio/stop').catch(() => {}); return; }
+    if (t.id === 'outFix') return fix('output');
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.name === 'npMode') $('#npModeTxt').textContent = e.target.value === 'libre' ? tr("Pas d'étapes imposées : Seydam construit dès ton premier message.") : tr('Rien ne sera codé avant que le cahier des charges soit validé.');
+    if (e.target.id === 'stPolicy') localStorage.setItem('seydam.studioPolicy.' + ST.cur.meta.id, e.target.value);
+    if (e.target.id === 'pvMock') { ST.mock = e.target.value || null; renderPanel(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'opPath') { e.preventDefault(); const v = e.target.value.trim(); if (v) openPath(v); }
+  });
+  window.addEventListener('message', (e) => {  // erreurs et journal de l'aperçu (script injecté par le serveur d'aperçu)
+    const d = e.data; if (!ST.cur || !d || !d.seydam) return;
+    if (d.seydam === 'load') { ST.errors = []; }
+    else if (d.seydam === 'error') { ST.errors.push(d.msg); ST.errors = ST.errors.slice(-20); }
+    else return;
+    renderTabs();
+    const bar = $('.pv-bar'); if (ST.tab === 'preview' && bar) bar.outerHTML = pvBarHTML();  // la barre seulement : l'aperçu n'est pas rechargé
+  });
+
+  // ── API pour app.js ──
+  window.Studio = {
+    get cur() { return ST.cur; },
+    machineHTML,
+    enter, leave, openPath,
+    workspace: () => ST.cur ? { path: ST.cur.path, policy: policy() } : { path: null },
+    onChange(change) {
+      clearTimeout(ST.refreshT);
+      ST.refreshT = setTimeout(async () => {
+        await refresh(); loadTree(); window.IDE?.onExternalChange(change?.path);
+        if (change && ST.file && change.path === ST.file.name && !ST.file.dirty) {
+          try { const r = await api('/api/studio/file', { json: { path: P(), file: ST.file.name } }); ST.file.content = r.content; if (ST.editor) ST.editor.setDoc(r.content); } catch {}
+        }
+      }, 500);
+    },
+    onTasks(ev) { toast(tr('Tâche {ids} terminée.', { ids: ev.done.join(', ') }) + (ev.checkpoint ? ' ' + tr('Point de restauration créé.') : '')); refresh(); },
+    emptyHTML() {
+      if (!ST.cur) return '';
+      if (isFree()) return `<div class="empty st-empty"><div class="logo">${icon('chat')}</div><h2>${tr('Mode libre')}</h2><p class="empty-sub">${tr("Décris ce que tu veux créer ou changer. Seydam construit tout de suite, l'aperçu se met à jour au fil de l'eau, et vous itérez en discutant.")}</p></div>`;
+      const s = ST.cur.steps.find((x) => x.id === ST.cur.meta.step);
+      return `<div class="empty st-empty"><div class="logo">${icon('code')}</div><h2>${esc(tr(s.name))}</h2><p class="empty-sub">${esc(tr(s.goal))}. ${ST.cur.meta.step === 'idee' ? tr('Décris ton idée pour commencer.') : tr('Écris à Seydam pour avancer.')}</p></div>`;
+    },
+  };
+  window.addEventListener('seydam:lang', () => { if (S.mode !== 'studio') return; if (ST.cur) { renderTop(); renderLeft(); if (ST.tab !== 'code') renderPanel(); placeholder(); } else if ($('#studio') && !$('#studio').hidden) enter(); });
+  if (S.mode === 'studio') enter();
+})();

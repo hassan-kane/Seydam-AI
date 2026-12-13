@@ -1,0 +1,175 @@
+"""Faux llama-server (API OpenAI en flux) qui sait déclencher des appels d'outils, pour tester l'agent et l'interface."""
+import json
+import os
+import re
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+args = sys.argv[1:]
+port = int(args[args.index("--port") + 1]) if "--port" in args else 8091
+
+# simule une carte graphique trop petite : échec « out of memory » sauf en débordement mémoire partagée
+if os.environ.get("MOCK_OOM_UNLESS_UNIFIED") and os.environ.get("GGML_CUDA_ENABLE_UNIFIED_MEMORY") != "1":
+    print("ggml_backend_cuda_buffer_type_alloc_buffer: allocating 9000 MiB on device 0: cudaMalloc failed: out of memory", flush=True)
+    sys.exit(1)
+
+# simule un disque ou un système de fichiers qui refuse la lecture directe (O_DIRECT)
+if os.environ.get("MOCK_REFUSE_DIO") and "--load-mode" in args and args[args.index("--load-mode") + 1] == "dio":
+    print("llama_model_load: error loading model: failed to open model file with O_DIRECT: Invalid argument", flush=True)
+    sys.exit(1)
+
+
+def chunk(w, obj):
+    w.write(f"data: {json.dumps(obj)}\n\n".encode()); w.flush()
+
+
+def design_reply(prompt):
+    if "ERREUR DE FORMAT" not in prompt and "cassé" in prompt:
+        return "Désolé, voici une idée sans aucun JSON."
+    if "logo en svg" in prompt.lower():
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><rect width="800" height="800" fill="#fbf6ea"/>' \
+               '<circle cx="400" cy="340" r="180" fill="#f5a623"/><text x="400" y="640" font-size="72" font-weight="700" text-anchor="middle" fill="#1b1a2e">Fournil</text></svg>'
+    m = re.search(r"```json\n(.*?)\n```", prompt, re.S)
+    if m and "Consigne de retouche" in prompt:  # retouche : textes en gras (sélection) ou espacement augmenté (toile)
+        data = json.loads(m.group(1))
+        for n in data.get("nodes", []):
+            if n.get("type") == "text":
+                n["fontWeight"] = 700
+        for f in data.get("frames", []):
+            for n in f["children"]:
+                n["y"] = round(n["y"] * 1.1, 2)
+        return json.dumps({"message": "Retouche faite.", **data})
+    title = re.search(r"Crée un design : (.*)", prompt)
+    return json.dumps({"message": "Voici une première proposition.", "frames": [{"name": "Accueil", "w": 1440, "h": 1024, "fill": "#fbf6ea", "children": [
+        {"type": "rect", "name": "Bandeau", "x": 0, "y": 0, "w": 1440, "h": 560, "fill": "#f5a623"},
+        {"type": "text", "name": "Titre", "x": 120, "y": 160, "w": 760, "text": (title[1] if title else "Design")[:60], "fontSize": 64, "fontWeight": 800},
+        {"type": "rect", "name": "Bouton principal", "x": 120, "y": 420, "w": 240, "h": 56, "fill": "#1b1a2e", "radius": 28},
+        {"type": "text", "x": 120, "y": 436, "w": 240, "text": "Commander", "fontSize": 18, "fill": "#ffffff", "align": "center"},
+        {"type": "image", "x": 900, "y": 100, "w": 420, "h": 360, "alt": "Pains", "radius": 24},
+        {"type": "icon", "icon": "wheat", "x": 120, "y": 680, "w": 40, "h": 40}]}]})
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'{"status":"ok"}')
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        msgs = body["messages"]
+        last = msgs[-1]
+        if not body.get("stream"):
+            prompt = last["content"] if isinstance(last["content"], str) else ""
+            # juge des tests de compétence : OUI si la réponse évaluée contient un tableau
+            content = ("OUI" if "| a | b |" in prompt else "NON") if "Réponds uniquement OUI ou NON" in prompt else "Titre de test"
+            if "moteur de design de Seydam" in (msgs[0].get("content") or ""):  # espace Design : toile JSON, SVG, sortie cassée
+                content = design_reply(prompt)
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())
+            return
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        user = next(m for m in reversed(msgs) if m["role"] == "user")
+        text = user["content"] if isinstance(user["content"], str) else user["content"][0]["text"]
+        tools = {t["function"]["name"] for t in body.get("tools", [])}
+        if last["role"] == "user" and "graphique" in text and "run_python" in tools:
+            code = "print('total', 3)\nchart('bar', ['a','b','c'], {'ventes': [1, 2, 3]}, title='Ventes')"
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "run_python", "arguments": json.dumps({"code": code})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "crée le fichier" in text.lower() and "write_file" in tools:
+            args = {"path": "notes/hello.txt", "content": "Bonjour Seydam\n"}
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w1", "function": {"name": "write_file", "arguments": json.dumps(args)}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and ("lance la commande" in text.lower() or "installe les dépendances" in text.lower()) and "run_command" in tools:
+            cmd = "echo seydam-ok" if "lance la commande" in text.lower() else "pip install requests"
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "r1", "function": {"name": "run_command", "arguments": json.dumps({"command": cmd})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "quels outils" in text.lower():  # renvoie le résumé du projet reçu dans le prompt système
+            sysmsg = msgs[0]["content"] if msgs[0]["role"] == "system" else ""
+            part = sysmsg.split("## Projet", 1)[1][:600] if "## Projet" in sysmsg else "aucun résumé"
+            chunk(self.wfile, {"choices": [{"delta": {"content": "Projet :" + part}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and "excel" in text.lower() and "Classeur «" not in text and "run_python" in tools:
+            code = "import pandas as pd\ndf = pd.DataFrame({'mois': ['jan', 'fev'], 'ventes': [10, 20]})\ndf.to_excel('ventes.xlsx', index=False)\n" \
+                   "plt.plot(df.mois, df.ventes)\nprint(df.ventes.sum())"
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c3", "function": {"name": "run_python", "arguments": json.dumps({"code": code})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "document word" in text.lower() and "create_document" in tools:
+            args = {"filename": "note.docx", "title": "Note", "blocks": [{"type": "paragraph", "text": "Contenu de test."}]}
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "d1", "function": {"name": "create_document", "arguments": json.dumps(args)}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and ("[Document joint" in text or "Classeur «" in text):
+            # renvoie ce que le moteur a reçu du document, pour vérifier le chemin des pièces jointes
+            seen = text.split("[Document joint", 1)[1] if "[Document joint" in text else text.split("Classeur «", 1)[1]
+            reply = "J'ai lu : " + " ".join(seen.split())[:300]
+            for i in range(0, len(reply), 20):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 20]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"predicted_n": 10, "predicted_per_second": 40}})
+        elif last["role"] == "user" and "remplace exactement ces lignes" in text:  # éditeur : proposition de correction d'une sélection
+            import re as _re
+            m = _re.search(r"```(\w*)\n(.*?)\n```", text, _re.S)
+            code = (m.group(2) if m else "x = 1").replace("a - b", "a + b")
+            reply = f"Le signe était inversé.\n\n```{m.group(1) if m else ''}\n{code}\n```"
+            for i in range(0, len(reply), 12):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 12]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and "outil connecté" in text.lower() and any(t.startswith("mcp__") for t in tools):
+            name = sorted(t for t in tools if t.startswith("mcp__") and t.endswith("__echo"))[0]
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "m1", "function": {"name": name, "arguments": json.dumps({"texte": "bonjour"})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "retiens" in text.lower() and "remember" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c2", "function": {"name": "remember", "arguments": json.dumps({"fact": "L'utilisateur préfère des réponses courtes."})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "programme une tâche" in text.lower() and "programmer_tache" in tools:
+            args = {"nom": "Point du matin", "consigne": "Résume l'actualité du jour.", "planification": {"type": "daily", "time": "08:00"}}
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "s1", "function": {"name": "programmer_tache", "arguments": json.dumps(args)}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "encyclopédie" in text.lower() and "search_knowledge" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "k1", "function": {"name": "search_knowledge", "arguments": json.dumps({"query": "paracétamol dose adulte"})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "cherche" in text.lower() and "web_search" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"content": '<tool_call>\n{"name": "web_search", "arguments": {"query": "HTTP/3 GOAWAY"}}\n</tool_call>'}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif "plan_taches" in tools and "[libre]" in text:
+            # Atelier libre : plan → écriture → vérification → plan terminé → résumé (étape déduite des résultats d'outils reçus)
+            i = max(k for k, m in enumerate(msgs) if m["role"] == "user")
+            n = sum(1 for m in msgs[i:] if m["role"] == "tool")
+            todo = [{"titre": "Écrire calc.py", "etat": "en_cours"}, {"titre": "Vérifier", "etat": "a_faire"}]
+            steps = [("plan_taches", {"taches": todo}), ("write_file", {"path": "calc.py", "content": "def add(a, b):\n    return a + b\n"}),
+                     ("run_command", {"command": "Get-Content calc.py" if os.name == "nt" else "cat calc.py"}),
+                     ("plan_taches", {"taches": [{**t, "etat": "fait"} for t in todo]})]
+            if n < len(steps):
+                name, a = steps[n]
+                chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": f"l{n}", "function": {"name": name, "arguments": json.dumps(a)}}]}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+            else:
+                chunk(self.wfile, {"choices": [{"delta": {"content": "Fait : calc.py créé et vérifié."}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and msgs[0]["role"] == "system" and "Conversation orale" in msgs[0]["content"]:
+            # mode vocal : réponse orale courte (et notes écrites en mode « Apprendre une langue »)
+            if "partenaire de conversation" in msgs[0]["content"]:
+                reply = ("Oh, you went to the park yesterday! That sounds nice. What did you do there?\n<note>\n"
+                         "ERREUR: I go to the park yesterday => I went to the park yesterday | passé : went\nMOT: park = parc\n</note>")
+            elif "English" in msgs[0]["content"].split("vient de parler en")[-1][:40]:
+                reply = "Sure! Here is a short spoken answer. I can switch languages whenever you want."
+            else:
+                reply = "D'accord, je t'écoute. Voici une réponse courte pour tester la voix. Et je peux changer de langue quand tu veux."
+            for i in range(0, len(reply), 8):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 8]}}]}); time.sleep(0.02)
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"prompt_n": 80, "prompt_per_second": 900.0, "predicted_n": 30, "predicted_per_second": 40.0}})
+        else:
+            had_tool = last["role"] == "tool"
+            sys_has_docs = "Passages de la bibliothèque" in text
+            skill = re.search(r"Compétence active : « ([^»]+) »", msgs[0]["content"] if msgs[0]["role"] == "system" else "")
+            reply = (f"(compétence {skill[1]}) " if skill else "") + ("Voici le résultat de l'outil, avec la source [1]. " if had_tool else "") + \
+                    ("D'après tes notes, le type de trame GOAWAY est **0x07** [1]." if sys_has_docs else "Réponse de **test** :\n\n- un\n- deux\n\n| a | b |\n|---|---|\n| 1 | 2 |")
+            chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Je réfléchis brièvement."}}]})
+            for i in range(0, len(reply), 6):
+                chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 6]}}]}); time.sleep(0.01)
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"prompt_n": 120, "prompt_per_second": 950.0, "predicted_n": 40, "predicted_per_second": 42.3}})
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

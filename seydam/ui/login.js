@@ -1,0 +1,99 @@
+// Page de connexion : mot de passe, clé d'accès (WebAuthn), code de double authentification, premier compte, invitation.
+// Langue : celle choisie dans ce navigateur, sinon celle du navigateur (i18n.js) ; erreurs du serveur traduites par leur code.
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const forms = ['#fLogin', '#f2fa', '#fSetup'];
+  let pending = null, invite = null, state = null;
+  const show = (id) => { forms.forEach((f) => ($(f).hidden = f !== id)); err(''); const a = $(id).querySelector('input:not([hidden])'); if (a) setTimeout(() => a.focus(), 30); };
+  const err = (m) => { $('#err').textContent = m || ''; $('#err').hidden = !m; };
+  const next = () => { const n = new URLSearchParams(location.search).get('next'); location.replace(n && n.startsWith('/') && !n.startsWith('//') ? n : '/'); };
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const e = new Error((d.code && I18N.err(d.msgCode || d.code, d.vars, d.detail)) || d.detail || tr('Erreur {status}', { status: r.status }));
+      e.restart = d.code === 'auth.pending_expired' || d.code === 'auth.pending_too_many';  // connexion à reprendre depuis le début
+      throw e;
+    }
+    return d;
+  }
+  const busy = (form, on) => form.querySelectorAll('button').forEach((b) => (b.disabled = on));
+
+  // force du mot de passe : longueur et variété, sans règles arbitraires
+  $('#sPw').addEventListener('input', (e) => {
+    const v = e.target.value, kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^\w]/, /\s/].filter((r) => r.test(v)).length;
+    const score = Math.min(100, v.length * 4 + kinds * 8 + new Set(v).size * 2);
+    $('#pwBar').style.width = (v.length < 12 ? Math.min(score, 35) : score) + '%';
+    $('#pwBar').className = v.length < 12 ? 'weak' : score < 70 ? 'mid' : 'good';
+  });
+
+  $('#fLogin').addEventListener('submit', async (e) => {
+    e.preventDefault(); busy(e.target, true);
+    try {
+      const d = await post('/api/auth/login', { name: $('#lName').value.trim(), password: $('#lPw').value });
+      if (d.pending) { pending = d.pending; $('#code').value = ''; show('#f2fa'); } else next();
+    } catch (x) { err(x.message); $('#lPw').select(); } finally { busy(e.target, false); }
+  });
+  $('#f2fa').addEventListener('submit', async (e) => {
+    e.preventDefault(); busy(e.target, true);
+    try { await post('/api/auth/login/2fa', { pending, code: $('#code').value }); next(); }
+    catch (x) { err(x.message); if (x.restart || /recommence|expir/i.test(x.message)) setTimeout(() => show('#fLogin'), 1500); $('#code').select(); }
+    finally { busy(e.target, false); }
+  });
+  $('#back2fa').onclick = (e) => { e.preventDefault(); pending = null; show('#fLogin'); };
+
+  $('#bPasskey').onclick = async () => {
+    err(''); $('#bPasskey').disabled = true;
+    try { await window.SeydamPasskey.login(); next(); } catch (x) { err(x.message); } finally { $('#bPasskey').disabled = false; }
+  };
+
+  $('#fSetup').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if ($('#sPw').value !== $('#sPw2').value) return err(tr('Les deux mots de passe ne sont pas identiques.'));
+    busy(e.target, true);
+    try {
+      const body = { name: $('#sName').value.trim().toLowerCase(), display: $('#sDisp').value.trim(), password: $('#sPw').value };
+      if (state.needsSetup) await post('/api/auth/setup', body);
+      else await post('/api/auth/register', { ...body, invite });
+      history.replaceState(null, '', '/login'); next();
+    } catch (x) { err(x.message); } finally { busy(e.target, false); }
+  });
+  $('#sBack').querySelector('a').onclick = (e) => { e.preventDefault(); history.replaceState(null, '', '/login'); show('#fLogin'); };
+
+  async function init() {
+    state = await fetch('/api/auth/state').then((r) => r.json());
+    if (state.user && !state.user.implicit && !state.needsSetup && !location.hash) return next();
+    const pk = window.SeydamPasskey.supported();
+    if (!pk || state.ipHost) {
+      $('#bPasskey').disabled = true;
+      $('#pkHint').hidden = false;
+      $('#pkHint').innerHTML = state.ipHost ? tr("Les clés d'accès ont besoin d'un nom d'hôte : {link}.", { link: `<a href="${state.localUrl}/login">${tr('ouvre {url}', { url: state.localUrl })}</a>` })
+        : tr("Les clés d'accès demandent une connexion sécurisée (localhost ou HTTPS).");
+    }
+    const m = location.hash.match(/invite=([\w-]+)/);
+    if (state.needsSetup) {
+      show('#fSetup');
+    } else if (m) {
+      invite = m[1];
+      const r = await fetch('/api/auth/invite/' + invite);
+      if (!r.ok) { show('#fLogin'); return err(I18N.err('auth.invite_invalid', null, "Lien d'invitation invalide ou expiré.")); }
+      const i = await r.json();
+      const ROLE = { admin: nt('administrateur'), membre: nt('membre'), invite: nt('invité') };
+      $('#sTitle').textContent = i.reset ? tr('Nouveau mot de passe') : tr('Rejoindre Seydam AI');
+      $('#sSub').textContent = i.reset ? tr('Choisis un nouveau mot de passe pour « {name} ».', { name: i.name }) : tr('Tu es invité en tant que {role}.', { role: ROLE[i.role] ? tr(ROLE[i.role]) : i.roleLabel.toLowerCase() });
+      if (i.reset) { $('#sNameL').hidden = true; $('#sDispL').hidden = true; $('#sName').required = false; $('#sName').value = i.name; }
+      $('#sBtn').textContent = i.reset ? tr('Enregistrer') : tr('Créer mon compte');
+      $('#sBack').hidden = false;
+      show('#fSetup');
+    } else if (location.hash === '#signup' && state.signup === 'open') {
+      $('#sTitle').textContent = tr('Créer un compte'); $('#sSub').textContent = tr("Ton compte démarre en invité ; un administrateur pourra l'élargir.");
+      $('#sBtn').textContent = tr('Créer mon compte'); $('#sBack').hidden = false; show('#fSetup');
+    } else {
+      $('#signupLink').hidden = state.signup !== 'open';
+      show('#fLogin');
+      // proposition automatique des clés d'accès enregistrées (remplissage conditionnel du navigateur)
+    }
+  }
+  window.addEventListener('hashchange', init);
+  I18N.ready.then(init).catch((x) => { show('#fLogin'); err(tr('Serveur injoignable : {error}', { error: x.message })); });
+})();

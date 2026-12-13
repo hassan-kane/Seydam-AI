@@ -1,0 +1,240 @@
+# Seydam AI
+
+Assistant IA **100 % local** pour les LLM open source (Qwen3, Qwen3-VL, Llama, Mistral, Gemma…).
+À l'installation, Seydam AI détecte ton matériel, choisit le moteur, le modèle, la quantification, le contexte et la répartition GPU/RAM, puis **mesure** plusieurs réglages pour garder le plus rapide.
+
+Écrit en Python (FastAPI). Le calcul est fait par [llama.cpp](https://github.com/ggml-org/llama.cpp), téléchargé automatiquement dans la bonne version : CUDA, Vulkan, Metal ou CPU.
+
+## Installation
+
+Windows (PowerShell) :
+
+```powershell
+.\install.ps1
+```
+
+Linux / macOS :
+
+```sh
+./install.sh
+```
+
+L'installeur crée un environnement Python dans `~/.seydam-ai/venv` (chemin court : certaines bibliothèques refusent les chemins de plus de 260 caractères sous Windows) puis lance `seydam setup`. Tout est stocké dans `~/.seydam-ai` (modifiable avec la variable `SEYDAM_HOME`).
+
+## Utilisation
+
+```powershell
+.\seydam.cmd serve
+```
+
+L'interface s'ouvre sur http://127.0.0.1:8090.
+
+| Commande | Rôle |
+|---|---|
+| `seydam detect` | Affiche le matériel détecté |
+| `seydam plan [--goal speed\|balanced\|quality]` | Montre le modèle et les réglages recommandés, sans rien télécharger |
+| `seydam setup [--model id] [--yes]` | Installe le moteur et le modèle, puis optimise |
+| `seydam serve [--port N]` | Lance l'interface et l'API compatible OpenAI (`/v1`) |
+| `seydam models` | Catalogue, avec ce qui tient sur ta machine |
+| `seydam pull <id>` / `seydam use <id>` | Installe un modèle / impose le modèle par défaut (`auto` : choix automatique ; `--role code` : modèle d'un rôle) |
+| `seydam import <fichier.gguf> [--mmproj f]` | Ajoute un GGUF déjà présent |
+| `seydam tune [id]` | Relance l'optimisation par mesures (dont la mesure du disque) |
+
+## Optimisation du matériel
+
+- **Moteur** : CUDA, avec la version adaptée au pilote NVIDIA (Blackwell compris), sinon Vulkan (AMD/Intel), Metal (Mac) ou CPU. En cas d'échec, Seydam AI repasse automatiquement au moteur suivant.
+- **Plan** : poids + cache KV (q8_0) + tampons de calcul comparés à la VRAM et à la RAM réellement libres. Les modèles MoE gardent l'attention sur le GPU et placent seulement les experts en RAM (`--n-cpu-moe`). Les modèles denses sont répartis par couches.
+- **Autotune** : lancements réels du moteur ; on mesure les tok/s, on recule en cas de manque de mémoire, puis on pousse au maximum sur le GPU et on teste plusieurs nombres de threads.
+
+## Réglage automatique par machine
+
+Rien n'est supposé de la machine : chaque réglage sensible est mesuré là où Seydam tourne, puis retenu dans `state.json`.
+
+- **Mode de chargement** (`seydam/loadmode.py`) : à l'installation d'un modèle, à son premier lancement (ou s'il change de disque ou de moteur) et à chaque `seydam tune`, Seydam lit quelques centaines de Mo du fichier du modèle, sans le GPU et en lecture seule : lecture directe (O_DIRECT, ou sans cache sous Windows), projection mémoire (mmap) et lecture simple, chacune sur une zone différente du fichier et limitée à 4 s. Le moteur Linux de WSL est mesuré dans WSL, avec `dd`, sur le fichier qu'il lira. Le mode le plus rapide parmi ceux que llama.cpp propose est retenu : `dio` (`--load-mode dio`), `mmap` (le défaut du moteur) ou `none` (`--no-mmap`). mmap reste le choix sauf gain d'au moins 25 %. Sous Windows natif, `dio` n'est utilisé que si le moteur le propose. Le plan du modèle garde `loadMode` et `loadProbe` (débits en Mo/s, date). Si un lancement échoue avec ce mode (option refusée, O_DIRECT impossible, erreur d'E/S), Seydam relance aussitôt avec le réglage par défaut. Si ce second essai passe, il retient l'échec dans `loadModeRefused` pour cette version du moteur.
+- **Modèle par défaut et rôles** (`seydam/autopick.py`) : après chaque installation, `seydam tune` et `seydam bench`, Seydam choisit le modèle par défaut et celui de chaque rôle (général, code, raisonnement, vision). Seuls comptent les modèles qui tiennent sur la machine, d'après le plan de l'optimiseur (VRAM, RAM, bande passante détectées). Score : qualité du catalogue, plus 10 × borne(log2(tok/s ÷ vitesse visée), −3, +1), moins 15 sous la vitesse visée, moins 3 × borne(log2(loadS ÷ seuil rapide), 0, 3), plus 60 × (réussite au banc − 0,75) × n ÷ (n + 4), moins 15 en cas de débordement en mémoire partagée, plus 5 pour un spécialiste du rôle. Les tok/s et les loadS mesurés remplacent les estimations dès qu'ils existent. `/api/status` expose le résultat dans `choice`, avec une raison lisible (« choisi pour : rapide à charger (4 s), 45 tok/s, 18/20 au banc »). Un choix manuel (`seydam use <id> [--role r]`, ou `POST /api/choice {"slot": "default"|rôle, "id": id|null}`) n'est jamais écrasé. Le modèle par défaut imposé est aussi celui chargé au démarrage. `null` ou `seydam use auto` rend le choix à l'automatique.
+- **Seuil du routeur** (`router.quick_load_s`) : en discussion, Seydam ne change de modèle pour une seule réponse que si le nouveau modèle charge vite *pour cette machine* : seuil = borne(1,5 × le plus court loadS mesuré parmi les modèles installés, 5 s, 20 s), et 8 s tant que rien n'est mesuré. Un loadS est mesuré à chaque lancement.
+- **Moteur WSL** : la publication llama.cpp et la version CUDA du moteur Linux sont lues dans les publications officielles, selon le pilote détecté, et non fixées dans le code.
+
+## Capacités
+
+Les capacités s'activent dans le panneau « Capacités et moteur » (Ctrl+Maj+K). Elles s'appelaient « kits » : l'API `/api/kits` et les réglages `kits` / `kitPreset` restent valables (`/api/capabilities` en est le nouveau nom).
+
+| Capacité | Ce qu'elle fait |
+|---|---|
+| Recherche web | SearXNG (facultatif) → DuckDuckGo → Wikipédia, avec les pages lues localement et les sources citées [n] |
+| Mémoire | Préférences durables (« retiens que… »), modifiables dans les réglages |
+| Documents | Indexation de ton coffre Obsidian, de tes dossiers et des fichiers ajoutés (Markdown, PDF, Word, HTML, code) ; recherche hybride mots-clés + sens (EmbeddingGemma) |
+| Code | Exécution Python en bac à sable : dossier temporaire, réseau, sous-processus et écriture hors du dossier bloqués, limite de 60 s ; pandas, matplotlib et Excel disponibles |
+| Données | CSV analysés, graphiques (barres, courbes, secteurs, nuages de points) |
+| Vision | Images jointes, comprises par les modèles Qwen3-VL |
+| Voix | Dictée avec whisper.cpp local, lecture avec des **voix neuronales locales** (Piper, une par langue) ou, à défaut, les voix du système, et **mode conversation** mains libres (bouton ondes) — voir « Conversation vocale » |
+| Encyclopédie | Paquets Kiwix .zim hors ligne (voir « Connaissances ») : recherche, lecture et citation des articles |
+| Apprentissage | 👍 / 👎 / ✏️ : les réponses validées ou corrigées sont réutilisées pour les questions proches ; export au format DPO/SFT |
+
+Rien ne quitte ta machine, sauf les requêtes de recherche web quand cette capacité est activée.
+
+## Conversation vocale
+
+Le bouton ondes (ou Alt+V) ouvre une vraie conversation orale, entièrement locale :
+
+- **Écoute** : détecteur de parole adaptatif dans le navigateur (énergie sur la bande de la voix, bruit de fond suivi en continu). La parole est transcrite **pendant** qu'on parle, par morceaux d'environ une seconde coupés aux petites pauses ; le texte s'affiche en direct, et à la fin il ne reste que le dernier morceau à transcrire. Côté serveur, **Silero VAD** (MIT) écarte les tours sans voix.
+- **Deux modèles whisper** : la dictée garde le modèle précis (large-v3-turbo) ; la conversation utilise un modèle rapide choisi selon la machine (small-q8_0 à partir de 12 cœurs, sinon base-q8_0), téléchargé depuis huggingface ggerganov/whisper.cpp (MIT) à la première ouverture du mode vocal, avec un message visible. Ce second whisper-server tourne sur son propre port (8095, variable `SEYDAM_WHISPER_CONV_PORT`) seulement pendant la session vocale, avec un contexte audio réduit à la durée du morceau.
+- **Fin de parole rapide** : silence de fin adaptatif (0,4 s après une phrase courte, ~0,5 s après une longue). Dès 0,3 s de silence, la réponse est lancée en avance sur la transcription ; elle n'est lue qu'une fois la fin confirmée. Si l'on reprend la parole, elle est annulée sans rien lire et retirée de la conversation.
+- **Réponse** : consignes orales (phrases courtes, sans markdown ni listes) dans la langue parlée ; la lecture commence dès la première phrase, avec la voix de la langue de chaque phrase. On peut fixer la langue dans la conversation, et écrire pendant le mode vocal.
+- **Interruption** : parle (ou touche le cercle, ou Espace) pendant que Seydam répond : la voix baisse dès le premier son et se coupe en ~0,1 s, puis Seydam écoute.
+- **Aucun rechargement** : tant que le mode vocal est ouvert, le choix automatique garde le modèle chargé (seul un choix explicite dans le menu des modèles en change), whisper et les voix restent préchargés. Si le modèle charge encore, Seydam le dit (« un instant, je me prépare »). Les latences du dernier tour s'affichent (transcription, début de réponse, premier son).
+- **Apprendre une langue** : langue cible et niveau (A1 à C2). Seydam converse au niveau choisi, reformule les erreurs à l'oral et les note à l'écrit à côté (corrections, mots utiles, traduction sur demande), sans casser le fil. Débit de lecture réglable. En fin de séance, un récapitulatif (erreurs, mots) est enregistré ; « Réviser » relance une séance qui réemploie ces mots.
+
+Voix neuronales (installées d'office à la première ouverture du mode vocal pour la langue de l'interface, les autres dans Réglages → Voix) : modèles **Piper** (dépôt rhasspy/piper-voices, MIT), ~63 Mo par langue, exécutés par **onnxruntime** (MIT) dans le processus de Seydam — aucun exécutable téléchargé, donc rien que Smart App Control puisse bloquer. Phonèmes : **espeak-ng** (GPL-3.0, bibliothèque chargée depuis le paquet espeakng-loader, MIT). Bibliothèques installées dans `~/.seydam-ai/engine/tts-py`, voix dans `~/.seydam-ai/models/voices`.
+
+| Langue | Voix | Licence du jeu de données |
+|---|---|---|
+| Français | fr_FR-siwis-medium | CC-BY 4.0 (mention : SIWIS) |
+| Anglais | en_US-ljspeech-medium | domaine public |
+| Espagnol | es_ES-davefx-medium | CC0 |
+| Allemand | de_DE-thorsten-medium | CC0 |
+| Italien | it_IT-paola-medium | CC0 |
+| Portugais | pt_BR-faber-medium | CC0 |
+
+Pourquoi Piper plutôt que Kokoro-82M (Apache-2.0, plus expressif) : Kokoro n'a pas d'allemand et son modèle unique est plus lourd sur processeur ; Piper synthétise une phrase en 40 à 100 ms, ce qui permet un premier son en moins d'une seconde et demie.
+
+## Connaissances
+
+- **Encyclopédie hors ligne** : paquets Kiwix `.zim` (Wikipédia, Wiktionnaire, médecine, Stack Exchange, documentation…). Le catalogue affiche les tailles ; « Actualiser » lit tailles et dates exactes sur library.kiwix.org, et une recherche couvre toute la bibliothèque Kiwix. Rien n'est téléchargé sans que tu le demandes. Le téléchargement reprend après une coupure (fichier `.part`), puis le paquet est vérifié : taille, SHA-256 publié par Kiwix, somme de contrôle interne du ZIM. Paquets rangés dans `~/.seydam-ai/knowledge/zim` ; un `.zim` déjà présent ailleurs peut être référencé (sans copie, jamais effacé). Gestion réservée aux administrateurs.
+- **Moteur de lecture** : avec `libzim` (`python -m pip install libzim` dans l'environnement de Seydam, roues disponibles pour Windows, Linux et macOS), recherche plein texte dans l'index du paquet. Sans libzim, un lecteur intégré en Python pur prend le relais : recherche par titres puis classement par le texte, paquets non compressés ou xz ; les paquets zstd (les plus récents) demandent libzim ou le module `zstandard`. L'interface indique le moteur utilisé. Seydam n'installe jamais ce module tout seul.
+- **Collections** : la bibliothèque de documents devient une source parmi d'autres ; une collection regroupe des fichiers déposés (et, pour un compte avec accès à la machine, des dossiers). Elle appartient à son créateur, privée ou visible de tous en lecture.
+- Les articles trouvés nourrissent la réponse et sont cités [n] ; chaque source ouvre l'article en lecture (texte seul, le HTML du paquet n'est jamais exécuté).
+
+## Compétences
+
+Une compétence = nom, nom d'appel, description, consignes, exemples de référence, sources liées (bibliothèque, collections, paquets), outils autorisés et tests d'évaluation. Pas d'entraînement des poids : elle progresse par ses exemples, par tes corrections (✏️ sur une réponse produite par la compétence, rangée à part et proposée comme nouvel exemple) et par ses tests.
+
+- Dans la discussion, `@nom` l'appelle, avec autocomplétion (↑↓, Entrée ou Tab). Marquée « choix automatique », Seydam la prend aussi d'office quand une question lui correspond clairement (seuil prudent et écart net avec la suivante) ; le badge de la réponse le signale.
+- Elle n'utilise que les outils qu'elle autorise, et seulement s'ils sont activés dans les capacités.
+- « Évaluer » lance ses tests (critères : contient, ne contient pas, expression régulière, cite une source, jugé par le modèle) et donne un score, avec l'historique des derniers scores.
+- Écran : barre latérale → Compétences, ou **Alt+C**.
+
+## Kits installables (.seydamkit)
+
+Un kit est une archive zip avec un `manifest.json` versionné (`format`, `formatVersion`, `id`, `version`, contenu) et l'empreinte SHA-256 de chaque fichier, signée en Ed25519 par la clé d'éditeur de la machine (facultatif). Il peut contenir des compétences, des collections, des références de paquets `.zim` (jamais le paquet lui-même), un réglage des capacités et des outils connectés (sans aucun secret).
+
+- **Import** : aperçu complet avant installation (signature, empreinte, risques, commande exacte de chaque outil connecté). Rien n'est installé sans la case d'accord ; outils connectés, paquets et capacités se cochent un par un et demandent un administrateur. Un outil venu d'un kit demande toujours l'accord avant d'agir, ne remplace jamais une source existante, et le kit ne peut fournir ni valeurs d'environnement ni dossier de travail.
+- Un kit modifié ou mal signé est refusé ; les chemins hors de l'archive sont refusés.
+- **Désinstallation** propre : compétences, collections, outils connectés et réglage des capacités d'avant ; paquets `.zim` seulement si demandé.
+- **Export** depuis l'onglet Kits. La structure (identifiant, version, empreinte, éditeur, fiche `catalog_entry`, éditeurs de confiance) est prête pour une future boutique, qui n'existe pas encore.
+
+## Trois modes
+
+- **Discussion** : la conversation habituelle (documents, web, code, mémoire, voix, recherche approfondie).
+- **Atelier** : Seydam travaille dans un dossier que tu choisis : il lit, crée et modifie des fichiers et lance des commandes, uniquement dans ce dossier. Chaque écriture ou commande attend ton accord (réglable), est sauvegardée et peut être annulée.
+  - **Deux façons de travailler**, au choix dans l'en-tête de l'Atelier et modifiables à tout moment (mémorisées pour chaque dossier) :
+    - **Guidé** : suggestions de départ, méthode pas à pas, cartes d'accord.
+    - **Libre**, façon Claude Code : une simple discussion sur le dossier. Seydam explore, tient une **liste de tâches** affichée et mise à jour en direct, lit, modifie, lance les commandes et les tests, et itère jusqu'au résultat ; il ne pose de question que si c'est nécessaire et termine par un résumé. Les actions s'affichent de façon compacte (outils repliables, diffs, sorties de commandes).
+  - Les niveaux d'accord restent les mêmes dans les deux modes : demander avant chaque modification, modifications libres, tout autoriser.
+  - Dans le champ de saisie : `/plan <demande>` (liste de tâches sans rien modifier, puis feu vert), `/tests` (lance les tests détectés et corrige), `/diff` (toutes les modifications de la conversation), `/annuler` (défait la dernière modification), `/effacer` (conversation vide, même dossier), `/aide` ; `@fichier` joint le contenu d'un fichier du dossier (complétion automatique) ; `!commande` lance toi-même une commande dans le dossier, sans passer par le modèle.
+- **Terminal intégré** (Atelier et Studio, bouton « Terminal » ou Ctrl+`) : les terminaux du système, en onglets, ouverts dans le dossier de travail : PowerShell, invite de commandes, Git Bash, chaque distribution WSL (sous Linux/macOS : les shells de /etc/shells). Accessible uniquement depuis l'interface de Seydam (connexion locale, même origine).
+- **Studio** : de l'idée au logiciel fini, en 8 étapes validées une à une (idée, cadrage, cahier des charges, maquettes, technique, plan, construction, livraison). Spécification complète : [docs/studio-spec.md](docs/studio-spec.md).
+  - **Projet ou Libre**, au choix à la création et modifiable ensuite dans la barre du projet : **Projet** suit les étapes ci-dessous (brief, cahier des charges, étapes, livrables) ; **Libre** se passe d'étapes : tu décris, Seydam construit tout de suite une première version, l'aperçu se met à jour au fil de l'eau et vous itérez en discutant. Repasser en Projet reprend les étapes en tenant compte de ce qui existe déjà.
+  - **Aucun code avant validation du plan** (mode Projet) : avant cette étape, Seydam ne peut écrire que les documents du projet (`SPEC.md`, `maquettes/`, `TECHNIQUE.md`, `PLAN.md`).
+  - Éditeur de code intégré (CodeMirror, hors ligne), aperçu en direct pour le web et les jeux web, avec remontée des erreurs et bouton « Corriger » ; onglet Sortie pour lancer les autres programmes.
+  - Points de restauration Git à chaque étape validée et à chaque tâche terminée, avec retour en arrière depuis l'interface.
+  - Le modèle suit l'étape : modèle de réflexion pour le cadrage, les specs et le plan, modèle de code pour les maquettes et la construction.
+  - **Espace Design** (onglet « Design ») : une toile vectorielle pour dessiner et coder à la fois.
+    - Plans de travail aux formats courants (écran web, mobile, tablette, diapositive, affiche A4/A3, carte de visite, publications et stories, bannière, logo), formes, textes, images importées (fichier, glisser-déposer, coller), 55 icônes, groupes et calques, alignement et répartition, grille de 8 px et repères magnétiques, zoom et défilement ; annuler / rétablir, copier / coller, raccourcis habituels (V R O L T F H, Ctrl+Z, Ctrl+G, flèches…) ; couleurs et typographies partagées, composants simples dont les instances suivent les modifications.
+    - Le document est un JSON validé par un schéma strict (`seydam/design.py`), enregistré dans le projet (`design/*.design.json`), avec un historique de versions (`.seydam/design/`).
+    - **Design par l'IA** : tu décris (« page d'accueil pour une boulangerie », « un logo », « affiche de concert ») et le modèle produit un design structuré (JSON de toile, ou SVG / HTML convertis en éléments modifiables) ; retouches en langage naturel sur toute la toile ou sur la sélection (« plus aéré », « passe le titre en gras »). La réponse est toujours validée ; illisible, elle est redemandée une fois avec l'erreur, puis refusée proprement sans toucher à la toile. Le mode suit le choix **Projet / Libre** du Studio : Projet = brief → pistes (vignettes) → choix → itérations, chaque étape versionnée ; Libre = discussion, la toile change au fil de l'eau.
+    - **Design ↔ code** : « Transformer en code » écrit un HTML/CSS propre et responsive dans le projet (`maquettes/` avant la construction, `pages/` ensuite ; mise en page déduite en lignes et colonnes flex, tailles de titre fluides, passage en colonne sous 720 px, couleurs partagées en variables CSS) et l'affiche à côté de la toile ; « Importer depuis le code » transforme une page HTML du projet en toile modifiable (mesure fidèle dans le navigateur, conversion approchée côté serveur en secours).
+    - **Exports** PNG (×2), SVG et PDF (une page par cadre), téléchargés et, au choix, enregistrés dans `exports/` du projet.
+    - Tout est embarqué, sans dépendance externe : rendu, PDF et icônes écrits pour Seydam (même licence que Seydam) ; polices Poppins et Caveat déjà fournies (SIL Open Font License 1.1, usage commercial autorisé).
+
+## Seydam Code dans le terminal
+
+`seydam code [dossier]` ouvre l'assistant de code en plein écran dans le terminal (Windows Terminal, PowerShell, terminaux Linux et macOS), façon Claude Code ou OpenCode. C'est l'Atelier en mode **Libre**, sur n'importe quel projet et dans tous les langages : mêmes outils, mêmes accords, mêmes sauvegardes, et les conversations apparaissent aussi dans l'Atelier de l'application.
+
+```powershell
+seydam code                      # dossier courant
+seydam code C:\projets\api --mode modifs
+seydam code -c                   # reprend la dernière conversation de ce dossier
+seydam code -p "lance les tests et corrige ce qui échoue" --mode tout   # non interactif (scripts)
+```
+
+- **Conversation en flux** avec le modèle local, via le serveur Seydam (API `/api/chat`, le dossier comme dossier de travail). Si Seydam n'est pas lancé, il est démarré en arrière-plan (`--sans-demarrage` pour seulement l'expliquer).
+- **Outils visibles** : lectures, recherches, écritures, commandes et leurs sorties ; **diffs colorés** avant chaque accord et après chaque modification.
+- **Accords** : `--mode demander` (défaut : chaque écriture ou commande attend `o` / `n` / `t` = toujours pour cette réponse), `modifs` (modifications libres, commandes sur accord), `tout`, `lecture` (lecture seule : ni écriture ni commande). Une commande qui **installe** quelque chose (pip, npm install, cargo add, apt, winget, Install-Module…) demande toujours l'accord, quel que soit le mode.
+- **Commandes** : `/aide`, `/modèle [id|auto]`, `/mode`, `/annuler` (dernière modification), `/diff`, `/effacer`, `/compacter` (résume et repart du résumé), `/reprendre [n]` (conversations précédentes du dossier), `/quitter`, ainsi que `/plan` et `/tests` de l'Atelier. `@fichier` joint un fichier (complétion avec Tab), `!commande` lance une commande dans le dossier sans le modèle. **Échap** interrompt la réponse (la partie écrite est gardée) ; Alt+Entrée ou Ctrl+J pour une nouvelle ligne ; PgPréc/PgSuiv pour défiler.
+- **Mode non interactif** : `-p "consigne"` (ou `-p -` pour lire l'entrée standard) écrit la réponse sur la sortie standard, les outils sur la sortie d'erreur ; `--json` pour un résultat structuré. Code de sortie : 0 si tout va bien, 1 en cas d'erreur, 2 si une action a été refusée (aucun accord possible sans personne : choisis `--mode modifs` ou `tout`).
+- **Comptes** : en local, l'utilisateur implicite de l'ordinateur ; avec plusieurs comptes ou sur un serveur distant (`--serveur https://…` ou `SEYDAM_URL`), une clé d'API personnelle (Réglages → Compte → Clés d'API) passée par `--cle` ou `SEYDAM_API_KEY`. Sur un serveur distant, le dossier est un chemin **du serveur**.
+- **Langue** : messages du terminal en français ; en anglais si `SEYDAM_LANG` ou `LANG` l'indiquent (la réponse du modèle suit la langue du message).
+- **Tous les langages** : à chaque message, Seydam détecte les langages du dossier et les outils présents **dans le PATH**, et donne au modèle les commandes pour tester, construire, exécuter et vérifier (lint) : Python (pip, uv, poetry), JavaScript/TypeScript (npm, pnpm, yarn, bun, Deno), Go, Rust, Java/Kotlin (Maven, Gradle, Android), C/C++ (CMake, Meson, Make), C#/F# (.NET), PHP (Composer), Ruby (Bundler, Rails), Swift (SwiftPM, Xcode), Dart/Flutter, Elixir (Mix), Haskell (Stack, Cabal), Lua (LÖVE, busted, luacheck), R, Julia, scripts shell (bats, shellcheck) et PowerShell (Pester, PSScriptAnalyzer), plus `just` et `task`. Un outil absent est signalé, jamais installé sans accord (détection : `seydam/modes.py`).
+- Interface plein écran : [prompt_toolkit](https://github.com/prompt-toolkit/python-prompt-toolkit) (licence BSD, maintenu, pur Python, une seule dépendance ; gère nativement la console Windows comme les terminaux VT100). Sans lui, ou hors d'un vrai terminal, une interface ligne à ligne prend le relais (`--simple` pour la forcer).
+
+## Outils connectés (MCP et API)
+
+Dans **Réglages → Outils connectés**, Seydam se branche sur tout outil compatible **MCP** (Model Context Protocol) : serveur local lancé en ligne de commande, ou serveur distant en HTTP. Il se branche aussi sur toute **API décrite par OpenAPI**. On peut coller une configuration `mcpServers` venant de Claude Desktop, Cursor ou VS Code.
+- **Outils** : ils sont proposés au modèle en Discussion et en Atelier, seulement les plus pertinents à chaque message.
+- **Accord** : réglable par source (toujours demander, lecture seule sans demander, tout autoriser).
+- **Secrets** : rangés à part, masqués dans l'interface et dans les journaux.
+
+Toutes les façons de piloter des outils, et leurs risques : [docs/pilotage-outils.md](docs/pilotage-outils.md).
+## Tâches programmées
+
+Seydam peut travailler seul à heure fixe : un point chaque matin, une veille sur un sujet, un rapport chaque vendredi…
+Barre latérale → **Tâches programmées**, ou directement dans la discussion (« tous les jours à 8 h, fais-moi un point sur… ») :
+le modèle propose la tâche avec l'outil `programmer_tache`, et rien n'est créé sans ta confirmation.
+
+- **Quand** : une fois, toutes les N minutes ou heures, chaque jour à HH:MM, certains jours de la semaine, expression cron à 5 champs
+  (avec l'aperçu des 5 prochaines exécutions), ou au démarrage de Seydam. Heure locale ; le changement d'heure est géré.
+- **Où** : en Discussion, ou dans l'Atelier sur un dossier. Personne n'étant là pour approuver, une tâche de l'Atelier ne fait que
+  **lire** par défaut ; modifier des fichiers ou exécuter des commandes doit être autorisé explicitement pour cette tâche.
+- **Résultat** : chaque exécution crée une conversation « [Tâche] nom — date », avec statut, durée et historique (50 dernières).
+  Notification dans l'interface, et du navigateur si tu l'autorises.
+- **Partage du moteur** : une seule tâche à la fois ; une tâche attend que tu aies fini d'utiliser le modèle et ne déclenche pas
+  de long changement de modèle pendant que tu travailles.
+- **Rattrapage** : si Seydam était arrêté à l'heure prévue, la tâche s'exécute une fois au redémarrage, ou est ignorée (au choix).
+
+**Limite** : les tâches ne tournent que lorsque Seydam est lancé. Pour qu'il démarre à l'ouverture de ta session Windows, tu peux
+créer toi-même une tâche dans le Planificateur de tâches de Windows (Seydam ne le fait pas à ta place) :
+
+```powershell
+schtasks /Create /TN "Seydam AI" /SC ONLOGON /RL LIMITED /TR "\"C:\chemin\vers\seydam-ai\seydam.cmd\" serve --no-browser"
+```
+
+(remplace le chemin par celui de ton dossier Seydam ; pour la retirer : `schtasks /Delete /TN "Seydam AI" /F`).
+
+## Ta machine
+
+À la fin de l'installation, puis dans le Studio et dans **Réglages → Ta machine**, Seydam résume ce que ton ordinateur sait faire : un palier (Essentiel, Confort, Avancé, Expert), des durées concrètes calculées à partir des vitesses mesurées (« une page web : ~2 min », « un petit jeu 2D : ~19 min »), le modèle attribué à chaque rôle et les outils de développement disponibles. Ces outils sont seulement cherchés dans le PATH et vérifiés en leur demandant leur version : Seydam n'explore pas le disque.
+
+## Intelligence locale
+
+- **Interpréteur de code** : pandas, numpy, matplotlib et openpyxl dans le bac à sable. Les figures s'affichent dans la conversation et les fichiers créés (Excel, CSV, PNG…) sont téléchargeables. Ils restent disponibles pour les questions suivantes.
+- **Recherche approfondie** (bouton dans la barre de saisie) : 4 à 6 recherches, une relance sur ce qui manque, un tri des passages par sens, puis un rapport structuré et sourcé. Les citations qui ne renvoient à aucune source sont retirées automatiquement.
+- **Choix automatique du modèle** (menu des modèles) : quand plusieurs modèles sont installés, une image va au modèle vision, le code au modèle code et un problème difficile au modèle qui réfléchit.
+- **Modèles 2025 au catalogue** : gpt-oss 20B (OpenAI), Qwen3 30B-A3B Thinking et Instruct 2507, Qwen3 Coder 30B-A3B.
+
+## Langue de l'interface
+
+Réglages → Général → **Langue** : *Automatique (langue du système)* par défaut, ou français, anglais, allemand.
+En automatique, la première langue du navigateur disponible est prise, sinon l'anglais. Le choix est enregistré
+dans le navigateur et avec le compte (`/api/auth/prefs`), et s'applique tout de suite, sans recharger la page.
+Les pages de connexion et d'invitation suivent la langue du navigateur (ou le dernier choix fait dans ce navigateur).
+Le modèle répond dans la langue du message reçu ; si elle n'est pas claire, dans la langue de l'interface.
+
+Pour les développeurs :
+- `seydam/ui/i18n.js` est chargé en premier. Dans le code, `tr('Phrase française', { nom })` traduit (variables `{nom}`,
+  pluriels avec `{n}` via `Intl.PluralRules`) ; `nt('…')` marque un libellé de tableau traduit plus tard avec `tr(x)` ;
+  `I18N.date`, `I18N.number`, `I18N.size`, `I18N.ago` formatent selon la langue. Les textes fixes de `index.html` et
+  `login.html` sont traduits d'après leur texte français (zones `data-i18n-skip` exclues). Un changement de langue
+  émet l'évènement `seydam:lang`, sur lequel chaque module redessine ce qu'il affiche.
+- Catalogues : `seydam/ui/locales/<langue>.json`, la phrase française sert de clé (`fr.json` est la liste de référence).
+  `python tests/i18n_tool.py sync` ajoute les nouvelles phrases à `fr.json` ; `python tests/i18n_tool.py` donne la couverture.
+  `tests/test_i18n.py` vérifie que chaque langue livrée a toutes les clés et les mêmes `{variables}`.
+- Erreurs et statuts du serveur : `seydam/errors.py` reconnaît les messages connus et ajoute un `code` stable à la
+  réponse (clé `error.<code>` des catalogues) ; un message sans code reste affiché en français.
+- Ajouter une langue : copier `en.json` en `xx.json`, le traduire, ajouter `xx` à `LANGS` dans `i18n.js`.
+
+## Tests
+
+```powershell
+$env:PYTHONPATH = "."; & "$env:USERPROFILE\.seydam-ai\venv\Scripts\python.exe" -m pytest tests
+```

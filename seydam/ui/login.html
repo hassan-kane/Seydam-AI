@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="same-origin">
+<title>Connexion · Seydam AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>
+  (function () { try { var t = localStorage.getItem('seydam.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
+</script>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body class="auth-page">
+<main class="auth-card" aria-live="polite">
+  <div class="auth-brand">
+    <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></div>
+    <span class="brand-name">Seydam AI</span>
+  </div>
+
+  <!-- Connexion -->
+  <form id="fLogin" class="auth-form" hidden>
+    <h1>Connexion</h1>
+    <p class="sub">Ton IA, sur ta machine.</p>
+    <label>Identifiant<input id="lName" name="username" autocomplete="username webauthn" required autofocus></label>
+    <label>Mot de passe<input id="lPw" name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary wide" type="submit">Se connecter</button>
+    <div class="auth-sep"><span>ou</span></div>
+    <button class="btn wide" type="button" id="bPasskey">Se connecter avec une clé d'accès</button>
+    <p class="hint" id="pkHint" hidden></p>
+    <p class="hint" id="signupLink" hidden><a href="#signup">Créer un compte</a></p>
+  </form>
+
+  <!-- Deuxième facteur -->
+  <form id="f2fa" class="auth-form" hidden>
+    <h1>Vérification</h1>
+    <p class="sub">Entre le code à 6 chiffres de ton application d'authentification, ou un code de secours.</p>
+    <label>Code<input id="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="14" placeholder="123 456"></label>
+    <button class="btn primary wide" type="submit">Valider</button>
+    <p class="hint"><a href="#" id="back2fa">Revenir</a></p>
+  </form>
+
+  <!-- Premier lancement / invitation / inscription / réinitialisation -->
+  <form id="fSetup" class="auth-form" hidden>
+    <h1 id="sTitle">Créer le compte administrateur</h1>
+    <p class="sub" id="sSub">Premier lancement : ce compte gère les modèles, les réglages et les autres utilisateurs.</p>
+    <label id="sNameL">Identifiant<input id="sName" autocomplete="username" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" title="Lettres minuscules, chiffres, point, tiret ou souligné"></label>
+    <label id="sDispL">Nom affiché<input id="sDisp" autocomplete="name" placeholder="Facultatif"></label>
+    <label>Mot de passe<input id="sPw" type="password" autocomplete="new-password" required minlength="12"></label>
+    <div class="pw-meter"><i id="pwBar"></i></div>
+    <p class="hint">12 caractères minimum. Une phrase de passe (quelques mots au hasard) est plus sûre et plus facile à retenir.</p>
+    <label>Confirmation<input id="sPw2" type="password" autocomplete="new-password" required></label>
+    <button class="btn primary wide" type="submit" id="sBtn">Créer le compte</button>
+    <p class="hint" id="sBack" hidden><a href="#">J'ai déjà un compte</a></p>
+  </form>
+
+  <p class="auth-err" id="err" role="alert" hidden></p>
+  <p class="local-note auth-foot">100 % local · tes identifiants ne quittent jamais cette machine</p>
+</main>
+<script src="/ui/i18n.js"></script>
+<script src="/ui/webauthn.js"></script>
+<script src="/ui/login.js"></script>
+</body>
+</html>

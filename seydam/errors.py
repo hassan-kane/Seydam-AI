@@ -1,0 +1,132 @@
+"""Codes stables pour les messages du serveur montrés à l'utilisateur (erreurs HTTP, statuts, tâches longues).
+
+Les messages restent écrits en français à l'endroit où ils sont levés ; ce module les reconnaît et ajoute à la réponse
+JSON un `code` stable (et les `vars` d'un message à trous), que l'interface traduit avec la clé « error.<code> »
+de seydam/ui/locales/*.json. Une réponse sans code reste affichée telle quelle (en français).
+
+Ajouter un message : une ligne dans MESSAGES (gabarit identique au texte levé, {nom} pour une partie variable),
+puis `python tests/i18n_tool.py sync` et la traduction dans chaque langue (tests/test_i18n.py le vérifie).
+"""
+from __future__ import annotations
+
+import re
+
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+MESSAGES: dict[str, str] = {
+    # ── comptes et connexion (auth.py, auth_web.py) ──
+    "auth.login_required": "Connexion requise.",
+    "auth.2fa_required": "La politique impose la double authentification : active-la dans Réglages → Compte.",
+    "auth.2fa_policy": "La politique impose la double authentification pour ton compte.",
+    "auth.admin_only": "Réservé aux administrateurs.",
+    "auth.no_host_access": "Ton compte n'a pas accès à la machine hôte (terminal, Atelier, Studio). Demande-le à un administrateur.",
+    "auth.project_not_shared": "Ce projet n'est pas partagé avec toi.",
+    "auth.project_read_only": "Lecture seule : ce projet est partagé avec toi en lecture, ou ton compte n'a pas accès à la machine hôte.",
+    "auth.conv_read_only": "Conversation en lecture seule.",
+    "auth.host_refused": "Hôte non autorisé.",
+    "auth.too_large": "Requête trop volumineuse (64 Mo max).",
+    "auth.origin_refused": "Origine refusée.",
+    "auth.create_admin_first": "Crée d'abord ton compte administrateur (Réglages → Compte).",
+    "auth.admin_exists": "Le compte administrateur existe déjà.",
+    "auth.first_account_local": "Le premier compte se crée depuis l'ordinateur qui fait tourner Seydam.",
+    "auth.invite_invalid": "Lien d'invitation invalide ou expiré.",
+    "auth.invite_only": "Inscription sur invitation uniquement.",
+    "auth.bad_username": "Identifiant : 2 à 32 caractères, lettres minuscules, chiffres, point, tiret ou souligné.",
+    "auth.unknown_role": "Rôle inconnu.",
+    "auth.username_taken": "Cet identifiant est déjà pris.",
+    "auth.account_not_found": "Compte introuvable.",
+    "auth.wrong_current_password": "Mot de passe actuel incorrect.",
+    "auth.last_admin": "Impossible : c'est le dernier administrateur.",
+    "auth.cannot_disable": "Impossible de désactiver ce compte (dernier administrateur ou ton propre compte).",
+    "auth.ip_throttled": "Trop de tentatives depuis cette adresse. Réessaie dans quelques minutes.",
+    "auth.bad_credentials": "Identifiant ou mot de passe incorrect.",
+    "auth.account_disabled": "Ce compte est désactivé.",
+    "auth.pending_expired": "Session de connexion expirée : recommence.",
+    "auth.pending_too_many": "Trop d'essais : recommence la connexion.",
+    "auth.bad_code": "Code incorrect.",
+    "auth.scan_qr_first": "Commence par scanner le QR code.",
+    "auth.bad_totp": "Code incorrect : vérifie l'heure de ton téléphone et réessaie.",
+    "auth.wrong_password": "Mot de passe incorrect.",
+    "auth.enroll_timeout": "Délai dépassé : recommence l'enrôlement.",
+    "auth.enroll_refused": "Enrôlement refusé : {reason}",
+    "auth.passkey_timeout": "Délai dépassé : recommence.",
+    "auth.passkey_unknown": "Clé d'accès inconnue ou compte désactivé.",
+    "auth.passkey_refused": "Clé d'accès refusée.",
+    "auth.passkey_not_found": "Clé d'accès introuvable.",
+    "auth.bad_lang": "Langue inconnue.",
+    # ── dossiers de travail (workspace.py) ──
+    "workspace.none": "Aucun dossier choisi.",
+    "workspace.not_found": "Dossier introuvable : {path}",
+    "workspace.not_dir": "Ce chemin n'est pas un dossier.",
+    "workspace.drive_root": "Choisis un dossier précis, pas la racine d'un disque.",
+    "workspace.home": "Choisis un sous-dossier précis plutôt que tout ton dossier personnel.",
+    "workspace.system": "Dossier système : choisis un dossier de projet ou de documents.",
+    "workspace.internal": "Le dossier interne de Seydam AI ne peut pas servir de dossier de travail.",
+    "workspace.change_not_found": "Modification introuvable.",
+    "workspace.change_not_found2": "modification introuvable",
+    "workspace.no_folder": "conversation sans dossier de travail",
+    "studio.not_project": "Ce dossier n'est pas un projet du Studio.",
+    # ── envoi de fichiers ──
+    "upload.too_large": "Fichier trop volumineux (50 Mo max).",
+    "upload.unsupported": "Format non pris en charge, ou fichier abîmé (formats lus : PDF, Word, Excel, PowerPoint, OpenDocument, RTF, texte et code).",
+    "upload.bad_sheet": "Classeur illisible (fichier abîmé ou protégé par un mot de passe).",
+    # ── moteur, tâches ──
+    "model.not_ready": "Le modèle n'est pas prêt.",
+    "model.not_installed": "modèle non installé",
+    "approval.expired": "demande expirée",
+    "schedule.not_found": "tâche introuvable",
+    "schedule.stopped": "planificateur arrêté",
+    # ── statuts et tâches longues (/api/status : noticeCode, jobs[].labelCode) ──
+    "status.unified_memory": "Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
+                             "Un modèle plus petit ou une quantification plus légère serait plus rapide.",
+    "job.download": "Téléchargement de {name}",
+    "job.tune": "Optimisation mesurée (rechargements successifs)",
+    "job.embedder": "Modèle d'embeddings (330 Mo)",
+    "job.voice": "Dictée locale (whisper.cpp)",
+}
+
+
+def _pattern(t: str) -> re.Pattern:
+    return re.compile("^" + re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>.+?)", re.escape(t)) + "$", re.S)
+
+
+_RX = [(c, _pattern(t)) for c, t in MESSAGES.items()]
+
+
+def classify(msg) -> tuple[str | None, dict | None]:
+    """(code, variables) du message s'il est connu, sinon (None, None)."""
+    if not isinstance(msg, str) or not msg:
+        return None, None
+    for code, rx in _RX:
+        m = rx.match(msg)
+        if m:
+            return code, (m.groupdict() or None)
+    return None, None
+
+
+def body(detail: str, **extra) -> dict:
+    """Corps JSON d'une erreur : detail (français), code et vars si le message est connu ; un code fourni est gardé."""
+    code, vs = classify(detail)
+    out = {"detail": detail, **extra}
+    if code:
+        out.setdefault("code", code)
+        if out["code"] != code:
+            out["msgCode"] = code   # code historique conservé (ex. « login »), code de traduction à part
+        if vs:
+            out["vars"] = vs
+    return out
+
+
+async def _handler(request, exc: StarletteHTTPException):
+    if isinstance(exc.detail, str):
+        code, vs = classify(exc.detail)
+        if code:
+            return JSONResponse({"detail": exc.detail, "code": code, **({"vars": vs} if vs else {})}, exc.status_code,
+                                headers=getattr(exc, "headers", None))
+    return await http_exception_handler(request, exc)
+
+
+def install(app) -> None:
+    app.add_exception_handler(StarletteHTTPException, _handler)

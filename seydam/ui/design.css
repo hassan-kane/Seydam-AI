@@ -157,3 +157,19 @@
 .dz-icongrid button { border: 0; background: none; border-radius: var(--r-xs); padding: 6px; color: var(--ink); }
 .dz-icongrid button:hover { background: var(--accent-soft); color: var(--accent-text); }
 .dz-icongrid svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* designs autonomes (hors projet) : accueil du Studio et page du design */
+.st-designs .sd-row { display: flex; align-items: center; gap: 4px; } .st-designs .sd-row .recent-row { flex: 1; min-width: 0; }
+.st-designs .sd-row > .icon-btn { margin-bottom: 6px; }
+.sd-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.sd-new input { grid-column: 1 / -1; }
+.sd-new input, .sd-new select { width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: var(--r-sm); padding: 9px 11px; font: inherit; font-size: 14px; min-width: 0; }
+.sd-new input:focus, .sd-new select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+.sd-new .btn { grid-column: 1 / -1; justify-content: center; }
+.studio.solo { display: grid; grid-template-rows: auto minmax(0, 1fr); border-top: 1px solid var(--line); }
+.st-solo-top .spacer { flex: 1; }
+.st-solo-top .chip { font-size: 12.5px; padding: 5px 10px; } .chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.st-solo-body { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+.st-link-menu { position: fixed; z-index: 60; background: var(--elev); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-lg); padding: 14px; width: 380px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.st-link-menu .fld { margin-bottom: 4px; } .st-link-menu .row2 { margin-top: 4px; }
+.dz-bar .dz-mode { margin: 0 6px; } .dz-bar .dz-mode button { height: 24px; padding: 0 10px; font-size: 12px; }

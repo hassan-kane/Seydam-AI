@@ -17,12 +17,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import auth_web, design, studio, workspace
+from . import auth, auth_web, config, design, studio, workspace
 
 router = APIRouter()
 DIR = "design"
 EXT = ".design.json"
 MAX_VERSIONS = 80
+SOLO_META = "seydam-design.json"
+SOLO_ID = re.compile(r"^[a-f0-9]{10}$")
 
 
 # ── Aides ─────────────────────────────────────────────────────────────────────
@@ -44,6 +46,107 @@ def _project(b: dict, write: bool) -> tuple[Path, dict]:
         raise HTTPException(404, "Ce dossier n'est pas un projet du Studio.")
     auth_web.check_project(root, write=write)
     return root, meta
+
+
+# ── Designs autonomes ─────────────────────────────────────────────────────────
+# Un design peut vivre hors de tout projet : <données de Seydam>/designs/<id>/ a la même forme qu'un projet
+# (design/<nom>.design.json, .seydam/design/<nom>/ pour les versions, exports/), plus seydam-design.json
+# (nom, mode Projet / Libre, propriétaire, projet lié). Lier = une simple référence au dossier du projet :
+# le design reste à un seul endroit, le projet le voit dans son onglet Design et « Transformer en code » écrit chez lui.
+def solo_dir() -> Path:
+    return config.P.home / "designs"
+
+
+def _solo_meta(root: Path) -> dict | None:
+    try:
+        m = json.loads((root / SOLO_META).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return m if isinstance(m, dict) else None
+
+
+def _solo_save(root: Path, meta: dict) -> None:
+    meta["updated"] = time.time()
+    _write(root / SOLO_META, json.dumps(meta, ensure_ascii=False, indent=1))
+
+
+def _solo_visible(meta: dict) -> bool:
+    oid, u = auth_web.owner_id(), auth_web.current()
+    return not meta.get("owner") or not oid or meta["owner"] == oid or u.get("role") == "admin"
+
+
+def _solo(sid) -> tuple[Path, dict]:
+    if not isinstance(sid, str) or not SOLO_ID.match(sid):
+        raise HTTPException(400, "Design invalide.")
+    root = solo_dir() / sid
+    meta = _solo_meta(root)
+    if not meta or not _solo_visible(meta):
+        raise HTTPException(404, "Design introuvable.")
+    return root.resolve(), meta
+
+
+def _same(a: str | Path, b: str | Path) -> bool:
+    return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+
+
+def _linked_project(meta: dict, write: bool) -> tuple[Path, dict] | tuple[None, None]:
+    if not meta.get("project"):
+        return None, None
+    try:
+        root = workspace.validate_root(meta["project"])
+    except workspace.WorkspaceError as e:
+        raise HTTPException(404, f"Projet lié introuvable : {e}") from e
+    pmeta = studio.load(root)
+    if not pmeta:
+        raise HTTPException(404, "Le projet lié n'est plus un projet du Studio : délie le design ou lie-le à un autre projet.")
+    auth_web.check_project(root, write=write)
+    return root, pmeta
+
+
+def _solo_summary(root: Path, meta: dict) -> dict:
+    p = root / (meta.get("file") or "")
+    s = _summary(root, p) if p.is_file() else {"file": meta.get("file"), "name": meta.get("name"), "frames": 0, "updated": meta.get("created", 0), "size": 0}
+    proj = meta.get("project")
+    pmeta = studio.load(proj) if proj and Path(proj).is_dir() else None
+    return {**s, "id": root.name, "solo": True, "name": meta.get("name") or s["name"], "mode": meta.get("mode") or "libre",
+            "preset": meta.get("preset"), "project": proj, "projectName": (pmeta or {}).get("name"), "broken": bool(proj and not pmeta)}
+
+
+def _solos() -> list[tuple[Path, dict]]:
+    d = solo_dir()
+    out = []
+    for r in (d.iterdir() if d.is_dir() else []):
+        m = _solo_meta(r) if r.is_dir() and SOLO_ID.match(r.name) else None
+        if m and _solo_visible(m):
+            out.append((r.resolve(), m))
+    return out
+
+
+class _Ctx:
+    """Où vit le design (droot) et où écrire le code (proot : le projet, ou le projet lié d'un design autonome)."""
+
+    def __init__(self, b: dict, write: bool):
+        self.solo, self.link_error = None, None
+        if b.get("design"):
+            self.droot, self.solo = _solo(b["design"])
+            try:  # un lien cassé n'empêche pas d'ouvrir le design ; seules les actions sur le projet échouent
+                self.proot, self.pmeta = _linked_project(self.solo, write=False)
+            except HTTPException as e:
+                self.proot, self.pmeta, self.link_error = None, None, e
+            self.mode = self.solo.get("mode") or "libre"
+        else:
+            self.droot, self.pmeta = _project(b, write)
+            self.proot, self.mode = self.droot, self.pmeta.get("mode", "projet")
+        self.write = write
+
+    def project(self, write: bool | None = None) -> tuple[Path, dict]:
+        if self.link_error is not None:
+            raise self.link_error
+        if self.proot is None:
+            raise HTTPException(400, "Ce design n'est lié à aucun projet : lie-le à un projet du Studio pour en faire le code.")
+        if self.solo is not None:
+            auth_web.check_project(self.proot, write=self.write if write is None else write)
+        return self.proot, self.pmeta
 
 
 def _inside(root: Path, rel: str, must_exist: bool = False) -> Path:
@@ -138,11 +241,22 @@ def design_meta():
 # ── Documents ─────────────────────────────────────────────────────────────────
 @router.post("/api/design/list")
 async def design_list(req: Request):
-    root, meta = _project(await _body(req), write=False)
-    d = root / DIR
-    items = sorted((_summary(root, p) for p in d.glob("*" + EXT)), key=lambda x: -x["updated"]) if d.is_dir() else []
+    c = _Ctx(await _body(req), write=False)
+    items, linked, free = [], [], []
+    if c.solo is None:
+        d = c.droot / DIR
+        items = sorted((_summary(c.droot, p) for p in d.glob("*" + EXT)), key=lambda x: -x["updated"]) if d.is_dir() else []
+        for r, m in await asyncio.to_thread(_solos):  # designs autonomes liés à ce projet (front-end), et ceux qu'on peut lier
+            if m.get("project") and _same(m["project"], c.droot):
+                linked.append(_solo_summary(r, m))
+            elif not m.get("project"):
+                free.append({"id": r.name, "name": m.get("name") or r.name})
+        linked.sort(key=lambda x: -x["updated"])
+    if c.proot is None:
+        return {"designs": items, "linked": linked, "available": free, "html": [], "step": None, "codeDir": "maquettes"}
+    root, meta = c.project(write=False)
     htmls = sorted(f["path"] for f in studio.tree(root) if not f["dir"] and f["path"].lower().endswith((".html", ".htm")))[:200]
-    return {"designs": items, "html": htmls, "step": meta["step"],
+    return {"designs": items, "linked": linked, "available": free, "html": htmls, "step": meta["step"],
             "codeDir": "maquettes" if meta["step"] not in ("construction", "livraison") else "pages"}
 
 
@@ -167,17 +281,21 @@ async def design_create(req: Request):
 @router.post("/api/design/load")
 async def design_load(req: Request):
     b = await _body(req)
-    root, _ = _project(b, write=False)
+    c = _Ctx(b, write=False)
+    root = c.droot
     p = _design_file(root, b.get("file"))
     if not p.exists():
         raise HTTPException(404, "Design introuvable.")
-    return {"file": b["file"], "doc": await asyncio.to_thread(_load, p), "versions": _versions(root, b["file"])[:MAX_VERSIONS]}
+    out = {"file": b["file"], "doc": await asyncio.to_thread(_load, p), "versions": _versions(root, b["file"])[:MAX_VERSIONS]}
+    if c.solo is not None:
+        out["solo"] = _solo_summary(root, c.solo)
+    return out
 
 
 @router.post("/api/design/save")
 async def design_save(req: Request):
     b = await _body(req)
-    root, _ = _project(b, write=True)
+    root = _Ctx(b, write=True).droot
     p = _design_file(root, b.get("file"))
     try:
         doc, issues = await asyncio.to_thread(design.validate, b.get("doc"))
@@ -204,7 +322,7 @@ async def design_delete(req: Request):
 @router.post("/api/design/versions")
 async def design_versions(req: Request):
     b = await _body(req)
-    root, _ = _project(b, write=False)
+    root = _Ctx(b, write=False).droot
     _design_file(root, b.get("file"))
     return {"versions": _versions(root, b["file"])}
 
@@ -212,7 +330,7 @@ async def design_versions(req: Request):
 @router.post("/api/design/restore")
 async def design_restore(req: Request):
     b = await _body(req)
-    root, _ = _project(b, write=True)
+    root = _Ctx(b, write=True).droot
     p = _design_file(root, b.get("file"))
     vid = b.get("id") or ""
     if not re.fullmatch(r"v\d{10,16}", vid):
@@ -234,8 +352,7 @@ async def design_restore(req: Request):
 async def design_ai(req: Request):
     """action = generate (consigne → toile), piste (une proposition du mode projet, non appliquée) ou edit (retouche)."""
     b = await _body(req)
-    _, meta = _project(b, write=True)
-    mode = meta.get("mode", "projet")  # même choix que le Studio : « Projet » (guidé) ou « Libre »
+    mode = _Ctx(b, write=True).mode  # même choix que le Studio (ou celui du design autonome) : « Projet » (guidé) ou « Libre »
     prompt = (b.get("prompt") or "").strip()[:4000]
     if not prompt:
         raise HTTPException(400, "Décris ce que tu veux.")
@@ -311,7 +428,8 @@ async def design_svg(req: Request):
 async def design_code(req: Request):
     """« Transformer en code » : pages HTML + CSS responsive écrites dans le projet, avec l'adresse de l'aperçu."""
     b = await _body(req)
-    root, meta = _project(b, write=True)
+    c = _Ctx(b, write=True)
+    root, meta = c.project()  # design autonome : le code va dans le projet lié
     try:
         doc = design.validate(b.get("doc") or {})[0]
         res = await asyncio.to_thread(design.to_code, doc, [f for f in (b.get("frames") or []) if isinstance(f, str)] or None, b.get("base"))
@@ -328,7 +446,7 @@ async def design_code(req: Request):
               "url": studio.mockup_url(meta, root, (base_dir / pg["file"]).relative_to(root).as_posix())} for pg in res["pages"]]
     if b.get("file"):  # le design retient où vit son code (pour régénérer au même endroit)
         try:
-            p = _design_file(root, b["file"])
+            p = _design_file(c.droot, b["file"])
             if p.exists():
                 cur = _load(p)
                 cur["code"] = {"dir": d, "file": pages[0]["file"], "updated": time.strftime("%Y-%m-%d %H:%M")}
@@ -342,7 +460,7 @@ async def design_code(req: Request):
 async def design_import_code(req: Request):
     """« Importer depuis le code » : renvoie la page (pour la mesure fidèle dans le navigateur) et une conversion approchée faite ici."""
     b = await _body(req)
-    root, meta = _project(b, write=False)
+    root, meta = _Ctx(b, write=False).project()
     p = _inside(root, b.get("file") or "", must_exist=True)
     if p.suffix.lower() not in (".html", ".htm"):
         raise HTTPException(400, "Choisis une page HTML.")
@@ -369,7 +487,7 @@ async def design_import_code(req: Request):
 async def design_asset(req: Request):
     """Image du projet → image intégrée (data URL) pour la toile et les exports."""
     b = await _body(req)
-    root, _ = _project(b, write=False)
+    root, _ = _Ctx(b, write=False).project()
     p = _inside(root, b.get("file") or "", must_exist=True)
     mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}.get(p.suffix.lower())
     if not mime or p.stat().st_size > 8_000_000:
@@ -381,7 +499,8 @@ async def design_asset(req: Request):
 async def design_export_save(req: Request):
     """Enregistre un export (PNG, SVG, PDF produit par l'interface) dans exports/ du projet."""
     b = await _body(req)
-    root, _ = _project(b, write=True)
+    c = _Ctx(b, write=True)
+    root = c.project()[0] if c.proot is not None else c.droot  # design autonome non lié : dans son propre dossier
     ext = b.get("ext")
     if ext not in ("png", "svg", "pdf"):
         raise HTTPException(400, "Format d'export inconnu.")
@@ -393,4 +512,87 @@ async def design_export_save(req: Request):
         raise HTTPException(413, "Export trop lourd.")
     p = _inside(root, f"exports/{design.slug(b.get('name') or 'design')}.{ext}")
     _write(p, data)
-    return {"file": p.relative_to(root).as_posix(), "size": len(data)}
+    return {"file": p.relative_to(root).as_posix() if root != c.droot or c.solo is None else str(p), "size": len(data)}
+
+
+# ── Designs autonomes : liste, création, réglages, liaison à un projet ───────
+@router.post("/api/design/solo/list")
+async def solo_list(req: Request):
+    await _body(req)
+    items = [_solo_summary(r, m) for r, m in await asyncio.to_thread(_solos)]
+    return {"designs": sorted(items, key=lambda x: -x["updated"])}
+
+
+@router.post("/api/design/solo/create")
+async def solo_create(req: Request):
+    b = await _body(req)
+    name = (b.get("name") or "Design").strip()[:80] or "Design"
+    mode = b.get("mode") if b.get("mode") in ("projet", "libre") else "libre"
+    preset = b.get("preset") if b.get("preset") in design.PRESET else "web"
+    sid = os.urandom(5).hex()
+    root = solo_dir() / sid
+    doc = design.new_doc(name, preset, mode)
+    if b.get("brief") and isinstance(b["brief"], dict):
+        doc["project"]["brief"] = {k: str(v)[:2000] for k, v in b["brief"].items() if isinstance(k, str) and re.match(r"^\w{1,30}$", k)}
+    file = f"{DIR}/{design.slug(name)}{EXT}"
+    _write(root / file, json.dumps(doc, ensure_ascii=False, indent=1))
+    meta = {"id": sid, "name": name, "mode": mode, "preset": preset, "file": file, "project": None,
+            "owner": auth_web.owner_id(), "created": time.time()}
+    _solo_save(root, meta)
+    _snapshot(root, file, doc, "Création")
+    return {"id": sid, "file": file, "doc": doc, "solo": _solo_summary(root.resolve(), meta)}
+
+
+@router.post("/api/design/solo/meta")
+async def solo_meta(req: Request):
+    """Renomme le design autonome ou change sa façon de travailler (Projet / Libre)."""
+    b = await _body(req)
+    root, meta = _solo(b.get("design"))
+    if b.get("mode") in ("projet", "libre"):
+        meta["mode"] = b["mode"]
+    if isinstance(b.get("name"), str) and b["name"].strip():
+        meta["name"] = b["name"].strip()[:80]
+    _solo_save(root, meta)
+    return {"solo": _solo_summary(root, meta)}
+
+
+@router.post("/api/design/solo/link")
+async def solo_link(req: Request):
+    """Lie le design à un projet du Studio (il en devient le front-end), en crée un au besoin, ou le délie (project vide)."""
+    b = await _body(req)
+    root, meta = _solo(b.get("design"))
+    path = (b.get("project") or "").strip()
+    if not path:
+        meta["project"] = None
+        _solo_save(root, meta)
+        return {"solo": _solo_summary(root, meta)}
+    try:
+        proot = workspace.validate_root(path)
+    except workspace.WorkspaceError as e:
+        raise HTTPException(400, str(e)) from e
+    if not studio.load(proot):
+        if not b.get("create"):
+            raise HTTPException(404, "Ce dossier n'est pas un projet du Studio.")
+        auth_web.require_host()
+        try:
+            await asyncio.to_thread(studio.create, str(proot), (b.get("name") or meta.get("name") or proot.name)[:80], "web", "debutant",
+                                    f"Front-end conçu dans le design « {meta.get('name')} ».", meta.get("mode") or "libre")
+        except workspace.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from e
+        if auth_web.owner_id():
+            auth.set_project(str(proot), owner=auth_web.owner_id())
+    auth_web.check_project(proot, write=True)
+    meta["project"] = str(proot)
+    _solo_save(root, meta)
+    return {"solo": _solo_summary(root, meta)}
+
+
+@router.post("/api/design/solo/delete")
+async def solo_delete(req: Request):
+    """Corbeille des designs autonomes : le dossier est déplacé dans designs/.corbeille/ (récupérable à la main)."""
+    b = await _body(req)
+    root, _ = _solo(b.get("design"))
+    trash = solo_dir() / ".corbeille"
+    trash.mkdir(parents=True, exist_ok=True)
+    await asyncio.to_thread(os.replace, root, trash / f"{root.name}-{int(time.time())}")
+    return {"ok": True}

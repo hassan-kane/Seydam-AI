@@ -43,9 +43,13 @@
 
   const D = { host: null, opts: null, meta: null, list: null, file: null, doc: null, sel: [], scope: null, tool: 'select', zoom: .5, pan: { x: 60, y: 60 },
     hist: [], fut: [], grid: true, snap: true, left: 'layers', right: 'ai', busy: false, saveT: 0, saved: true, split: null, clip: null, drag: null,
-    guides: [], idx: new Map(), pistes: null, aiScope: 'auto', mounted: false, editing: null, space: false, frameId: null };
-  const isFree = () => D.opts?.meta?.mode === 'libre';
+    guides: [], idx: new Map(), pistes: null, aiScope: 'auto', mounted: false, editing: null, space: false, frameId: null, solo: null };
+  // D.solo : design autonome ouvert (rangé dans les données de Seydam, lié ou non à un projet) ; il garde sa propre façon de travailler
+  const isFree = () => (D.solo ? D.solo.mode : D.opts?.meta?.mode) === 'libre';
   const P = () => D.opts?.path;
+  const J = (o = {}) => ({ path: P(), ...(D.solo ? { design: D.solo.id } : {}), ...o });
+  const KEY = () => D.opts?.design ? 'solo:' + D.opts.design : P();
+  const linked = () => !D.solo || !!D.solo.project && !D.solo.broken;  // un projet reçoit le code
   const uid = (p = 'n') => p + Math.random().toString(36).slice(2, 11);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -179,23 +183,25 @@
     D.host = host; D.opts = opts; D.mounted = true;
     host.innerHTML = `<div class="dz" id="dz"><div class="dz-load"><span class="spin"></span> ${tr('Chargement de l\'espace Design…')}</div></div>`;
     try { D.meta ||= await api('/api/design/meta'); } catch (e) { q('#dz').innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
-    if (D.file && D.doc && D.projectPath === P()) return renderEditor();
-    D.projectPath = P(); D.file = null; D.doc = null;
+    if (D.file && D.doc && D.projectPath === KEY()) return renderEditor();
+    D.projectPath = KEY(); D.file = null; D.doc = null; D.solo = null;
+    if (opts.design) { D.solo = opts.solo; return openDesign(opts.file); }  // design autonome : directement sur la toile
     await showList();
   }
   function unmount() {
     if (!D.mounted) return;
     flushSave(); D.mounted = false; D.host = null; D.opts?.onWide?.(false);
   }
-  function update(opts) {  // le Studio a changé (mode Projet / Libre, étape…) : la toile reste en place
+  function update(opts) {  // le Studio a changé (mode Projet / Libre, étape, projet lié…) : la toile reste en place
     D.opts = { ...D.opts, ...opts };
+    if (opts.solo && D.solo?.id === opts.solo.id) D.solo = opts.solo;
     if (D.doc && q('#dzRight')) renderRight(); else if (!D.doc && q('#dz')) renderList();
   }
 
   // ── liste des designs du projet ──
   async function showList() {
-    D.doc = null; D.file = null; D.opts?.onWide?.(false);
-    try { D.list = await api('/api/design/list', { json: { path: P() } }); } catch (e) { toast(e.message, { error: true }); D.list = { designs: [], html: [] }; }
+    D.doc = null; D.file = null; D.solo = null; D.opts?.onWide?.(false);
+    try { D.list = await api('/api/design/list', { json: J() }); } catch (e) { toast(e.message, { error: true }); D.list = { designs: [], html: [] }; }
     renderList();
   }
   function presetOptions(sel = 'web') {
@@ -214,7 +220,11 @@
         <div class="row2"><button type="button" class="btn primary" id="dzCreate">${icon('sparkles')} ${tr('Créer le design')}</button></div></section>
       <section class="dz-card"><h3>${icon('image')} ${tr('Designs du projet')}</h3>
         ${L.designs.map((d) => `<div class="dz-item"><button type="button" class="dz-open" data-dz-open="${esc(d.file)}">${icon('image')}<span><b>${esc(d.name)}</b><small>${esc(d.file)} · ${tr('{n} cadres', { n: d.frames })}</small></span></button>
-          <button type="button" class="icon-btn" data-dz-del="${esc(d.file)}" title="${tr('Mettre à la corbeille')}">${icon('trash')}</button></div>`).join('') || `<p class="muted fine">${tr('Aucun design pour l\'instant.')}</p>`}
+          <button type="button" class="icon-btn" data-dz-del="${esc(d.file)}" title="${tr('Mettre à la corbeille')}">${icon('trash')}</button></div>`).join('') || (L.linked?.length ? '' : `<p class="muted fine">${tr('Aucun design pour l\'instant.')}</p>`)}
+        ${L.linked?.length ? `<h4>${tr('Designs autonomes liés (front-end)')}</h4>${L.linked.map((d) => `<div class="dz-item"><button type="button" class="dz-open" data-dz-solo="${esc(d.id)}">${icon('link')}<span><b>${esc(d.name)}</b><small>${tr('Design autonome')} · ${tr('{n} cadres', { n: d.frames })}</small></span></button>
+          <button type="button" class="icon-btn" data-dz-unlink="${esc(d.id)}" title="${tr('Délier du projet')}">${icon('x')}</button></div>`).join('')}` : ''}
+        ${L.available?.length ? `<h4>${tr('Lier un design autonome')}</h4><div class="row2"><select id="dzLinkSel">${L.available.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</select>
+          <button type="button" class="btn" id="dzLinkGo">${icon('link')} ${tr('Lier')}</button></div><p class="fine">${tr('Le design reste à un seul endroit ; il devient le front-end du projet : « Transformer en code » écrit ici.')}</p>` : ''}
         ${L.html.length ? `<h4>${tr('Importer depuis le code')}</h4><div class="row2"><select id="dzImportFile">${L.html.map((h) => `<option>${esc(h)}</option>`).join('')}</select>
           <button type="button" class="btn" id="dzImportNew">${icon('upload')} ${tr('Importer')}</button></div><p class="fine">${tr('Une page HTML du projet devient une toile modifiable, au mieux.')}</p>` : ''}</section></div>`;
   }
@@ -222,14 +232,14 @@
     const name = q('#dzName').value.trim() || tr('Design'), preset = q('#dzPreset').value, prompt = q('#dzPrompt').value.trim();
     q('#dzCreate').disabled = true;
     try {
-      const r = await api('/api/design/create', { json: { path: P(), name, preset, mode: isFree() ? 'libre' : 'projet', brief: prompt && !isFree() ? { objectif: prompt } : undefined } });
+      const r = await api('/api/design/create', { json: J({ name, preset, mode: isFree() ? 'libre' : 'projet', brief: prompt && !isFree() ? { objectif: prompt } : undefined }) });
       await openDesign(r.file, r.doc);
       if (prompt) { if (isFree()) aiSend(prompt); else { D.right = 'ai'; renderRight(); } }
     } catch (e) { toast(e.message, { error: true }); q('#dzCreate') && (q('#dzCreate').disabled = false); }
   }
   async function openDesign(file, doc = null) {
     try {
-      if (!doc) { const r = await api('/api/design/load', { json: { path: P(), file } }); doc = r.doc; }
+      if (!doc) { const r = await api('/api/design/load', { json: J({ file }) }); doc = r.doc; if (r.solo) D.solo = r.solo; }
       D.file = file; D.doc = doc; D.sel = []; D.scope = null; D.hist = []; D.fut = []; D.split = null; D.pistes = null;
       D.opts?.onWide?.(true); renderEditor(); fit();
     } catch (e) { toast(e.message, { error: true }); }
@@ -242,6 +252,8 @@
       <div class="dz-bar">
         <button type="button" class="icon-btn" id="dzBack" title="${tr('Tous les designs')}">${icon('back2')}</button>
         <b class="dz-title" title="${esc(D.file)}">${esc(D.doc.name)}</b>
+        ${D.solo ? `<div class="st-mode dz-mode" role="radiogroup" aria-label="${tr('Façon de travailler')}">${[['projet', nt('Projet'), nt('Brief, pistes, choix et itérations, avec l\'historique des versions')], ['libre', nt('Libre'), nt('Tu décris, l\'IA modifie la toile au fil de la discussion')]]
+          .map(([k, l, d]) => `<button type="button" role="radio" aria-checked="${D.solo.mode === k}" class="${D.solo.mode === k ? 'on' : ''}" data-dz-mode="${k}" title="${esc(tr(d))}">${tr(l)}</button>`).join('')}</div>` : ''}
         <div class="dz-tools">${TOOLS.map(([k, ic, l, key]) => `<button type="button" class="icon-btn ${D.tool === k ? 'on' : ''}" data-dz-tool="${k}" title="${esc(tr(l))} (${key})">${icon(ic)}</button>`).join('')}
           <button type="button" class="icon-btn" id="dzImg" title="${tr('Importer une image')}">${icon('image')}</button>
           <button type="button" class="icon-btn" id="dzIcon" title="${tr('Icônes')}">${icon('star2')}</button></div>
@@ -260,7 +272,7 @@
         <button type="button" class="btn sm" id="dzToCode" title="${tr('HTML/CSS responsive dans le projet, avec aperçu')}">${icon('code')} ${tr('Transformer en code')}</button>
         <button type="button" class="btn sm" id="dzFromCode" title="${tr('Une page HTML du projet devient une toile modifiable')}">${icon('upload')} ${tr('Importer depuis le code')}</button>
         <button type="button" class="btn sm" id="dzExport">${icon('download')} ${tr('Exporter')}</button>
-        <button type="button" class="icon-btn" id="dzWide" title="${tr('Afficher ou masquer la discussion du Studio')}">${icon('expand')}</button>
+        ${D.opts?.design ? '' : `<button type="button" class="icon-btn" id="dzWide" title="${tr('Afficher ou masquer la discussion du Studio')}">${icon('expand')}</button>`}
       </div>
       <div class="dz-main ${D.split ? 'has-split' : ''}">
         <aside class="dz-left"><nav class="dz-tabs">${[['layers', 'layers', nt('Calques')], ['styles', 'palette', nt('Styles')], ['comps', 'component', nt('Composants')]].map(([k, ic, l]) => `<button type="button" data-dz-left="${k}" class="${D.left === k ? 'on' : ''}" title="${esc(tr(l))}">${icon(ic)}<span>${esc(tr(l))}</span></button>`).join('')}</nav><div class="dz-lbody" id="dzLeft"></div></aside>
@@ -368,7 +380,7 @@
     clearTimeout(D.saveT); D.saveT = 0;
     if (!D.doc || !D.file) return;
     try {
-      const r = await api('/api/design/save', { json: { path: P(), file: D.file, doc: D.doc, version } });
+      const r = await api('/api/design/save', { json: J({ file: D.file, doc: D.doc, version }) });
       D.saved = true; const s = q('#dzSaved'); if (s) s.textContent = tr('Enregistré');
       if (r.issues?.length) console.warn('Design :', r.issues);
       if (version && D.right === 'versions') renderRight();
@@ -822,7 +834,7 @@
   }
   async function loadVersions() {
     try {
-      const r = await api('/api/design/versions', { json: { path: P(), file: D.file } });
+      const r = await api('/api/design/versions', { json: J({ file: D.file }) });
       const R = q('#dzRight'); if (!R || D.right !== 'versions') return;
       R.innerHTML = `<div class="dz-acts"><button type="button" class="btn sm" id="dzSaveVersion">${icon('save')} ${tr('Enregistrer une version')}</button></div>
         <div class="dz-versions">${r.versions.map((v, i) => `<div class="dz-version"><span><b>${esc(v.label)}</b><small>${new Date(v.ts * 1000).toLocaleString()} · ${tr('{n} éléments', { n: v.nodes })}</small></span>
@@ -844,7 +856,7 @@
     D.right = 'ai'; busy(true);
     const before = JSON.stringify(D.doc);
     try {
-      const r = await api('/api/design/ai', { json: { path: P(), file: D.file, doc: D.doc, prompt: text, action: hasContent ? 'edit' : 'generate', selection: sel, frame: curFrame()?.id } });
+      const r = await api('/api/design/ai', { json: J({ file: D.file, doc: D.doc, prompt: text, action: hasContent ? 'edit' : 'generate', selection: sel, frame: curFrame()?.id }) });
       D.hist.push(before); D.fut = [];
       D.doc = r.doc; D.doc.chat.push({ role: 'assistant', text: r.message || tr('C\'est fait.'), ts: Date.now() / 1000 });
       if (r.tries > 1) toast(tr('La première réponse du modèle était illisible : elle a été redemandée.'));
@@ -864,7 +876,7 @@
     for (let i = 0; i < dirs.length; i++) {
       busy(true, tr('Piste {i} sur {n} : {name}…', { i: i + 1, n: dirs.length, name: tr(dirs[i].name) }));
       try {
-        const r = await api('/api/design/ai', { json: { path: P(), file: D.file, doc: D.doc, prompt: brief.objectif, action: 'piste', direction: dirs[i].text, name: dirs[i].name, frame: f?.id } });
+        const r = await api('/api/design/ai', { json: J({ file: D.file, doc: D.doc, prompt: brief.objectif, action: 'piste', direction: dirs[i].text, name: dirs[i].name, frame: f?.id }) });
         D.doc.project.pistes.push({ id: uid('p'), ...r.piste });
       } catch (e) { toast(e.message, { error: true }); }
     }
@@ -884,6 +896,7 @@
     closeMenus();
     const m = document.createElement('div'); m.className = 'dz-menu'; m.id = 'dzMenu';
     const f = curFrame();
+    if (!linked()) return needProject(btn, tr('Transformer en code'));
     m.innerHTML = `<b>${tr('Transformer en code')}</b><p class="fine muted">${tr('HTML/CSS propre et responsive, écrit dans le projet, avec aperçu à côté de la toile.')}</p>
       <label class="dz-field"><span>${tr('Dossier du projet (vide = racine)')}</span><input id="dzCodeDir" value="${esc(D.doc.code?.dir ?? D.list?.codeDir ?? 'maquettes')}"></label>
       <label class="dz-chk"><input type="radio" name="dzCodeScope" value="cur" checked> ${tr('Cadre « {name} »', { name: esc(f?.name || '') })}</label>
@@ -892,9 +905,17 @@
     const r = btn.getBoundingClientRect(); Object.assign(m.style, { top: r.bottom + 6 + 'px', right: Math.max(8, innerWidth - r.right) + 'px' });
     document.body.append(m);
   }
+  function needProject(btn, title) {  // design autonome non lié : le code a besoin d'un projet
+    const m = document.createElement('div'); m.className = 'dz-menu'; m.id = 'dzMenu';
+    m.innerHTML = `<b>${esc(title)}</b><p class="fine muted">${D.solo?.broken ? tr('Le projet lié est introuvable : lie ce design à un autre projet.') : tr('Ce design n\'est lié à aucun projet. Lie-le à un projet du Studio (ou crées-en un) : il en deviendra le front-end et le code sera écrit dans ce projet.')}</p>
+      <div class="dz-acts"><button type="button" class="btn sm primary" id="dzNeedLink">${icon('link')} ${tr('Lier à un projet…')}</button></div>`;
+    const r = btn.getBoundingClientRect(); Object.assign(m.style, { top: r.bottom + 6 + 'px', right: Math.max(8, innerWidth - r.right) + 'px' });
+    document.body.append(m);
+  }
   async function importMenu(btn) {
     closeMenus();
-    const L = D.list = await api('/api/design/list', { json: { path: P() } }).catch(() => D.list || { html: [] });
+    if (!linked()) return needProject(btn, tr('Importer depuis le code'));
+    const L = D.list = await api('/api/design/list', { json: J() }).catch(() => D.list || { html: [] });
     const m = document.createElement('div'); m.className = 'dz-menu'; m.id = 'dzMenu';
     m.innerHTML = `<b>${tr('Importer depuis le code')}</b>${L.html.length ? `<p class="fine muted">${tr('La page devient un nouveau cadre modifiable, à droite des autres.')}</p>
       <select id="dzImpFile">${L.html.map((h) => `<option ${h === D.doc.code?.file ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
@@ -906,7 +927,7 @@
     const f = curFrame(), dir = (document.getElementById('dzCodeDir')?.value || '').trim(), all = document.querySelector('input[name=dzCodeScope]:checked')?.value === 'all';
     closeMenus(); flushSave();
     try {
-      const r = await api('/api/design/code', { json: { path: P(), file: D.file, doc: D.doc, dir, frames: all ? [] : [f.id], base: D.doc.name } });
+      const r = await api('/api/design/code', { json: J({ file: D.file, doc: D.doc, dir, frames: all ? [] : [f.id], base: D.doc.name }) });
       D.split = { url: r.pages[0].url, file: r.pages[0].file };
       D.doc.code = { dir, file: r.pages[0].file };
       toast(tr('Code écrit : {files}', { files: r.files.filter((x) => /\.(html|css)$/.test(x)).join(', ') }), { ms: 6000 });
@@ -917,13 +938,13 @@
     if (!file) return;
     toast(tr('Import de {file}…', { file }));
     try {
-      const r = await api('/api/design/import-code', { json: { path: P(), file: file.trim(), width: curFrame()?.w || 1440 } });
+      const r = await api('/api/design/import-code', { json: J({ file: file.trim(), width: curFrame()?.w || 1440 }) });
       let frame = null;
       try { frame = await measure(r.html, r.base, curFrame()?.w || 1440, r.file); } catch (e) { console.warn('Import mesuré impossible, conversion approchée :', e); }
       frame ||= r.frame;
       frame.name = frame.name || file;
       if (newDesign) {
-        const c = await api('/api/design/create', { json: { path: P(), name: file.replace(/\.html?$/i, '').split('/').pop(), preset: 'web', mode: isFree() ? 'libre' : 'projet' } });
+        const c = await api('/api/design/create', { json: J({ name: file.replace(/\.html?$/i, '').split('/').pop(), preset: 'web', mode: isFree() ? 'libre' : 'projet' }) });
         c.doc.frames = [{ ...frame, id: c.doc.frames[0].id, x: 0, y: 0 }]; c.doc.project.stage = 'iterations';
         await openDesign(c.file, c.doc); D.saved = false; await save(tr('Importé depuis {file}', { file }));
       } else {
@@ -990,7 +1011,7 @@
         for (const c of el.children) rec(c);
       };
       rec(doc.body);
-      for (const [n, rel] of assets.slice(0, 40)) { try { n.src = (await api('/api/design/asset', { json: { path: P(), file: rel } })).src; } catch {} }
+      for (const [n, rel] of assets.slice(0, 40)) { try { n.src = (await api('/api/design/asset', { json: J({ file: rel }) })).src; } catch {} }
       const bodyBg = col(win.getComputedStyle(doc.body).backgroundColor) || col(win.getComputedStyle(doc.documentElement).backgroundColor) || '#ffffff';
       if (!nodes.length) throw new Error('aucun élément');
       return { name: doc.title || file, w: width, h: r2(H), fill: bodyBg, children: nodes, x: 0, y: 0 };
@@ -1037,7 +1058,7 @@
     const f = curFrame();
     m.innerHTML = `<b>${tr('Exporter')}</b><label class="dz-chk"><input type="radio" name="dzExpScope" value="cur" checked> ${tr('Cadre « {name} »', { name: esc(f?.name || '') })}</label>
       <label class="dz-chk"><input type="radio" name="dzExpScope" value="all"> ${tr('Tous les cadres ({n})', { n: D.doc.frames.length })}</label>
-      <label class="dz-chk"><input type="checkbox" id="dzExpSave" checked> ${tr('Enregistrer aussi dans exports/ du projet')}</label>
+      <label class="dz-chk"><input type="checkbox" id="dzExpSave" checked> ${linked() ? tr('Enregistrer aussi dans exports/ du projet') : tr('Enregistrer aussi dans le dossier du design')}</label>
       <div class="dz-acts"><button type="button" class="btn sm" data-dz-exp="png">PNG</button><button type="button" class="btn sm" data-dz-exp="svg">SVG</button><button type="button" class="btn sm" data-dz-exp="pdf">PDF</button></div>
       <p class="fine muted">${tr('PDF : une page par cadre.')}</p>`;
     const r = btn.getBoundingClientRect(); Object.assign(m.style, { top: r.bottom + 6 + 'px', right: Math.max(8, innerWidth - r.right) + 'px' });
@@ -1066,7 +1087,7 @@
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name}.${kind}`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         if (keep) {
           const b64 = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
-          saved.push((await api('/api/design/export-save', { json: { path: P(), name, ext: kind, data: b64 } })).file);
+          saved.push((await api('/api/design/export-save', { json: J({ name, ext: kind, data: b64 }) })).file);
         }
       }
       toast(saved.length ? tr('Exporté : {files}', { files: saved.join(', ') }) : tr('Export terminé.'), { ms: 6000 });
@@ -1089,10 +1110,23 @@
     const ds = t.dataset;
     if (t.id === 'dzCreate') return createDesign();
     if (ds.dzOpen) return openDesign(ds.dzOpen);
-    if (ds.dzDel) { if (!confirm(tr('Mettre ce design à la corbeille de Seydam ?'))) return; try { await api('/api/design/delete', { json: { path: P(), file: ds.dzDel } }); showList(); } catch (err) { toast(err.message, { error: true }); } return; }
+    if (ds.dzSolo) { const d = D.list?.linked?.find((x) => x.id === ds.dzSolo); D.solo = d || { id: ds.dzSolo }; return openDesign(d?.file); }
+    if (ds.dzUnlink || t.id === 'dzLinkGo') {
+      const id = ds.dzUnlink || q('#dzLinkSel')?.value; if (!id) return;
+      if (ds.dzUnlink && !confirm(tr('Délier ce design du projet ? Il reste dans les designs autonomes du Studio.'))) return;
+      try { await api('/api/design/solo/link', { json: { design: id, project: ds.dzUnlink ? '' : P() } }); showList(); } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
+    if (ds.dzDel) { if (!confirm(tr('Mettre ce design à la corbeille de Seydam ?'))) return; try { await api('/api/design/delete', { json: J({ file: ds.dzDel }) }); showList(); } catch (err) { toast(err.message, { error: true }); } return; }
     if (t.id === 'dzImportNew') return importCode(q('#dzImportFile').value, { newDesign: true });
     if (!D.doc) return;
-    if (t.id === 'dzBack') { commitText(); await save(); D.opts?.onWide?.(false); return showList(); }
+    if (t.id === 'dzBack') { commitText(); await save(); D.opts?.onWide?.(false); if (D.opts?.design) return D.opts.onBack?.(); return showList(); }
+    if (t.id === 'dzNeedLink') { closeMenus(); return D.opts?.onLink ? D.opts.onLink() : toast(tr('Ouvre ce design depuis l\'accueil du Studio pour le lier à un projet.')); }
+    if (ds.dzMode && D.solo) {
+      if (ds.dzMode === D.solo.mode) return;
+      try { D.solo = (await api('/api/design/solo/meta', { json: { design: D.solo.id, mode: ds.dzMode } })).solo; D.opts?.onSolo?.(D.solo); renderEditor(); fit(); } catch (err) { toast(err.message, { error: true }); }
+      return;
+    }
     if (ds.dzTool) { D.tool = ds.dzTool; renderEditorBar(); return; }
     if (t.id === 'dzUndo') return undo();
     if (t.id === 'dzRedo') return redo();
@@ -1146,7 +1180,7 @@
     if (ds.dzChoose) return choosePiste(ds.dzChoose);
     if (ds.dzStage) { if (D.busy) return; const pr = D.doc.project; pr.stage = ds.dzStage === 'choix' ? 'pistes' : ds.dzStage; if (pr.stage === 'pistes' && !pr.pistes.length) pr.stage = 'brief'; if (pr.stage === 'iterations' && !D.doc.frames.some((f) => f.children.length)) pr.stage = 'brief'; renderRight(); return save(); }
     if (ds.dzRestore) { if (!confirm(tr('Revenir à cette version ? L\'état actuel est d\'abord enregistré comme version.'))) return; flushSave();
-      try { const r = await api('/api/design/restore', { json: { path: P(), file: D.file, id: ds.dzRestore } }); snapshot(); D.doc = r.doc; D.sel = []; changed(); fit(); renderRight(); toast(tr('Version restaurée.')); } catch (err) { toast(err.message, { error: true }); } return; }
+      try { const r = await api('/api/design/restore', { json: J({ file: D.file, id: ds.dzRestore }) }); snapshot(); D.doc = r.doc; D.sel = []; changed(); fit(); renderRight(); toast(tr('Version restaurée.')); } catch (err) { toast(err.message, { error: true }); } return; }
     if (t.id === 'dzSaveVersion') { const v = prompt(tr('Nom de la version :'), tr('Version du {date}', { date: new Date().toLocaleString() })); if (v) { await save(v); loadVersions(); } }
   });
   document.addEventListener('change', (e) => {
@@ -1211,5 +1245,5 @@
   window.addEventListener('resize', () => { if (alive() && D.doc) overlay(); });
   window.addEventListener('seydam:lang', () => { if (!alive()) return; if (D.doc) renderEditor(); else if (q('#dz')) renderList(); });
 
-  window.Design = { mount, unmount, update, get mounted() { return D.mounted; }, get root() { return D.projectPath; }, frameSvg, _state: D };
+  window.Design = { mount, unmount, update, flush: flushSave, get mounted() { return D.mounted; }, get root() { return D.projectPath; }, get meta() { return D.meta; }, frameSvg, _state: D };
 })();

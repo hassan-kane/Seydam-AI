@@ -56,12 +56,12 @@
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); outline: 0; min-width: 0;
   transition: border-color var(--fast), box-shadow var(--fast); }
 .sv-body textarea { resize: vertical; line-height: 1.5; }
-.sv-body input:focus, .sv-body textarea:focus, .sv-body select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+.sv-body input:focus, .sv-body textarea:focus, .sv-body select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 .sv-body input:disabled { opacity: .55; }
 .sv-at { display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
 .sv-at > span { padding-left: 10px; color: var(--accent-text); font-weight: 700; }
 .sv-at input { border: 0 !important; box-shadow: none !important; flex: 1; background: transparent !important; }
-.sv-at:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+.sv-at:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 .sv-fs { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px 14px; margin: 0 0 14px; }
 .sv-fs legend { font-size: 13px; font-weight: 650; padding: 0 6px; color: var(--ink); }
 .sv-fs .sv-hint { margin-top: 0; }

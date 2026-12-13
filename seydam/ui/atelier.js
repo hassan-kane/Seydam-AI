@@ -30,6 +30,8 @@
   const chat = $('#chat');
   chat.insertAdjacentHTML('afterbegin', '<div class="at-head" id="atHead" hidden></div>');
   $('#composer').insertAdjacentHTML('afterbegin', '<div class="at-plan" id="atPlan" hidden></div><div class="at-pop" id="atPop" role="listbox" hidden></div>');
+  // l'en-tête passe sur deux lignes quand la place manque : la conversation commence toujours sous lui
+  if (window.ResizeObserver) new ResizeObserver(([e]) => { if (e.contentRect.height) $('#app').style.setProperty('--at-head-h', Math.ceil(e.target.offsetHeight) + 'px'); }).observe($('#atHead'));
   function renderHead() {
     const ws = S.ws, h = $('#atHead');
     const on = S.mode === 'atelier' && !!ws;

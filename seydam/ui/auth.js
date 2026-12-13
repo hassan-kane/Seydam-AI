@@ -42,8 +42,7 @@
     const u = me(); let el = $('#userCard');
     if (!el) { $('#settingsBtn').insertAdjacentHTML('afterend', '<div class="user-card" id="userCard"></div>'); el = $('#userCard'); }
     if (u.implicit) {
-      el.innerHTML = `<span class="avatar">${icon('lock')}</span><span class="grow"><b>${tr('Cet ordinateur')}</b><small>${tr('Sans compte')}</small></span>
-        <button class="btn sm" id="ucCreate" title="${tr('Créer le compte administrateur')}">${tr('Créer un compte')}</button>`;
+      el.innerHTML = `<span class="avatar">${icon('lock')}</span><span class="grow"><b>${tr('Cet ordinateur')}</b><small>${tr('Sans compte')} · <button type="button" class="uc-link" id="ucCreate" title="${tr('Créer le compte administrateur')}">${tr('Créer un compte')}</button></small></span>`;
       $('#ucCreate').onclick = () => { location.href = '/login'; };
     } else {
       el.innerHTML = `<span class="avatar">${esc((u.display || u.name || '?').slice(0, 1).toUpperCase())}</span>

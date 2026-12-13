@@ -21,7 +21,7 @@
 .ide-top .tb-btn { white-space: nowrap; }
 .ide-top[hidden], .ide-top [hidden] { display: none; }
 .ide-top .tb-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
-@media (max-width: 1100px) { .ide-top .lbl { display: none; } }
+/* libellés masqués selon la place réelle de la barre du haut : voir « Barre du haut » dans style.css */
 
 /* ── structure ── */
 .ide { position: relative; display: grid; grid-template-columns: 44px 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 24px; height: 100%; min-height: 0;

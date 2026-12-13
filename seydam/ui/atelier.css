@@ -4,7 +4,7 @@
 .at-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px max(20px, calc((100% - var(--col)) / 2)); background: linear-gradient(to bottom, var(--bg) 70%, transparent); }
 .at-head[hidden] { display: none; }
-.app.at-has-head .messages { padding-top: 58px; }
+.app.at-has-head .messages { padding-top: calc(var(--at-head-h, 48px) + 10px); }
 .at-folder { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 10px; border-radius: var(--r-full); border: 1px solid var(--line);
   background: var(--panel); color: var(--ink-2); font-size: 13px; max-width: 260px; cursor: pointer; }
 .at-folder b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -19,7 +19,7 @@
 .at-seg button.on svg.i { color: var(--accent-text); }
 .at-pol { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .at-pol svg.i { width: 15px; height: 15px; }
-.at-pol select { border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); border-radius: var(--r-full); height: 30px; padding: 0 10px; font-size: 12.5px; max-width: 250px; }
+.at-pol select { border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); border-radius: var(--r-full); height: 30px; padding: 0 10px; font-size: 12.5px; max-width: 250px; text-overflow: ellipsis; }
 .at-tip { margin-left: auto; font-size: 12px; color: var(--faint); display: inline-flex; align-items: center; gap: 4px; }
 .at-tip b { color: var(--muted); font-family: var(--font-mono, monospace); }
 .at-tip svg.i { width: 13px; height: 13px; }

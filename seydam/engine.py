@@ -120,7 +120,10 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
          "--n-gpu-layers", str(plan["ngl"]), "--threads", str(plan["threads"]), "--batch-size", str(plan["batch"]),
          "--ubatch-size", str(plan["ubatch"]), "--parallel", "1", "--alias", plan["model"]["id"]]
     if has("--threads-batch"):
-        a += ["--threads-batch", str(plan["threadsBatch"])]
+        # anciens plans : tous les cœurs pour la lecture du prompt, ce qui figeait le PC ; on garde des cœurs libres
+        phys = os.cpu_count() or 8
+        tb = min(int(plan["threadsBatch"]), max(int(plan["threads"]), min(phys - 4, round(phys * 2 / 3))) if phys > 6 else phys)
+        a += ["--threads-batch", str(tb)]
     if plan.get("nCpuMoe") and has("--n-cpu-moe"):
         a += ["--n-cpu-moe", str(plan["nCpuMoe"])]
     if plan.get("flashAttn") and has("--flash-attn"):

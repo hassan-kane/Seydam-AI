@@ -166,7 +166,7 @@ def command(engine: dict, args: list[str], models_dir: str | None = None, env: d
         out.append(a)
     w = engine["wsl"]
     return ["wsl.exe", "-d", w["distro"], "--exec", "env",  # --exec : pas de shell intermédiaire qui réinterpréterait les arguments
-            f"SEYDAM_BIN={w['bin']}", *(f"{k}={v}" for k, v in (env or {}).items()), "bash", "-c", LAUNCHER, "llama-server", *out]
+            f"SEYDAM_BIN={w['bin']}", *(f"{k}={v}" for k, v in (env or {}).items()), "nice", "-n", "10", "bash", "-c", LAUNCHER, "llama-server", *out]
 
 
 def blocked_on_windows(server: str) -> bool:

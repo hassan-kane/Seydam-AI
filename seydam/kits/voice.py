@@ -98,7 +98,7 @@ def install_conv(on_progress=None) -> Path:
 
 def _threads() -> str:
     cores = (load().get("hardware") or {}).get("cpu", {}).get("physicalCores", 8)
-    return str(max(4, min(16, cores * 2 // 3)))
+    return str(max(2, min(12, cores // 2)))  # la moitié des cœurs : le PC reste fluide pendant la voix
 
 
 def _launch(conv: bool) -> bool:

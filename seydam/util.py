@@ -58,7 +58,9 @@ def spawn(args: list[str], **kw) -> subprocess.Popen:
     """Lance un moteur (llama-server, whisper-server…) qui ne peut pas survivre à Seydam AI : pas de processus orphelin bloquant la VRAM."""
     if sys.platform.startswith("linux"):
         kw.setdefault("preexec_fn", _linux_pdeathsig)
-    proc = subprocess.Popen(args, creationflags=NO_WINDOW, **kw)
+    # Priorité « inférieure à la normale » : les moteurs cèdent le processeur aux applications de l'utilisateur
+    flags = NO_WINDOW | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if kw.pop("low_priority", True) else 0)
+    proc = subprocess.Popen(args, creationflags=flags, **kw)
     if sys.platform == "win32":
         try:
             import ctypes

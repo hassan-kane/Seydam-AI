@@ -1238,6 +1238,11 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     else:
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     from . import autopick
+    try:  # règles du choix automatique mises à jour entre deux versions : on le recalcule (les choix manuels restent)
+        autopick.apply(st)
+        config.save(st)
+    except Exception:  # noqa: BLE001
+        pass
     threading.Thread(target=RT.launch, args=(autopick.startup_model(st),), daemon=True).start()
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     if st["docs"]["folders"] or P.library.exists():

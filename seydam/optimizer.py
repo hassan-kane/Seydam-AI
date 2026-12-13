@@ -110,6 +110,12 @@ def _threads(hw: dict, mode: str) -> int:
     return phys
 
 
+def _threads_batch(hw: dict, mode: str) -> int:
+    """Lecture du prompt : jamais tous les cœurs, pour que le reste du PC (navigateur, etc.) reste fluide."""
+    phys = hw["cpu"]["physicalCores"] or 4
+    return max(_threads(hw, mode), min(phys - 4, round(phys * 2 / 3))) if phys > 6 else max(2, phys - 1)
+
+
 def make_plan(hw: dict, goal: str = "balanced", model_id: str | None = None, quant: str | None = None,
               ctx: int | None = None, models: list[dict] | None = None) -> dict:
     goal = goal if goal in GOALS else "balanced"
@@ -170,7 +176,7 @@ def make_plan(hw: dict, goal: str = "balanced", model_id: str | None = None, qua
         "goal": goal, "backend": backend, "gpu": {"name": gpu["name"], "vram": gpu["vram"]} if gpu else None,
         "model": {"id": m["id"], "name": m["name"], "repo": m.get("repo"), "vision": bool(m.get("vision")), "mmproj": m.get("mmproj"), "layers": m["layers"]},
         "quant": best["q"], "fileBytes": best["size"], "mmprojPath": m.get("mmprojPath"), "ctx": best["ctx"], "mode": f["mode"],
-        "ngl": f["ngl"], "nCpuMoe": f["nCpuMoe"], "threads": _threads(hw, f["mode"]), "threadsBatch": hw["cpu"]["physicalCores"],
+        "ngl": f["ngl"], "nCpuMoe": f["nCpuMoe"], "threads": _threads(hw, f["mode"]), "threadsBatch": _threads_batch(hw, f["mode"]),
         "batch": 2048, "ubatch": ubatch, "kvType": "q8_0", "flashAttn": True,
         "estimates": {"tps": round(f["tps"], 1), "vram": f["gpuBytes"], "ram": f["ramBytes"]},
         "reasons": reasons + ([f"Table engram ({m['engram']['gb']:.1f} Go) laissée sur le SSD et lue à la demande : ni RAM ni VRAM."] if m.get("engram") else []),

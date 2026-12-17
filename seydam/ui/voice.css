@@ -77,3 +77,11 @@
 }
 .vm-install { font-size: 12.5px; color: var(--accent-text); background: var(--accent-soft); padding: 6px 12px; border-radius: var(--r-full); }
 .vm-install[hidden] { display: none; }
+.vm-fix { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: var(--r-sm); }
+.vm-fix .i { width: 14px; height: 14px; opacity: 0; transition: opacity .15s; }
+.vm-fix:hover, .vm-fix:focus-visible { background: var(--hover); }
+.vm-fix:hover .i, .vm-fix:focus-visible .i { opacity: .7; }
+.vm-fixform { display: flex; gap: 6px; align-items: center; width: min(560px, 90vw); }
+.vm-fixform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; }
+.vt-spoken { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0 4px; }
+.vt-spoken .chk { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }

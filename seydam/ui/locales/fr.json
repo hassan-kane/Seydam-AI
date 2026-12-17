@@ -1364,7 +1364,6 @@
  "portugais": "portugais",
  "Aucune voix {lang} installée : installe-la dans Réglages → Voix (voix neuronales).": "Aucune voix {lang} installée : installe-la dans Réglages → Voix (voix neuronales).",
  "Écris ton message, Seydam répond à voix haute.": "Écris ton message, Seydam répond à voix haute.",
- "Langue : automatique": "Langue : automatique",
  "Langue de la conversation": "Langue de la conversation",
  "Apprendre une langue": "Apprendre une langue",
  "Latences du dernier tour": "Latences du dernier tour",
@@ -1396,7 +1395,6 @@
  "Aucune erreur relevée.": "Aucune erreur relevée.",
  "Langue de la dictée": "Langue de la dictée",
  "Détection automatique (plus lent)": "Détection automatique (plus lent)",
- "En mode conversation, la langue de chaque tour est détectée automatiquement (tu peux aussi la fixer dans la conversation).": "En mode conversation, la langue de chaque tour est détectée automatiquement (tu peux aussi la fixer dans la conversation).",
  "Voix neuronales": "Voix neuronales",
  "Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.": "Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.",
  "Moteur de voix indisponible.": "Moteur de voix indisponible.",
@@ -1442,5 +1440,10 @@
  "Ce dossier n'est pas encore un projet du Studio. Y créer un projet dont ce design sera le front-end ?": "Ce dossier n'est pas encore un projet du Studio. Y créer un projet dont ce design sera le front-end ?",
  "Design lié au projet « {name} ».": "Design lié au projet « {name} ».",
  "Design délié : il reste dans tes designs autonomes.": "Design délié : il reste dans tes designs autonomes.",
- "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.": "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués."
+ "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.": "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.",
+ "Langue de la conversation : {lang}": "Langue de la conversation : {lang}",
+ "Corriger ce que Seydam a compris": "Corriger ce que Seydam a compris",
+ "Relancer la réponse": "Relancer la réponse",
+ "En conversation, la langue est fixée : celle de l'interface, ou celle choisie dans le mode vocal. Seydam ne change de langue que si tu parles clairement une des langues cochées, sur une phrase de plus de 2 secondes.": "En conversation, la langue est fixée : celle de l'interface, ou celle choisie dans le mode vocal. Seydam ne change de langue que si tu parles clairement une des langues cochées, sur une phrase de plus de 2 secondes.",
+ "Langues que je parle": "Langues que je parle"
 }

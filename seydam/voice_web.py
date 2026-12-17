@@ -200,23 +200,50 @@ async def voice_speak(req: Request):
 
 
 # ── Tour de parole ───────────────────────────────────────────────────────────
+def _langs(q: str | None) -> list[str]:
+    return [x for x in dict.fromkeys((q or "").split(",")) if tts.norm_lang(x)]
+
+
 @router.post("/api/voice/turn")
 async def voice_turn(req: Request):
-    """WAV 16 kHz d'un tour → {text, lang, ms}. Silero vérifie d'abord qu'il y a bien de la voix."""
+    """WAV 16 kHz d'un tour → {text, lang, ms, …}.
+    lang : langue VERROUILLÉE de la conversation (whisper ne détecte plus la langue à chaque tour).
+    chunk=1 : morceau d'une phrase en cours (affichage en direct) ; final=1 : transcription finale, plus précise.
+    ctx : derniers échanges (noms propres, vocabulaire) ; prev : début de la phrase déjà transcrit.
+    Silero écarte d'abord les tours sans voix (sauf morceaux)."""
     wav = await req.body()
-    lang = req.query_params.get("lang") or "auto"
+    q = req.query_params
+    lang = q.get("lang") or "auto"
     lang = lang if lang == "auto" or tts.norm_lang(lang) else "auto"
     t0 = time.perf_counter()
-    chunk = req.query_params.get("chunk") == "1"  # morceau d'une phrase en cours : pas de rejet, seulement la transcription
+    chunk = q.get("chunk") == "1"
     a = await asyncio.to_thread(vad.analyse, wav) if not chunk else {"ok": True, "speech": None, "trimmed": wav}
     vad_ms = round((time.perf_counter() - t0) * 1000)
     if not a["ok"]:
-        return {"text": "", "lang": None, "speech": a["speech"], "vadMs": vad_ms, "ms": 0, "skipped": True}
+        return {"text": "", "lang": None, "speech": a["speech"], "vadMs": vad_ms, "ms": 0, "skipped": True, "dropped": "silence"}
+    recent = [x for x in ((q.get("ctx") or "")[-400:], q.get("prev") or "") if x]
+    prompt = voice.build_prompt(None if lang == "auto" else lang, recent) if recent or not chunk else None
     try:
-        r = await asyncio.to_thread(voice.transcribe_turn, a["trimmed"], lang, req.query_params.get("prompt"))
+        r = await asyncio.to_thread(voice.transcribe_turn, a["trimmed"] if not chunk else wav, lang, prompt,
+                                    True, q.get("final") == "1")
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
     return {**r, "speech": a["speech"], "vadMs": vad_ms}
+
+
+@router.post("/api/voice/detect")
+async def voice_detect(req: Request):
+    """Changement de langue : détection sur une phrase de plus de 2 s, limitée aux langues déclarées (allowed=fr,en).
+    switch : la langue à adopter si la probabilité dépasse 0,85 et qu'elle diffère de la langue actuelle (lang)."""
+    wav = await req.body()
+    allowed, cur = _langs(req.query_params.get("allowed")), req.query_params.get("lang")
+    if len(allowed) < 2 or max(0, len(wav) - 44) / 32000 < 2:
+        return {"lang": None, "p": 0, "switch": None}
+    try:
+        d = await asyncio.to_thread(voice.detect_language, wav, allowed)
+    except (RuntimeError, httpx.HTTPError) as e:
+        raise HTTPException(503, str(e)) from e
+    return {**d, "switch": d["lang"] if d["lang"] and d["lang"] != cur and d["p"] > 0.85 else None}
 
 
 @router.post("/api/voice/retract")

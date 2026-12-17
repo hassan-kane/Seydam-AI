@@ -1364,7 +1364,6 @@
  "portugais": "Portugiesisch",
  "Aucune voix {lang} installée : installe-la dans Réglages → Voix (voix neuronales).": "Keine {lang} Stimme installiert: Installiere sie unter Einstellungen → Stimme (neuronale Stimmen).",
  "Écris ton message, Seydam répond à voix haute.": "Schreib deine Nachricht, Seydam antwortet laut.",
- "Langue : automatique": "Sprache: automatisch",
  "Langue de la conversation": "Sprache des Gesprächs",
  "Apprendre une langue": "Eine Sprache lernen",
  "Latences du dernier tour": "Latenzen der letzten Runde",
@@ -1397,7 +1396,6 @@
  "Aucune erreur relevée.": "Keine Fehler notiert.",
  "Langue de la dictée": "Diktiersprache",
  "Détection automatique (plus lent)": "Automatische Erkennung (langsamer)",
- "En mode conversation, la langue de chaque tour est détectée automatiquement (tu peux aussi la fixer dans la conversation).": "Im Gesprächsmodus wird die Sprache jeder Runde automatisch erkannt (du kannst sie auch im Gespräch festlegen).",
  "Voix neuronales": "Neuronale Stimmen",
  "Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.": "Natürliche Piper-Stimmen, auf deinem Prozessor berechnet (kein Onlinedienst). Eine Stimme pro Sprache, je etwa 63 MB. Ohne neuronale Stimme nutzt Seydam die Systemstimmen.",
  "Moteur de voix indisponible.": "Sprachmodul nicht verfügbar.",
@@ -1442,5 +1440,10 @@
  "Ce dossier n'est pas encore un projet du Studio. Y créer un projet dont ce design sera le front-end ?": "Dieser Ordner ist noch kein Studio-Projekt. Dort ein Projekt erstellen, dessen Frontend dieses Design ist?",
  "Design lié au projet « {name} ».": "Design mit dem Projekt „{name}“ verknüpft.",
  "Design délié : il reste dans tes designs autonomes.": "Design getrennt: Es bleibt bei deinen eigenständigen Designs.",
- "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.": "Füge ein „mcpServers“-JSON ein, das Standardformat von KI-Apps und Code-Editoren. Geheimnisse werden getrennt gespeichert und maskiert."
+ "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.": "Füge ein „mcpServers“-JSON ein, das Standardformat von KI-Apps und Code-Editoren. Geheimnisse werden getrennt gespeichert und maskiert.",
+ "Langue de la conversation : {lang}": "Sprache des Gesprächs: {lang}",
+ "Corriger ce que Seydam a compris": "Korrigieren, was Seydam verstanden hat",
+ "Relancer la réponse": "Erneut antworten",
+ "En conversation, la langue est fixée : celle de l'interface, ou celle choisie dans le mode vocal. Seydam ne change de langue que si tu parles clairement une des langues cochées, sur une phrase de plus de 2 secondes.": "Im Gespräch ist die Sprache festgelegt: die der Oberfläche oder die im Sprachmodus gewählte. Seydam wechselt nur, wenn du in einem Satz von mehr als 2 Sekunden deutlich eine der angehakten Sprachen sprichst.",
+ "Langues que je parle": "Sprachen, die ich spreche"
 }

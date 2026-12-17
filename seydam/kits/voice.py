@@ -76,7 +76,9 @@ _conv: subprocess.Popen | None = None
 
 
 def conv_model(hw: dict | None) -> str:
-    """Modèle de conversation : < 300 ms pour une phrase. small (meilleur) si le processeur a de la marge, sinon base.
+    """Modèle de conversation : small (meilleur) si le processeur a de la marge, sinon base. Comparé sur la transcription
+    FINALE (24 cœurs) : medium-q5_0 fait un peu moins d'erreurs mais ~1,2 s par phrase, large-v3-turbo-q5_0 ~1,5 s et se
+    dégrade avec un contexte audio réduit : hors budget pour une conversation.
     Mesures (24 cœurs, 16 fils, contexte audio réduit) : small ~200 ms pour 4,7 s de parole, ~100 ms pour un morceau d'1 s ;
     base ~100 ms / ~50 ms."""
     cores = (hw or {}).get("cpu", {}).get("physicalCores", 4)
@@ -154,24 +156,131 @@ def audio_ctx(wav: bytes) -> int:
     return min(1500, int(n * 50) + 64)
 
 
-def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None = None, conv: bool = True) -> dict:
-    """Un tour (ou un morceau) de parole : {text, lang, ms, model}. `language` : code, « auto » ou None (réglage).
-    conv=True : modèle rapide de conversation s'il est prêt, sinon le modèle de dictée."""
+# ── Fiabilité de la transcription ───────────────────────────────────────────
+# Phrases que whisper invente sur du silence ou du bruit (héritées des sous-titres de son corpus d'entraînement)
+HALLUCINATIONS = re.compile(
+    r"sous[- ]titr|merci d'avoir regard|merci de (?:votre attention|nous avoir suivis)|abonnez[- ]vous|amara\.org|"
+    r"thanks? (?:you )?for watching|subtitles? by|please subscribe|like and subscribe|"
+    r"untertitel|vielen dank f(?:ü|ue)rs zuschauen|subt[ií]tulos|gracias por ver|sottotitoli|grazie per la visione|legendas? pela|"
+    r"^\W*(?:musique|music|musik|applaudissements|applause|rires|laughter|silence)\W*$|♪", re.I)
+_NAME = re.compile(r"\b([A-ZÀ-ÖØ-Þ][\wÀ-ÿ'-]{2,}|[a-z]+[A-Z]\w*)")
+# mots courants qui commencent une phrase : pas des noms propres
+_COMMON = set("""on je tu il elle nous vous ils elles le la les un une des mon ma mes ton ta ses est peux peut pouvez oui non merci
+bonjour salut est-ce quel quelle quand comment pourquoi combien voici voilà alors donc mais et avec pour dans sur
+the this that these those yes no can could please how what when where why who which you your hello thanks thank and but
+der die das ein eine ich sie wir ja nein bitte danke hola gracias ciao grazie sì olá obrigado""".split())
+
+
+def build_prompt(lang: str | None, recent: list[str], names: list[str] | None = None) -> str:
+    """Invite initiale de whisper : noms propres de la conversation, puis la fin des derniers échanges.
+    Elle oriente le vocabulaire (noms, termes techniques) et l'orthographe, sans forcer la langue."""
+    found: list[str] = ["Seydam"]
+    for t in [*(names or []), *recent]:
+        for m in _NAME.findall(t or ""):
+            if m not in found and m.lower() not in _COMMON:
+                found.append(m)
+    ctx = " ".join(t.strip() for t in recent if t and t.strip())[-160:]
+    if ctx and " " in ctx[:40]:
+        ctx = ctx[ctx.index(" ") + 1:] if not ctx[0].isupper() else ctx
+    head = ", ".join(found[:12]) + "."
+    return (head + " " + ctx).strip()[-220:]
+
+
+def _dedupe(text: str) -> str:
+    """Boucles de whisper : même phrase répétée, ou même mot / groupe de 2 à 4 mots trois fois de suite ou plus."""
+    words = text.split()
+    key = [re.sub(r"\W", "", w.lower()) for w in words]
+    out: list[int] = []
+    i = 0
+    while i < len(words):
+        for n in (1, 2, 3, 4, 5, 6, 8, 10, 12):
+            reps = 1
+            while key[i:i + n] and key[i + reps * n:i + (reps + 1) * n] == key[i:i + n]:
+                reps += 1
+            if reps >= (3 if n <= 4 else 2) and any(key[i:i + n]):  # une phrase entière doublée, ou une boucle courte
+                out.extend(range(i, i + n))
+                i += reps * n
+                break
+        else:
+            out.append(i); i += 1
+    return " ".join(words[k] for k in out)
+
+
+def clean_transcript(j: dict, lang: str | None = None, prompt: str | None = None) -> dict:
+    """Réponse verbose_json de whisper → {text, dropped, logprob}. Écarte les segments sans voix, les phrases
+    hallucinées, les répétitions, et un texte qui ne fait que recopier l'invite."""
+    segs = j.get("segments")
+    if segs is None:
+        segs = [{"text": j.get("text") or ""}]
+    keep, lp, dropped = [], [], None
+    for s in segs:
+        t = (s.get("text") or "").strip()
+        nsp, alp = s.get("no_speech_prob", 0) or 0, s.get("avg_logprob", 0) or 0
+        if not t:
+            continue
+        if nsp > 0.6 and alp < -0.7:  # règle de whisper : probablement pas de voix
+            dropped = "silence"; continue
+        if HALLUCINATIONS.search(t):
+            dropped = "hallucination"; continue
+        keep.append(t); lp.append(alp)
+    text = _dedupe(" ".join(keep))
+    sents = re.split(r"(?<=[.!?…])\s+", text)
+    text = " ".join(x for k, x in enumerate(sents) if not k or x.strip(" .!?…").lower() != sents[k - 1].strip(" .!?…").lower())
+    if not re.search(r"\w", text):  # « ... », ponctuation seule
+        text, dropped = "", dropped or "bruit"
+    if re.fullmatch(r"\W*[\[(].*[\])]\W*", text or ""):
+        text, dropped = "", "bruit"
+    if prompt and text and len(text) > 8 and text.lower().strip(" .") in prompt.lower():
+        text, dropped = "", "invite"
+    return {"text": text, "dropped": None if text else dropped, "logprob": round(sum(lp) / len(lp), 3) if lp else None}
+
+
+def final_ctx(wav: bytes) -> int:
+    """Transcription FINALE : contexte audio 3 fois la durée (2 fois au-delà de 5 s). Mesuré sur 16 phrases piégeuses
+    bruitées (small, 12 fils) : contexte = durée → 12,5 % d'erreurs de mots, ×3 → 11 % en ~0,4 s, 30 s → 7,6 % mais ~1,1 s."""
+    n = max(0, len(wav) - 44) / 32000
+    return min(1500, int(n * 50 * (3 if n < 5 else 2)) + 64)
+
+
+def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None = None, conv: bool = True,
+                    final: bool = False) -> dict:
+    """Un tour (ou un morceau) de parole → {text, lang, ms, model, logprob, dropped, seconds}.
+    `language` : code de langue (verrouillée), « auto » (dictée seulement) ou None (réglage).
+    conv=True : modèle rapide de conversation s'il est prêt, sinon le modèle de dictée.
+    Le texte passe par le filtre anti-hallucination (clean_transcript)."""
     use_conv = conv and _launch(True)
     if not use_conv and not _start():
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
     lang = language or load()["voice"].get("lang") or "fr"
-    data = {"response_format": "verbose_json", "language": lang, "temperature": "0", "audio_ctx": str(audio_ctx(wav)), "no_timestamps": "true"}
-    if prompt:  # quelques mots du contexte : aide whisper sur les noms propres et la langue
-        data["prompt"] = prompt[-200:]
+    data = {"response_format": "verbose_json", "language": lang, "temperature": "0", "no_timestamps": "true",
+            "audio_ctx": str(final_ctx(wav) if final else audio_ctx(wav))}
+    if conv and not final:  # morceau affiché en direct : pas de nouvelles passes à température plus haute (jusqu'à ~2 s)
+        data["temperature_inc"] = "0"
+    if prompt:  # noms propres et fin des derniers échanges : oriente le vocabulaire
+        data["prompt"] = prompt[-220:]
     t0 = time.perf_counter()
     r = httpx.post(f"http://127.0.0.1:{CONV_PORT if use_conv else PORT}/inference", files={"file": ("audio.wav", wav, "audio/wav")}, data=data, timeout=120)
     r.raise_for_status()
     j = r.json()
     got = (j.get("detected_language") or j.get("language") or "").lower()
     code = WHISPER_LANGS.get(got, got if len(got) == 2 else None)
-    return {"text": (j.get("text") or "").strip(), "lang": code if lang == "auto" else (code or lang),
-            "ms": round((time.perf_counter() - t0) * 1000), "model": "conv" if use_conv else "dictee"}
+    c = clean_transcript(j, lang, prompt)
+    return {**c, "lang": code if lang == "auto" else lang, "ms": round((time.perf_counter() - t0) * 1000),
+            "model": "conv" if use_conv else "dictee", "seconds": round(max(0, len(wav) - 44) / 32000, 2)}
+
+
+def detect_language(wav: bytes, allowed: list[str]) -> dict:
+    """Langue parlée parmi `allowed` : {lang, p, ms}. Sert seulement à CHANGER de langue verrouillée (phrase > 2 s)."""
+    port = CONV_PORT if _launch(True) else PORT
+    if port == PORT and not _start():
+        raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
+    t0 = time.perf_counter()
+    r = httpx.post(f"http://127.0.0.1:{port}/inference", files={"file": ("audio.wav", wav, "audio/wav")},
+                   data={"response_format": "verbose_json", "language": "auto", "detect_language": "true"}, timeout=60)
+    r.raise_for_status()
+    probs = r.json().get("language_probabilities") or {}
+    best = max(((k, v) for k, v in probs.items() if k in allowed), key=lambda x: x[1], default=(None, 0.0))
+    return {"lang": best[0], "p": round(float(best[1]), 3), "ms": round((time.perf_counter() - t0) * 1000)}
 
 
 def _warm(port: int) -> None:

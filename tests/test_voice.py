@@ -218,7 +218,7 @@ def test_morceaux_sans_rejet_et_reponse_anticipee_retiree(home, monkeypatch):
     monkeypatch.setattr(config.P, "conversations", home / "conversations")
     calls = []
     monkeypatch.setattr(vad, "analyse", lambda wav: calls.append("vad") or {"ok": False, "speech": 0, "trimmed": wav})
-    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None: {"text": "bonjour", "lang": "fr", "ms": 80})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False: {"text": "bonjour", "lang": "fr", "ms": 80})
     c = _client()
     assert c.post("/api/voice/turn?lang=auto&chunk=1", content=b"RIFF").json()["text"] == "bonjour" and not calls
     assert c.post("/api/voice/turn?lang=auto", content=b"RIFF").json()["skipped"] and calls == ["vad"]
@@ -228,3 +228,49 @@ def test_morceaux_sans_rejet_et_reponse_anticipee_retiree(home, monkeypatch):
     store.save(conv)
     r = c.post("/api/voice/retract", json={"conversationId": conv["id"], "text": "Quel temps fait"}).json()
     assert r["messages"] == 2 and [m["content"] for m in store.get(conv["id"])["messages"]] == ["Avant", "ok"]
+
+
+# ── Fiabilité de la reconnaissance (voix3) ───────────────────────────────────
+def test_filtre_anti_hallucination_et_repetitions():
+    c = whisper.clean_transcript
+    assert c({"segments": [{"text": " Sous-titres réalisés par la communauté d'Amara.org"}]})["text"] == ""
+    assert c({"segments": [{"text": "Merci d'avoir regardé !"}]})["dropped"] == "hallucination"
+    assert c({"segments": [{"text": " Thanks for watching!"}]})["text"] == ""
+    assert c({"segments": [{"text": " ...", "avg_logprob": -0.3}]})["text"] == ""
+    assert c({"segments": [{"text": " Bonjour", "no_speech_prob": 0.9, "avg_logprob": -1.2}]})["dropped"] == "silence"
+    assert c({"segments": [{"text": " Oui d'accord. Oui d'accord."}]})["text"] == "Oui d'accord."
+    assert c({"segments": [{"text": " Vas-y vas-y vas-y vas-y continue."}]})["text"] == "Vas-y continue."
+    # une répétition naturelle reste
+    assert c({"segments": [{"text": " Non non, ça va."}]})["text"] == "Non non, ça va."
+    # un texte qui recopie l'invite (silence) est écarté
+    assert c({"segments": [{"text": " On parle de Kubernetes."}]}, "fr", "Seydam, Kubernetes. On parle de Kubernetes.")["text"] == ""
+
+
+def test_invite_avec_noms_propres_et_contexte():
+    p = whisper.build_prompt("fr", ["On prépare la réunion avec Madame Nguyen.", "Quentin gère le cluster Kubernetes."])
+    assert p.startswith("Seydam, Madame, Nguyen, Quentin, Kubernetes.") and "cluster Kubernetes" in p and len(p) <= 220
+    assert "On," not in p  # les mots courants en début de phrase ne sont pas des noms
+
+
+def test_contexte_audio_final_plus_large_que_les_morceaux():
+    w = b"\0" * (44 + 32000 * 3)
+    assert whisper.audio_ctx(w) == 214 and whisper.final_ctx(w) == 514
+    assert whisper.final_ctx(b"\0" * (44 + 32000 * 8)) == 864 and whisper.final_ctx(b"\0" * (44 + 32000 * 40)) == 1500
+
+
+def test_langue_verrouillee_et_changement_seulement_si_sur(home, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(vad, "analyse", lambda wav: {"ok": True, "speech": 2.5, "trimmed": wav})
+    def fake(wav, lang, prompt=None, conv=True, final=False):
+        seen.update(lang=lang, prompt=prompt, final=final); return {"text": "salut", "lang": lang, "ms": 50}
+    monkeypatch.setattr(whisper, "transcribe_turn", fake)
+    c = _client()
+    c.post("/api/voice/turn?lang=fr&final=1&ctx=" + "Quentin gère Kubernetes.", content=b"RIFF")
+    assert seen["lang"] == "fr" and seen["final"] and "Quentin" in seen["prompt"]
+    long = b"\0" * (44 + 32000 * 3)
+    monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: {"lang": "en", "p": 0.97, "ms": 300})
+    assert c.post("/api/voice/detect?allowed=fr,en&lang=fr", content=long).json()["switch"] == "en"
+    monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: {"lang": "en", "p": 0.7, "ms": 300})
+    assert c.post("/api/voice/detect?allowed=fr,en&lang=fr", content=long).json()["switch"] is None   # pas assez sûr
+    assert c.post("/api/voice/detect?allowed=fr,en&lang=fr", content=b"\0" * (44 + 32000)).json()["switch"] is None  # < 2 s
+    assert c.post("/api/voice/detect?allowed=fr&lang=fr", content=long).json()["switch"] is None   # une seule langue déclarée

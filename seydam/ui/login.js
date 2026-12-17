@@ -62,6 +62,8 @@
 
   async function init() {
     state = await fetch('/api/auth/state').then((r) => r.json());
+    // des conversations peuvent partir vers des serveurs de modèles distants : mention générique (aucun nom ni adresse ici)
+    if (state.dataLocal === false) $('#loginNote').textContent = tr('Tes identifiants restent sur cette machine · les conversations peuvent être envoyées à des serveurs de modèles distants');
     if (state.user && !state.user.implicit && !state.needsSetup && !location.hash) return next();
     const pk = window.SeydamPasskey.supported();
     if (!pk || state.ipHost) {

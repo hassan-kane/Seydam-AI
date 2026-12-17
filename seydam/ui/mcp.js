@@ -23,11 +23,13 @@
   }
 
   let view = null, adding = null;
+  // Modifier les outils connectés est réservé aux administrateurs (le serveur refuse aussi) : les autres ne font que lire.
+  const isAdmin = () => S.status?.user?.role === 'admin';
 
   function sourceHTML(s) {
     const where = s.kind === 'openapi' ? `API · ${esc(s.baseUrl || '')}` : s.url ? `${s.type === 'sse' ? 'SSE' : 'HTTP'} · ${esc(s.url)}` : `<code>${esc([s.command, ...(s.args || [])].join(' '))}</code>`;
-    const secrets = Object.keys(s.env || s.headers || {});
-    const tools = s.tools.length ? s.tools.map((t) => `<label class="mcp-tool"><span class="switch"><input type="checkbox" data-tool="${esc(t.name)}" ${t.enabled ? 'checked' : ''}><i></i></span>
+    const secrets = Object.keys(s.env || s.headers || {}), admin = isAdmin();
+    const tools = s.tools.length ? s.tools.map((t) => `<label class="mcp-tool"><span class="switch"><input type="checkbox" data-tool="${esc(t.name)}" ${t.enabled ? 'checked' : ''} ${admin ? '' : 'disabled'}><i></i></span>
         <span><b>${esc(t.name)}</b>${t.readOnly ? `<span class="tag-s">${tr('lecture')}</span>` : ''}<small>${esc(t.description)}</small></span></label>`).join('')
       : `<p class="fine">${tr('Outils pas encore lus : clique sur « Tester ».')}</p>`;
     return `<div class="mcp-src" data-kind="${s.kind}" data-name="${esc(s.name)}">
@@ -35,9 +37,10 @@
         <span class="tag-s ${STATE_CLS[s.state] || ''}">${esc(s.disabled ? tr('désactivé') : tr(s.state))}</span>
         <small>${where}${secrets.length ? ' · ' + tr('secrets : {names} (masqués)', { names: secrets.map(esc).join(', ') }) : ''}</small>
         ${s.error ? `<small class="mcp-err">${esc(s.error)}</small>` : ''}</div>
-        <select data-approval title="${tr('Accord avant chaque appel')}">${Object.entries(APPROVAL).map(([k, v]) => `<option value="${k}" ${s.approval === k ? 'selected' : ''}>${tr(v)}</option>`).join('')}</select>
+        ${admin ? `<select data-approval title="${tr('Accord avant chaque appel')}">${Object.entries(APPROVAL).map(([k, v]) => `<option value="${k}" ${s.approval === k ? 'selected' : ''}>${tr(v)}</option>`).join('')}</select>
         <label class="switch" title="${tr('Activer')}"><input type="checkbox" data-enable ${s.disabled ? '' : 'checked'}><i></i></label>
-        <button class="btn" data-test>${tr('Tester')}</button><button class="btn danger" data-remove title="${tr('Supprimer')}">${icon('trash')}</button></div>
+        <button class="btn" data-test>${tr('Tester')}</button><button class="btn danger" data-remove title="${tr('Supprimer')}">${icon('trash')}</button>`
+        : `<span class="tag-s" title="${tr('Accord avant chaque appel')}">${tr(APPROVAL[s.approval] || APPROVAL.ask)}</span>`}</div>
       <details class="mcp-tools"><summary>${tr('{n} outils', { n: s.tools.length })}</summary>${tools}</details></div>`;
   }
 
@@ -70,12 +73,14 @@
   function splitCmd(s) { return (s.match(/"[^"]*"|\S+/g) || []).map((x) => x.replace(/^"|"$/g, '')); }
 
   function paint(B) {
-    const v = view || { sources: [] };
+    const v = view || { sources: [] }, admin = isAdmin();
+    if (!admin) adding = null;
     B.innerHTML = `<h3>${tr('Outils connectés')}</h3>
       <p class="sub">${tr('Seydam peut agir dans tes applications via le protocole MCP (Model Context Protocol) ou une API décrite par OpenAPI. Les outils actifs sont proposés au modèle (les {n} plus pertinents à chaque message). Avant chaque action, ton accord est demandé selon le niveau choisi.', { n: v.maxTools || 12 })}</p>
-      <div class="ap-actions"><button class="btn primary" data-add="mcp">${icon('plus')} ${tr('Serveur MCP')}</button>
+      ${admin ? `<div class="ap-actions"><button class="btn primary" data-add="mcp">${icon('plus')} ${tr('Serveur MCP')}</button>
         <button class="btn" data-add="import">${icon('upload')} ${tr('Importer une config')}</button>
-        <button class="btn" data-add="openapi">${icon('globe')} ${tr('API OpenAPI')}</button></div>
+        <button class="btn" data-add="openapi">${icon('globe')} ${tr('API OpenAPI')}</button></div>`
+        : `<p class="fine" data-mcp-readonly>${tr('Lecture seule : seuls les administrateurs peuvent ajouter, régler ou retirer des outils connectés.')}</p>`}
       ${formHTML()}
       ${v.sources.length ? v.sources.map(sourceHTML).join('') : `<p class="fine" style="margin-top:16px">${tr("Aucun outil connecté pour l'instant.")}</p>`}
       <p class="fine" style="margin-top:16px">${tr("Un serveur MCP local est un programme qui s'exécute sur ta machine avec tes droits : n'ajoute que des serveurs de confiance. Les secrets sont stockés à part dans ton dossier Seydam et n'apparaissent jamais dans les journaux.")}</p>`;
@@ -93,6 +98,7 @@
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
       const src = t.closest('.mcp-src'), id = src && { kind: src.dataset.kind, name: src.dataset.name };
+      if (!isAdmin()) return;
       if (t.dataset.add) { adding = t.dataset.add; paint(B); return; }
       if (t.dataset.cancel !== undefined) { adding = null; paint(B); return; }
       if (t.dataset.save === 'mcp') {
@@ -120,7 +126,7 @@
       }
     };
     B.onchange = (e) => {
-      const el = e.target, src = el.closest('.mcp-src'); if (!src) return;
+      const el = e.target, src = el.closest('.mcp-src'); if (!src || !isAdmin()) return;
       const id = { kind: src.dataset.kind, name: src.dataset.name };
       if (el.dataset.approval !== undefined) act(B, () => api('/api/mcp/update', { json: { ...id, approval: el.value } }));
       else if (el.dataset.enable !== undefined) act(B, () => api('/api/mcp/update', { json: { ...id, disabled: !el.checked } }));

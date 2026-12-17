@@ -59,12 +59,20 @@ Ollama expose l'API compatible sur `http://hote:11434/v1` (sans clé par défaut
 CLE_VLLM=… seydam fournisseurs http://serveur-gpu:8000/v1 --nom "GPU du service" --cle-env CLE_VLLM
 seydam fournisseurs                      # liste, état, vitesses mesurées
 seydam fournisseurs --retirer gpu-du-service
+seydam fournisseurs --choix-auto gpu-du-service=oui   # le choix automatique peut retenir ses modèles
 ```
 
 Seydam lit la liste des modèles (`GET /v1/models`) et leur contexte quand le serveur l'annonce. Les modèles d'embeddings, de
 reconnaissance vocale ou de reclassement sont écartés par défaut. Pour chaque modèle on choisit s'il est proposé et ses
-**rôles** (généraliste, code, raisonnement, vision) ; le **choix automatique** les compare aux modèles locaux grâce à une
-courte mesure faite depuis Seydam (délai avant le premier mot, tokens par seconde) : aucun GPU local n'est sollicité.
+**rôles** (généraliste, code, raisonnement, vision). Par défaut, un modèle distant ne sert que si on le choisit à la main
+(menu des modèles, rôles) : le **choix automatique** (modèle par défaut, rôles, routeur, repli) ne retient les modèles d'un
+serveur que si un administrateur l'active (interrupteur **Choix automatique** du serveur, ou `--choix-auto ID=oui`). Il les
+compare alors aux modèles locaux grâce à une courte mesure faite depuis Seydam (délai avant le premier mot, tokens par
+seconde) : aucun GPU local n'est sollicité.
+
+Tant qu'aucune API externe n'est autorisée et qu'aucun modèle distant hors de cette machine n'est utilisable, l'interface
+affiche « 100 % local ». Sinon elle indique à quels serveurs les conversations sont envoyées ; la page de connexion n'affiche
+qu'une mention générique (jamais le nom ni l'adresse des serveurs).
 
 Un modèle distant porte l'identifiant `@<serveur>/<modèle>`. Le relais `/v1` de Seydam le transmet au bon serveur, avec sa
 clé : les applications de l'entreprise n'ont besoin que de l'adresse de Seydam et d'une clé d'API personnelle.
@@ -86,7 +94,7 @@ dans le journal d'audit (sans secret).
 
 Délais courts (connexion 5 s), deux essais au plus, puis message clair (« Serveur de modèles injoignable : … »). Si le
 serveur tombe avant le début de la réponse, Seydam bascule sur un autre modèle disponible : le modèle local resté chargé
-d'abord, puis les modèles d'autres serveurs, puis le modèle local par défaut. Au démarrage, même repli si le modèle choisi
+d'abord, puis les modèles d'autres serveurs permis au choix automatique, puis le modèle local par défaut. Au démarrage, même repli si le modèle choisi
 est sur un serveur injoignable.
 
 ## 3. Mode serveur et sécurité réseau

@@ -88,8 +88,8 @@ class Runtime:
             if providers.is_remote(mid):
                 return self._launch_remote(state, mid)
             entry = next((m for m in state["models"] if m["id"] == mid), None) or (state["models"][0] if state["models"] else None)
-            if not entry and not mid and providers.entries(state):  # aucun modèle local : premier modèle distant disponible
-                return self._launch_remote(state, providers.entries(state)[0]["id"])
+            if not entry and not mid and providers.entries(state, auto=True):  # aucun modèle local : premier modèle distant permis
+                return self._launch_remote(state, providers.entries(state, auto=True)[0]["id"])
             if not entry:
                 self.info.update(status="error", error="Aucun modèle installé.")
                 return False
@@ -360,6 +360,8 @@ def status():
         "voice": {"installed": st["voice"].get("installed", False), "autoRead": st["voice"].get("autoRead", False), "lang": st["voice"].get("lang") or "fr",
                   **voice_web.status_extra()},
         "web": st.get("web", {}), "embedder": embedder.installed(),
+        # où partent réellement les conversations (mention « 100 % local » honnête) ; adresses jamais exposées
+        "egress": providers.egress(st),
         "learn": learn.stats(store.count()), "docs": docs.counts(), "folders": st["docs"]["folders"],
         "jobs": [j for j in JOBS.values() if j["status"] == "running" or time.time() - j["started"] < 30],
         **auth_web.status_extra(),
@@ -406,7 +408,8 @@ def _prewarm_role(meta: dict | None) -> None:
         if not meta or not st.get("autoModel", True) or RT.info["status"] == "loading":
             return
         role = "code" if meta.get("mode") == "libre" else next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
-        to, _ = router.choose("", False, providers.all_models(st), (RT.info["model"] or {}).get("id"), want=role, **_route_kw(st))
+        cur = (RT.info["model"] or {}).get("id")
+        to, _ = router.choose("", False, providers.auto_models(st, cur), cur, want=role, **_route_kw(st))
         if to:
             threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     except Exception:  # noqa: BLE001 - le préchargement ne doit jamais gêner l'ouverture du projet
@@ -420,7 +423,8 @@ async def prewarm(req: Request):
     st = config.load()
     if RT.info["status"] == "loading" or not st.get("autoModel", True):
         return {"switch": None}
-    to, why = router.choose(b.get("text") or "", bool(b.get("image")), providers.all_models(st), (RT.info["model"] or {}).get("id"), want=b.get("role"), **_route_kw(st))
+    cur = (RT.info["model"] or {}).get("id")
+    to, why = router.choose(b.get("text") or "", bool(b.get("image")), providers.auto_models(st, cur), cur, want=b.get("role"), **_route_kw(st))
     if to:
         threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     return {"switch": to, "why": why}
@@ -522,10 +526,13 @@ async def providers_policy(req: Request):
 
 @app.put("/api/providers/{pid}")
 async def providers_update(pid: str, req: Request):
-    """{name?, url?, enabled?, timeout?, apiKey?} ; apiKey « •••• » garde la clé, chaîne vide la retire."""
+    """{name?, url?, enabled?, autoPick?, timeout?, apiKey?} ; apiKey « •••• » garde la clé, chaîne vide la retire.
+    autoPick : le choix automatique peut retenir les modèles de ce serveur (désactivé par défaut)."""
     b = await req.json()
     st = config.load()
-    _prov(providers.update, st, pid, **{k: b[k] for k in ("name", "url", "enabled", "timeout", "apiKey") if k in b})
+    _prov(providers.update, st, pid, **{k: b[k] for k in ("name", "url", "enabled", "autoPick", "timeout", "apiKey") if k in b})
+    if "autoPick" in b:
+        auth.audit("fournisseur_choix_auto", auth_web.current()["id"], None, provider=pid, autoPick=bool(b["autoPick"]))
     return _prov_save(st)
 
 
@@ -563,7 +570,7 @@ def providers_remove(pid: str):
 
 
 # ── Mode agent (dossier de travail) ──────────────────────────────────────────
-# ── Outils connectés (MCP, API OpenAPI) ───────────────────────────────────────
+# ── Outils connectés (MCP, API OpenAPI) : lecture pour tous les comptes, modification par les administrateurs ──
 def _mcp_call(fn, *a, **kw):
     from . import mcp
     try:
@@ -581,6 +588,7 @@ def mcp_list():
 @app.post("/api/mcp/source")
 async def mcp_save(req: Request):
     """Ajoute ou modifie une source : {kind: mcp|openapi, name, entry: {command,args,env | url,type,headers | spec,baseUrl,headers}}."""
+    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
     from . import mcp
     b = await req.json()
     name = await asyncio.to_thread(_mcp_call, mcp.save_server, b.get("name") or "", b.get("entry") or {}, b.get("kind") or "mcp")
@@ -589,6 +597,7 @@ async def mcp_save(req: Request):
 
 @app.post("/api/mcp/import")
 async def mcp_import(req: Request):
+    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
     from . import mcp
     added = await asyncio.to_thread(_mcp_call, mcp.import_config, (await req.json()).get("text") or "")
     return {"added": added, **mcp.public_view()}
@@ -597,6 +606,7 @@ async def mcp_import(req: Request):
 @app.post("/api/mcp/update")
 async def mcp_update(req: Request):
     """{kind, name, disabled?, approval?, tool?, enabled?}"""
+    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
     from . import mcp
     b = await req.json()
     ch = {k: b[k] for k in ("disabled", "approval", "tool", "enabled") if k in b}
@@ -607,6 +617,7 @@ async def mcp_update(req: Request):
 @app.post("/api/mcp/test")
 async def mcp_test(req: Request):
     """Connecte la source et liste ses outils."""
+    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
     from . import mcp
     b = await req.json()
     tools = await asyncio.to_thread(_mcp_call, mcp.MANAGER.refresh, b.get("kind") or "mcp", b.get("name") or "")
@@ -615,6 +626,7 @@ async def mcp_test(req: Request):
 
 @app.post("/api/mcp/remove")
 async def mcp_remove(req: Request):
+    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
     from . import mcp
     b = await req.json()
     await asyncio.to_thread(_mcp_call, mcp.remove_server, b.get("name") or "", b.get("kind") or "mcp")
@@ -1040,7 +1052,8 @@ async def chat(req: Request):
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
-        switch_to, why = router.choose(last.get("content", ""), has_img, providers.all_models(st), (RT.info["model"] or {}).get("id"), want=studio_role,
+        cur = (RT.info["model"] or {}).get("id")  # modèles distants : seulement ceux permis au choix automatique (ou choisis à la main)
+        switch_to, why = router.choose(last.get("content", ""), has_img, providers.auto_models(st, cur), cur, want=studio_role,
                                        **{**_route_kw(st), "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
         switch_to, why = None, ""
@@ -1278,7 +1291,7 @@ async def _run_scheduled(task: dict) -> dict:
     if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in providers.all_models(st)):
         want = task["model"]
     elif st.get("autoModel", True):
-        want = router.choose(task["prompt"], False, providers.all_models(st), cur, **_route_kw(st))[0] or cur
+        want = router.choose(task["prompt"], False, providers.auto_models(st, cur), cur, **_route_kw(st))[0] or cur
     note = None
     if want != cur and voice_web.session_open():  # conversation vocale en cours : aucun rechargement
         want, note = cur, "modèle actuel conservé (conversation vocale en cours)"

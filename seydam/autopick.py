@@ -17,6 +17,8 @@ Score (plus haut = meilleur), objectif `goal` de l'optimiseur (minTps = vitesse 
   +  5 si le modèle est un spécialiste déclaré du rôle (catalogue)
 
 Un choix manuel (`seydam use`, POST /api/choice) n'est jamais écrasé : `state["choice"][…]["manual"] = True`.
+Modèles distants : seuls ceux des serveurs dont l'administrateur a activé « autoPick » entrent dans le choix automatique
+(providers.auto_ok) ; les autres restent choisissables à la main.
 """
 from __future__ import annotations
 
@@ -135,8 +137,9 @@ def _why(state: dict, entry: dict, role: str, m: dict, quick: float, best_qualit
 
 def compute(state: dict) -> dict:
     """Choix automatique, sans tenir compte des choix manuels : {"default": {...}, "roles": {rôle: {...}}}."""
-    from .providers import all_models
-    installed = all_models(state)  # modèles de cette machine et modèles des serveurs distants
+    from .providers import entries
+    # modèles de cette machine et modèles distants permis au choix automatique par l'administrateur
+    installed = list(state.get("models") or []) + entries(state, auto=True)
     load_s = {k: p.get("loadS") for k, p in (state.get("plans") or {}).items() if any(m["id"] == k for m in installed)}
     quick = quick_load_s(load_s)
     usable = [(e, m) for e in installed for m in [metrics(state, e)] if m]

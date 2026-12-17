@@ -182,6 +182,8 @@ body.ready .app { transition: grid-template-columns var(--med) var(--ease); }
 .side-item svg.i { color: var(--muted); width: 17px; height: 17px; }
 .local-note { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--faint); padding: 8px 10px 4px; }
 .local-note svg.i { width: 13px; height: 13px; }
+.local-note.remote { color: var(--warn); align-items: flex-start; } /* des données partent vers des serveurs distants */
+.local-note svg.i { flex: none; }
 
 /* ── Zone principale ───────────────────────────────────────────────────────── */
 .main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--bg); }
@@ -968,9 +970,6 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 :root[data-theme="dark"] .signature { color: #F6D58E; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signature { color: #F6D58E; } }
 .empty-sig { margin: -8px 0 14px; font-size: 21px; }
-.about-brands { background: #1B1A2E; }
-.about-brands { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
-.about-brands img { display: block; width: 100%; height: auto; }
 
 /* Outils connectés (MCP, OpenAPI) */
 .mcp-src { border-bottom: 1px solid var(--line); }

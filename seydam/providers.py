@@ -9,14 +9,17 @@ seuls l'adresse de base, l'en-tête d'autorisation et le champ « model » chang
 - « external » : une API commerciale compatible OpenAI, hors de l'entreprise. Désactivée par défaut : un administrateur
   doit l'autoriser explicitement (Réglages → Fournisseurs de modèles), car les conversations quittent alors l'entreprise.
 
-Les modèles distants s'ajoutent aux modèles installés (rôles, choix automatique, routeur) avec un identifiant
-« @<fournisseur>/<modèle> ». Un modèle distant ne déclenche jamais de chargement local ni de mesure du GPU : sa vitesse
+Les modèles distants s'ajoutent aux modèles installés (rôles, menu des modèles) avec un identifiant
+« @<fournisseur>/<modèle> ». Le choix automatique (modèle par défaut, rôles, routeur, repli) ne retient un modèle distant
+que si l'administrateur l'a permis pour son serveur (« autoPick », désactivé par défaut) : sinon les conversations ne
+partent vers ce serveur que sur un choix explicite. Un modèle distant reste toujours choisissable à la main. Un modèle distant ne déclenche jamais de chargement local ni de mesure du GPU : sa vitesse
 est mesurée par une courte requête (délai avant le premier mot, tokens par seconde).
 
 Secrets : la clé d'API est rangée à part (providers-secrets.json, lecture réservée au compte), jamais renvoyée à
 l'interface (« •••• ») et retirée des messages d'erreur et des journaux.
 
 Configuration : state["providers"] = {"allowExternal": bool, "servers": [...]}, voir config.DEFAULT.
+Chaque serveur : {"id", "name", "kind", "url", "enabled", "autoPick", "timeout", "models", "measured", "status", "added"}.
 """
 from __future__ import annotations
 
@@ -110,6 +113,30 @@ def usable(state: dict, srv: dict | None) -> bool:
     return bool(srv and srv.get("enabled", True) and (srv.get("kind") != "external" or conf(state)["allowExternal"]))
 
 
+def auto_ok(srv: dict | None) -> bool:
+    """Le choix automatique peut-il retenir les modèles de ce serveur ? Seulement si l'administrateur l'a activé."""
+    return bool(srv and srv.get("autoPick", False))
+
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "0:0:0:0:0:0:0:1")
+
+
+def on_this_machine(srv: dict) -> bool:
+    """Le serveur tourne-t-il sur cette machine (adresse de bouclage) ? Ses conversations ne quittent alors pas l'ordinateur."""
+    h = (urlsplit(srv.get("url") or "").hostname or "").lower()
+    return h in LOCAL_HOSTS or h.startswith("127.") or h.endswith(".localhost")
+
+
+def egress(state: dict) -> dict:
+    """Où partent réellement les données ? {"local": bool, "allowExternal": bool, "targets": [{"id", "name", "kind"}]}.
+    « local » n'est vrai que si aucune API externe n'est autorisée ET qu'aucun modèle distant hors de cette machine
+    n'est utilisable (serveur activé, autorisé, avec au moins un modèle activé)."""
+    p = conf(state)
+    targets = [{"id": s["id"], "name": s["name"], "kind": s["kind"]} for s in servers(state)
+               if usable(state, s) and not on_this_machine(s) and any(m.get("enabled", True) for m in s.get("models") or [])]
+    return {"local": not p["allowExternal"] and not targets, "allowExternal": bool(p["allowExternal"]), "targets": targets}
+
+
 def normalize_url(url: str, kind: str = "server") -> str:
     """Adresse de base de l'API (…/v1). « http://hote:8000 » devient « http://hote:8000/v1 » ; un chemin donné est gardé."""
     u = urlsplit((url or "").strip())
@@ -143,14 +170,14 @@ def add(state: dict, name: str, url: str, kind: str = "server", key: str | None 
     base = normalize_url(url, kind)
     name = (name or "").strip()[:60] or (urlsplit(base).hostname or "serveur")
     srv = {"id": _slug(name, {s["id"] for s in servers(state)}), "name": name, "kind": kind, "url": base, "enabled": True,
-           "timeout": 300, "models": [], "measured": {}, "status": {"state": "untested"}, "added": time.time()}
+           "autoPick": False, "timeout": 300, "models": [], "measured": {}, "status": {"state": "untested"}, "added": time.time()}
     servers(state).append(srv)
     _set_key(srv["id"], (key or "").strip() or None)
     return srv
 
 
 def update(state: dict, pid: str, **ch) -> dict:
-    """Change nom, adresse, activation, délai ou clé (« •••• » ou absente : clé gardée ; chaîne vide : clé retirée)."""
+    """Change nom, adresse, activation, choix automatique, délai ou clé (« •••• » ou absente : clé gardée ; chaîne vide : clé retirée)."""
     srv = server(state, pid)
     if not srv:
         raise ProviderError("Fournisseur introuvable.")
@@ -161,6 +188,8 @@ def update(state: dict, pid: str, **ch) -> dict:
         srv["status"] = {"state": "untested"}
     if "enabled" in ch:
         srv["enabled"] = bool(ch["enabled"])
+    if "autoPick" in ch:
+        srv["autoPick"] = bool(ch["autoPick"])
     if "timeout" in ch:
         srv["timeout"] = int(max(10, min(3600, float(ch["timeout"] or 300))))
     if "apiKey" in ch and ch["apiKey"] != MASK and ch["apiKey"] is not None:
@@ -238,14 +267,26 @@ def entry(srv: dict, m: dict) -> dict:
             "meta": {"quality": m.get("quality") or guess_quality(m["id"])}}
 
 
-def entries(state: dict) -> list[dict]:
-    """Modèles distants utilisables : serveur activé (et autorisé), modèle activé."""
-    return [entry(s, m) for s in servers(state) if usable(state, s) for m in s.get("models") or [] if m.get("enabled", True)]
+def entries(state: dict, auto: bool = False) -> list[dict]:
+    """Modèles distants utilisables : serveur activé (et autorisé), modèle activé.
+    auto=True : seulement ceux que le choix automatique peut retenir (serveur dont l'administrateur a activé « autoPick »)."""
+    return [entry(s, m) for s in servers(state) if usable(state, s) and (not auto or auto_ok(s))
+            for m in s.get("models") or [] if m.get("enabled", True)]
 
 
 def all_models(state: dict) -> list[dict]:
     """Modèles installés sur cette machine, puis modèles distants."""
     return list(state.get("models") or []) + entries(state)
+
+
+def auto_models(state: dict, keep: str | None = None) -> list[dict]:
+    """Modèles parmi lesquels le choix automatique et le routeur peuvent choisir : modèles installés, modèles distants
+    des serveurs permis au choix automatique, plus les modèles distants choisis à la main (modèle actif `keep`,
+    choix manuels du modèle par défaut ou d'un rôle) : un choix explicite est toujours respecté."""
+    ch = state.get("choice") or {}
+    manual = {c.get("id") for c in [ch.get("default"), *(ch.get("roles") or {}).values()] if c and c.get("manual")}
+    manual.add(keep)
+    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or auto_ok(server(state, e["provider"]))]
 
 
 def lookup(state: dict, mid: str) -> tuple[dict | None, dict | None]:
@@ -537,11 +578,12 @@ def measure_some(pid: str, limit: int = 3) -> None:
 # ── Repli ─────────────────────────────────────────────────────────────────────
 def fallback_order(state: dict, failed: str, loaded_local: str | None = None) -> list[str]:
     """Modèles à essayer quand le serveur distant de `failed` ne répond plus : le modèle local déjà chargé (immédiat),
-    les modèles des autres serveurs distants, puis le modèle local par défaut et les autres modèles locaux."""
+    les modèles des autres serveurs distants permis au choix automatique, puis le modèle local par défaut et les autres
+    modèles locaux. Un serveur que l'administrateur n'a pas permis au choix automatique ne sert jamais de repli."""
     bad = split(failed)[0] if is_remote(failed) else None
     choice = ((state.get("choice") or {}).get("default") or {}).get("id")
     local = [m["id"] for m in state.get("models") or []]
-    remote = [e["id"] for e in entries(state) if e["provider"] != bad and not is_down(e["provider"])]
+    remote = [e["id"] for e in entries(state, auto=True) if e["provider"] != bad and not is_down(e["provider"])]
     order = ([loaded_local] if loaded_local in local else []) + remote + ([choice] if choice in local else []) + local
     return [x for x in dict.fromkeys(order) if x and x != failed]
 
@@ -552,11 +594,11 @@ def public(state: dict) -> dict:
     out = []
     for s in servers(state):
         st = s.get("status") or {}
-        out.append({**{k: s.get(k) for k in ("id", "name", "kind", "url", "enabled", "timeout")},
+        out.append({**{k: s.get(k) for k in ("id", "name", "kind", "url", "enabled", "timeout")}, "autoPick": auto_ok(s),
                     "hasKey": bool((sec.get(s["id"]) or {}).get("apiKey")), "key": MASK if (sec.get(s["id"]) or {}).get("apiKey") else "",
                     "usable": usable(state, s), "status": {**st, "error": redact(st.get("error")) if st.get("error") else None},
                     "down": is_down(s["id"]) is not None,
                     "models": [{"id": m["id"], "rid": rid(s["id"], m["id"]), "enabled": m.get("enabled", True), "roles": m.get("roles") or ["general"],
                                 "vision": bool(m.get("vision")), "ctx": m.get("ctx"), **{k: (s.get("measured") or {}).get(m["id"], {}).get(k) for k in ("tps", "ttft", "date")}}
                                for m in s.get("models") or []]})
-    return {"allowExternal": conf(state)["allowExternal"], "servers": out, "localModels": len(state.get("models") or [])}
+    return {"allowExternal": conf(state)["allowExternal"], "servers": out, "localModels": len(state.get("models") or []), "egress": egress(state)}

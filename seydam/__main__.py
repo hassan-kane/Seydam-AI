@@ -29,7 +29,8 @@ Seydam AI — assistant local, LLM open source optimisés pour ta machine
   seydam compte [nom]       liste les comptes, ou crée un lien de réinitialisation pour [nom]
   seydam compte --admin NOM crée le compte administrateur (serveur sans navigateur)
   seydam fournisseurs [URL] serveurs de modèles distants : liste, ou ajoute un serveur compatible OpenAI
-                            (--nom, --cle-env VARIABLE, --externe ; --retirer ID ; --externes oui|non)
+                            (--nom, --cle-env VARIABLE, --externe ; --retirer ID ; --externes oui|non ;
+                            --choix-auto ID=oui|non : le choix automatique peut-il retenir ses modèles)
   seydam code [dossier]     assistant de code dans le terminal (-p "consigne" : mode non interactif ; --help)
   seydam engine [mode]      moteur utilisé et pourquoi ; mode auto|native|wsl (Windows : WSL seulement en secours)
   seydam migrate [action]   modèles rangés dans WSL : copy (copier sur Windows), move (déplacer) ou keep (garder)
@@ -248,7 +249,8 @@ def migrate_cmd(state: dict, action: str | None, yes: bool = False) -> None:
 
 
 def providers_cmd(state: dict, a) -> None:
-    """seydam fournisseurs [URL] : liste les serveurs de modèles distants, en ajoute un, en retire un, règle les API externes."""
+    """seydam fournisseurs [URL] : liste les serveurs de modèles distants, en ajoute un, en retire un, règle les API externes
+    et le choix automatique (--choix-auto ID=oui|non ; avec une URL : --choix-auto oui pour le serveur ajouté)."""
     import getpass
     import os
     from . import providers
@@ -257,6 +259,21 @@ def providers_cmd(state: dict, a) -> None:
             raise RuntimeError("--externes oui ou non.")
         providers.set_policy(state, a.externes == "oui"); config.save(state)
         info(f"API externes : {'autorisées' if a.externes == 'oui' else 'refusées'}")
+    auto_new = None  # --choix-auto oui|non avec une URL : s'applique au serveur ajouté
+    if a.choix_auto:
+        pid, sep, val = a.choix_auto.rpartition("=") if "=" in a.choix_auto else ("", "", a.choix_auto)
+        if val not in ("oui", "non") or (not sep and not a.arg):
+            raise RuntimeError("--choix-auto ID=oui|non (ou --choix-auto oui|non avec l'adresse d'un serveur à ajouter).")
+        if sep:
+            try:
+                providers.update(state, pid, autoPick=val == "oui")
+            except providers.ProviderError as e:
+                raise RuntimeError(str(e)) from e
+            from . import autopick
+            autopick.apply(state); config.save(state)
+            info(f"Choix automatique pour {pid} : {'activé' if val == 'oui' else 'désactivé (ses modèles restent choisissables à la main)'}")
+        else:
+            auto_new = val == "oui"
     if a.retirer:
         if not providers.server(state, a.retirer):
             raise RuntimeError("Fournisseur introuvable.")
@@ -277,6 +294,8 @@ def providers_cmd(state: dict, a) -> None:
             srv = providers.add(state, a.nom or "", a.arg, "external" if a.externe else "server", key or None)
         except providers.ProviderError as e:
             raise RuntimeError(str(e)) from e
+        if auto_new is not None:
+            srv["autoPick"] = auto_new
         config.save(state)
         step(f"Test de {srv['name']} ({srv['url']})")
         r = providers.test(srv["id"])
@@ -289,7 +308,7 @@ def providers_cmd(state: dict, a) -> None:
                 providers.measure_some(srv["id"])
         state.clear(); state.update(config.load())
     p = providers.conf(state)
-    if not (a.arg or a.retirer or a.externes):
+    if not (a.arg or a.retirer or a.externes or a.choix_auto):
         info(f"{bold('API externes')} {'autorisées' if p['allowExternal'] else 'refusées (seydam fournisseurs --externes oui pour les autoriser)'}")
         if not p["servers"]:
             info("Aucun serveur distant. Exemple : seydam fournisseurs http://serveur-gpu:8000/v1 --nom GPU --cle-env CLE_GPU")
@@ -297,7 +316,8 @@ def providers_cmd(state: dict, a) -> None:
         stt = s.get("status") or {}
         tag = green("ok") if stt.get("state") == "ok" else red("erreur") if stt.get("state") == "error" else dim("non testé")
         info(f"{bold(s['id']):<20} {s['name']} · {'API externe' if s['kind'] == 'external' else 'serveur'} · {s['url']} · {tag}"
-             + ("" if providers.usable(state, s) else dim(" (inutilisé)")) + (f" · clé {providers.MASK}" if providers.api_key(s["id"]) else ""))
+             + ("" if providers.usable(state, s) else dim(" (inutilisé)")) + (f" · clé {providers.MASK}" if providers.api_key(s["id"]) else "")
+             + (" · choix auto" if providers.auto_ok(s) else dim(" · choix manuel seulement")))
         for m in s.get("models") or []:
             ms = (s.get("measured") or {}).get(m["id"]) or {}
             info(dim(f"    {providers.rid(s['id'], m['id'])}" + ("" if m.get("enabled", True) else " (désactivé)")
@@ -328,6 +348,7 @@ def main(argv=None) -> None:
     ap.add_argument("--externe", action="store_true", help="fournisseurs : API externe (hors de l'entreprise, HTTPS obligatoire)")
     ap.add_argument("--retirer", metavar="ID", help="fournisseurs : retire ce serveur et sa clé")
     ap.add_argument("--externes", metavar="oui|non", help="fournisseurs : autorise ou refuse les API externes")
+    ap.add_argument("--choix-auto", metavar="ID=oui|non", help="fournisseurs : le choix automatique peut-il retenir les modèles de ce serveur (non par défaut)")
     a = ap.parse_args(argv)
     state = config.load()
     try:

@@ -265,3 +265,48 @@ def test_passkey_options_need_a_hostname(app):
     assert r.status_code == 400 and "adresse IP" in r.json()["detail"]
     r = c.post("/api/auth/passkey/login/verify", json={"ceremony": "inconnu", "credential": {}})
     assert r.status_code == 401
+
+def test_outils_connectes_lecture_pour_tous_modification_admin(app):
+    """Outils connectés (MCP, OpenAPI) : un membre lit la liste (usage) mais ne peut rien modifier ; un administrateur si."""
+    import json
+    from seydam import auth
+    auth.create_user("alice", PW, "admin"); auth.create_user("bob", PW2, "membre")
+    ca, cb = client(app), client(app, "10.1.2.4")
+    login(ca, "alice", PW); login(cb, "bob", PW2)
+    secret = "jeton-tres-secret-123456"
+    conf = json.dumps({"mcpServers": {"fichiers": {"command": "outil-inexistant", "env": {"API_KEY": secret}}}})
+    # membre : aucune modification (ajout, import, réglages, accords, test qui lancerait la commande, retrait)
+    for path, body in (("/api/mcp/import", {"text": conf}), ("/api/mcp/source", {"kind": "mcp", "name": "x", "entry": {"command": "outil"}}),
+                       ("/api/mcp/update", {"kind": "mcp", "name": "fichiers", "approval": "all"}),
+                       ("/api/mcp/update", {"kind": "mcp", "name": "fichiers", "disabled": True}),
+                       ("/api/mcp/test", {"kind": "mcp", "name": "fichiers"}), ("/api/mcp/remove", {"kind": "mcp", "name": "fichiers"})):
+        r = cb.post(path, json=body)
+        assert r.status_code == 403 and r.json()["code"] == "auth.admin_only", (path, r.text)
+    # administrateur : import puis réglage de l'accord
+    assert ca.post("/api/mcp/import", json={"text": conf}).json()["added"] == ["fichiers"]
+    assert ca.post("/api/mcp/update", json={"kind": "mcp", "name": "fichiers", "approval": "read"}).status_code == 200
+    # membre : lecture permise, secrets masqués
+    v = cb.get("/api/mcp")
+    assert v.status_code == 200 and v.json()["sources"][0]["name"] == "fichiers" and secret not in v.text
+    assert v.json()["sources"][0]["approval"] == "read"
+    assert cb.post("/api/mcp/remove", json={"kind": "mcp", "name": "fichiers"}).status_code == 403
+    assert ca.post("/api/mcp/remove", json={"kind": "mcp", "name": "fichiers"}).json()["sources"] == []
+
+
+def test_mention_locale_dans_l_etat_et_page_de_connexion(app):
+    """« 100 % local » seulement si rien ne sort ; la page de connexion ne révèle ni nom ni adresse de serveur."""
+    from seydam import auth, config, providers
+    auth.create_user("alice", PW, "admin")
+    anon = client(app)
+    assert anon.get("/api/auth/state").json()["dataLocal"] is True
+    ca = client(app)
+    login(ca, "alice", PW)
+    assert ca.get("/api/status").json()["egress"] == {"local": True, "allowExternal": False, "targets": []}
+    st = config.load()
+    srv = providers.add(st, "GPU du siège", "http://gpu.entreprise.test:8000/v1")
+    srv["models"] = [{"id": "grand-70b", "enabled": True, "roles": ["general"]}]
+    config.save(st)
+    eg = ca.get("/api/status").json()["egress"]
+    assert eg["local"] is False and [t["name"] for t in eg["targets"]] == ["GPU du siège"]
+    r = anon.get("/api/auth/state")
+    assert r.json()["dataLocal"] is False and "GPU du siège" not in r.text and "gpu.entreprise.test" not in r.text

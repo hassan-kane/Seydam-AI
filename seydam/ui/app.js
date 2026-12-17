@@ -937,6 +937,35 @@ function refreshTabLive() {
   if (currentTab === 'models' && window.Hub?.exploring()) { Hub.live(); return; }  // explorateur : pas de nouveau rendu (saisie gardée)
   if (['models', 'docs', 'voice'].includes(currentTab) && [...S.jobs.values()].some((j) => j.status === 'running') || (currentTab === 'docs' && S.status.docs?.indexing)) renderTab(); }
 
+// Moteur : où il tourne (natif, WSL, système), pourquoi, et modèles encore rangés dans WSL (Réglages → Système)
+const ENGINE_REASON = {
+  app_control: nt('Windows (Smart App Control ou contrôle des applications) refuse de lancer le moteur natif, car les builds officiels de llama.cpp ne sont pas signés numériquement. Seydam ne modifie aucun réglage de sécurité : il utilise le moteur Linux de WSL, que cette protection ne concerne pas.'),
+  policy: nt('Une stratégie de sécurité de Windows interdit de lancer le moteur natif : Seydam utilise le moteur Linux de WSL.'),
+  antivirus: nt("L'antivirus a bloqué le moteur natif : Seydam utilise le moteur Linux de WSL."),
+};
+function engineHTML(e) {
+  if (!e || !e.where) return '';
+  const where = e.where === 'wsl' ? tr('WSL ({distro})', { distro: e.distro || '—' }) : e.where === 'system' ? tr('installé sur le système') : tr('natif');
+  let h = `<div class="kv"><span>${tr('Exécution')}</span><span>${esc(where)}${e.verified ? ` · ${tr('somme de contrôle vérifiée')}` : ''}</span></div>`;
+  if (e.fallback?.reason) {
+    h += `<p class="sub">${tr(ENGINE_REASON[e.fallback.reason] || ENGINE_REASON.app_control)} ${tr('Quand Seydam sera distribué signé numériquement, le moteur natif sera utilisé.')}</p>`;
+  } else if (e.where === 'wsl' && e.choice === 'wsl') {
+    h += `<p class="sub">${tr('Moteur WSL choisi manuellement.')}</p>`;
+  }
+  if (e.platform?.os === 'windows') {
+    h += `<div class="field">${e.where === 'wsl' ? `<button class="btn" data-engine-mode="auto">${tr('Essayer le moteur natif')}</button>` : `<button class="btn" data-engine-mode="wsl">${tr('Utiliser WSL à la place')}</button>`}${jobBar(jobFor('engine'))}</div>`;
+  }
+  const m = e.migration || {};
+  if (m.propose) {
+    const list = m.models.filter((x) => m.pending.includes(x.id));
+    h += `<h3 style="margin-top:18px">${tr('Modèles rangés dans WSL')}</h3>
+      <p class="sub">${tr('Le moteur natif lit ces modèles dans WSL, plus lentement et seulement quand WSL est démarré. Tu peux les copier sur le disque Windows ({size}, {free} libres) ou les laisser où ils sont. Rien n’est supprimé sans ton accord.', { size: fmtGB(m.bytes), free: m.free ? fmtGB(m.free) : '—' })}</p>
+      ${list.map((x) => `<div class="kv"><span>${esc(x.name)}</span><span>${x.reachable ? fmtGB(x.bytes) : tr('inaccessible (WSL arrêté ?)')}</span></div>`).join('')}
+      <div class="field"><button class="btn primary" data-migrate="copy">${tr('Copier sur Windows')}</button><button class="btn" data-migrate="move">${tr('Déplacer')}</button><button class="btn" data-migrate="keep">${tr('Garder dans WSL')}</button>${jobBar(jobFor('migrate'))}</div>`;
+  }
+  return h;
+}
+
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
   if (currentTab === 'general') {
@@ -1088,11 +1117,28 @@ async function renderTab() {
       <div class="kv"><span>RAM</span><span>${fmtGB(h.ram || 0)} · ~${gbs(h.ramBW)}</span></div>
       ${(h.gpus || []).map((g) => `<div class="kv"><span>GPU</span><span>${esc(g.name)} · ${fmtGB(g.vram)}${g.integrated ? ` (${tr('intégré')})` : ''} · ~${gbs(g.bw)}</span></div>`).join('')}
       <div class="kv"><span>${tr('Moteur')}</span><span>llama.cpp ${esc(s.engine?.build)} · ${esc(s.engine?.backend)}${s.engine?.cuda ? ' CUDA ' + s.engine.cuda : ''}</span></div>
+      <div id="engineBox"></div>
       <h3 style="margin-top:18px">${tr('Réglages du modèle actif')}</h3>
       <div class="kv"><span>${tr('Contexte')}</span><span>${tr('{n} tokens', { n: p.ctx ?? 0 })}</span></div><div class="kv"><span>${tr('Couches GPU')}</span><span>${p.ngl === 999 ? tr('toutes') : p.ngl}${p.nCpuMoe ? ` · ${tr("{n} couches d'experts en RAM", { n: p.nCpuMoe })}` : ''}</span></div>
       <div class="kv"><span>Threads</span><span>${p.threads}</span></div><div class="kv"><span>${tr('Cache KV')}</span><span>${p.kvType} · ubatch ${p.ubatch} · flash attention</span></div>
       <div class="kv"><span>${tr('Vitesse')}</span><span>${p.measured ? tr('{n} tok/s mesurés', { n: +p.measured.tg.toFixed(1) }) : tr('~{n} tok/s estimés', { n: p.estimates?.tps ?? '—' })}</span></div>
       <h3 style="margin-top:18px">${tr('API compatible OpenAI')}</h3><p class="sub">${tr("Utilisable par d'autres applications : {url} (modèle : {model}).", { url: `<code>${location.origin}/v1</code>`, model: `<code>${esc(s.model?.id)}</code>` })}</p>`;
+    api('/api/engine').then((e) => { const el = $('#engineBox'); if (el && currentTab === 'system') { el.innerHTML = engineHTML(e); hydrateIcons(el); } }).catch(() => {});
+    B.onclick = async (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      try {
+        if (t.dataset.engineMode) {
+          if (!confirm(tr('Changer de moteur ? Le modèle actif sera rechargé, et un téléchargement peut être nécessaire.'))) return;
+          const j = await api('/api/engine/mode', { json: { mode: t.dataset.engineMode } }); S.jobs.set(j.id, j); refreshStatus(); t.disabled = true;
+        }
+        if (t.dataset.migrate) {
+          const a = t.dataset.migrate;
+          if (a === 'move' && !confirm(tr('Déplacer les modèles vers le disque Windows ? Chaque fichier est copié et vérifié avant que l’original soit retiré de WSL.'))) return;
+          const r = await api('/api/engine/migrate', { json: { action: a } });
+          if (r.id) { S.jobs.set(r.id, r); refreshStatus(); toast(tr('Copie lancée')); } else { toast(tr('Les modèles restent dans WSL.')); renderTab(); }
+        }
+      } catch (err) { toast(err.message, { error: true }); }
+    };
   }
   hydrateIcons(B);
 }

@@ -65,7 +65,11 @@ class Runtime:
             try:
                 from . import wsl
                 if wsl.ensure_engine(state):
-                    config.save(state); warn("Moteur Windows bloqué par Smart App Control : bascule sur le moteur Linux (WSL).")
+                    config.save(state)
+                    if state["engine"].get("wsl"):
+                        warn(state["engine"].get("fallback", {}).get("message") or "Moteur Windows refusé : bascule sur le moteur Linux (WSL).")
+                    elif not (state.get("nativeProbe") or {}).get("blocked"):
+                        info("Le moteur Windows natif est de nouveau autorisé : il remplace le moteur WSL.")
             except RuntimeError as e:
                 self.info.update(status="error", error=str(e)); return False
             from . import loadmode
@@ -294,7 +298,7 @@ def status():
                                                 "loadMode", "loadS")},
                        "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
                        "loadModeRefused": [x.get("mode") for x in p.get("loadModeRefused") or []]},
-        "engine": {k: eng.get(k) for k in ("build", "backend", "cuda")},
+        "engine": {**{k: eng.get(k) for k in ("build", "backend", "cuda")}, "wsl": bool(eng.get("wsl"))},
         "hardware": hw and {"cpu": hw["cpu"]["name"], "cores": hw["cpu"]["physicalCores"], "ram": hw["ram"]["total"], "ramBW": hw["ram"].get("bandwidthGBs"),
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],
                             "os": hw["os"]["name"]},

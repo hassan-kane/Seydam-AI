@@ -202,3 +202,79 @@ async def engine_update():
             raise RuntimeError(f"llama.cpp {r['build']} ne charge pas le modèle actif : retour à {r['previous']}")
         _label(j, f"Moteur mis à jour : llama.cpp {r['build']}")
     return S.job("engine", "Mise à jour du moteur llama.cpp", work)
+
+
+def engine_public(st: dict) -> dict:
+    """Moteur utilisé, où il tourne et pourquoi (pour l'interface : raisons en codes, textes traduits côté navigateur)."""
+    from . import migrate, platforms
+    eng = st.get("engine") or {}
+    fb = eng.get("fallback") or {}
+    return {"platform": platforms.current(), "mode": st.get("engineMode") or "auto",
+            "where": "wsl" if eng.get("wsl") else "system" if eng.get("system") else "native" if eng else None,
+            "distro": (eng.get("wsl") or {}).get("distro"), "build": eng.get("build"), "backend": eng.get("backend"),
+            "cuda": eng.get("cuda"), "choice": eng.get("choice"), "fallback": fb and {"reason": fb.get("reason"), "code": fb.get("code")},
+            "verified": bool(eng.get("verified")), "nativeAvailable": bool((st.get("engineWindows") or {}).get("server")),
+            "migration": migrate.status(st)}
+
+
+@router.get("/api/engine")
+async def engine_info():
+    return await asyncio.to_thread(lambda: engine_public(config.load()))
+
+
+@router.post("/api/engine/mode")
+async def engine_mode(req: Request):
+    """Change le mode du moteur (auto : natif, WSL en secours ; native ; wsl). Téléchargement éventuel en tâche de fond."""
+    from .engine import MODES
+    mode = (await req.json()).get("mode")
+    if mode not in MODES:
+        raise HTTPException(400, "mode : auto, native ou wsl")
+    S = _srv()
+
+    def work(progress, j):
+        from .engine import switch_mode
+        st = config.load()
+        active = (S.RT.info.get("model") or {}).get("id") or st.get("active")
+        changed = switch_mode(st, mode, progress)
+        config.save(st)
+        if not changed:
+            _label(j, "Moteur inchangé")
+            return
+        S.RT.shutdown()
+        if active:
+            S.RT.launch(active)
+        _label(j, "Moteur WSL actif" if st["engine"].get("wsl") else "Moteur natif actif")
+    return S.job("engine", "Changement de moteur", work)
+
+
+@router.post("/api/engine/migrate")
+async def engine_migrate(req: Request):
+    """Modèles rangés dans WSL : copy (copie sur le disque Windows, original gardé), move (copie vérifiée puis retrait
+    de l'original) ou keep (laissés en place, la question n'est plus posée). Jamais déclenché automatiquement."""
+    b = await req.json()
+    action, ids = b.get("action"), b.get("ids")
+    if action not in ("copy", "move", "keep"):
+        raise HTTPException(400, "action : copy, move ou keep")
+    from . import migrate
+    if action == "keep":
+        st = config.load()
+        r = migrate.run(st, "keep", ids)
+        config.save(st)
+        return r
+    S = _srv()
+
+    def work(progress, j):
+        st = config.load()
+        active = (S.RT.info.get("model") or {}).get("id")
+        moving = {c["id"] for c in migrate.candidates(st) if ids is None or c["id"] in ids}
+        if action == "move" and active in moving:
+            S.RT.shutdown()  # le fichier ouvert par le moteur ne peut pas être retiré
+        r = migrate.run(st, action, ids, progress)
+        config.save(st)
+        j["result"] = r
+        if r.get("errors"):
+            raise RuntimeError("; ".join(f"{e['id']} : {e['error']}" for e in r["errors"]))
+        _label(j, f"{len(r['copied'])} fichier(s) copié(s) sur le disque Windows")
+        if action == "move" and active in moving:
+            S.RT.launch(active)
+    return S.job("migrate", "Modèles de WSL vers le disque Windows", work)

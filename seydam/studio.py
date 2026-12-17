@@ -18,7 +18,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
-from .util import NO_WINDOW
+from .util import NO_WINDOW, posix_shell
 from .workspace import WorkspaceError, validate_root
 
 STEPS = [  # id, nom, rôle du modèle, but en une ligne
@@ -527,7 +527,8 @@ def _headless_browser() -> str | None:
             return p
     for p in (r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
               r"%ProgramFiles%\Google\Chrome\Application\chrome.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"):
+              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Chromium.app/Contents/MacOS/Chromium",
+              "/snap/bin/chromium", "/usr/bin/microsoft-edge"):
         p = os.path.expandvars(p)
         if os.path.exists(p):
             return p
@@ -577,7 +578,7 @@ def run_tests(meta: dict, root: Path) -> tuple[bool | None, str]:
         if re.match(r"^(python3?|py)\b", cmd):
             cmd = profile.python_cmd() + cmd[re.match(r"^(python3?|py)\b", cmd).end():]
         try:
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd] if sys.platform == "win32" else ["bash", "-lc", cmd],
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd] if sys.platform == "win32" else posix_shell(cmd),
                                cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
             return False, f"Tests ({cmd}) : délai de 3 min dépassé."
@@ -680,7 +681,7 @@ def run(root: Path, meta: dict, command: str | None = None) -> dict:
     if sys.platform == "win32":
         argv = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + cmd + "\nexit $LASTEXITCODE"]
     else:
-        argv = ["bash", "-lc", cmd]
+        argv = posix_shell(cmd)
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "FORCE_COLOR": "0"}
     proc = subprocess.Popen(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                             creationflags=NO_WINDOW if sys.platform == "win32" else 0)

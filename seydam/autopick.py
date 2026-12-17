@@ -100,7 +100,7 @@ def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
     if m.get("spill"):
         s -= 15
     if m.get("ttft") and role == "general":  # discussion et voix : la réactivité compte ; code/raisonnement : la qualité prime
-        s -= 8 * _clamp(math.log2(m["ttft"] / TTFT_OK_S), 0, 3)
+        s -= 12 * _clamp(math.log2(m["ttft"] / TTFT_OK_S), 0, 3)  # attendre ~6 s à chaque message se ressent vraiment
     if role != "general" and role in _declared(entry):
         s += 5
     if role == "general" and "general" not in roles(entry):  # un spécialiste peut discuter, mais un généraliste passe avant

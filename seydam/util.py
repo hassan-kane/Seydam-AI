@@ -86,8 +86,11 @@ def _in_keeper_thread(fn):
     return box["r"]
 
 
-MAC_WATCHDOG = ('exec 3<&0; "$@" </dev/null & pid=$!; trap \'kill $pid 2>/dev/null\' TERM INT; '
-                '( cat <&3 >/dev/null; kill $pid 2>/dev/null; sleep 5; kill -9 $pid 2>/dev/null ) & wait $pid')
+# Le sous-shell gardien ne garde ni la sortie ni les erreurs du moteur ouvertes : sinon, celui qui lit le journal du
+# moteur jusqu'au bout resterait bloqué tant que Seydam vit.
+MAC_WATCHDOG = ('exec 3<&0; "$@" </dev/null 3<&- & pid=$!; trap \'kill $pid 2>/dev/null\' TERM INT; '
+                '( cat <&3 >/dev/null; kill $pid 2>/dev/null; sleep 5; kill -9 $pid 2>/dev/null ) >/dev/null 2>&1 & '
+                'exec 3<&-; wait $pid')
 
 
 def spawn(args: list[str], **kw) -> subprocess.Popen:

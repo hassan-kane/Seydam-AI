@@ -167,6 +167,8 @@ from . import design_web  # noqa: E402
 app.include_router(design_web.router)  # espace Design du Studio (toile, IA, design ↔ code)
 from . import voice_web  # noqa: E402
 app.include_router(voice_web.router)  # mode vocal : voix neuronales, tours de parole, apprentissage des langues
+from . import hub_web  # noqa: E402
+app.include_router(hub_web.router)  # explorateur Hugging Face, veille des modèles, désinstallation, mise à jour du moteur
 
 
 @app.get("/")
@@ -271,10 +273,13 @@ def _model_card(st: dict, x: dict) -> dict:
     p = st["plans"].get(x["id"]) or {}
     cat = by_id(x["id"]) if x.get("catalog") else None
     tps = (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps")
+    from .models import _files_of, _managed
     return {"id": x["id"], "name": x["name"], "quant": x["quant"], "fileBytes": x["fileBytes"], "vision": bool(x.get("mmproj")),
             "tuned": bool(p.get("tuned")), "tps": round(tps, 1) if tps else None, "ctx": p.get("ctx"), "measured": bool(p.get("measured")),
             "tags": (cat or {}).get("tags", []), "thinking": bool(router.reasoning_kwargs(x["id"], True)),
-            "roles": sorted(router.roles(x))}
+            "roles": sorted(router.roles(x)), "source": x.get("source") or ("catalog" if x.get("catalog") else "local"), "repo": x.get("repo") or (cat or {}).get("repo"),
+            "license": x.get("license") or (cat or {}).get("license"),
+            "external": not any(_managed(f) for f in _files_of(x))}  # fichier importé : la désinstallation ne le supprime pas
 
 
 @app.get("/api/status")
@@ -1187,6 +1192,8 @@ def schedule_history(tid: str):
 
 
 async def _sched_start():
+    from . import modelwatch
+    scheduler.SCHED.add_system("model-watch", "Veille des modèles", lambda now: modelwatch.due(now), hub_web.watch_job)
     await scheduler.SCHED.start(_run_scheduled, _sched_busy)
 
 
@@ -1238,6 +1245,11 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     else:
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     from . import autopick
+    try:  # règles du choix automatique mises à jour entre deux versions : on le recalcule (les choix manuels restent)
+        autopick.apply(st)
+        config.save(st)
+    except Exception:  # noqa: BLE001
+        pass
     threading.Thread(target=RT.launch, args=(autopick.startup_model(st),), daemon=True).start()
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     if st["docs"]["folders"] or P.library.exists():

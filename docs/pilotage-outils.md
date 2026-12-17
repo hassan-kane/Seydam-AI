@@ -15,7 +15,7 @@ Le standard ouvert pour brancher des outils sur un assistant. Des centaines de s
   - **ancien HTTP + SSE**.
 - **Configuration** : Réglages → **Outils connectés**. On peut :
   - ajouter un serveur à la main (commande ou adresse) ;
-  - coller une configuration `mcpServers` existante (Claude Desktop, Claude Code, Cursor, VS Code).
+  - coller une configuration `mcpServers` existante (format standard utilisé par la plupart des applications d'IA et des éditeurs de code).
 
   Le fichier est `~/.seydam-ai/mcp.json`.
 - **Outils** : chaque outil est proposé au modèle sous le nom `mcp__<source>__<outil>`. Quand il y en a beaucoup, seuls les plus pertinents pour le message sont envoyés (12 par défaut), pour ne pas saturer le contexte de 32 000 jetons des modèles locaux. Un outil se désactive individuellement.

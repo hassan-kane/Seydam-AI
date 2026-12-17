@@ -5,6 +5,8 @@ sert au calcul du cache KV. quality : score relatif (plus haut = meilleur).
 """
 from __future__ import annotations
 
+import re
+
 
 def _m(**kw):
     return kw
@@ -72,15 +74,34 @@ CATALOG = [
     # Qwen4 : couches hybrides (attention tous les 4 blocs, SSM ailleurs), 256 experts dont 8 actifs, vision native,
     # et une table « engram » (per_layer_token_embd, ~11,5 Go) consultée par n-grammes : laissée sur le SSD, lue à la demande.
     _m(id="qwen4-35b-a3b", name="Qwen4 35B-A3B", repo="unsloth/Qwen4-35B-A3B-GGUF", license="Apache-2.0", vision=True, reasoning="toggle",
-       quants=["UD-Q4_K_M"], params=35.0, activeParams=3.0, moe=True, denseFraction=0.06, layers=41, kvHeads=2, headDim=256, vocab=248320,
+       quants=["UD-IQ4_XS", "UD-Q4_K_M"], params=35.0, activeParams=3.0, moe=True, denseFraction=0.06, layers=41, kvHeads=2, headDim=256, vocab=248320,
        ctxMax=262144, quality=80, mmproj={"quant": "F16", "gb": 0.9}, engram={"tensor": "per_layer_token_embd", "gb": 11.52},
-       sizes={"UD-Q4_K_M": 35.18}, files={"UD-Q4_K_M": ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"]},
+       sizes={"UD-IQ4_XS": 32.04, "UD-Q4_K_M": 35.18}, files={"UD-IQ4_XS": ["UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"], "UD-Q4_K_M": ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"]},
        tags=["vision", "MoE", "raisonnement", "code", "outils", "engram"], roles=["general", "vision", "reasoning", "code"]),
 ]
 
 # Quantifications, de la plus fidèle à la plus compacte (penalty = perte de qualité estimée)
 QUANTS = [("MXFP4", 0.3), ("Q8_0", 0), ("UD-Q4_K_M", 2.0), ("Q6_K", 0.6), ("Q5_K_M", 1.3), ("Q4_K_M", 2.6), ("IQ4_XS", 3.6), ("Q3_K_M", 7.5)]
 PENALTY = dict(QUANTS)
+# Autres quantifications rencontrées sur Hugging Face (perte estimée, même échelle). Préfixe « UD- » ou « AD- » :
+# quantification dynamique (couches sensibles gardées plus fines), un peu meilleure à taille égale.
+_MORE = {"F32": 0, "F16": 0, "BF16": 0, "Q5_K_S": 1.5, "Q5_0": 1.6, "Q5_1": 1.5, "Q4_K_S": 3.0, "Q4_0": 3.4, "Q4_1": 3.2, "IQ4_NL": 3.2,
+         "Q3_K_L": 6.0, "Q3_K_S": 9.0, "IQ3_M": 7.0, "IQ3_S": 8.0, "IQ3_XS": 9.0, "IQ3_XXS": 10.0, "Q2_K_L": 13.0, "Q2_K": 14.0,
+         "IQ2_M": 15.0, "IQ2_S": 17.0, "IQ2_XS": 18.0, "IQ2_XXS": 20.0, "IQ1_M": 28.0, "IQ1_S": 32.0, "MXFP4_MOE": 0.3}
+
+
+def penalty(q: str) -> float:
+    """Perte de qualité estimée d'une quantification. Variante inconnue (ex. Q4_K_XL) : d'après son nombre de bits ;
+    rien de reconnaissable : 2,6 (Q4_K_M)."""
+    q = (q or "").upper()
+    if q in PENALTY:
+        return PENALTY[q]
+    base = re.sub(r"^[A-Z]{2}-", "", q)
+    p = PENALTY.get(base, _MORE.get(base))
+    if p is None:
+        bits = re.match(r"^I?Q(\d)", base)
+        p = {1: 30.0, 2: 14.0, 3: 7.5, 4: 2.6, 5: 1.3, 6: 0.6, 8: 0.0}.get(int(bits[1]), 2.6) if bits else 2.6
+    return max(0.0, p - 0.6) if base != q else p
 
 
 def file_size(m: dict, q: str) -> float | None:

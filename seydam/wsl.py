@@ -148,13 +148,47 @@ echo "SEYDAM_MODELS=$HOME/seydam-models"
 def sync_models(engine: dict, paths: list[str]) -> str:
     """Copie (une fois) les modèles sur le disque Linux : lus via /mnt/c, ils chargent ~20× plus lentement
     et la génération perd la moitié de sa vitesse."""
-    paths = [p for p in paths if p and on_windows_drive(linux_path(p))]  # déjà sur le disque Linux : rien à copier
+    from .gguf import split_parts
+    # modèle en plusieurs parties : toutes les parties, côte à côte (le moteur les retrouve par leur nom)
+    paths = [str(x) for p in paths if p for x in (split_parts(p) if str(p).lower().endswith(".gguf") else [p])]
+    paths = [p for p in paths if on_windows_drive(linux_path(p))]  # déjà sur le disque Linux : rien à copier
     if not paths:
         return ""
     ok, out = bash(engine["wsl"]["distro"], SYNC, *[linux_path(p) for p in paths], timeout=3600)
     if not ok:
         raise RuntimeError(f"Copie des modèles dans WSL impossible : {out[-300:]}")
     return re.search(r"^SEYDAM_MODELS=(.+)$", out, re.M)[1].strip()
+
+
+REMOVE = r'''for f in "$@"; do
+  case "$f" in
+    /*) p="$f";;
+    */*|..|.|"") continue;;
+    *) p="$HOME/seydam-models/$f";;
+  esac
+  case "$p" in */../*|*/./*) continue;; "$HOME"/seydam-models/*|/root/seydam-models/*) ;; *) continue;; esac
+  [ -e "$p" ] || [ -e "$p.part" ] || continue
+  rm -f -- "$p" "$p.part" && echo "REMOVED=$p"
+done
+'''
+
+
+def remove_models(d: str, names: list[str]) -> list[str]:
+    """Supprime des fichiers de modèles côté Linux : un nom simple désigne la copie ~/seydam-models/<nom> ; un chemin
+    absolu doit être dans ~/seydam-models. Tout autre chemin est ignoré (vérifié ici et dans le script)."""
+    names = [n for n in names if n and "\\" not in n and n not in (".", "..") and "/../" not in n
+             and ("/" not in n or (n.startswith("/") and linux_managed(n)))]
+    if not names:
+        return []
+    ok, out = bash(d, REMOVE, *names, timeout=120)
+    if not ok:
+        raise RuntimeError(f"Suppression des copies dans WSL impossible : {out[-300:]}")
+    return re.findall(r"^REMOVED=(.+)$", out, re.M)
+
+
+def linux_managed(p: str) -> bool:
+    """Vrai si le fichier est dans le dossier de modèles de Seydam côté Linux (~/seydam-models, sous-dossiers compris)."""
+    return bool(re.match(r"^/(?:home/[^/]+|root)/seydam-models/", linux_path(p or "")))
 
 
 def command(engine: dict, args: list[str], models_dir: str | None = None, env: dict | None = None) -> list[str]:
@@ -166,7 +200,7 @@ def command(engine: dict, args: list[str], models_dir: str | None = None, env: d
         out.append(a)
     w = engine["wsl"]
     return ["wsl.exe", "-d", w["distro"], "--exec", "env",  # --exec : pas de shell intermédiaire qui réinterpréterait les arguments
-            f"SEYDAM_BIN={w['bin']}", *(f"{k}={v}" for k, v in (env or {}).items()), "bash", "-c", LAUNCHER, "llama-server", *out]
+            f"SEYDAM_BIN={w['bin']}", *(f"{k}={v}" for k, v in (env or {}).items()), "nice", "-n", "10", "bash", "-c", LAUNCHER, "llama-server", *out]
 
 
 def blocked_on_windows(server: str) -> bool:

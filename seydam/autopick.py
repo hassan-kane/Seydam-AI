@@ -46,6 +46,12 @@ def _quality(entry: dict) -> float:
     return float((cat or entry.get("meta") or {}).get("quality") or 40)
 
 
+def _declared(entry: dict) -> list:
+    """Rôles de spécialiste déclarés : catalogue, ou rôles choisis (ou déduits à l'installation depuis Hugging Face)."""
+    cat = by_id(entry["id"]) if entry.get("catalog") else None
+    return entry.get("roles") or (cat or {}).get("roles") or []
+
+
 def bench_score(state: dict, mid: str) -> tuple[int, int] | None:
     """(tâches réussies après un retour, tâches) au banc de fiabilité, s'il a été passé."""
     b = (state.get("bench") or {}).get(mid) or {}
@@ -68,10 +74,18 @@ def metrics(state: dict, entry: dict) -> dict | None:
         if p.get("error"):
             return None
     tg = (p.get("measured") or {}).get("tg")
+    pp = (p.get("measured") or {}).get("pp") or (p.get("estimates") or {}).get("pp")
     tps = tg or (p.get("estimates") or {}).get("tps") or 0
     if tps < MIN_TPS:
         return None
-    return {"tps": float(tps), "measured": bool(tg), "loadS": p.get("loadS"), "spill": bool(p.get("unifiedMemory"))}
+    return {"tps": float(tps), "measured": bool(tg), "loadS": p.get("loadS"), "spill": bool(p.get("unifiedMemory")),
+            "ttft": round(PROMPT_TOKENS / pp, 1) if pp else None}
+
+
+# Délai avant le premier mot : une requête type (consignes + outils + historique) fait ~3 000 tokens à lire.
+# Au-delà de ~2 s d'attente, la conversation paraît lente, quelle que soit la vitesse d'écriture ensuite.
+PROMPT_TOKENS = 3000
+TTFT_OK_S = 2.0
 
 
 def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
@@ -85,20 +99,24 @@ def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
         s += 60 * (ok / n - 0.75) * n / (n + 4)
     if m.get("spill"):
         s -= 15
-    cat = by_id(entry["id"]) if entry.get("catalog") else None
-    if role != "general" and role in ((cat or {}).get("roles") or []):
+    if m.get("ttft") and role == "general":  # discussion et voix : la réactivité compte ; code/raisonnement : la qualité prime
+        s -= 8 * _clamp(math.log2(m["ttft"] / TTFT_OK_S), 0, 3)
+    if role != "general" and role in _declared(entry):
         s += 5
+    if role == "general" and "general" not in roles(entry):  # un spécialiste peut discuter, mais un généraliste passe avant
+        s -= 6
     return s
 
 
 def _why(state: dict, entry: dict, role: str, m: dict, quick: float, best_quality: bool, alone: bool) -> str:
     parts = []
-    cat = by_id(entry["id"]) if entry.get("catalog") else None
-    if role != "general" and role in ((cat or {}).get("roles") or []):
+    if role != "general" and role in _declared(entry):
         parts.append(f"spécialiste {ROLE_LABEL[role]}")
     if m.get("loadS"):
         parts.append(f"rapide à charger ({m['loadS']:.0f} s)" if m["loadS"] <= quick else f"chargement {m['loadS']:.0f} s")
     parts.append(f"{m['tps']:.0f} tok/s" if m["measured"] else f"~{m['tps']:.0f} tok/s estimés")
+    if m.get("ttft") and role == "general":
+        parts.append(f"répond en ~{m['ttft']:.0f} s" if m["ttft"] >= 1.5 else "répond aussitôt")
     b = bench_score(state, entry["id"])
     if b:
         parts.append(f"{b[0]}/{b[1]} au banc")
@@ -129,7 +147,7 @@ def compute(state: dict) -> dict:
                 "score": round(score(state, e, role, m, quick), 1),
                 "why": _why(state, e, role, m, quick, _quality(e) >= top_q, len(pool) == 1)}
 
-    general = pick("general", [em for em in usable if "general" in roles(em[0])]) or pick("general", usable)
+    general = pick("general", usable)  # tout modèle sait discuter : le choix se fait sur la qualité ET la réactivité
     out["default"] = general
     for role in ROLES:
         c = pick(role, [em for em in usable if role in roles(em[0])])

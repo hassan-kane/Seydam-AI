@@ -10,9 +10,16 @@
 const VOICE_LANGS = { fr: 'Français', en: 'English', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português', ar: 'العربية' };
 const LEARN_LANGS = ['en', 'es', 'de', 'it', 'pt', 'fr'];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-const VPREF = Object.assign({ lang: 'auto', speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2' },
+// lang : langue de la conversation ('' = celle de l'interface) ; spoken : langues que l'utilisateur parle (changement possible)
+const VPREF = Object.assign({ lang: '', spoken: null, speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2' },
   (() => { try { return JSON.parse(localStorage.getItem('seydam.voice') || '{}'); } catch { return {}; } })());
+if (VPREF.lang === 'auto') VPREF.lang = '';   // la détection à chaque tour n'existe plus : elle confondait les langues
 const saveVPref = () => localStorage.setItem('seydam.voice', JSON.stringify(VPREF));
+/** Langue verrouillée de départ : la langue cible en apprentissage, sinon celle choisie, sinon celle de l'interface */
+const vmBaseLang = () => (VM.learn ? VM.learn.lang : VPREF.lang || I18N.lang);
+/** Langues entre lesquelles Seydam peut basculer : déclarées (défaut : interface + anglais) ; en apprentissage, maternelle + cible */
+const vmAllowed = () => (VM.learn ? [...new Set([VM.learn.native, VM.learn.lang])]
+  : [...new Set([VPREF.lang || I18N.lang, ...(VPREF.spoken?.length ? VPREF.spoken : [I18N.lang, 'en'])])].filter((l) => VOICE_LANGS[l]));
 const LANG_NAME = { fr: nt('français'), en: nt('anglais'), es: nt('espagnol'), de: nt('allemand'), it: nt('italien'), pt: nt('portugais'), ar: nt('arabe') };
 const sec = (ms) => (ms == null ? '—' : I18N.number(Math.round(ms / 100) / 10) + ' s');
 
@@ -221,8 +228,9 @@ function vmState(phase, label) {
 function vmRender() {
   const el = $('#voiceMode');
   el.setAttribute('data-i18n-skip', '');
-  const langOpts = [['auto', tr('Langue : automatique')], ...Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar').map(([k, n]) => [k, n])]
-    .map(([v, l]) => `<option value="${v}" ${VPREF.lang === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const cur = VM.convLang || VPREF.lang || I18N.lang;
+  const langOpts = Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar')
+    .map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
   el.innerHTML = `
     <div class="vm-top">
       <span class="vm-badge" id="vmBadge"></span><span class="vm-model" id="vmModel"></span>
@@ -256,7 +264,8 @@ function vmRender() {
     $('#vmMute').classList.toggle('off', VM.muted); $('#vmMute').innerHTML = icon(VM.muted ? 'mic-off' : 'mic');
     $('#voiceMode').classList.toggle('muted', VM.muted); if (VM.phase === 'listening' || VM.phase === 'hearing') vmState('listening');
   };
-  $('#vmLang').onchange = (e) => { VPREF.lang = e.target.value; saveVPref(); };
+  $('#vmLang').onchange = (e) => { VPREF.lang = e.target.value; saveVPref(); if (!VM.learn) VM.convLang = VPREF.lang; };
+  $('#vmSaid').onclick = (e) => { if (e.target.closest('.vm-fix') && !VM.editing) vmEditSaid(); };
   $('#vmLearnBtn').onclick = () => (VM.learn ? vmLearnEnd() : vmLearnSetup());
   $('#vmType').onsubmit = (e) => { e.preventDefault(); const t = $('#vmInput').value.trim(); if (!t) return; $('#vmInput').value = ''; vmInterrupt(); vmAsk(t, null); };
   vmHeader(); vmSide();
@@ -275,7 +284,8 @@ async function startVoiceMode() {
   if (S.status?.status === 'error') return toast(tr("Le modèle n'est pas encore prêt."), { error: true });
   if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
   Player.audio(); // créé pendant le clic : le navigateur autorise le son
-  Object.assign(VM, { on: true, muted: false, mic: false, utt: null, feed: false, pre: [], speech: 0, silence: 0, onset: 0, barge: 0, turnLang: null, replyLang: null, lat: null, log: [] });
+  Object.assign(VM, { on: true, muted: false, mic: false, utt: null, feed: false, pre: [], speech: 0, silence: 0, onset: 0, barge: 0, turnLang: null, replyLang: null, lat: null, log: [], editing: false, lastAsk: '' });
+  VM.convLang = vmBaseLang();
   vmRender();
   $('#voiceMode').hidden = false; $('#voiceMode').classList.remove('muted');
   const whisper = !!S.status?.voice?.installed;
@@ -305,7 +315,7 @@ function vmMicGraph(src) {
 async function vmBeat(first = false) {
   if (!VM.on) return;
   try {
-    const langs = [...new Set([VM.learn?.lang, VPREF.lang !== 'auto' ? VPREF.lang : null, I18N.lang, 'fr', 'en'].filter(Boolean))];
+    const langs = vmAllowed();
     const r = await api('/api/voice/session', { json: { open: true, langs, uiLang: I18N.lang } });
     if (first && r.modelStatus === 'loading') vmSay(tr('Un instant, je me prépare.'));
     if (first) vmInstalls(r);
@@ -351,11 +361,31 @@ function vmNewUtterance(pre) {
     spec: null, confirmed: false, endAt: 0 };
 }
 function vmFramesWav(U, from, to) { return encodeWav(U.frames.slice(from, to), VM.ac.sampleRate); }
-const vmAsrLang = (U) => (VPREF.lang !== 'auto' && !VM.learn ? VPREF.lang : U?.lang || 'auto');
-async function vmAsr(wav, U, chunk = true) {
-  const prompt = (U.text || VM.log.slice(-1).map((x) => x.text).join(' ')).slice(-160);
-  return api(`/api/voice/turn?lang=${vmAsrLang(U)}${chunk ? '&chunk=1' : ''}${prompt ? '&prompt=' + encodeURIComponent(prompt) : ''}`,
-    { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+// Langue VERROUILLÉE : whisper ne devine plus la langue à chaque tour (il confondait les langues sur les phrases courtes)
+const vmAsrLang = (U) => U?.lang || VM.convLang || vmBaseLang();
+/** mode 'chunk' : morceau en cours (affichage) ; 'final' : la phrase entière, transcrite avec plus de contexte audio */
+async function vmAsr(wav, U, mode = 'chunk') {
+  const q = new URLSearchParams({ lang: vmAsrLang(U), [mode]: '1' });
+  const ctx = VM.log.slice(-3).map((x) => x.text).join(' ').slice(-400);   // derniers échanges : noms propres, vocabulaire
+  if (ctx) q.set('ctx', ctx);
+  if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
+  return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+}
+// Changement de langue : seulement sur une phrase de plus de 2 s, vers une langue déclarée, avec une probabilité > 0,85
+function vmDetect(U) {
+  const allowed = vmAllowed(); U.detected = true;
+  if (allowed.length < 2) return;
+  const wav = vmFramesWav(U, 0, U.frames.length);
+  U.detP = (async () => {
+    try {
+      const r = await api(`/api/voice/detect?allowed=${allowed.join(',')}&lang=${vmAsrLang(U)}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+      if (r?.switch && VM.utt === U) {
+        U.lang = VM.convLang = r.switch;
+        const sel = $('#vmLang'); if (sel && !VM.learn) sel.value = r.switch;
+        toast(tr('Langue de la conversation : {lang}', { lang: VOICE_LANGS[r.switch] }));
+      }
+    } catch {}
+  })();
 }
 // Morceau terminé (pause) : transcrit dans l'ordre et ajouté au texte définitif de l'énoncé
 function vmCommit(U, upto) {
@@ -367,7 +397,7 @@ function vmCommit(U, upto) {
       const r = await vmAsr(wav, U);
       if (r?.ms) VM.whisperMs = r.ms;
       const t = (r?.text || '').trim();
-      if (t && !/^[[(].*[\])]$/.test(t)) { U.text = (U.text + ' ' + t).trim(); if (!U.lang && r.lang) U.lang = r.lang; }
+      if (t) U.text = (U.text + ' ' + t).trim();
     } catch (e) { toast(e.message, { error: true }); }
     U.inflight--; vmShowSaid(U);
   });
@@ -378,13 +408,48 @@ async function vmInterim(U) {
   const now = performance.now();
   if (U.inflight || U.interimBusy || now - U.interimAt < 900 || U.frames.length - U.cut < 20) return;
   U.interimBusy = true; U.interimAt = now;
-  try { const r = await vmAsr(vmFramesWav(U, U.cut, U.frames.length), U); if (VM.utt === U && !U.spec) { U.interim = (r?.text || '').trim(); vmShowSaid(U); } } catch {}
+  try { const r = await vmAsr(vmFramesWav(U, U.cut, U.frames.length), U); if (VM.utt === U && !U.spec && !U.specWait) { U.interim = (r?.text || '').trim(); vmShowSaid(U); } } catch {}
   U.interimBusy = false;
 }
 function vmShowSaid(U) {
-  if (VM.utt !== U) return;
+  if (VM.utt !== U || U.final) return;
   const t = (U.text + ' ' + (U.interim || '')).trim();
-  $('#vmSaid').innerHTML = t ? `<span class="${U.spec || U.confirmed ? '' : 'partial'}">« ${esc(t)}${U.confirmed ? '' : ' …'} »</span>` : '';
+  $('#vmSaid').innerHTML = t ? `<span class="partial">« ${esc(t)} … »</span>` : '';
+}
+// Transcription finale : affichée telle que Seydam l'a comprise ; un clic permet de la corriger et de relancer la réponse
+function vmShowFinal(text) {
+  if (VM.editing) return;
+  $('#vmSaid').innerHTML = `<button class="vm-fix" title="${tr('Corriger ce que Seydam a compris')}">« ${esc(text)} »${icon('pencil')}</button>`;
+}
+function vmEditSaid() {
+  const old = VM.lastAsk; if (!old) return;
+  VM.editing = true;
+  const box = $('#vmSaid');
+  box.innerHTML = `<form class="vm-fixform"><input id="vmFixIn" aria-label="${tr('Corriger ce que Seydam a compris')}">
+    <button class="btn primary">${tr('Relancer la réponse')}</button><button type="button" class="btn" id="vmFixNo">${tr('Annuler')}</button></form>`;
+  const inp = $('#vmFixIn'); inp.value = old; inp.focus(); inp.select();
+  const done = () => { VM.editing = false; vmShowFinal(VM.lastAsk); };
+  $('#vmFixNo').onclick = done;
+  inp.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+  box.querySelector('form').onsubmit = (e) => { e.preventDefault(); const t = inp.value.trim(); VM.editing = false; if (!t || t === old) return done(); vmCorrect(old, t); };
+}
+// Retire l'échange (question + réponse) de la conversation, côté serveur et à l'écran
+async function vmRetract(text) {
+  if (S.conv?.id) await api('/api/voice/retract', { json: { conversationId: S.conv.id, text } }).catch(() => {});
+  const ms = S.conv?.messages || [];
+  while (ms.length && ms.at(-1).role === 'assistant') ms.pop();
+  if (ms.length && ms.at(-1).role === 'user' && (ms.at(-1).content || '').trim() === text) ms.pop();
+  renderMessages(false);
+}
+async function vmCorrect(old, text) {
+  VM.turn++; Player.stop(); VM.spoken = 1e9;
+  if (S.streaming) S.streaming.abort();
+  await vmIdle(true); await sleep(150);
+  await vmRetract(old);
+  while (VM.log.length && VM.log.at(-1).who === 'seydam') VM.log.pop();
+  if (VM.log.at(-1)?.text === old) VM.log.pop();
+  VM.utt = null;
+  vmAsk(text, VM.convLang);
 }
 
 function vmAudio(raw, band) {
@@ -392,7 +457,7 @@ function vmAudio(raw, band) {
   const e = rms(band), dt = raw.length / VM.ac.sampleRate, frame = new Float32Array(raw);
   const listening = VM.phase === 'listening' || VM.phase === 'hearing';
   $('#orb')?.style.setProperty('--lvl', !VM.muted && (listening || VM.phase === 'speaking') ? Math.min(1, e * 18) : 0);
-  if (VM.muted) return;
+  if (VM.muted || VM.editing) return;   // correction en cours : Seydam n'écoute pas
   VM.pre.push(frame); while (VM.pre.length * dt > VAD.preroll) VM.pre.shift();   // garde le début du mot
   const start = Math.max(0.006, VM.floor * 3.2), keep = Math.max(0.004, VM.floor * 2);
   if (!listening) {
@@ -422,6 +487,8 @@ function vmAudio(raw, band) {
   if (VM.silence >= VAD.pause && U.voicedSinceCut >= 0.8) vmCommit(U, U.frames.length);
   else if (U.voicedSinceCut >= 5) vmCommit(U, U.frames.length);       // longue phrase sans pause
   else if (!VM.silence) vmInterim(U);
+  U.dur = (U.dur || 0) + dt;
+  if (!U.detected && !U.specWait && !U.spec && U.dur >= 2.4) vmDetect(U);   // phrase de plus de 2 s : la détection tourne pendant qu'il parle encore
   // fin de parole : silence adaptatif (court après une phrase brève, plus patient après une longue)
   const endSil = VM.speech < 1.2 ? VAD.endMin : VM.speech > 4 ? VAD.endMax : (VAD.endMin + VAD.endMax) / 2;
   if (VM.silence >= VAD.spec && !U.spec && !U.specWait) {
@@ -434,15 +501,22 @@ function vmAudio(raw, band) {
 // Dès ~300 ms de silence : derniers mots transcrits, la réponse commence (sans être lue tant que la fin n'est pas confirmée)
 async function vmSpeculate(U) {
   U.specWait = true; tone('got');
-  if (U.frames.length > U.cut) vmCommit(U, U.frames.length);
-  await U.chain;
+  if (!U.detected && (U.dur || 0) - VM.silence > 2) vmDetect(U);   // phrase juste au-dessus de 2 s : détection avant la finale
+  await U.detP;   // seule la détection de langue est attendue : les morceaux ne servent qu'à l'affichage
+  let r = null;
+  if (VM.on && VM.utt === U && VM.silence >= VAD.spec) {
+    // transcription FINALE de toute la phrase (plus fiable que les morceaux mis bout à bout)
+    try { r = await vmAsr(vmFramesWav(U, 0, U.frames.length), U, 'final'); } catch (e) { toast(e.message, { error: true }); }
+  }
   U.specWait = false;
   if (!VM.on || VM.utt !== U || VM.silence < VAD.spec) return;  // il a repris la parole entre-temps
-  const text = U.text.trim();
+  const text = (r?.text || '').trim();
   if (!text || text.replace(/[^\p{L}\p{N}]/gu, '').length < 2) { VM.utt = null; $('#vmSaid').textContent = ''; vmState('listening'); return; }
+  if (r.ms) VM.whisperMs = r.ms;
+  U.text = text; U.final = true;
   U.spec = { text, at: performance.now() };
   U.interim = '';
-  vmShowSaid(U);
+  vmShowFinal(text);
   const lat = { end: U.endAt, tr: performance.now() - U.endAt, asr: VM.whisperMs };
   Player.hold = !U.confirmed;
   const endSil = VM.speech < 1.2 ? VAD.endMin : VM.speech > 4 ? VAD.endMax : (VAD.endMin + VAD.endMax) / 2;
@@ -450,22 +524,18 @@ async function vmSpeculate(U) {
   vmAsk(text, U.lang, lat, U);
 }
 function vmConfirm(U) {
-  U.confirmed = true; Player.hold = false; vmShowSaid(U);
+  U.confirmed = true; Player.hold = false;
   if (VM.phase === 'hearing') vmState('thinking');
 }
 function vmCancelSpec(U) {
-  const spec = U.spec; U.spec = null; VM.turn++;
+  const spec = U.spec; U.spec = null; U.final = false; VM.turn++;
   Player.stop();
   const ctrl = S.streaming; if (ctrl) ctrl.abort();
   VM.spoken = 1e9;
   // l'échange anticipé est retiré de la conversation (serveur et affichage) une fois le flux fermé
   vmIdle(true).then(async () => {
     await sleep(250);
-    if (S.conv?.id) await api('/api/voice/retract', { json: { conversationId: S.conv.id, text: spec.text } }).catch(() => {});
-    const ms = S.conv?.messages || [];
-    while (ms.length && ms.at(-1).role === 'assistant') ms.pop();
-    if (ms.length && ms.at(-1).role === 'user' && (ms.at(-1).content || '').trim() === spec.text) ms.pop();
-    renderMessages(false);
+    await vmRetract(spec.text);
   });
   vmState('hearing');
 }
@@ -473,12 +543,14 @@ function vmCancelSpec(U) {
 // Un tour : la question part au modèle ; la réponse est lue au fil de l'eau ; puis Seydam se remet à l'écoute.
 async function vmAsk(text, lang, lat = null, U = null) {
   const id = VM.turn = VM.turn + 1;
-  if (VPREF.lang !== 'auto' && !VM.learn) VM.turnLang = VPREF.lang;
-  else VM.turnLang = lang || detectLang(text) || VM.turnLang || (VM.learn ? VM.learn.lang : I18N.lang);
+  // texte tapé : en apprentissage, il peut être dans la langue maternelle ou la langue cible
+  const typed = !lang && VM.learn ? detectLang(text) : null;
+  VM.turnLang = lang || (vmAllowed().includes(typed) ? typed : null) || VM.convLang || vmBaseLang();
+  VM.lastAsk = text;
   VM.replyLang = VM.learn ? VM.learn.lang : VM.turnLang;
   VM.lat = lat || { end: performance.now(), tr: 0 };
   VM.spoken = 0;
-  if (!U) { $('#vmSaid').textContent = '« ' + text + ' »'; VM.utt = null; vmState('thinking'); }
+  if (!U) { vmShowFinal(text); VM.utt = null; vmState('thinking'); }
   $('#vmReply').textContent = '';
   if (S.status?.status !== 'ready') vmSay(tr('Un instant, je me prépare.'));
   if (S.streaming) { S.streaming.abort(); await vmIdle(true); }
@@ -523,7 +595,8 @@ function vmFeed(m, final = false) {
   VM.spoken += Math.max(0, used);
   for (const s of sentences) {
     const say = speechText(s); if (!say) continue;
-    const lang = (VPREF.lang !== 'auto' && !VM.learn) ? VPREF.lang : detectLang(say) || VM.replyLang || I18N.lang;
+    const d = VM.learn ? detectLang(say) : null;   // en apprentissage, explications possibles dans la langue maternelle
+    const lang = d && vmAllowed().includes(d) ? d : VM.replyLang || vmBaseLang();
     Player.enqueue(say, lang);
   }
   if (final && answer) VM.log.push({ who: 'seydam', text: speechText(answer) });
@@ -573,6 +646,7 @@ function vmLearnStart(review) {
   // nouvelle conversation dédiée : le récapitulatif porte sur cette séance seulement
   S.conv = null; renderMessages(); loadConvs?.();
   VM.learn = { lang: VPREF.learnLang, level: VPREF.level, native: I18N.lang, review, started: Date.now() / 1000 };
+  VM.convLang = VM.learn.lang;
   VM.notes = { errors: [], words: [], translations: [] };
   vmHeader(); vmSide(); vmBeat();
   const hello = { en: 'Hi! Shall we chat a little? How are you today?', es: '¡Hola! ¿Charlamos un poco? ¿Qué tal estás hoy?', de: 'Hallo! Wollen wir ein bisschen plaudern? Wie geht es dir heute?',
@@ -622,7 +696,7 @@ async function vmLearnEnd(close = false) {
   vmInterrupt();
   let r = null;
   try { r = await api('/api/voice/learn/recap', { json: { conversationId: S.conv?.id, lang: L.lang, level: L.level, started: L.started } }); } catch (e) { toast(e.message, { error: true }); }
-  VM.learn = null; vmHeader(); vmSide();
+  VM.learn = null; VM.convLang = vmBaseLang(); vmHeader(); vmSide();
   const sh = $('#vmSheet'); sh.hidden = false;
   sh.innerHTML = `<div class="vm-card recap"><h3>${tr('Récapitulatif de la séance')}</h3>
     <p class="sub">${tr('{lang} · niveau {level} · {n} échanges', { lang: VOICE_LANGS[L.lang], level: L.level, n: r?.turns ?? 0 })}${r?.turns ? ' · ' + tr('enregistré pour la révision') : ''}</p>
@@ -650,7 +724,9 @@ async function renderVoiceSettings(B, s) {
       ${s.voice?.installed ? '' : `<button class="btn primary" id="instVoice">${tr('Installer')}</button>`}</div>
     <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Langue de la dictée')}</label><select id="voiceLang" style="flex:1">
       ${[...Object.entries(VOICE_LANGS), ['auto', tr('Détection automatique (plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <p class="sub">${tr('En mode conversation, la langue de chaque tour est détectée automatiquement (tu peux aussi la fixer dans la conversation).')}</p>
+    <p class="sub">${tr('En conversation, la langue est fixée : celle de l\'interface, ou celle choisie dans le mode vocal. Seydam ne change de langue que si tu parles clairement une des langues cochées, sur une phrase de plus de 2 secondes.')}</p>
+    <div class="vt-spoken"><span class="sub">${tr('Langues que je parle')}</span>${Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar').map(([k, n]) =>
+      `<label class="chk"><input type="checkbox" data-spoken="${k}" ${(VPREF.spoken?.length ? VPREF.spoken : [I18N.lang, 'en']).includes(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
     <h3 style="margin-top:18px">${tr('Voix neuronales')}</h3>
     <p class="sub">${tr('Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.')}</p>
     ${jobBar(jobFor('tts'))}
@@ -689,6 +765,9 @@ async function renderVoiceSettings(B, s) {
   $('#autoRead2').onchange = (e) => api('/api/settings', { method: 'PUT', json: { autoRead: e.target.checked } }).then(refreshStatus);
   $('#vtSpeed').oninput = (e) => { VPREF.speed = +e.target.value; saveVPref(); $('#vtSpeedV').textContent = I18N.number(VPREF.speed) + '×'; };
   $('#vtBarge').onchange = (e) => { VPREF.barge = e.target.checked; saveVPref(); };
+  B.querySelectorAll('[data-spoken]').forEach((c) => { c.onchange = () => {
+    VPREF.spoken = [...B.querySelectorAll('[data-spoken]:checked')].map((x) => x.dataset.spoken); saveVPref();
+  }; });
   $('#vtSounds').onchange = (e) => { VPREF.sounds = e.target.checked; saveVPref(); };
 }
 speechSynthesis.onvoiceschanged = () => { if (currentTab === 'voice' && !$('#settings').hidden) renderTab(); };
@@ -697,7 +776,7 @@ window.addEventListener('seydam:lang', () => { if (VM.on) { const keep = { said:
 // ── Accroches pour app.js ────────────────────────────────────────────────────
 window.Voice = {
   /** réglages ajoutés à /api/chat pendant le mode conversation */
-  chatSettings: () => ({ voiceLang: VM.learn ? VM.learn.lang : VM.turnLang, voiceLangFixed: VPREF.lang !== 'auto' && !VM.learn, maxTokens: 700,
+  chatSettings: () => ({ voiceLang: VM.learn ? VM.learn.lang : VM.turnLang, voiceLangFixed: !VM.learn, maxTokens: 700,
     ...(VM.learn ? { learn: { lang: VM.learn.lang, level: VM.learn.level, native: VM.learn.native, review: VM.learn.review || undefined } } : {}) }),
   /** retire les notes d'apprentissage du texte affiché ou lu */
   stripNotes: (s) => (s || '').replace(/<note>[\s\S]*?(<\/note>|$)/gi, ''),

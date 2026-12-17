@@ -16,7 +16,17 @@ HARD_RE = re.compile(r"\b(démontre|démonstration|prouve|preuve|résous|résoud
                      r"|raisonne|étape par étape|step by step|prove|theorem|théorème|olympiade|combinatoire|complexité)\b", re.I)
 
 
+ROLES = ("general", "code", "reasoning", "vision")
+
+
 def roles(model: dict) -> set[str]:
+    """Rôles d'un modèle installé : ceux choisis par l'utilisateur (ou déduits à l'installation depuis Hugging Face),
+    sinon ceux du catalogue ; un projecteur d'images ajoute toujours la vision."""
+    if model.get("roles"):
+        r = {x for x in model["roles"] if x in ROLES}
+        if model.get("mmproj"):
+            r.add("vision")
+        return r or {"general"}
     cat = by_id(model["id"]) if model.get("catalog") else None
     r = set((cat or {}).get("roles") or [])
     if model.get("mmproj"):

@@ -34,7 +34,7 @@ PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register"}
 PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/")  # polices et traductions : page de connexion
 PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
-ADMIN_ONLY = ("/api/models/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
+ADMIN_ONLY = ("/api/models/", "/api/hub/", "/api/engine/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
               "/api/learn/export", "/api/auth/admin/")
 ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/capabilities"), ("PUT", "/api/settings")}
 HOST_ONLY = ("/api/terminal/", "/api/workspace/", "/api/approve")

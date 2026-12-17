@@ -1,4 +1,4 @@
-"""Façons de travailler : Atelier « Guidé » ou « Libre » (discussion façon Claude Code), Studio « Projet » ou « Libre ».
+"""Façons de travailler : Atelier « Guidé » ou « Libre » (discussion en autonomie), Studio « Projet » ou « Libre ».
 
 - Le mode de l'Atelier est mémorisé par dossier (fichier atelier-modes.json du dossier de Seydam).
 - En mode libre, l'agent tient une liste de tâches visible (outil plan_taches), vérifie par les tests et résume.

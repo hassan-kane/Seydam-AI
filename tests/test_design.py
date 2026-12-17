@@ -307,3 +307,54 @@ def test_api_code_import_export(srv):
     (srv["proj"] / "img").mkdir(exist_ok=True)
     (srv["proj"] / "img" / "p.png").write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
     assert post(srv, "/api/design/asset", file="img/p.png").json()["src"].startswith("data:image/png;base64,")
+
+
+# ── Designs autonomes (hors projet) et liaison à un projet ────────────────────
+def test_api_standalone_design_lifecycle(srv, tmp_path_factory):
+    base = srv["base"]
+    r = httpx.post(base + "/api/design/solo/create", json={"name": "Affiche du concert", "preset": "affiche", "mode": "libre"}, timeout=30)
+    assert r.status_code == 200, r.text
+    sid, file, doc = r.json()["id"], r.json()["file"], r.json()["doc"]
+    assert file == "design/affiche-du-concert.design.json" and r.json()["solo"]["project"] is None and doc["frames"][0]["preset"] == "affiche"
+    lst = httpx.post(base + "/api/design/solo/list", json={}).json()["designs"]
+    assert [d["id"] for d in lst] == [sid] and lst[0]["mode"] == "libre"
+    # la toile, l'IA et les versions marchent sans projet
+    sp = lambda url, **j: httpx.post(base + url, json={"design": sid, **j}, timeout=60)  # noqa: E731
+    g = sp("/api/design/ai", file=file, doc=doc, action="generate", prompt="une affiche de concert").json()
+    assert g["doc"]["frames"][0]["children"]
+    s = sp("/api/design/save", file=file, doc=g["doc"], version="IA : affiche").json()
+    assert s["ok"] and [v["label"] for v in sp("/api/design/versions", file=file).json()["versions"]] == ["IA : affiche", "Création"]
+    ld = sp("/api/design/load", file=file).json()
+    assert ld["doc"]["frames"][0]["children"] and ld["solo"]["id"] == sid
+    # export sans projet : dans le dossier du design ; code : il faut d'abord lier un projet
+    ex = sp("/api/design/export-save", name="Affiche", ext="svg", data=base64.b64encode(b"<svg/>").decode()).json()
+    assert Path(ex["file"]).is_file() and Path(ex["file"]).parent.parent.name == sid
+    assert sp("/api/design/code", file=file, doc=g["doc"], dir="maquettes").status_code == 400
+    assert sp("/api/design/solo/meta", mode="projet").json()["solo"]["mode"] == "projet"
+    # pas de chemin hors du dossier du design, pas d'identifiant fabriqué
+    assert sp("/api/design/save", file="design/../../x.design.json", doc=doc).status_code == 400
+    assert httpx.post(base + "/api/design/load", json={"design": "../../etc", "file": file}).status_code == 400
+    assert httpx.post(base + "/api/design/load", json={"design": "0123456789", "file": file}).status_code == 404
+    # liaison au projet : il le voit dans son onglet Design, « Transformer en code » écrit chez lui
+    assert sp("/api/design/solo/link", project=str(tmp_path_factory.mktemp("pasunprojet"))).status_code == 404
+    lk = sp("/api/design/solo/link", project=str(srv["proj"])).json()["solo"]
+    assert lk["projectName"] == "Fournil" and not lk["broken"]
+    pl = post(srv, "/api/design/list").json()
+    assert [d["id"] for d in pl["linked"]] == [sid] and all(d.get("file") != file for d in pl["designs"])
+    code = sp("/api/design/code", file=file, doc=g["doc"], dir="front").json()
+    assert "front/affiche-du-concert.html" in code["files"] and (srv["proj"] / "front" / "affiche-du-concert.html").exists()
+    assert sp("/api/design/load", file=file).json()["doc"]["code"]["file"] == "front/affiche-du-concert.html"  # retenu dans le design
+    assert "front/affiche-du-concert.html" in sp("/api/design/list").json()["html"]
+    assert sp("/api/design/import-code", file="front/affiche-du-concert.html").status_code == 200
+    assert sp("/api/design/export-save", name="A", ext="svg", data=base64.b64encode(b"<svg/>").decode()).json()["file"] == "exports/a.svg"
+    # délier : le projet ne le voit plus, le design reste intact
+    assert sp("/api/design/solo/link", project="").json()["solo"]["project"] is None
+    assert post(srv, "/api/design/list").json()["linked"] == []
+    assert sp("/api/design/load", file=file).status_code == 200
+    # lier en créant le projet dans un dossier vide
+    newp = tmp_path_factory.mktemp("front")
+    nl = sp("/api/design/solo/link", project=str(newp), create=True, name="Site du concert").json()["solo"]
+    assert nl["projectName"] == "Site du concert" and (newp / ".seydam" / "projet.json").exists()
+    # corbeille
+    assert sp("/api/design/solo/delete").json()["ok"]
+    assert httpx.post(base + "/api/design/solo/list", json={}).json()["designs"] == []

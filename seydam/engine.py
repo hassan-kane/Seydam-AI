@@ -120,7 +120,10 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
          "--n-gpu-layers", str(plan["ngl"]), "--threads", str(plan["threads"]), "--batch-size", str(plan["batch"]),
          "--ubatch-size", str(plan["ubatch"]), "--parallel", "1", "--alias", plan["model"]["id"]]
     if has("--threads-batch"):
-        a += ["--threads-batch", str(plan["threadsBatch"])]
+        # anciens plans : tous les cœurs pour la lecture du prompt, ce qui figeait le PC ; on garde des cœurs libres
+        phys = os.cpu_count() or 8
+        tb = min(int(plan["threadsBatch"]), max(int(plan["threads"]), min(phys - 4, round(phys * 2 / 3))) if phys > 6 else phys)
+        a += ["--threads-batch", str(tb)]
     if plan.get("nCpuMoe") and has("--n-cpu-moe"):
         a += ["--n-cpu-moe", str(plan["nCpuMoe"])]
     if plan.get("flashAttn") and has("--flash-attn"):
@@ -133,7 +136,7 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
         if has(f):
             a.append(f)
     if plan.get("lazy") and has("--lazy-mode"):
-        # table « engram » (Qwen4, DeepSeek) : laissée sur le SSD et lue à la demande, au lieu d'occuper RAM et VRAM
+        # table « engram » (certains modèles MoE récents) : laissée sur le SSD et lue à la demande, au lieu d'occuper RAM et VRAM
         a += ["--load-mode", "mmap", "--lazy-mode", "on", "--override-tensor", f"{plan['lazy']}=CPU"]
     else:
         # mode de lecture du fichier choisi par mesure sur cette machine et ce disque (voir loadmode.py) ; sans mesure :
@@ -241,3 +244,25 @@ def setup_engine(hw: dict, backend: str, engine_dir: str | None = None, on_progr
             if b != "cpu":
                 warn(f"Build {b} inutilisable ({e}). Repli…")
     raise last
+
+def update_engine(state: dict, on_progress=None) -> dict:
+    """Met le moteur à jour : installe la dernière publication de llama.cpp À CÔTÉ de la version actuelle (même chemin que
+    l'installation : moteur Linux de WSL ou archive officielle), la vérifie (--help, périphériques), puis l'adopte.
+    L'ancienne version reste sur le disque et dans state["enginePrevious"] pour un retour arrière."""
+    eng = state.get("engine") or {}
+    hw = state.get("hardware") or {}
+    if eng.get("wsl"):
+        from . import wsl
+        build, cuda = wsl.resolve_linux_build(hw)
+        if build == eng.get("build"):
+            return {"updated": False, "build": build}
+        new = wsl.install_engine(build, cuda)
+        state["engineWsl"] = new
+    else:
+        backend = eng.get("backend") if eng.get("backend") in ("cuda", "vulkan", "cpu", "metal") else "cpu"
+        spec = resolve_engine(hw, backend)
+        if spec["build"] == eng.get("build"):
+            return {"updated": False, "build": spec["build"]}
+        new = install_engine(spec, on_progress)
+    state["enginePrevious"], state["engine"] = eng, new
+    return {"updated": True, "build": new["build"], "previous": eng.get("build")}

@@ -11,7 +11,7 @@ Sécurité
   jamais renvoyées à l'interface (masquées « •••• ») et retirées des journaux.
 - Les journaux (logs/mcp/<source>.log) notent les appels (outil, durée, clés des arguments), pas les valeurs.
 
-Configuration : ~/.seydam-ai/mcp.json, au format « mcpServers » de Claude Desktop (command/args/env, ou url/type/headers),
+Configuration : ~/.seydam-ai/mcp.json, au format standard « mcpServers » (command/args/env, ou url/type/headers),
 plus une section « openapi ». On peut y coller une configuration existante.
 """
 from __future__ import annotations
@@ -196,7 +196,7 @@ def update_server(name: str, kind: str = "mcp", **changes) -> None:
 
 
 def import_config(text: str) -> list[str]:
-    """Colle une configuration JSON : {"mcpServers": {...}} (Claude Desktop, Claude Code, Cursor…) ou un seul serveur nommé."""
+    """Colle une configuration JSON : {"mcpServers": {...}} (format standard des applications d'IA et des éditeurs) ou un seul serveur nommé."""
     try:
         data = json.loads(text)
     except ValueError as e:

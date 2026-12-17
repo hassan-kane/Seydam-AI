@@ -1082,3 +1082,16 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
   .tb-left, .tb-right, .ide-top { gap: 2px; }
 }
 @media (max-width: 420px) { .topbar { gap: 4px; padding: 0 6px; } }
+
+/* Explorateur Hugging Face et modèles à découvrir (hub.js) */
+.hub-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .hub-split { grid-template-columns: 1fr; } }
+.hub-detail { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px 14px; background: var(--panel); position: sticky; top: 0; max-height: calc(100vh - 200px); overflow: auto; }
+@media (max-width: 860px) { .hub-detail { position: static; max-height: none; } }
+.hub-detail h3 { margin-top: 0; }
+.hub-detail h3 a.tag-s { text-decoration: none; }
+.hub-roles { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0 2px; font-size: 13px; }
+.hub-roles label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.hub-v.acc { color: var(--accent-text); } .hub-v.err { color: var(--danger); }
+.hub-orgs { margin-top: 8px; font-size: 13.5px; } .hub-orgs summary { cursor: pointer; color: var(--ink-2); }
+.hub form.field select, .hub #hubSort { padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); }

@@ -50,7 +50,7 @@
       <div class="field"><textarea id="mcpEnv" rows="2" placeholder="${tr("Secrets, un par ligne : NOM=valeur (variables d'environnement, ou en-têtes HTTP pour une adresse : Authorization=Bearer …)")}"></textarea></div>
       <div class="ap-actions"><button class="btn primary" data-save="mcp">${tr('Ajouter')}</button><button class="btn ghost" data-cancel>${tr('Annuler')}</button></div></div>`;
     if (adding === 'import') return `<div class="mcp-form"><h4>${tr('Importer une configuration')}</h4>
-      <p class="fine">${tr('Colle le JSON « mcpServers » de Claude Desktop, Claude Code, Cursor ou VS Code. Les secrets seront rangés à part et masqués.')}</p>
+      <p class="fine">${tr("Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.")}</p>
       <div class="field"><textarea id="mcpJson" rows="8" placeholder='{"mcpServers": {"fichiers": {"command": "npx", "args": ["-y", "…"]}}}'></textarea></div>
       <div class="ap-actions"><button class="btn primary" data-save="import">${tr('Importer')}</button><button class="btn ghost" data-cancel>${tr('Annuler')}</button></div></div>`;
     if (adding === 'openapi') return `<div class="mcp-form"><h4>${tr('Connecter une API (OpenAPI)')}</h4>

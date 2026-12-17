@@ -1,6 +1,6 @@
 /* Atelier : deux façons de travailler, au choix et modifiables à tout moment (mode mémorisé par dossier côté serveur).
    - Guidé : le fonctionnement historique (dossier, suggestions, étapes, cartes d'accord).
-   - Libre : une simple discussion sur le dossier, façon Claude Code : liste de tâches en direct, actions compactes,
+   - Libre : une simple discussion sur le dossier, en autonomie : liste de tâches en direct, actions compactes,
      commandes « / » (/plan, /tests, /diff, /annuler, /effacer, /aide), « @fichier » et « !commande ».
    Utilise les fonctions globales de app.js : $, $$, api, toast, icon, esc, S, send, newChat, renderMessages, autosize, diffHTML, WS_POLICY. */
 (() => {

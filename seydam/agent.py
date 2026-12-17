@@ -494,7 +494,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             return
         policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all", "readonly") else "ask"
         tools = tools + wsmod.TOOLS
-        if not settings.get("studio"):  # Atelier : « Guidé » (méthode pas à pas) ou « Libre » (autonome, façon Claude Code)
+        if not settings.get("studio"):  # Atelier : « Guidé » (méthode pas à pas) ou « Libre » (autonome)
             free = (wcfg.get("mode") if wcfg.get("mode") in modes.ATELIER_MODES else await asyncio.to_thread(modes.get_mode, str(ws.root))) == "libre"
         messages[0]["content"] += "\n\n" + (await asyncio.to_thread(modes.free_system, ws.root) if free else wsmod.SYSTEM.format(root=ws.root))
         try:  # langages, outils présents dans le PATH et commandes de test/build/lint du dossier

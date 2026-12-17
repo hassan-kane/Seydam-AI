@@ -387,7 +387,7 @@ def test_desinstallation(home, monkeypatch):
     external = home / "ailleurs" / "perso.gguf"; external.parent.mkdir(); external.write_bytes(b"GGUF")
     removed_wsl = []
     monkeypatch.setattr(wsl, "remove_models", lambda distro, names: removed_wsl.extend(names) or names)
-    unc = r"\\wsl.localhost\Ubuntu-24.04\home\kaneh\seydam-models\qwen4\Q-00001-of-00002.gguf"
+    unc = r"\\wsl.localhost\Ubuntu-24.04\home\user\seydam-models\qwen4\Q-00001-of-00002.gguf"
     st = {"hardware": HW, "goal": "balanced", "engine": {"build": "b1", "backend": "cuda", "wsl": {"distro": "Ubuntu-24.04"}},
           "models": [{"id": "hf-m", "name": "M", "quant": "Q4_K_M", "path": str(parts[0]), "mmproj": str(mm), "fileBytes": 8, "source": "hf", "meta": {}},
                      {"id": "o", "name": "O", "quant": "Q8_0", "path": str(other), "mmproj": str(shared), "fileBytes": 4, "meta": {}},
@@ -404,7 +404,7 @@ def test_desinstallation(home, monkeypatch):
     r = uninstall(st, "o2")  # GGUF importé d'ailleurs : reste à sa place ; projecteur partagé : gardé
     assert external.exists() and shared.exists() and {k["why"] for k in r["kept"]} == {"external", "shared"} and r["removed"] == []
     r = uninstall(st, "w")  # déjà sur le disque Linux : supprimé par WSL, chemin Linux complet (les deux parties)
-    assert removed_wsl == ["/home/kaneh/seydam-models/qwen4/Q-00001-of-00002.gguf", "/home/kaneh/seydam-models/qwen4/Q-00002-of-00002.gguf"]
+    assert removed_wsl == ["/home/user/seydam-models/qwen4/Q-00001-of-00002.gguf", "/home/user/seydam-models/qwen4/Q-00002-of-00002.gguf"]
 
 
 def test_wsl_copie_toutes_les_parties_et_suppression_bornee(monkeypatch):

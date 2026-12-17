@@ -86,6 +86,10 @@ def _in_keeper_thread(fn):
     return box["r"]
 
 
+MAC_WATCHDOG = ('exec 3<&0; "$@" </dev/null & pid=$!; trap \'kill $pid 2>/dev/null\' TERM INT; '
+                '( cat <&3 >/dev/null; kill $pid 2>/dev/null; sleep 5; kill -9 $pid 2>/dev/null ) & wait $pid')
+
+
 def spawn(args: list[str], **kw) -> subprocess.Popen:
     """Lance un moteur (llama-server, whisper-server…) qui ne peut pas survivre à Seydam AI : pas de processus orphelin bloquant la VRAM."""
     # Priorité « inférieure à la normale » : les moteurs cèdent le processeur aux applications de l'utilisateur
@@ -103,6 +107,11 @@ def spawn(args: list[str], **kw) -> subprocess.Popen:
             if linux:
                 _linux_pdeathsig()
         kw["preexec_fn"] = pre
+        if sys.platform == "darwin" and kw.get("stdin") in (None, subprocess.DEVNULL):
+            # macOS n'a pas d'équivalent à PR_SET_PDEATHSIG : un petit gardien shell arrête le moteur dès que
+            # l'entrée standard se ferme (arrêt normal via stop(), ou mort brutale de Seydam qui ferme le tube).
+            args = ["/bin/sh", "-c", MAC_WATCHDOG, "seydam-engine", *args]
+            kw["stdin"] = subprocess.PIPE
         if linux:
             return _in_keeper_thread(lambda: subprocess.Popen(args, creationflags=flags, **kw))
     proc = subprocess.Popen(args, creationflags=flags, **kw)

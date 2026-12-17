@@ -880,7 +880,14 @@ class Manager:
                 try:
                     res = self._client(name).call_tool(tool, args or {})
                 except MCPError:
-                    if self.clients.get(f"mcp:{name}") and self.clients[f"mcp:{name}"].alive():
+                    c = self.clients.get(f"mcp:{name}")
+                    proc = getattr(c, "proc", None)
+                    if proc is not None:  # le processus peut mourir juste avant d'être vu comme arrêté
+                        try:
+                            proc.wait(timeout=1.5)
+                        except Exception:  # noqa: BLE001
+                            pass
+                    if c and c.alive():
                         raise
                     self.forget("mcp", name, keep_tools=True)  # serveur tombé : un redémarrage
                     res = self._client(name).call_tool(tool, args or {})

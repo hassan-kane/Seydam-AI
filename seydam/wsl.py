@@ -230,7 +230,7 @@ def command(engine: dict, args: list[str], models_dir: str | None = None, env: d
     conv, out = {"--model", "--mmproj", "-m", "--lora", "--model-draft"}, []
     for i, a in enumerate(args):
         if i and args[i - 1] in conv:
-            a = linux_path(a) if (not models_dir or not on_windows_drive(linux_path(a))) else f"{models_dir}/{re.split(r'[\\\\/]', a)[-1]}"
+            a = linux_path(a) if (not models_dir or not on_windows_drive(linux_path(a))) else models_dir + "/" + re.split(r"[\\/]", a)[-1]  # pas de « \ » dans une f-string : Python 3.11
         out.append(a)
     w = engine["wsl"]
     return ["wsl.exe", "-d", w["distro"], "--exec", "env",  # --exec : pas de shell intermédiaire qui réinterpréterait les arguments

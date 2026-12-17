@@ -1446,6 +1446,14 @@ async def openai_proxy(path: str, req: Request):
     return StreamingResponse(body(), status_code=r.status_code, media_type=r.headers.get("content-type"))
 
 
+def _startup_launch(mid: str | None) -> None:
+    """Modèle du démarrage ; si c'est un modèle distant injoignable, repli sur un autre modèle disponible."""
+    if not RT.launch(mid) and providers.is_remote(mid):
+        to, name = _fallback_sync(mid)
+        if to:
+            warn(f"Repli au démarrage : {name}")
+
+
 def listen_plan(st: dict, host: str | None = None, proxy: bool | None = None) -> dict:
     """Où et comment écouter. Par défaut : 127.0.0.1 seulement (cet ordinateur). Exposé au réseau (autre adresse, ou derrière
     un proxy inverse qui termine le HTTPS) : comptes obligatoires, et refus de démarrer sans compte administrateur."""
@@ -1490,7 +1498,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         config.save(st)
     except Exception:  # noqa: BLE001
         pass
-    threading.Thread(target=RT.launch, args=(autopick.startup_model(st),), daemon=True).start()
+    threading.Thread(target=_startup_launch, args=(autopick.startup_model(st),), daemon=True).start()
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     if st["docs"]["folders"] or P.library.exists():
         from . import knowledge

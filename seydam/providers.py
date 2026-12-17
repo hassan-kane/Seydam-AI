@@ -367,7 +367,7 @@ def _get(srv: dict, path: str, tries: int = 2) -> httpx.Response:
 
 def _ctx_of(item: dict) -> int | None:
     for v in (item.get("max_model_len"), item.get("context_length"), item.get("context_window"), item.get("max_context_length"),
-              (item.get("meta") or {}).get("n_ctx_train"), (item.get("meta") or {}).get("n_ctx")):
+              (item.get("meta") or {}).get("n_ctx"), (item.get("meta") or {}).get("n_ctx_train")):  # contexte réel avant celui d'entraînement
         if isinstance(v, (int, float)) and v > 0:
             return int(v)
     return None

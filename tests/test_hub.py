@@ -493,3 +493,16 @@ def test_ordre_et_variete_des_propositions():
     mk = lambda repo, code, role, q: {"repo": repo, "reason": {"code": code, "role": role}, "quality": q, "created": None}  # noqa: E731
     res = [mk(f"v{i}", "newRole", "vision", 40 + i) for i in range(5)] + [mk("c", "newRole", "code", 30), mk("f", "faster", "general", 70), mk("n", "newer", None, 50)]
     assert [r["repo"] for r in pick(res, 8)] == ["v4", "v3", "v2", "c", "n", "f"]
+
+
+def test_mise_a_jour_du_moteur(monkeypatch):
+    from seydam import engine, wsl
+    old = {"build": "b1000", "backend": "cuda", "wsl": {"distro": "U", "bin": "/x"}}
+    monkeypatch.setattr(wsl, "resolve_linux_build", lambda hw: ("b1000", "13.5"))
+    st = {"engine": dict(old), "hardware": HW}
+    assert engine.update_engine(st) == {"updated": False, "build": "b1000"} and st["engine"] == old  # déjà à jour : rien
+    monkeypatch.setattr(wsl, "resolve_linux_build", lambda hw: ("b2000", "13.5"))
+    monkeypatch.setattr(wsl, "install_engine", lambda b, c: {"build": b, "backend": "cuda", "wsl": {"distro": "U", "bin": "/y"}})
+    r = engine.update_engine(st)
+    assert r == {"updated": True, "build": "b2000", "previous": "b1000"}
+    assert st["engine"]["build"] == "b2000" and st["engineWsl"] == st["engine"] and st["enginePrevious"] == old  # retour arrière possible

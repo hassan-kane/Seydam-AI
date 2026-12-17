@@ -1,0 +1,44 @@
+# Suite de tests de Seydam AI sur les trois systèmes. Aucun GPU ni modèle : moteurs, GPU et réseau sont simulés.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.12"]
+        include:
+          - os: ubuntu-latest
+            python: "3.11"   # version minimale annoncée par les installeurs
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}
+      SEYDAM_HOME: ${{ github.workspace }}/.ci-seydam-home   # jamais le dossier personnel du runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Syntaxe de install.sh
+        if: runner.os != 'Windows'
+        run: sh -n install.sh
+      - name: Tests
+        run: python -m pytest tests -q -p no:cacheprovider

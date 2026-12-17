@@ -29,30 +29,55 @@ def pick_model(hw: dict) -> str:
     return "ggml-large-v3-turbo-q5_0.bin" if (hw or {}).get("cpu", {}).get("physicalCores", 4) >= 10 else "ggml-small-q8_0.bin"
 
 
-def _asset() -> dict:
-    pat = r"^whisper-bin-x64\.zip$" if sys.platform == "win32" else r"^whisper-bin-ubuntu-x64\.tar\.gz$" if sys.platform.startswith("linux") else None
-    if not pat:
-        raise RuntimeError("Sur macOS : installe whisper.cpp avec « brew install whisper-cpp ».")
-    for rel in get_json(RELEASES):
-        a = next((x for x in rel.get("assets") or [] if re.match(pat, x["name"])), None)
-        if a:
-            return {"name": a["name"], "url": a["browser_download_url"], "size": a["size"], "build": rel["tag_name"]}
-    raise RuntimeError("Aucune version de whisper.cpp trouvée.")
+def _asset(releases: list | None = None) -> dict | None:
+    """Binaire officiel de whisper.cpp pour cette plateforme (Windows x64/arm64, Linux x64/arm64), ou None (macOS)."""
+    from .. import platforms
+    return platforms.whisper_asset(releases if releases is not None else get_json(RELEASES), platforms.current())
+
+
+BUILD_HINT = ("whisper.cpp ne publie pas de binaire pour cette plateforme. Installe-le avec ton gestionnaire de paquets "
+              "(macOS : brew install whisper-cpp) ou installe cmake et un compilateur C++ : Seydam le compilera "
+              "(voir docs/plateformes.md).")
+
+
+def build_from_source(on_progress=None) -> Path:
+    """Compile whisper-server depuis les sources officielles de la dernière publication (cmake + compilateur requis).
+    Sous macOS, Metal est activé par défaut par le projet."""
+    import shutil
+    if not (shutil.which("cmake") and (shutil.which("c++") or shutil.which("g++") or shutil.which("clang++"))):
+        raise RuntimeError(BUILD_HINT)
+    tag = get_json(RELEASES)[0]["tag_name"]
+    src = download(f"https://github.com/ggml-org/whisper.cpp/archive/refs/tags/{tag}.tar.gz", P.downloads / f"whisper.cpp-{tag}.tar.gz",
+                   f"whisper.cpp {tag} (sources)", on_progress)
+    root = P.engine / "whisper-src"
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    with tarfile.open(src) as t:
+        t.extractall(root, filter="data")
+    top = next(p for p in root.iterdir() if p.is_dir())
+    for cmd in (["cmake", "-S", str(top), "-B", str(top / "build"), "-DCMAKE_BUILD_TYPE=Release", "-DWHISPER_BUILD_TESTS=OFF"],
+                ["cmake", "--build", str(top / "build"), "--config", "Release", "-j", str(os.cpu_count() or 4), "--target", "whisper-server"]):
+        r = subprocess.run(cmd, capture_output=True, timeout=3600)
+        if r.returncode:
+            raise RuntimeError("Compilation de whisper.cpp impossible : " + (r.stdout + r.stderr).decode("utf-8", "replace")[-400:])
+    server = find_file(top / "build", "whisper-server" + EXE, depth=5)
+    if not server:
+        raise RuntimeError("whisper-server introuvable après compilation.")
+    return server
 
 
 def install(on_progress=None) -> dict:
+    from shutil import which
+    from .. import platforms
+    from ..engine import verify_sha256
     st = load()
     model = pick_model(st.get("hardware"))
     d = P.engine / "whisper"
-    server = None
-    if sys.platform == "darwin":
-        from shutil import which
-        server = which("whisper-server")
-        if not server:
-            raise RuntimeError("Installe whisper.cpp avec « brew install whisper-cpp ».")
-    else:
-        a = _asset()
+    a = _asset()
+    if a:
         f = download(a["url"], P.downloads / a["name"], a["name"], on_progress)
+        verify_sha256(f, a.get("sha256"))
         d.mkdir(parents=True, exist_ok=True)
         if f.name.endswith(".zip"):
             zipfile.ZipFile(f).extractall(d)
@@ -62,7 +87,15 @@ def install(on_progress=None) -> dict:
         if not server:
             raise RuntimeError("whisper-server introuvable dans l'archive.")
         if sys.platform != "win32":
-            Path(server).chmod(0o755)
+            for x in Path(server).parent.iterdir():  # l'exécutable et ses bibliothèques partagées
+                if x.is_file() and not os.access(x, os.X_OK):
+                    x.chmod(x.stat().st_mode | 0o755)
+    else:  # macOS : whisper.cpp installé par brew, sinon compilé depuis les sources officielles
+        server = which("whisper-server") or build_from_source(on_progress)
+    probe = platforms.probe_exec(str(server), ("--help",))
+    if probe["blocked"]:
+        raise RuntimeError(platforms.block_message(probe, "whisper-server") + " La dictée utilisera la reconnaissance vocale du "
+                           "navigateur. " + platforms.SIGNING_NOTE)
     mpath = download(f"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{model}", P.models / model, model, on_progress)
     st["voice"].update(installed=True, server=str(server), model=str(mpath))
     save(st)

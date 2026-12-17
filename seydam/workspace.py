@@ -23,7 +23,7 @@ import uuid
 from pathlib import Path
 
 from .config import P
-from .util import NO_WINDOW
+from .util import NO_WINDOW, posix_shell
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", "dist", "build", ".seydam"}
 MAX_READ = 200_000
@@ -327,7 +327,7 @@ class Workspace:
                 command = re.sub(r"(^|[;&|(]\s*)python3?(?=\s|$)", lambda m: m[1] + py, command)
             cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command + "\nexit $LASTEXITCODE"]
         else:
-            cmd = ["bash", "-lc", command]
+            cmd = posix_shell(command)
         t0 = time.time()
         try:
             r = subprocess.run(cmd, cwd=self.root, capture_output=True, timeout=120, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)

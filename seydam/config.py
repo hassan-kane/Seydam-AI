@@ -1,4 +1,7 @@
-"""Emplacement des données (~/.seydam-ai) et état persistant."""
+"""Emplacement des données et état persistant.
+
+Dossier : SEYDAM_HOME, sinon ~/.seydam-ai s'il existe (installations existantes), sinon l'emplacement conventionnel
+de chaque système (voir platforms.data_home)."""
 from __future__ import annotations
 
 import copy
@@ -6,7 +9,9 @@ import json
 import os
 from pathlib import Path
 
-HOME = Path(os.environ.get("SEYDAM_HOME") or Path.home() / ".seydam-ai")
+from .platforms import data_home
+
+HOME = data_home()
 
 
 class P:
@@ -47,6 +52,7 @@ DEFAULT = {
     "docs": {"folders": []},
     "voice": {"installed": False, "model": None, "server": None, "autoRead": False},
     "code": {"python": True},
+    "engineMode": "auto",  # auto : moteur natif, WSL en secours (Windows) ; native : jamais WSL ; wsl : WSL imposé
 }
 
 

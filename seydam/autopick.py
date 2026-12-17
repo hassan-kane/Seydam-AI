@@ -98,6 +98,8 @@ def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
     cat = by_id(entry["id"]) if entry.get("catalog") else None
     if role != "general" and role in ((cat or {}).get("roles") or []):
         s += 5
+    if role == "general" and "general" not in roles(entry):  # un spécialiste peut discuter, mais un généraliste passe avant
+        s -= 6
     return s
 
 
@@ -141,7 +143,7 @@ def compute(state: dict) -> dict:
                 "score": round(score(state, e, role, m, quick), 1),
                 "why": _why(state, e, role, m, quick, _quality(e) >= top_q, len(pool) == 1)}
 
-    general = pick("general", [em for em in usable if "general" in roles(em[0])]) or pick("general", usable)
+    general = pick("general", usable)  # tout modèle sait discuter : le choix se fait sur la qualité ET la réactivité
     out["default"] = general
     for role in ROLES:
         c = pick(role, [em for em in usable if role in roles(em[0])])

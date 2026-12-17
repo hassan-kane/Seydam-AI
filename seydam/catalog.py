@@ -72,9 +72,9 @@ CATALOG = [
     # Qwen4 : couches hybrides (attention tous les 4 blocs, SSM ailleurs), 256 experts dont 8 actifs, vision native,
     # et une table « engram » (per_layer_token_embd, ~11,5 Go) consultée par n-grammes : laissée sur le SSD, lue à la demande.
     _m(id="qwen4-35b-a3b", name="Qwen4 35B-A3B", repo="unsloth/Qwen4-35B-A3B-GGUF", license="Apache-2.0", vision=True, reasoning="toggle",
-       quants=["UD-Q4_K_M"], params=35.0, activeParams=3.0, moe=True, denseFraction=0.06, layers=41, kvHeads=2, headDim=256, vocab=248320,
+       quants=["UD-IQ4_XS", "UD-Q4_K_M"], params=35.0, activeParams=3.0, moe=True, denseFraction=0.06, layers=41, kvHeads=2, headDim=256, vocab=248320,
        ctxMax=262144, quality=80, mmproj={"quant": "F16", "gb": 0.9}, engram={"tensor": "per_layer_token_embd", "gb": 11.52},
-       sizes={"UD-Q4_K_M": 35.18}, files={"UD-Q4_K_M": ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"]},
+       sizes={"UD-IQ4_XS": 32.04, "UD-Q4_K_M": 35.18}, files={"UD-IQ4_XS": ["UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf", "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"], "UD-Q4_K_M": ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"]},
        tags=["vision", "MoE", "raisonnement", "code", "outils", "engram"], roles=["general", "vision", "reasoning", "code"]),
 ]
 

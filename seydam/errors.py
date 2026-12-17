@@ -90,6 +90,13 @@ MESSAGES: dict[str, str] = {
     "job.engine": "Mise à jour du moteur llama.cpp",
     "job.engine_done": "Moteur mis à jour : llama.cpp {build}",
     "job.engine_current": "Moteur déjà à jour ({build})",
+    "job.engine_mode": "Changement de moteur",
+    "job.engine_native": "Moteur natif actif",
+    "job.engine_wsl": "Moteur WSL actif",
+    "job.engine_mode_same": "Moteur inchangé",
+    "job.migrate": "Modèles de WSL vers le disque Windows",
+    "job.migrate_done": "{n} fichier(s) copié(s) sur le disque Windows",
+    "job.migrate_kept": "Modèles gardés dans WSL",
     # ── Hugging Face (explorateur et veille) ──
     "hub.bad_repo": "nom de dépôt invalide (attendu : organisation/modèle)",
     "hub.not_found": "dépôt introuvable sur Hugging Face",

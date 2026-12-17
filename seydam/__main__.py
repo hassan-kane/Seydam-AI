@@ -26,6 +26,8 @@ Seydam AI — assistant local, LLM open source optimisés pour ta machine
   seydam serve --lan        ouvre l'accès au réseau local (HTTPS et connexion obligatoires)
   seydam compte [nom]       liste les comptes, ou crée un lien de réinitialisation pour [nom]
   seydam code [dossier]     assistant de code dans le terminal (-p "consigne" : mode non interactif ; --help)
+  seydam engine [mode]      moteur utilisé et pourquoi ; mode auto|native|wsl (Windows : WSL seulement en secours)
+  seydam migrate [action]   modèles rangés dans WSL : copy (copier sur Windows), move (déplacer) ou keep (garder)
 """
 
 
@@ -152,9 +154,11 @@ def setup(state: dict, a) -> None:
         info("Annulé."); return
 
     if not state.get("engine") or a.engine_dir:
-        state["engine"] = setup_engine(hw, plan["backend"], a.engine_dir)
+        state["engine"] = setup_engine(hw, plan["backend"], a.engine_dir, mode=state.get("engineMode") or "auto")
         config.save(state)
-    info(f"Moteur prêt : {state['engine']['server']}")
+    info(f"Moteur prêt : {state['engine']['server']}" + (" (WSL)" if state["engine"].get("wsl") else ""))
+    if state["engine"].get("fallback"):
+        warn(state["engine"]["fallback"]["message"])
     if state["engine"].get("devices"):
         info(dim("Périphériques vus par le moteur : " + " ; ".join(state["engine"]["devices"])))
     target = plan
@@ -170,6 +174,72 @@ def setup(state: dict, a) -> None:
     print_profile(state)
     print(f"\n  {green('✔ Installation terminée.')} " + (f"Vitesse mesurée : {bold(str(round(final['measured']['tg'], 1)) + ' tok/s')}" if final.get("measured") else ""))
     print(f"  Lance {cyan('seydam serve')} puis ouvre http://127.0.0.1:{state['server']['port']}\n")
+
+
+def describe_engine(state: dict) -> None:
+    from . import platforms
+    eng = state.get("engine") or {}
+    plat = platforms.current()
+    info(f"{bold('Plateforme')} {plat['os']} {plat['arch']} · mode {state.get('engineMode') or 'auto'}")
+    if not eng:
+        info("Aucun moteur installé : lance seydam setup."); return
+    where = "WSL (" + eng["wsl"]["distro"] + ")" if eng.get("wsl") else "système" if eng.get("system") else "natif"
+    info(f"{bold('Moteur')}     llama.cpp {eng.get('build')} · {eng.get('backend')}" + (f" CUDA {eng['cuda']}" if eng.get("cuda") else "") + f" · {where}")
+    if eng.get("fallback"):
+        warn(eng["fallback"]["message"])
+    elif eng.get("choice") == "wsl":
+        info(dim("WSL choisi par l'utilisateur (seydam engine auto pour revenir au moteur natif)."))
+
+
+def engine_cmd(state: dict, a) -> None:
+    """seydam engine [auto|native|wsl] : affiche le moteur, ou change de mode et installe le moteur correspondant."""
+    from . import platforms
+    from .engine import MODES, switch_mode
+    if not a.arg:
+        describe_engine(state); return
+    if a.arg not in MODES:
+        raise RuntimeError("Mode inconnu : auto, native ou wsl.")
+    if a.arg == "wsl" and platforms.os_name() != platforms.WINDOWS:
+        raise RuntimeError("Le moteur WSL n'existe que sous Windows.")
+    hardware(state)
+    changed = switch_mode(state, a.arg)
+    config.save(state)
+    describe_engine(state)
+    if not changed:
+        return
+    if not state["engine"].get("wsl"):
+        migrate_cmd(state, None, a.yes)
+    info(dim("Moteur changé : lance seydam tune pour mesurer à nouveau les réglages."))
+
+
+def migrate_cmd(state: dict, action: str | None, yes: bool = False) -> None:
+    from . import migrate
+    st = migrate.status(state)
+    if not st["models"]:
+        info("Aucun modèle rangé dans WSL : rien à migrer."); return
+    info(f"{len(st['models'])} modèle(s) rangé(s) dans WSL ({fmt_bytes(sum(c['bytes'] for c in st['models']))}) :")
+    for c in st["models"]:
+        info(dim(f"· {c['name']} — {fmt_bytes(c['bytes'])}" + ("" if c["reachable"] else " (inaccessible : WSL arrêté ?)")))
+    if not action:
+        if not st["native"]:
+            info(dim("Le moteur actuel est dans WSL : ces modèles y sont déjà au bon endroit.")); return
+        if yes or not sys.stdin.isatty():
+            info("Le moteur natif sait les lire où ils sont. Pour les copier sur le disque Windows : seydam migrate copy "
+                 "(move : déplacer, keep : garder)."); return
+        r = input(f"\n  Copier vers {st['dest']} ? [c]opier (garder l'original) / [d]éplacer / [g]arder dans WSL : ").strip().lower()
+        action = {"c": "copy", "d": "move", "g": "keep"}.get(r[:1])
+        if not action:
+            info("Rien n'a été modifié."); return
+    if action not in ("copy", "move", "keep"):
+        raise RuntimeError("Action inconnue : copy, move ou keep.")
+    r = migrate.run(state, action)
+    config.save(state)
+    if action == "keep":
+        info("Les modèles restent dans WSL ; la question ne sera plus posée.")
+    else:
+        info(green(f"{len(r['copied'])} fichier(s) copié(s) sur le disque Windows") + (f", {len(r['removed'])} original(aux) retiré(s)" if r["removed"] else ""))
+    for e in r.get("errors") or []:
+        warn(f"{e['id']} : {e['error']}")
 
 
 def main(argv=None) -> None:
@@ -264,6 +334,10 @@ def main(argv=None) -> None:
             md = bench.main(models=a.model.split(",") if a.model else None, task_ids=a.arg.split(",") if a.arg else None,
                             url=f"http://127.0.0.1:{a.port}" if a.port else None)
             info(green(f"Rapport : {md}"))
+        elif a.cmd == "engine":
+            engine_cmd(state, a)
+        elif a.cmd == "migrate":
+            migrate_cmd(state, a.arg, a.yes)
         elif a.cmd == "tune":
             e = next((m for m in state["models"] if m["id"] == (a.arg or state["active"])), None)
             if not e or not state.get("engine"):

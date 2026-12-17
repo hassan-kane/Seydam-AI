@@ -86,6 +86,13 @@ def which(name: str) -> str | None:
     return shutil.which(name)
 
 
+def posix_shell(command: str) -> list[str]:
+    """Commande shell sous macOS et Linux : bash en shell de connexion (PATH de l'utilisateur), sinon /bin/sh
+    (systèmes minimaux sans bash)."""
+    b = shutil.which("bash")
+    return [b, "-lc", command] if b else ["/bin/sh", "-c", command]
+
+
 def get_json(url: str):
     r = httpx.get(url, headers={"User-Agent": UA, "Accept": "application/json"}, timeout=30, follow_redirects=True)
     r.raise_for_status()

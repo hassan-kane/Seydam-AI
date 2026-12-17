@@ -441,6 +441,38 @@ class Scheduler:
         self.seq = 0
         self._tasks: list[asyncio.Task] = []
         self._wake: asyncio.Event | None = None
+        # tâches du système (ex. veille des modèles) : pas de modèle, pas de file ; due(now) -> bool, run() -> dict (thread)
+        self.system: dict[str, dict] = {}
+
+    def add_system(self, key: str, name: str, due, run) -> None:
+        self.system[key] = {"name": name, "due": due, "run": run, "running": False, "last": None}
+
+    async def run_system(self, key: str) -> dict | None:
+        """Exécute une tâche du système dans un thread (jamais deux fois en même temps) et publie son résultat."""
+        job = self.system.get(key)
+        if not job or job["running"]:
+            return None
+        job["running"] = True
+        try:
+            res = await asyncio.to_thread(job["run"])
+        except Exception as e:  # noqa: BLE001 - une tâche du système ne doit jamais arrêter le planificateur
+            res = {"error": f"{type(e).__name__} : {e}"}
+        finally:
+            job["running"] = False
+        job["last"] = res
+        if (res or {}).get("notify"):
+            self.seq += 1
+            self.feed = (self.feed + [{"seq": self.seq, "ts": time.time(), "taskId": "system:" + key, "kind": key, "name": job["name"],
+                                       "owner": None, "status": STATUS_OK, "text": res.get("text") or "", "count": res.get("notify"), "convId": None}])[-100:]
+        return res
+
+    def _system_tick(self, now: float) -> None:
+        for key, job in self.system.items():
+            try:
+                if not job["running"] and job["due"](now):
+                    self._tasks = [t for t in self._tasks if not t.done()] + [asyncio.create_task(self.run_system(key))]
+            except Exception:  # noqa: BLE001
+                pass
 
     # -- cycle de vie
     async def start(self, runner, is_busy=None, startup: bool = True) -> None:
@@ -496,6 +528,7 @@ class Scheduler:
         while True:
             for tid, reason in self.tick():
                 await self.enqueue(tid, reason)
+            self._system_tick(time.time())
             try:
                 await asyncio.wait_for(self._wake.wait(), TICK_S)
             except asyncio.TimeoutError:

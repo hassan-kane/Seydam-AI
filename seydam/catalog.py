@@ -5,6 +5,8 @@ sert au calcul du cache KV. quality : score relatif (plus haut = meilleur).
 """
 from __future__ import annotations
 
+import re
+
 
 def _m(**kw):
     return kw
@@ -81,6 +83,23 @@ CATALOG = [
 # Quantifications, de la plus fidèle à la plus compacte (penalty = perte de qualité estimée)
 QUANTS = [("MXFP4", 0.3), ("Q8_0", 0), ("UD-Q4_K_M", 2.0), ("Q6_K", 0.6), ("Q5_K_M", 1.3), ("Q4_K_M", 2.6), ("IQ4_XS", 3.6), ("Q3_K_M", 7.5)]
 PENALTY = dict(QUANTS)
+# Autres quantifications rencontrées sur Hugging Face (perte estimée, même échelle). Préfixe « UD- » ou « AD- » :
+# quantification dynamique (couches sensibles gardées plus fines), un peu meilleure à taille égale.
+_MORE = {"F32": 0, "F16": 0, "BF16": 0, "Q5_K_S": 1.5, "Q5_0": 1.6, "Q5_1": 1.5, "Q4_K_S": 3.0, "Q4_0": 3.4, "Q4_1": 3.2, "IQ4_NL": 3.2,
+         "Q3_K_L": 6.0, "Q3_K_S": 9.0, "IQ3_M": 7.0, "IQ3_S": 8.0, "IQ3_XS": 9.0, "IQ3_XXS": 10.0, "Q2_K_L": 13.0, "Q2_K": 14.0,
+         "IQ2_M": 15.0, "IQ2_S": 17.0, "IQ2_XS": 18.0, "IQ2_XXS": 20.0, "IQ1_M": 28.0, "IQ1_S": 32.0, "MXFP4_MOE": 0.3}
+
+
+def penalty(q: str) -> float:
+    """Perte de qualité estimée d'une quantification ; 2,6 (Q4_K_M) si elle est inconnue."""
+    q = (q or "").upper()
+    if q in PENALTY:
+        return PENALTY[q]
+    base = re.sub(r"^[A-Z]{2}-", "", q)
+    p = PENALTY.get(base, _MORE.get(base))
+    if p is None:
+        return 2.6
+    return max(0.0, p - 0.6) if base != q else p
 
 
 def file_size(m: dict, q: str) -> float | None:

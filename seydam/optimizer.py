@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from .catalog import CATALOG, QUANTS, PENALTY, file_size
+from .catalog import CATALOG, QUANTS, file_size, penalty
 from .util import GiB
 
 GOALS = {
@@ -46,10 +46,11 @@ def budgets(hw: dict, backend: str, gpu: dict | None) -> dict:
 
 def kv_bytes(m: dict, ctx: float, kv_type: str = "q8_0") -> float:
     per = KV_BYTES[kv_type] * 2 * m["kvHeads"] * m["headDim"]
+    layers = m.get("attnLayers") or m["layers"]  # modèles hybrides : seules les couches d'attention ont un cache
     if m.get("swa"):
-        g = math.ceil(m["layers"] / m["swa"]["globalEvery"])
-        return per * (g * ctx + (m["layers"] - g) * min(ctx, m["swa"]["window"] + 512))
-    return per * m["layers"] * ctx
+        g = math.ceil(layers / m["swa"]["globalEvery"])
+        return per * (g * ctx + (layers - g) * min(ctx, m["swa"]["window"] + 512))
+    return per * layers * ctx
 
 
 def _compute_buf(m: dict, ub: int) -> float:
@@ -127,7 +128,7 @@ def make_plan(hw: dict, goal: str = "balanced", model_id: str | None = None, qua
     cands = []
     for m in pool_models:
         if m.get("local"):
-            quants = [(m["quant"], PENALTY.get(m["quant"], 2.6))]
+            quants = [(m["quant"], penalty(m["quant"]))]
         else:
             quants = [(q, p) for q, p in QUANTS if (not quant or q == quant) and (not m.get("quants") or q in m["quants"])]
         for q, pen in quants:

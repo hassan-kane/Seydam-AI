@@ -46,6 +46,12 @@ def _quality(entry: dict) -> float:
     return float((cat or entry.get("meta") or {}).get("quality") or 40)
 
 
+def _declared(entry: dict) -> list:
+    """Rôles de spécialiste déclarés : catalogue, ou rôles choisis (ou déduits à l'installation depuis Hugging Face)."""
+    cat = by_id(entry["id"]) if entry.get("catalog") else None
+    return entry.get("roles") or (cat or {}).get("roles") or []
+
+
 def bench_score(state: dict, mid: str) -> tuple[int, int] | None:
     """(tâches réussies après un retour, tâches) au banc de fiabilité, s'il a été passé."""
     b = (state.get("bench") or {}).get(mid) or {}
@@ -95,8 +101,7 @@ def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
         s -= 15
     if m.get("ttft") and role == "general":  # discussion et voix : la réactivité compte ; code/raisonnement : la qualité prime
         s -= 8 * _clamp(math.log2(m["ttft"] / TTFT_OK_S), 0, 3)
-    cat = by_id(entry["id"]) if entry.get("catalog") else None
-    if role != "general" and role in ((cat or {}).get("roles") or []):
+    if role != "general" and role in _declared(entry):
         s += 5
     if role == "general" and "general" not in roles(entry):  # un spécialiste peut discuter, mais un généraliste passe avant
         s -= 6
@@ -105,8 +110,7 @@ def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
 
 def _why(state: dict, entry: dict, role: str, m: dict, quick: float, best_quality: bool, alone: bool) -> str:
     parts = []
-    cat = by_id(entry["id"]) if entry.get("catalog") else None
-    if role != "general" and role in ((cat or {}).get("roles") or []):
+    if role != "general" and role in _declared(entry):
         parts.append(f"spécialiste {ROLE_LABEL[role]}")
     if m.get("loadS"):
         parts.append(f"rapide à charger ({m['loadS']:.0f} s)" if m["loadS"] <= quick else f"chargement {m['loadS']:.0f} s")

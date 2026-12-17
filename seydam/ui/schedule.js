@@ -244,6 +244,15 @@
       if (SC.seq === null) { SC.seq = r.seq; return; } // premier passage : pas de notification pour le passé
       SC.seq = r.seq;
       for (const it of r.items) {
+        if (it.kind === 'model-watch') {  // veille des modèles : nouveaux modèles proposés (rien n'est téléchargé)
+          const txt = tr('Veille des modèles : {count} nouveau(x) modèle(s) à découvrir (Réglages → Modèles)', { count: it.count });
+          toast(txt, { ms: 8000 });
+          if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+            const n = new Notification('Seydam AI', { body: txt, icon: '/ui/brand/favicon-32.png', tag: 'seydam-model-watch' });
+            n.onclick = () => { window.focus(); openSettings('models'); n.close(); };
+          }
+          continue;
+        }
         const txt = tr('Tâche « {name} » : {status}', { name: it.name, status: tr(it.status) });
         toast(txt, { error: it.status === 'échouée', ms: 6000 });
         if (modal.hidden) SC.unread++;

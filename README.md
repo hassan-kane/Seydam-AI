@@ -55,6 +55,28 @@ Rien n'est supposé de la machine : chaque réglage sensible est mesuré là où
 - **Seuil du routeur** (`router.quick_load_s`) : en discussion, Seydam ne change de modèle pour une seule réponse que si le nouveau modèle charge vite *pour cette machine* : seuil = borne(1,5 × le plus court loadS mesuré parmi les modèles installés, 5 s, 20 s), et 8 s tant que rien n'est mesuré. Un loadS est mesuré à chaque lancement.
 - **Moteur WSL** : la publication llama.cpp et la version CUDA du moteur Linux sont lues dans les publications officielles, selon le pilote détecté, et non fixées dans le code.
 
+## Modèles de Hugging Face et veille des modèles
+
+Le catalogue n'est qu'un point de départ : **Réglages → Modèles → Explorer Hugging Face** donne accès à tous les dépôts GGUF publiés (`seydam/hub.py`).
+
+- **Recherche** par nom (ex. « LFM2 »), triée par téléchargements, date, tendance ou mise à jour. Les dépôts des organisations fiables sont signalés, les versions modifiées (« uncensored », « abliterated ») aussi.
+- **Fiche d'un dépôt** : quantifications et tailles (fichiers en plusieurs parties compris), architecture, paramètres totaux et actifs (MoE), contexte, licence, projecteur vision. L'API Hugging Face donne l'essentiel ; l'en-tête GGUF est lu par requêtes Range et s'arrête au vocabulaire, soit quelques dizaines de Ko au lieu du fichier entier. Il donne les couches, les têtes KV et les couches d'attention des modèles hybrides.
+- **Verdict pour cette machine** : l'optimiseur (le même que pour le catalogue) indique pour chaque quantification si le modèle tient en VRAM, en hybride (couches ou experts MoE en RAM), seulement sur le CPU, ou pas du tout. Il donne aussi la vitesse estimée et la quantification recommandée.
+- **Prise en charge par le moteur** : Seydam lit la liste des architectures connues de la version installée de llama.cpp (son code source, mis en cache), et celle de la dernière publication. Si seule une version plus récente connaît l'architecture, il le dit et propose **Mettre à jour le moteur**. La nouvelle version est installée à côté de l'actuelle et vérifiée. Si le modèle actif ne se charge plus, Seydam revient à l'ancienne. Un moteur installé à la main n'est pas mis à jour automatiquement.
+- **Installation en un clic** : toutes les parties du modèle et le projecteur vision vont dans `~/.seydam-ai/models/hf/<organisation>--<dépôt>/`. Le modèle s'enregistre comme les autres, avec ses rôles déduits du nom, des étiquettes et du projecteur (code, raisonnement, vision, généraliste). Le bouton **Rôles** permet de les changer (`PUT /api/models/{id}/roles`). Après l'installation, Seydam propose une **courte mesure de vitesse réelle** (une génération d'environ 128 tokens). Elle ne se lance jamais seule, car elle occupe la carte graphique. Elle donne au choix automatique une mesure à la place d'une estimation.
+- **Désinstallation** (icône corbeille, `DELETE /api/models/{id}`) : fichiers Windows (toutes les parties et le projecteur), copies Linux faites pour le moteur WSL (`~/seydam-models`), plan, banc et choix par rôle. Un fichier partagé avec un autre modèle est gardé. Un GGUF importé d'un autre dossier (`seydam import`) n'est que retiré de Seydam : le fichier reste en place.
+
+**Veille des modèles** (`seydam/modelwatch.py`) : une tâche du planificateur passe une fois par jour, au plus tôt 10 minutes après le lancement. On peut la désactiver dans Réglages → Modèles. Elle regarde les GGUF publiés depuis 90 jours par une liste modifiable d'organisations (ggml-org, unsloth, bartowski, lmstudio-community, LiquidAI, Qwen, mistralai, google, microsoft, nvidia, ibm-granite, allenai, deepseek-ai, meta-llama, HuggingFaceTB et quelques autres éditeurs). Elle regarde aussi les modèles en tendance, gardés seulement si leur auteur est dans la liste, ou si leur modèle de base en vient et qu'ils ont au moins 100 « j'aime ». Elle écarte les versions modifiées, l'audio et les embeddings, ne garde qu'un dépôt par modèle de base (celui de l'éditeur, sinon ggml-org, unsloth, bartowski, lmstudio-community), puis applique la règle suivante.
+
+Un candidat doit tenir sur la machine (vitesse estimée ≥ max(2 tok/s, la moitié de la vitesse visée), assez d'espace disque). Il doit être chargeable par le moteur installé ou par une version plus récente, et ne pas être déjà installé ni écarté. Il doit enfin **apporter quelque chose**, dans cet ordre :
+
+1. **nouveau rôle** : il couvre la vision, le code ou le raisonnement, qu'aucun modèle installé utilisable ne couvre ;
+2. **plus récent** : même famille qu'un modèle installé (LFM2 → LFM3, Qwen3 → Qwen4), version plus élevée, qualité estimée au moins égale à la sienne − 6 ;
+3. **plus rapide** : pour un rôle partagé, qualité estimée ≥ celle du meilleur modèle installé − 2 et vitesse ≥ 1,5 × la sienne ;
+4. **contexte plus long** : pour un rôle partagé, contexte ≥ 2 × celui du meilleur modèle installé, qualité ≥ la sienne − 5.
+
+La qualité estimée vient du catalogue, sinon de la taille : 25 + 14 × log2(milliards de paramètres), un MoE comptant pour √(total × actifs). Les propositions apparaissent dans **Modèles à découvrir**, avec la raison, la taille, le verdict machine et un bouton Installer. Une notification signale les nouveautés. **Rien n'est jamais téléchargé sans un clic.** Seules des requêtes publiques et anonymes partent vers Hugging Face et GitHub, sans aucune donnée sur l'utilisateur.
+
 ## Capacités
 
 Les capacités s'activent dans le panneau « Capacités et moteur » (Ctrl+Maj+K). Elles s'appelaient « kits » : l'API `/api/kits` et les réglages `kits` / `kitPreset` restent valables (`/api/capabilities` en est le nouveau nom).

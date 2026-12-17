@@ -71,3 +71,100 @@ def _register(state: dict, entry: dict) -> dict:
 def as_candidate(entry: dict) -> dict:
     base = by_id(entry["id"]) if entry.get("catalog") else entry["meta"]
     return {**base, "local": True, "path": entry["path"], "mmprojPath": entry.get("mmproj"), "fileBytes": entry["fileBytes"], "quant": entry["quant"]}
+
+
+# ── Désinstallation et rôles ──────────────────────────────────────────────────
+def _files_of(entry: dict) -> list[str]:
+    from .gguf import split_parts
+    out = [str(p) for p in split_parts(entry["path"])] if entry.get("path") else []
+    return out + ([entry["mmproj"]] if entry.get("mmproj") else [])
+
+
+def _managed(path: str) -> bool:
+    """Seydam ne supprime que ce qu'il a téléchargé : ~/.seydam-ai/models, ou ~/seydam-models côté Linux (WSL).
+    Un GGUF importé depuis un autre dossier reste à sa place."""
+    import os
+    from . import wsl
+    a, root = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(P.models))  # sans accès disque
+    if a.startswith(root + os.sep):
+        return True
+    return wsl.linux_managed(path) and not wsl.on_windows_drive(wsl.linux_path(path))
+
+
+def uninstall(state: dict, mid: str, engine: dict | None = None) -> dict:
+    """Retire un modèle : fichiers Windows (toutes les parties + projecteur vision), copies Linux de WSL, plan, banc,
+    choix par rôle. Un fichier encore utilisé par un autre modèle installé est gardé. Renvoie ce qui a été fait."""
+    from . import autopick, wsl
+    entry = next((m for m in state.get("models") or [] if m["id"] == mid), None)
+    if not entry:
+        raise RuntimeError("modèle non installé")
+    others = [m for m in state["models"] if m["id"] != mid]
+    used = {str(Path(f)).lower() for m in others for f in _files_of(m)}
+    used_names = {Path(f).name.lower() for m in others for f in _files_of(m)}
+    removed, kept, linux, unc = [], [], [], []
+    for f in _files_of(entry):
+        if str(Path(f)).lower() in used:
+            kept.append({"path": f, "why": "shared"})
+            continue
+        if not _managed(f):
+            kept.append({"path": f, "why": "external"})
+            continue
+        lp = wsl.linux_path(f)
+        if wsl.linux_managed(f) and not wsl.on_windows_drive(lp):
+            unc.append(f)  # fichier déjà sur le disque Linux (\\wsl.localhost\…) : supprimé par WSL
+            linux.append(lp)
+        else:
+            for p in (Path(f), Path(f + ".part")):
+                try:
+                    p.unlink(missing_ok=True)
+                except OSError as e:
+                    raise RuntimeError(f"Suppression impossible : {p} ({e})") from e
+            removed.append(f)
+            if Path(f).name.lower() not in used_names:
+                linux.append(Path(f).name)  # copie faite par wsl.sync_models
+    wsl_removed, wsl_error = [], None
+    eng = engine or state.get("engine") or {}
+    distro = (eng.get("wsl") or (state.get("engineWsl") or {}).get("wsl") or {}).get("distro")
+    if linux and distro:
+        try:
+            wsl_removed = wsl.remove_models(distro, linux)
+        except (RuntimeError, OSError) as e:
+            wsl_error = str(e)
+    elif unc:  # pas de moteur WSL enregistré : suppression directe par le chemin réseau de WSL
+        for f in unc:
+            try:
+                Path(f).unlink(missing_ok=True)
+                removed.append(f)
+            except OSError as e:
+                wsl_error = str(e)
+    # dossier hf/<dépôt> vide : retiré
+    for f in removed:
+        d = Path(f).parent
+        try:
+            if d != P.models and d.resolve().is_relative_to(P.models.resolve()) and d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
+        except OSError:
+            pass
+    state["models"] = others
+    for k in ("plans", "bench"):
+        (state.get(k) or {}).pop(mid, None)
+    if state.get("active") == mid:
+        state["active"] = None
+    autopick.apply(state)  # choix manuels sur ce modèle oubliés, rôles recalculés
+    if state.get("active") is None and others:
+        state["active"] = others[0]["id"]
+    return {"id": mid, "removed": removed, "kept": kept, "wsl": wsl_removed, "wslError": wsl_error}
+
+
+def set_roles(state: dict, mid: str, roles: list[str]) -> dict:
+    from . import autopick
+    from .router import ROLES
+    entry = next((m for m in state.get("models") or [] if m["id"] == mid), None)
+    if not entry:
+        raise RuntimeError("modèle non installé")
+    r = [x for x in dict.fromkeys(roles or []) if x in ROLES]
+    if not r:
+        raise ValueError("au moins un rôle : general, code, reasoning ou vision")
+    entry["roles"] = r
+    autopick.apply(state)
+    return entry

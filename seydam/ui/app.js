@@ -933,7 +933,9 @@ function selectTab(t) { currentTab = t; $$('#tabs button').forEach((b) => b.clas
 const jobLabel = (j) => (j.labelCode ? I18N.err(j.labelCode, j.labelVars, j.label) : j.label);
 const jobFor = (kind) => [...S.jobs.values()].find((j) => j.kind === kind && j.status === 'running');
 const jobBar = (j) => j ? `<small>${esc(j.file || jobLabel(j))} — ${I18N.number(j.total ? j.done / j.total : 0, { style: 'percent' })} ${j.speed ? '· ' + I18N.size(j.speed) + '/s' : ''}</small><div class="progress"><i style="width:${j.total ? j.done / j.total * 100 : 3}%"></i></div>` : '';
-function refreshTabLive() { if (['models', 'docs', 'voice'].includes(currentTab) && [...S.jobs.values()].some((j) => j.status === 'running') || (currentTab === 'docs' && S.status.docs?.indexing)) renderTab(); }
+function refreshTabLive() {
+  if (currentTab === 'models' && window.Hub?.exploring()) { Hub.live(); return; }  // explorateur : pas de nouveau rendu (saisie gardée)
+  if (['models', 'docs', 'voice'].includes(currentTab) && [...S.jobs.values()].some((j) => j.status === 'running') || (currentTab === 'docs' && S.status.docs?.indexing)) renderTab(); }
 
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
@@ -959,13 +961,29 @@ async function renderTab() {
     return;
   }
   if (currentTab === 'models') {
-    const cat = await api('/api/catalog');
+    B.onchange = (e) => window.Hub?.onChange(e, B);
+    B.onsubmit = (e) => { if (e.target.id === 'hubForm') { e.preventDefault(); Hub.onChange({ target: $('#hubSort') }, B); } };
+    if (window.Hub?.exploring()) { B.onclick = (e) => Hub.onClick(e, B); Hub.render(B); return; }
+    const [cat, watch] = await Promise.all([api('/api/catalog'), window.Hub ? Hub.watchHTML() : '']);
     const installed = s.models || [];
+    const ROLE_LABEL = { general: tr('généraliste'), code: tr('code'), reasoning: tr('raisonnement'), vision: tr('vision') };
+    delete B.dataset.hub;
     B.innerHTML = `<h3>${tr('Modèles installés')}</h3><p class="sub">${tr('Le modèle actif est rechargé avec ses réglages optimisés pour ta machine.')}</p>
-      ${installed.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b> <span class="tag-s">${m.quant}</span>${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.id === s.model?.id ? `<span class="tag-s acc">${tr('actif')}</span>` : ''}
-        <small>${fmtGB(m.fileBytes)} · ${m.tuned ? tr('optimisé par mesures') : tr('réglages estimés')}</small></div>
-        ${m.id !== s.model?.id ? `<button class="btn" data-use="${m.id}">${tr('Utiliser')}</button>` : ''}<button class="btn" data-tune="${m.id}">${tr('Optimiser')}</button></div>`).join('')}
-      ${jobBar(jobFor('tune'))}
+      ${installed.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b> <span class="tag-s">${m.quant}</span>${m.id === s.model?.id ? `<span class="tag-s acc">${tr('actif')}</span>` : ''}
+        ${(m.roles || []).map((r) => `<span class="tag-s${r === 'vision' ? ' acc' : ''}">${esc(ROLE_LABEL[r] || r)}</span>`).join('')}
+        <small>${fmtGB(m.fileBytes)} · ${m.tuned ? tr('optimisé par mesures') : m.measured ? tr('vitesse mesurée') : tr('réglages estimés')}${m.tps ? ` · ~${Math.round(m.tps)} tok/s` : ''}${m.source === 'hf' ? ` · ${esc(m.repo)}` : ''}${m.license ? ` · ${esc(m.license)}` : ''}</small>
+        <div class="hub-roles" data-roles-for="${esc(m.id)}" hidden>${['general', 'code', 'reasoning', 'vision'].map((r) => `<label><input type="checkbox" value="${r}" ${(m.roles || []).includes(r) ? 'checked' : ''}> ${esc(ROLE_LABEL[r])}</label>`).join('')}
+          <button class="btn" data-roles-save="${esc(m.id)}">${tr('Enregistrer')}</button></div></div>
+        ${m.id !== s.model?.id ? `<button class="btn" data-use="${m.id}">${tr('Utiliser')}</button>` : ''}
+        ${m.measured ? '' : `<button class="btn" data-measure="${esc(m.id)}" title="${tr('Courte mesure de vitesse réelle (occupe la carte graphique quelques secondes)')}">${tr('Mesurer')}</button>`}
+        <button class="btn" data-tune="${m.id}">${tr('Optimiser')}</button>
+        <button class="btn" data-roles="${esc(m.id)}">${tr('Rôles')}</button>
+        <button class="btn danger" data-uninstall="${esc(m.id)}" data-external="${m.external ? 1 : ''}" title="${tr('Désinstaller')}" aria-label="${tr('Désinstaller')}">${icon('trash')}</button></div>`).join('')}
+      ${jobBar(jobFor('tune'))}${jobBar(jobFor('measure'))}
+      <div class="field" style="margin-top:18px"><button class="btn primary" id="hubOpen">${icon('search')} ${tr('Explorer Hugging Face')}</button>
+        <span class="sub" style="align-self:center">${tr('Tous les modèles GGUF publiés, avec le verdict pour ta machine.')}</span></div>
+      ${jobBar(jobFor('model'))}
+      ${watch}
       <h3 style="margin-top:22px">${tr('Catalogue')}</h3><p class="sub">${tr('Quantification, contexte et vitesse calculés pour ton matériel. Objectif :')}
         <select id="goal"><option value="speed">${tr('vitesse')}</option><option value="balanced">${tr('équilibré')}</option><option value="quality">${tr('qualité')}</option></select></p>
       ${cat.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b>${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.tags.filter((t) => t !== 'vision').slice(0, 3).map((t) => `<span class="tag-s">${esc(tr(t))}</span>`).join('')}
@@ -976,7 +994,21 @@ async function renderTab() {
     $('#goal').onchange = (e) => api('/api/settings', { method: 'PUT', json: { goal: e.target.value } }).then(refreshStatus).then(renderTab);
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
+      if (window.Hub && await Hub.onClick(e, B)) return;
       try {
+        if (t.dataset.roles) { const el = B.querySelector(`[data-roles-for="${CSS.escape(t.dataset.roles)}"]`); el.hidden = !el.hidden; return; }
+        if (t.dataset.rolesSave) {
+          const roles = [...B.querySelectorAll(`[data-roles-for="${CSS.escape(t.dataset.rolesSave)}"] input:checked`)].map((x) => x.value);
+          await api(`/api/models/${encodeURIComponent(t.dataset.rolesSave)}/roles`, { method: 'PUT', json: { roles } }); toast(tr('Rôles enregistrés'));
+        }
+        if (t.dataset.measure) { const j = await api(`/api/models/${encodeURIComponent(t.dataset.measure)}/measure`, { json: {} }); S.jobs.set(j.id, j); }
+        if (t.dataset.uninstall) {
+          const m = installed.find((x) => x.id === t.dataset.uninstall);
+          if (!confirm(t.dataset.external ? tr('Retirer {name} de Seydam ? Le fichier importé reste à sa place.', { name: m.name })
+            : tr('Désinstaller {name} ? Ses fichiers (et leur copie dans WSL) seront supprimés ; il faudra le télécharger à nouveau pour le réutiliser.', { name: m.name }))) return;
+          const r = await api('/api/models/' + encodeURIComponent(m.id), { method: 'DELETE' });
+          toast(r.wslError ? tr('{name} désinstallé, mais la copie dans WSL n’a pas pu être supprimée : {error}', { name: m.name, error: r.wslError }) : tr('{name} désinstallé', { name: m.name }), { error: !!r.wslError, ms: 6000 });
+        }
         if (t.dataset.use) { t.disabled = true; t.textContent = tr('Chargement…'); setTimeout(refreshStatus, 300); await api('/api/model', { json: { id: t.dataset.use } }); }
         if (t.dataset.install) { const m = cat.find((x) => x.id === t.dataset.install); if (!confirm(tr('Télécharger {name} ({quant}, ~{size}) ?', { name: m.name, quant: m.fit.quant, size: I18N.size(m.fit.fileGB * 1e9) }))) return; await api('/api/models/install', { json: { id: m.id } }); }
         if (t.dataset.tune) { if (!confirm(tr("L'optimisation recharge le modèle plusieurs fois (quelques minutes). Continuer ?"))) return; await api('/api/tune', { json: { id: t.dataset.tune } }); }

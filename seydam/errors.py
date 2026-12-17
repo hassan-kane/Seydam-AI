@@ -85,6 +85,20 @@ MESSAGES: dict[str, str] = {
     "job.tune": "Optimisation mesurée (rechargements successifs)",
     "job.embedder": "Modèle d'embeddings (330 Mo)",
     "job.voice": "Dictée locale (whisper.cpp)",
+    "job.measure": "Mesure de vitesse",
+    "job.measured": "{tps} tok/s mesurés",
+    "job.engine": "Mise à jour du moteur llama.cpp",
+    "job.engine_done": "Moteur mis à jour : llama.cpp {build}",
+    "job.engine_current": "Moteur déjà à jour ({build})",
+    # ── Hugging Face (explorateur et veille) ──
+    "hub.bad_repo": "nom de dépôt invalide (attendu : organisation/modèle)",
+    "hub.not_found": "dépôt introuvable sur Hugging Face",
+    "hub.no_gguf": "aucun fichier GGUF exploitable dans ce dépôt",
+    "hub.no_disk": "espace disque insuffisant",
+    "hub.quant_missing": "{quant} indisponible dans {repo}. Disponibles : {list}",
+    "hub.unreachable": "Hugging Face injoignable : {error}",
+    "model.roles_required": "au moins un rôle : general, code, reasoning ou vision",
+    "job.installed": "{name} installé",  # en dernier : gabarit très large
 }
 
 

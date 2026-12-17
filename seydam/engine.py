@@ -244,3 +244,25 @@ def setup_engine(hw: dict, backend: str, engine_dir: str | None = None, on_progr
             if b != "cpu":
                 warn(f"Build {b} inutilisable ({e}). Repli…")
     raise last
+
+def update_engine(state: dict, on_progress=None) -> dict:
+    """Met le moteur à jour : installe la dernière publication de llama.cpp À CÔTÉ de la version actuelle (même chemin que
+    l'installation : moteur Linux de WSL ou archive officielle), la vérifie (--help, périphériques), puis l'adopte.
+    L'ancienne version reste sur le disque et dans state["enginePrevious"] pour un retour arrière."""
+    eng = state.get("engine") or {}
+    hw = state.get("hardware") or {}
+    if eng.get("wsl"):
+        from . import wsl
+        build, cuda = wsl.resolve_linux_build(hw)
+        if build == eng.get("build"):
+            return {"updated": False, "build": build}
+        new = wsl.install_engine(build, cuda)
+        state["engineWsl"] = new
+    else:
+        backend = eng.get("backend") if eng.get("backend") in ("cuda", "vulkan", "cpu", "metal") else "cpu"
+        spec = resolve_engine(hw, backend)
+        if spec["build"] == eng.get("build"):
+            return {"updated": False, "build": spec["build"]}
+        new = install_engine(spec, on_progress)
+    state["enginePrevious"], state["engine"] = eng, new
+    return {"updated": True, "build": new["build"], "previous": eng.get("build")}

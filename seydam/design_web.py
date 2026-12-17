@@ -361,7 +361,7 @@ async def design_ai(req: Request):
     except design.DesignError as e:
         raise HTTPException(400, str(e)) from e
     server = _engine()
-    port = server.RT.ctx()["port"]
+    port = server.RT.ctx()  # modèle actif, local ou distant (providers.request)
     action = b.get("action") if b.get("action") in ("generate", "piste", "edit") else "generate"
     sel = [s for s in (b.get("selection") or []) if isinstance(s, str)][:200]
     history = []

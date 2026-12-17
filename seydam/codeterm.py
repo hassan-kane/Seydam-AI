@@ -210,7 +210,8 @@ class Client:
     def _start(self, say) -> None:
         from . import config
         st = config.load()
-        if not st.get("engine") or not st.get("models"):
+        from .providers import entries
+        if not (st.get("engine") and st.get("models")) and not entries(st):
             raise ApiError("Rien d'installé : lance d'abord « seydam setup ».")
         log = self._log()
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -758,7 +759,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modele", "--model", dest="model", help="impose un modèle installé (sinon choix automatique)")
     ap.add_argument("-c", "--continuer", action="store_true", help="reprend la dernière conversation de ce dossier")
     ap.add_argument("--reprendre", metavar="ID", help="reprend la conversation indiquée")
-    ap.add_argument("--serveur", help="adresse d'un serveur Seydam (défaut : celui de cet ordinateur, ou SEYDAM_URL)")
+    ap.add_argument("--serveur", "--server", dest="serveur", help="adresse d'un serveur Seydam (défaut : celui de cet ordinateur, ou SEYDAM_URL)")
     ap.add_argument("--cle", help="clé d'API pour un serveur avec comptes (ou variable SEYDAM_API_KEY)")
     ap.add_argument("--sans-demarrage", action="store_true", help="ne démarre pas Seydam s'il n'est pas lancé")
     ap.add_argument("--simple", action="store_true", help="interface ligne à ligne (sans plein écran)")

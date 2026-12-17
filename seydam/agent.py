@@ -15,7 +15,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import router
+from . import providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -230,8 +230,14 @@ def _loads_args(raw: str | None) -> dict | None:
     return None
 
 
-async def _wait_engine(port: int, timeout: float = 120) -> None:
-    """Attend que le moteur réponde de nouveau (rechargement, redémarrage)."""
+async def _wait_engine(port, timeout: float = 120, attempt: int = 0, retry_after: float | None = None) -> None:
+    """Attend que le moteur réponde de nouveau (rechargement, redémarrage). Modèle distant (`port` = contexte d'exécution
+    d'un fournisseur) : courte attente croissante avant la nouvelle tentative, sans jamais toucher au moteur local."""
+    if isinstance(port, dict):
+        if port.get("remote"):
+            await asyncio.sleep(min(retry_after if retry_after is not None else 1.0 + 2 * attempt, 10))
+            return
+        port = port["port"]
     t0 = asyncio.get_running_loop().time()
     async with httpx.AsyncClient(timeout=3) as c:
         while asyncio.get_running_loop().time() - t0 < timeout:
@@ -549,7 +555,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         question = _last_user_text(conv)
         context = "\n".join(f"{m['role']}: {(m.get('content') or '')[:300]}" for m in conv["messages"][-5:-1])
         results = []
-        async for ev in research.run(runtime["port"], question, state.get("web", {}).get("searxng"), int(runtime["ctx"] * 1.3), context):
+        async for ev in research.run(runtime, question, state.get("web", {}).get("searxng"), int(runtime["ctx"] * 1.3), context):
             if ev["type"] == "research_done":
                 results = ev["results"]
             else:
@@ -562,37 +568,72 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         tools = [t for t in tools if t is not TOOLS["web"]]
         max_tokens = max(max_tokens, 4096)
 
-    url = f"http://127.0.0.1:{runtime['port']}/v1/chat/completions"
+    remote = runtime.get("remote")  # modèle d'un fournisseur distant (providers.py) : même API, autre adresse et clé
+    rname = runtime.get("providerName") or remote
     timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
+    clock = {"first": None, "last": None, "n": 0, "usage": None}  # vitesse mesurée côté client (un serveur distant n'envoie pas « timings »)
     nudged, wrote, used_tool = False, False, False
     plan_items, plan_nudges = None, 0  # mode libre : liste de tâches tenue par le modèle (outil plan_taches)
     smeta_step = smeta["step"] if smeta and smeta.get("mode") != "libre" else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
     mcp_always: set[str] = set()  # outils connectés autorisés « pour la suite de cette réponse »
-    async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as client:
+    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime)) as client:
         for _ in range(rounds):
             body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": float(settings.get("temperature", 0.7)),
                     "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), settings.get("thinking", True))}
             if tools:
                 body["tools"] = tools
             content, reasoning, calls, finish = "", "", {}, None
-            for attempt in range(3):  # fiabilité : le moteur peut être en train de (re)charger ou couper la connexion
+            attempt = 0
+            while True:  # fiabilité : le moteur peut être en train de (re)charger, couper la connexion ou être surchargé (3 essais)
                 try:
-                    async with client.stream("POST", url, json=body) as r:
-                        if r.status_code == 503 and attempt < 2:  # modèle en cours de chargement
+                    url, headers, sent = providers.request(runtime, body)
+                except providers.ProviderError as e:
+                    yield {"type": "error", "error": str(e)}
+                    return
+                try:
+                    async with client.stream("POST", url, json=sent, headers=headers) as r:
+                        if r.status_code == 503 and attempt < 2 and not remote:  # modèle local en cours de chargement
+                            attempt += 1
                             await _wait_engine(runtime["port"])
+                            continue
+                        if remote and r.status_code in providers.RETRY_STATUS and attempt < 2:  # serveur distant surchargé
+                            attempt += 1
+                            ra = r.headers.get("retry-after", "")
+                            await _wait_engine(runtime, attempt=attempt, retry_after=float(ra) if ra.replace(".", "", 1).isdigit() else None)
                             continue
                         if r.status_code != 200:
                             err = (await r.aread()).decode("utf-8", "replace")[:400]
+                            if remote and r.status_code == 400 and sent.get("chat_template_kwargs") and "chat_template_kwargs" in body:
+                                body.pop("chat_template_kwargs")  # serveur qui refuse ce paramètre de llama.cpp/vLLM : on le retire
+                                continue
+                            if remote:
+                                srv = {"name": rname}
+                                msg = providers.error_text(srv, r.status_code, err)
+                                if r.status_code >= 500:
+                                    providers.mark_down(remote, msg)
+                                yield {"type": "error", "error": msg, "unreachable": r.status_code >= 500}
+                                return
                             yield {"type": "error", "error": f"Moteur : HTTP {r.status_code} {err}"}
                             return
                         async for line in r.aiter_lines():
-                            if not line.startswith("data: ") or line == "data: [DONE]":
+                            if not line.startswith("data: ") or line.strip() == "data: [DONE]":
                                 continue
-                            j = json.loads(line[6:])
+                            try:
+                                j = json.loads(line[6:])
+                            except ValueError:
+                                continue
                             if j.get("timings"):
                                 timings = j["timings"]
-                            ch = (j.get("choices") or [{}])[0]
+                            if j.get("usage"):
+                                clock["usage"] = j["usage"]
+                            ch = (j.get("choices") or [{}])[0] or {}
                             d = ch.get("delta") or {}
+                            if d.get("content") or d.get("reasoning_content") or d.get("reasoning") or d.get("tool_calls"):
+                                now = asyncio.get_running_loop().time()
+                                clock["first"] = clock["first"] or now
+                                clock["last"], clock["n"] = now, clock["n"] + 1
+                            if d.get("reasoning") and not d.get("reasoning_content"):  # autre nom du raisonnement (certains serveurs)
+                                d["reasoning_content"] = d["reasoning"]
                             if d.get("content"):
                                 content += d["content"]; answer += d["content"]
                                 yield {"type": "delta", "text": d["content"]}
@@ -607,11 +648,26 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 c["function"]["arguments"] += fn.get("arguments") or ""
                             finish = ch.get("finish_reason") or finish
                     break
-                except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as e:
+                except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectTimeout) as e:
+                    if remote:
+                        msg = providers.error_text({"name": rname}, None, providers._describe(e))
+                        if content or reasoning or calls or attempt >= 1:  # distant : 2 essais, puis repli (server._agent_events)
+                            providers.mark_down(remote, msg)
+                            yield {"type": "error", "error": msg, "unreachable": not (content or reasoning or calls)}
+                            return
+                        attempt += 1
+                        await _wait_engine(runtime, attempt=attempt)
+                        continue
                     if content or reasoning or calls or attempt == 2:
                         yield {"type": "error", "error": f"Moteur injoignable : {e}"}
                         return
+                    attempt += 1
                     await _wait_engine(runtime["port"])
+                except httpx.ReadTimeout:
+                    if remote:
+                        yield {"type": "error", "error": providers.error_text({"name": rname}, None, "délai dépassé")}
+                        return
+                    raise
             tool_calls = list(calls.values()) or _parse_inline_tool_calls(content)
             if not tool_calls:
                 shown = re.search(r"```(?:html|css|js|javascript|ts|typescript|python|py|json|gd|cs|lua|md|markdown)?\s*\n.{80,}?```", content, re.S)
@@ -764,17 +820,22 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     clean = re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(ctx["sources"]) else "", answer)
     if clean != answer:
         yield {"type": "replace", "text": clean}
+    if not timings and clock["first"] and clock["last"] and clock["n"] > 1:  # serveur sans « timings » : vitesse vue d'ici
+        n = int((clock["usage"] or {}).get("completion_tokens") or clock["n"])
+        timings = {"predicted_per_second": round((n - 1) / max(clock["last"] - clock["first"], 1e-3), 1), "predicted_n": n}
     yield {"type": "done", "timings": timings, "kits": [KIT_LABEL[k] for k in ctx["kits"]], "sources": ctx["sources"]}
 
 
-async def make_title(port: int, question: str, answer: str) -> str | None:
+async def make_title(port, question: str, answer: str) -> str | None:
+    """Titre court de la conversation. `port` : port du moteur local, ou contexte d'exécution (modèle local ou distant)."""
     body = {"messages": [{"role": "user", "content": f"Donne un titre très court (3 à 6 mots, sans guillemets ni ponctuation finale) pour cette conversation :\n\n"
                                                     f"Question : {question[:500]}\nRéponse : {strip_think(answer)[:500]}"}],
             "max_tokens": 24, "temperature": 0.3, "chat_template_kwargs": {"enable_thinking": False}}
     try:
+        url, headers, body = providers.request(port, body)
         async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.post(f"http://127.0.0.1:{port}/v1/chat/completions", json=body)
+            r = await c.post(url, json=body, headers=headers)
             t = strip_think(r.json()["choices"][0]["message"]["content"]).strip().strip('"«»').splitlines()[0]
             return t[:60] or None
-    except (httpx.HTTPError, KeyError, IndexError, ValueError):
+    except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, AttributeError, providers.ProviderError):
         return None

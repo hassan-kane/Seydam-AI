@@ -54,7 +54,7 @@ azerty123456 1q2w3e4r5t6y 1qaz2wsx3edc motdepasse!! password123! seydamai1234 se
 
 _LOCK = threading.RLock()
 _FILE = lambda: P.home / "auth.json"  # noqa: E731
-LISTEN = {"host": "127.0.0.1"}           # renseigné par serve() : boucle locale ou réseau
+LISTEN = {"host": "127.0.0.1", "proxy": False}  # renseigné par serve() : boucle locale, réseau, ou derrière un proxy inverse
 _IP_FAILS: dict[str, list[float]] = {}   # adresse → horodatages des échecs récents
 _PENDING: dict[str, dict] = {}           # connexions en attente du 2e facteur
 _CHALLENGES: dict[str, dict] = {}        # défis WebAuthn en cours
@@ -811,9 +811,15 @@ def is_loopback(host: str | None) -> bool:
         return (host or "") == "localhost"
 
 
+def exposed() -> bool:
+    """Seydam est joignable depuis le réseau : adresse d'écoute hors boucle locale, ou derrière un proxy inverse (qui se
+    connecte depuis 127.0.0.1 pour le compte de n'importe qui : la connexion automatique doit alors être coupée)."""
+    return bool(LISTEN.get("proxy")) or not is_loopback(LISTEN["host"])
+
+
 def solo_user(client_ip: str | None) -> dict | None:
     """Connexion automatique : serveur limité à cet ordinateur, requête locale, et au plus un compte actif."""
-    if not is_loopback(LISTEN["host"]) or not is_loopback(client_ip):
+    if exposed() or not is_loopback(client_ip):
         return None
     d = load()
     if not d["users"]:

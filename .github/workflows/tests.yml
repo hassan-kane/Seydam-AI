@@ -3,6 +3,7 @@ name: tests
 
 on:
   push:
+    branches: [main]   # les branches passent par leur pull request : une seule série de tests
   pull_request:
   workflow_dispatch:
 
@@ -41,4 +42,6 @@ jobs:
         if: runner.os != 'Windows'
         run: sh -n install.sh
       - name: Tests
-        run: python -m pytest tests -q -p no:cacheprovider
+        timeout-minutes: 20
+        # un test bloqué plus de 4 min affiche la pile de tous les fils dans le journal
+        run: python -m pytest tests -q -p no:cacheprovider -o faulthandler_timeout=240 --durations=15

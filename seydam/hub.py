@@ -33,9 +33,12 @@ TRUSTED = ["ggml-org", "unsloth", "bartowski", "lmstudio-community", "LiquidAI",
            "stepfun-ai", "baidu", "openbmb", "swiss-ai"]
 QUANTIZERS = ["ggml-org", "unsloth", "bartowski", "lmstudio-community"]  # ordre de préférence quand l'éditeur ne publie pas de GGUF
 TEXT_PIPELINES = {None, "", "text-generation", "image-text-to-text", "conversational"}
-QUANT_RE = re.compile(r"(?:^|[-_.])((?:[A-Z]{2}-)?(?:I?Q\d(?:_[0-9A-Z]+)*|F16|BF16|F32|MXFP4(?:_MOE)?))(?:-\d{5}-of-\d{5})?\.gguf$", re.I)
+QUANT_RE = re.compile(r"(?:^|[-_.])((?:UD-)?(?:I?Q\d(?:_[0-9A-Z]+)*|F16|BF16|F32|MXFP4(?:_MOE)?))(?:-\d{5}-of-\d{5})?\.gguf$", re.I)
 REPO_RE = re.compile(r"^[\w.-]{1,96}/[\w.-]{1,96}$")
 MMPROJ_PREF = ("Q8_0", "F16", "BF16", "F32")
+# fichiers annexes qui ne sont pas le modèle : têtes de décodage spéculatif (brouillon, MTP, EAGLE, DSpark…)
+AUX_RE = re.compile(r"(?:^|[-_.])(?:dspark|draft|mtp|eagle\d?|speculator)(?:[-_.]|$)", re.I)
+MIN_BPW = 1.4  # bits par poids : en dessous, le fichier ne contient pas tout le modèle
 HEADER_MAX = 32 * 2 ** 20
 
 
@@ -93,6 +96,7 @@ def summary(x: dict, trusted: list[str] | None = None) -> dict:
     return {"repo": repo, "author": author, "name": display_name(repo), "downloads": x.get("downloads") or 0, "likes": x.get("likes") or 0,
             "created": x.get("createdAt"), "modified": x.get("lastModified"), "pipeline": x.get("pipeline_tag"),
             "trusted": author.lower() in {t.lower() for t in trusted}, "base": _base_model(tags),
+            "baseRel": "quantized" if any(t.startswith("base_model:quantized:") for t in tags) else "finetune" if any(t.startswith("base_model:finetune:") for t in tags) else None,
             "altered": any(re.search(r"uncensor|abliterat|refusal", t, re.I) for t in [repo, *tags])}
 
 
@@ -119,7 +123,7 @@ def quant_of(path: str) -> str | None:
 def repo_files(tree: list[dict]) -> dict:
     """Quantifications disponibles (fichiers, taille totale, parties complètes) et projecteurs vision d'un dépôt."""
     quants: dict[str, dict] = {}
-    mmproj = []
+    mmproj, unnamed = [], []
     for x in tree:
         path = x.get("path") or ""
         if x.get("type") not in (None, "file") or not path.lower().endswith(".gguf"):
@@ -128,10 +132,12 @@ def repo_files(tree: list[dict]) -> dict:
         if "mmproj" in name:
             mmproj.append({"path": path, "size": x.get("size") or 0})
             continue
-        if "lora" in path.lower() or "imatrix" in name or name.startswith(("ggml-vocab", "vocab")):
+        if "lora" in path.lower() or "imatrix" in name or name.startswith(("ggml-vocab", "vocab")) or AUX_RE.search(name):
             continue
         q = quant_of(path)
         if not q:
+            if not SPLIT_RE.search(name):
+                unnamed.append({"path": path, "size": x.get("size") or 0})  # quantification lue dans l'en-tête (details)
             continue
         sp = SPLIT_RE.search(name)
         g = quants.setdefault(q, {"quant": q, "files": [], "bytes": 0, "parts": int(sp[2]) if sp else 1})
@@ -147,7 +153,7 @@ def repo_files(tree: list[dict]) -> dict:
                 continue
         out.append(g)
     out.sort(key=lambda g: g["bytes"])
-    return {"quants": out, "mmproj": sorted(mmproj, key=lambda m: m["path"])}
+    return {"quants": out, "mmproj": sorted(mmproj, key=lambda m: m["path"]), "unnamed": unnamed}
 
 
 def pick_mmproj(mmproj: list[dict]) -> dict | None:
@@ -383,6 +389,21 @@ def details(repo: str, state: dict, header: bool = True) -> dict:
     info = _api(f"models/{repo}", [("expand[]", k) for k in ("gguf", "cardData", "tags", "pipeline_tag", "createdAt", "lastModified",
                                                              "downloads", "likes")])
     files = repo_files(_api(f"models/{repo}/tree/main", {"recursive": "true"}))
+    if header:  # fichiers sans quantification dans le nom (ex. « modele.gguf ») : lue dans l'en-tête (quelques Ko)
+        from .gguf import FILE_TYPES
+        have = {q["quant"] for q in files["quants"]}
+        for f in files["unnamed"][:3]:
+            try:
+                q = FILE_TYPES.get(remote_kv(repo, f["path"]).get("general.file_type"))
+            except (HubError, httpx.HTTPError, ValueError, OSError):
+                continue
+            if q and q not in have:
+                have.add(q)
+                files["quants"].append({"quant": q, "files": [f["path"]], "bytes": f["size"], "parts": 1})
+        files["quants"].sort(key=lambda g: g["bytes"])
+    total = (info.get("gguf") or {}).get("total")
+    if total:  # garde-fou : un fichier bien trop petit pour le nombre de paramètres n'est pas le modèle complet
+        files["quants"] = [q for q in files["quants"] if q["bytes"] * 8 / total >= MIN_BPW]
     if not files["quants"]:
         raise HubError("aucun fichier GGUF exploitable dans ce dépôt")
     mm = pick_mmproj(files["mmproj"])
@@ -420,7 +441,7 @@ def install(state: dict, repo: str, quant: str, on_progress=None, job: dict | No
     from .gguf import read_kv as _kv
     from .models import _register
     from .util import download
-    d = details(repo, state, header=False)
+    d = details(repo, state, header=True)
     q = next((x for x in d["files"]["quants"] if x["quant"] == (quant or "").upper()), None)
     if not q:
         raise HubError(f"{quant} indisponible dans {repo}. Disponibles : {', '.join(x['quant'] for x in d['files']['quants'])}")
@@ -439,7 +460,10 @@ def install(state: dict, repo: str, quant: str, on_progress=None, job: dict | No
             on_progress({**p, "done": done + p["done"], "total": total})
     paths = []
     for f in q["files"] + ([mm["path"]] if mm else []):
-        local = download(file_url(repo, f), dest / f.split("/")[-1], f.split("/")[-1], prog)
+        name = f.split("/")[-1]
+        if f is not q["files"][0] and name.lower().startswith("mmproj") and d["name"].lower() not in name.lower():
+            name = f"{d['name']}-{name}"  # « mmproj-F16.gguf » : nom propre au modèle (copies côte à côte dans WSL)
+        local = download(file_url(repo, f), dest / name, name, prog)
         done += local.stat().st_size
         paths.append(local)
     model_files, mmproj_path = paths[: len(q["files"])], (str(paths[-1]) if mm else None)

@@ -177,6 +177,18 @@ PRIORITY = {"newRole": 0, "newer": 1, "faster": 2, "longerCtx": 3}
 
 
 # ── Profil des modèles installés ──────────────────────────────────────────────
+def pick(results: list[dict], n: int, per_reason: int = 3) -> list[dict]:
+    """Ordre : raison (nouveau rôle, plus récent, plus rapide, contexte), puis qualité estimée, puis date ; au plus
+    `per_reason` propositions pour une même raison (ex. trois modèles de vision), pour garder une liste variée."""
+    out, seen = [], {}
+    for r in sorted(results, key=lambda r: (PRIORITY[r["reason"]["code"]], -(r.get("quality") or 0), -_ts(r.get("created")))):
+        k = (r["reason"]["code"], r["reason"].get("role"))
+        if seen.get(k, 0) < per_reason:
+            seen[k] = seen.get(k, 0) + 1
+            out.append(r)
+    return out[:n]
+
+
 def installed_profiles(state: dict) -> list[dict]:
     from . import autopick, router
     from .catalog import by_id
@@ -228,7 +240,7 @@ def collect(s: dict, now: float) -> list[dict]:
                     add(x)
         except Exception:  # noqa: BLE001
             pass
-    rows = [x for x in rows if x["pipeline"] in hub.TEXT_PIPELINES and not x["altered"] and not SKIP_RE.search(x["repo"])]
+    rows = [x for x in rows if x["pipeline"] in hub.TEXT_PIPELINES and not x["altered"] and not SKIP_RE.search(x["repo"]) and reliable(x, trusted)]
     groups: dict[str, list] = {}
     for x in rows:
         groups.setdefault((x.get("base") or x["repo"]).lower(), []).append(x)
@@ -240,6 +252,23 @@ def _bare(repo: str) -> str:
     """Nom du modèle sans organisation, préfixe de quantificateur ni suffixe GGUF : « bartowski/Qwen_Qwen3-8B-GGUF » → « qwen3-8b »."""
     n = re.sub(r"[-_.]gguf$", "", repo.split("/")[-1], flags=re.I).lower()
     return n.split("_", 1)[1] if "_" in n.split("-")[0] else n
+
+
+def reliable(x: dict, trusted: set[str]) -> bool:
+    """Publié par l'éditeur lui-même, ou quantification d'un modèle dont l'éditeur est dans la liste. Un quantificateur
+    reconnu (bartowski, unsloth…) publie aussi des dérivés de particuliers : ils ne sont pas proposés. Les modèles « base »
+    (pré-entraînés, sans réglage pour la conversation) non plus."""
+    quantizers = {q.lower() for q in hub.QUANTIZERS}
+    author = x["author"].lower()
+    base_org = (x.get("base") or "").split("/")[0].lower()
+    if BASE_RE.search(_bare(x["repo"])):
+        return False
+    if author in quantizers or author not in trusted:  # simple quantification d'un modèle publié par une organisation fiable
+        return x.get("baseRel") == "quantized" and base_org in trusted and base_org not in quantizers
+    return True
+
+
+BASE_RE = re.compile(r"(?:^|[-_])base(?:[-_]|$)", re.I)
 
 
 def _ts(iso: str | None) -> float:
@@ -293,9 +322,9 @@ def run(state: dict | None = None, now: float | None = None) -> dict:
         results.append({"repo": f["repo"], "name": f["name"], "author": f["author"], "trusted": f["trusted"], "quant": v["quant"],
                         "bytes": v["bytes"] + ((f.get("mmproj") or {}).get("bytes") or 0), "mode": v.get("mode"), "tps": v.get("tps"),
                         "ctx": v.get("ctx"), "ctxMax": f["ctxMax"], "roles": f["roles"], "license": f["license"], "arch": f["arch"],
-                        "support": f["support"]["status"], "created": f.get("created"), "reason": reason, "why": why_fr(reason)})
-    results.sort(key=lambda r: (PRIORITY[r["reason"]["code"]], -_ts(r.get("created"))))
-    results = results[: s["max"]]
+                        "support": f["support"]["status"], "created": f.get("created"), "reason": reason, "why": why_fr(reason),
+                        "quality": c["quality"]})
+    results = pick(results, s["max"])
     with _LOCK:
         d = load()
         new = [r["repo"] for r in results if r["repo"] not in d["notified"]]

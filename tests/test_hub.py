@@ -66,7 +66,8 @@ def gguf_bytes(arch="lfm2", layers=16, kv_heads=None, ctx=128000, vocab=1000, la
 def test_quantifications_et_penalites():
     from seydam.catalog import penalty
     from seydam.hub import quant_of
-    assert quant_of("LFM2.5-24B-A2B-Uncensored-AD-IQ3_M.gguf") == "AD-IQ3_M"
+    assert quant_of("LFM2.5-24B-A2B-Uncensored-AD-IQ3_M.gguf") == "IQ3_M"
+    assert quant_of("medgemma-2-26B-A4B-it-Q6_K.gguf") == "Q6_K" and quant_of("M-Q4_K_M-hip-optimized.gguf") is None
     assert quant_of("UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf") == "UD-Q4_K_XL"
     assert quant_of("gpt-oss-20b-mxfp4.gguf") == "MXFP4"
     assert quant_of("qwen2.5-7b-instruct-q4_k_m.gguf") == "Q4_K_M"
@@ -75,6 +76,7 @@ def test_quantifications_et_penalites():
     assert penalty("Q4_K_M") == 2.6 and penalty("UD-Q4_K_M") == 2.0 and penalty("Q8_0") == 0
     assert penalty("UD-IQ3_M") == pytest.approx(6.4) and penalty("Q2_K") > penalty("Q3_K_M") > penalty("Q4_K_M")
     assert penalty("XYZ") == 2.6  # inconnue : comme Q4_K_M
+    assert penalty("UD-Q2_K_XL") == pytest.approx(13.4) and penalty("Q4_K_XL") == 2.6  # variante inconnue : selon ses bits
 
 
 def test_fichiers_du_depot():
@@ -447,3 +449,47 @@ def test_api_http(home, monkeypatch):
     other = client_other = TestClient(server.app, base_url="http://localhost:8090", client=("10.9.9.9", 50000))
     assert client_other.get("/api/hub/search", params={"q": "x"}).status_code in (401, 403)  # hors de l'ordinateur : refusé
     del other
+
+
+def test_sources_fiables_et_fichiers_annexes(home, monkeypatch):
+    from seydam import hub, modelwatch
+    T = {o.lower() for o in hub.TRUSTED}
+    row = lambda repo, base=None, rel="quantized": {"repo": repo, "author": repo.split("/")[0], "base": base, "baseRel": rel}  # noqa: E731
+    assert modelwatch.reliable(row("LiquidAI/LFM3-1.7B-GGUF"), T)  # publié par l'éditeur
+    assert modelwatch.reliable(row("bartowski/Qwen_Qwen4-8B-GGUF", "Qwen/Qwen4-8B"), T)  # quantification d'un modèle officiel
+    assert not modelwatch.reliable(row("bartowski/Someone_Tuned-9B-GGUF", "Someone/Tuned-9B"), T)  # dérivé d'un particulier
+    assert not modelwatch.reliable(row("x/Qwen4-8B-Distill-GGUF", "Qwen/Qwen4-8B", "finetune"), T)  # réglage d'un compte inconnu
+    assert not modelwatch.reliable(row("bartowski/allenai_Big-2-Base-GGUF", "allenai/Big-2-Base"), T)  # modèle « base »
+    # têtes de décodage spéculatif et fichiers trop petits pour le nombre de paramètres : pas des modèles
+    tree = [{"type": "file", "path": "dspark-M-BF16.gguf", "size": 8_500_000_000}, {"type": "file", "path": "M-Q2_K-00001-of-00002.gguf", "size": 100},
+            {"type": "file", "path": "M-Q2_K-00002-of-00002.gguf", "size": 200_000_000_000}, {"type": "file", "path": "M-Q4_K_M-draft.gguf", "size": 1}]
+    assert [q["quant"] for q in hub.repo_files(tree)["quants"]] == ["Q2_K"]
+    info = {"id": "o/M-GGUF", "gguf": {"total": 748e9, "architecture": "deepseek41", "context_length": 1048576}, "tags": []}
+    tree2 = [{"type": "file", "path": "M-Q8_0.gguf", "size": 9_000_000_000}]
+    monkeypatch.setattr(hub, "_api", lambda path, params=None: tree2 if path.endswith("/tree/main") else info)
+    with pytest.raises(hub.HubError):  # 9 Go pour 748 Md de paramètres : ce n'est pas le modèle
+        hub.details("o/M-GGUF", {"hardware": HW}, header=False)
+
+
+def test_quantification_lue_dans_l_entete(home, monkeypatch):
+    from seydam import hub
+    info = {"id": "o/WeMM-2B-GGUF", "gguf": {"total": 2e9, "architecture": "qwen3", "context_length": 32768}, "tags": []}
+    tree = [{"type": "file", "path": "WeMM-2B-GGUF.gguf", "size": 1_300_000_000}, {"type": "file", "path": "mmproj-F16.gguf", "size": 600_000_000}]
+    monkeypatch.setattr(hub, "_api", lambda path, params=None: tree if path.endswith("/tree/main") else info)
+    blob = gguf_bytes(arch="qwen3", layers=28, file_type=18, label="2B")
+    monkeypatch.setattr(hub, "_range", lambda url, s, e: blob[s:e])
+    _archs(monkeypatch, hub, have=("qwen3",))
+    d = hub.details("o/WeMM-2B-GGUF", {"hardware": HW, "engine": {"build": "b1000", "backend": "cuda"}})
+    assert [q["quant"] for q in d["quants"]] == ["Q6_K"] and d["recommended"] == "Q6_K" and d["mmproj"]["path"] == "mmproj-F16.gguf"
+    from seydam import util
+    names = []
+    monkeypatch.setattr(util, "download", lambda url, dest, label=None, on_progress=None: names.append(dest.name) or (dest.parent.mkdir(parents=True, exist_ok=True), dest.write_bytes(blob))[1] and dest)
+    e = hub.install({"hardware": HW, "engine": {"build": "b1000"}, "models": []}, "o/WeMM-2B-GGUF", "Q6_K")
+    assert names == ["WeMM-2B-GGUF.gguf", "WeMM-2B-mmproj-F16.gguf"] and e["vision"] and "vision" in e["roles"]
+
+
+def test_ordre_et_variete_des_propositions():
+    from seydam.modelwatch import pick
+    mk = lambda repo, code, role, q: {"repo": repo, "reason": {"code": code, "role": role}, "quality": q, "created": None}  # noqa: E731
+    res = [mk(f"v{i}", "newRole", "vision", 40 + i) for i in range(5)] + [mk("c", "newRole", "code", 30), mk("f", "faster", "general", 70), mk("n", "newer", None, 50)]
+    assert [r["repo"] for r in pick(res, 8)] == ["v4", "v3", "v2", "c", "n", "f"]

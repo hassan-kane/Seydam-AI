@@ -195,7 +195,7 @@ seydam code -p "lance les tests et corrige ce qui échoue" --mode tout   # non i
 
 ## Outils connectés (MCP et API)
 
-Dans **Réglages → Outils connectés**, Seydam se branche sur tout outil compatible **MCP** (Model Context Protocol) : serveur local lancé en ligne de commande, ou serveur distant en HTTP. Il se branche aussi sur toute **API décrite par OpenAPI**. On peut coller une configuration `mcpServers` venant de Claude Desktop, Cursor ou VS Code.
+Dans **Réglages → Outils connectés**, Seydam se branche sur tout outil compatible **MCP** (Model Context Protocol) : serveur local lancé en ligne de commande, ou serveur distant en HTTP. Il se branche aussi sur toute **API décrite par OpenAPI**. On peut coller une configuration `mcpServers` venant d'une autre application compatible MCP (éditeur de code, client de bureau).
 - **Outils** : ils sont proposés au modèle en Discussion et en Atelier, seulement les plus pertinents à chaque message.
 - **Accord** : réglable par source (toujours demander, lecture seule sans demander, tout autoriser).
 - **Secrets** : rangés à part, masqués dans l'interface et dans les journaux.

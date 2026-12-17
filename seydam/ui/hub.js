@@ -104,7 +104,7 @@
   }
 
   function explorerHTML() {
-    return `<div class="hub" data-hub-view="explore"><div class="field" style="margin-top:0"><button class="btn" id="hubBack">${icon('chevron')} ${tr('Modèles')}</button></div>
+    return `<div class="hub" data-hub-view="explore"><div class="field" style="margin-top:0"><button class="btn" id="hubBack">← ${tr('Modèles')}</button></div>
       <h3>${icon('search')} ${tr('Explorer Hugging Face')}</h3>
       <p class="sub">${tr('Recherche parmi les modèles GGUF publiés sur Hugging Face. Pour chaque dépôt, Seydam calcule ce qui tient sur ta machine et à quelle vitesse. Seules des requêtes publiques partent (rien sur toi), et rien n’est téléchargé sans ton clic.')}</p>
       <form class="field" id="hubForm"><input id="hubQ" placeholder="${tr('Nom d’un modèle ou d’un dépôt, ex. LFM2')}" value="${esc(H.q)}">

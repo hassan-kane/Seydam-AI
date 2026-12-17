@@ -91,14 +91,16 @@ _MORE = {"F32": 0, "F16": 0, "BF16": 0, "Q5_K_S": 1.5, "Q5_0": 1.6, "Q5_1": 1.5,
 
 
 def penalty(q: str) -> float:
-    """Perte de qualité estimée d'une quantification ; 2,6 (Q4_K_M) si elle est inconnue."""
+    """Perte de qualité estimée d'une quantification. Variante inconnue (ex. Q4_K_XL) : d'après son nombre de bits ;
+    rien de reconnaissable : 2,6 (Q4_K_M)."""
     q = (q or "").upper()
     if q in PENALTY:
         return PENALTY[q]
     base = re.sub(r"^[A-Z]{2}-", "", q)
     p = PENALTY.get(base, _MORE.get(base))
     if p is None:
-        return 2.6
+        bits = re.match(r"^I?Q(\d)", base)
+        p = {1: 30.0, 2: 14.0, 3: 7.5, 4: 2.6, 5: 1.3, 6: 0.6, 8: 0.0}.get(int(bits[1]), 2.6) if bits else 2.6
     return max(0.0, p - 0.6) if base != q else p
 
 

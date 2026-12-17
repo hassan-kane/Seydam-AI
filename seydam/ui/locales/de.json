@@ -661,7 +661,6 @@
  "… ou une adresse distante :": "… oder eine entfernte Adresse:",
  "Secrets, un par ligne : NOM=valeur (variables d'environnement, ou en-têtes HTTP pour une adresse : Authorization=Bearer …)": "Geheimnisse, eines pro Zeile: NAME=Wert (Umgebungsvariablen oder HTTP-Header bei einer Adresse: Authorization=Bearer …)",
  "Importer une configuration": "Konfiguration importieren",
- "Colle le JSON « mcpServers » de Claude Desktop, Claude Code, Cursor ou VS Code. Les secrets seront rangés à part et masqués.": "Füge das JSON „mcpServers“ aus Claude Desktop, Claude Code, Cursor oder VS Code ein. Geheimnisse werden getrennt abgelegt und verborgen.",
  "Importer": "Importieren",
  "Connecter une API (OpenAPI)": "API verbinden (OpenAPI)",
  "Chaque opération de l'API devient un outil. Les lectures (GET) passent sans demander, le reste attend ton accord (modifiable).": "Jede Operation der API wird zu einem Tool. Lesezugriffe (GET) laufen ohne Rückfrage, der Rest wartet auf deine Zustimmung (anpassbar).",
@@ -1442,5 +1441,6 @@
  "Chemin d'un projet, ou d'un dossier où en créer un": "Pfad eines Projekts oder eines Ordners, in dem eines erstellt wird",
  "Ce dossier n'est pas encore un projet du Studio. Y créer un projet dont ce design sera le front-end ?": "Dieser Ordner ist noch kein Studio-Projekt. Dort ein Projekt erstellen, dessen Frontend dieses Design ist?",
  "Design lié au projet « {name} ».": "Design mit dem Projekt „{name}“ verknüpft.",
- "Design délié : il reste dans tes designs autonomes.": "Design getrennt: Es bleibt bei deinen eigenständigen Designs."
+ "Design délié : il reste dans tes designs autonomes.": "Design getrennt: Es bleibt bei deinen eigenständigen Designs.",
+ "Colle un JSON « mcpServers », le format standard des applications d'IA et des éditeurs de code. Les secrets seront rangés à part et masqués.": "Füge ein „mcpServers“-JSON ein, das Standardformat von KI-Apps und Code-Editoren. Geheimnisse werden getrennt gespeichert und maskiert."
 }

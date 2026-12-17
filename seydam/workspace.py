@@ -1,4 +1,4 @@
-"""Mode agent (façon Cowork / Claude Code) : Seydam travaille dans UN dossier choisi par l'utilisateur.
+"""Mode agent : Seydam travaille dans UN dossier choisi par l'utilisateur.
 
 Outils : lister, lire, chercher, écrire, modifier, déplacer vers la corbeille de Seydam, exécuter une commande.
 Garde-fous :

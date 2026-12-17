@@ -136,7 +136,7 @@ def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[st
         if has(f):
             a.append(f)
     if plan.get("lazy") and has("--lazy-mode"):
-        # table « engram » (Qwen4, DeepSeek) : laissée sur le SSD et lue à la demande, au lieu d'occuper RAM et VRAM
+        # table « engram » (certains modèles MoE récents) : laissée sur le SSD et lue à la demande, au lieu d'occuper RAM et VRAM
         a += ["--load-mode", "mmap", "--lazy-mode", "on", "--override-tensor", f"{plan['lazy']}=CPU"]
     else:
         # mode de lecture du fichier choisi par mesure sur cette machine et ce disque (voir loadmode.py) ; sans mesure :

@@ -129,7 +129,7 @@ Un kit est une archive zip avec un `manifest.json` versionné (`format`, `format
 - **Atelier** : Seydam travaille dans un dossier que tu choisis : il lit, crée et modifie des fichiers et lance des commandes, uniquement dans ce dossier. Chaque écriture ou commande attend ton accord (réglable), est sauvegardée et peut être annulée.
   - **Deux façons de travailler**, au choix dans l'en-tête de l'Atelier et modifiables à tout moment (mémorisées pour chaque dossier) :
     - **Guidé** : suggestions de départ, méthode pas à pas, cartes d'accord.
-    - **Libre**, façon Claude Code : une simple discussion sur le dossier. Seydam explore, tient une **liste de tâches** affichée et mise à jour en direct, lit, modifie, lance les commandes et les tests, et itère jusqu'au résultat ; il ne pose de question que si c'est nécessaire et termine par un résumé. Les actions s'affichent de façon compacte (outils repliables, diffs, sorties de commandes).
+    - **Libre**, en autonomie : une simple discussion sur le dossier. Seydam explore, tient une **liste de tâches** affichée et mise à jour en direct, lit, modifie, lance les commandes et les tests, et itère jusqu'au résultat ; il ne pose de question que si c'est nécessaire et termine par un résumé. Les actions s'affichent de façon compacte (outils repliables, diffs, sorties de commandes).
   - Les niveaux d'accord restent les mêmes dans les deux modes : demander avant chaque modification, modifications libres, tout autoriser.
   - Dans le champ de saisie : `/plan <demande>` (liste de tâches sans rien modifier, puis feu vert), `/tests` (lance les tests détectés et corrige), `/diff` (toutes les modifications de la conversation), `/annuler` (défait la dernière modification), `/effacer` (conversation vide, même dossier), `/aide` ; `@fichier` joint le contenu d'un fichier du dossier (complétion automatique) ; `!commande` lance toi-même une commande dans le dossier, sans passer par le modèle.
 - **Terminal intégré** (Atelier et Studio, bouton « Terminal » ou Ctrl+`) : les terminaux du système, en onglets, ouverts dans le dossier de travail : PowerShell, invite de commandes, Git Bash, chaque distribution WSL (sous Linux/macOS : les shells de /etc/shells). Accessible uniquement depuis l'interface de Seydam (connexion locale, même origine).
@@ -149,7 +149,7 @@ Un kit est une archive zip avec un `manifest.json` versionné (`format`, `format
 
 ## Seydam Code dans le terminal
 
-`seydam code [dossier]` ouvre l'assistant de code en plein écran dans le terminal (Windows Terminal, PowerShell, terminaux Linux et macOS), façon Claude Code ou OpenCode. C'est l'Atelier en mode **Libre**, sur n'importe quel projet et dans tous les langages : mêmes outils, mêmes accords, mêmes sauvegardes, et les conversations apparaissent aussi dans l'Atelier de l'application.
+`seydam code [dossier]` ouvre l'assistant de code en plein écran dans le terminal (Windows Terminal, PowerShell, terminaux Linux et macOS). C'est l'Atelier en mode **Libre**, sur n'importe quel projet et dans tous les langages : mêmes outils, mêmes accords, mêmes sauvegardes, et les conversations apparaissent aussi dans l'Atelier de l'application.
 
 ```powershell
 seydam code                      # dossier courant

@@ -105,6 +105,18 @@ MESSAGES: dict[str, str] = {
     "hub.quant_missing": "{quant} indisponible dans {repo}. Disponibles : {list}",
     "hub.unreachable": "Hugging Face injoignable : {error}",
     "model.roles_required": "au moins un rôle : general, code, reasoning ou vision",
+    # ── fournisseurs de modèles distants (providers.py) ──
+    "provider.bad_url": "Adresse invalide : http(s)://hôte[:port][/v1] attendu.",
+    "provider.credentials_in_url": "Ne mets pas d'identifiants dans l'adresse : utilise le champ « clé d'API ».",
+    "provider.https_required": "Une API externe doit être jointe en HTTPS.",
+    "provider.external_disabled": "Les API externes sont désactivées. Un administrateur peut les autoriser (Réglages → Fournisseurs de modèles).",
+    "provider.bad_kind": "Sorte de fournisseur inconnue.",
+    "provider.not_found": "Fournisseur introuvable.",
+    "provider.key_refused": "Clé d'API refusée par {name} (HTTP {status}).",
+    "provider.http_error": "Le serveur de modèles {name} a répondu HTTP {status} : {error}",
+    "provider.unreachable": "Serveur de modèles injoignable : {name} ({error})",
+    "provider.no_models": "Aucun modèle annoncé par {name} (/v1/models).",
+    "server.network_needs_admin": "Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte, ou seydam compte --admin <nom>).",
     "job.installed": "{name} installé",  # en dernier : gabarit très large
 }
 

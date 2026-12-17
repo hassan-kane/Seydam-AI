@@ -267,11 +267,13 @@ def skill_learned(sid: str):
     return {"items": learn.for_skill(sid)}
 
 
-async def _judge(port: int, prompt: str) -> str:
+async def _judge(port, prompt: str) -> str:
+    from .providers import request
     body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 8, "temperature": 0,
             "chat_template_kwargs": {"enable_thinking": False}}
+    url, headers, body = request(port, body)  # moteur local ou modèle distant actif
     async with httpx.AsyncClient(timeout=120) as c:
-        r = await c.post(f"http://127.0.0.1:{port}/v1/chat/completions", json=body)
+        r = await c.post(url, json=body, headers=headers)
         from .agent import strip_think
         return strip_think(r.json()["choices"][0]["message"]["content"])
 
@@ -317,7 +319,7 @@ async def skill_evaluate(sid: str):
             srv.ACTIVE["n"] += 1
             busy = auth_web.busy_enter()
             try:
-                res = await skills.evaluate(s, ask, lambda p: _judge(srv.RT.ctx()["port"], p), progress)
+                res = await skills.evaluate(s, ask, lambda p: _judge(srv.RT.ctx(), p), progress)
                 await asyncio.to_thread(skills.record_eval, sid, res)
                 await q.put({"type": "done", "result": res})
             except Exception as e:  # noqa: BLE001

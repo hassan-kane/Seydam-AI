@@ -53,6 +53,8 @@ DEFAULT = {
     "voice": {"installed": False, "model": None, "server": None, "autoRead": False},
     "code": {"python": True},
     "engineMode": "auto",  # auto : moteur natif, WSL en secours (Windows) ; native : jamais WSL ; wsl : WSL imposé
+    # fournisseurs de modèles distants (voir providers.py) ; les API externes restent refusées tant qu'un administrateur ne les autorise pas
+    "providers": {"allowExternal": False, "servers": []},
 }
 
 
@@ -61,8 +63,8 @@ def load() -> dict:
         data = json.loads(P.state.read_text(encoding="utf-8"))
         out = copy.deepcopy(DEFAULT)
         out.update(data)
-        for k in ("kits", "docs", "voice", "code", "server"):
-            out[k] = {**DEFAULT[k], **(data.get(k) or {})}
+        for k in ("kits", "docs", "voice", "code", "server", "providers"):
+            out[k] = {**copy.deepcopy(DEFAULT[k]), **(data.get(k) or {})}  # copie : les listes par défaut ne sont jamais partagées
         return out
     except (OSError, ValueError):
         return copy.deepcopy(DEFAULT)

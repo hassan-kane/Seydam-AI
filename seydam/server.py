@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, profile, router, scheduler, store, studio, workspace
+from . import agent, auth, auth_web, config, errors, profile, providers, router, scheduler, store, studio, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -31,10 +31,15 @@ DATA_EXT = {".csv", ".tsv", ".xlsx", ".xlsm", ".xls", ".ods"}
 
 # ── Moteur ────────────────────────────────────────────────────────────────────
 class Runtime:
+    """Modèle actif : chargé dans le moteur local (llama.cpp, 127.0.0.1) ou servi par un fournisseur distant (providers.py).
+    Passer sur un modèle distant ne décharge pas le modèle local : y revenir est alors immédiat."""
+
     def __init__(self):
         self.proc = None
         self.lock = threading.Lock()
         self.info = {"status": "stopped", "model": None, "plan": None, "error": None, "loadMs": 0}
+        self.local: dict | None = None   # ce que contient le moteur local : {"model", "plan", "loadMs", "unifiedMemory", "notice"}
+        self.last_error: str | None = None  # échec du dernier changement de modèle (le modèle actif reste alors utilisable)
 
     def plan_for(self, state: dict, entry: dict) -> dict:
         p = state["plans"].get(entry["id"])
@@ -47,16 +52,55 @@ class Runtime:
         p["mmprojPath"] = entry.get("mmproj")  # chemin à jour même si le plan est ancien
         return p
 
+    def _remember_active(self, mid: str) -> None:
+        state = config.load()
+        state["active"] = mid
+        config.save(state)
+
+    def _launch_remote(self, state: dict, mid: str) -> bool:
+        """Modèle distant : vérifie que le serveur répond (GET /v1/models), sans rien charger sur cette machine."""
+        srv, m = providers.lookup(state, mid)
+        if not srv:
+            err = "Fournisseur introuvable."
+        else:
+            ok, err = providers.reachable(state, srv["id"])
+            if ok:
+                e = providers.entry(srv, m)
+                self.info.update(status="ready", model=e, plan={"ctx": e["ctx"], "remote": True}, error=None, notice=None,
+                                 unifiedMemory=False, loadMs=0)
+                self.last_error = None
+                self._remember_active(mid)
+                info(green(f"Modèle distant prêt : {e['name']}"))
+                return True
+        self.last_error = err
+        if self.info["status"] != "ready":  # rien d'utilisable : l'erreur s'affiche ; sinon le modèle actif reste en service
+            self.info.update(status="error", error=err)
+        warn(err)
+        return False
+
     def launch(self, mid: str | None) -> bool:
         with self.lock:
-            if mid and self.info["status"] == "ready" and (self.info["model"] or {}).get("id") == mid and self.proc and self.proc.poll() is None:
+            if mid and self.info["status"] == "ready" and (self.info["model"] or {}).get("id") == mid and (
+                    providers.is_remote(mid) or (self.proc and self.proc.poll() is None)):
                 return True  # déjà chargé (préchargement ou demande simultanée) : rien à refaire
             state = config.load()
+            self.last_error = None
+            if providers.is_remote(mid):
+                return self._launch_remote(state, mid)
             entry = next((m for m in state["models"] if m["id"] == mid), None) or (state["models"][0] if state["models"] else None)
+            if not entry and not mid and providers.entries(state):  # aucun modèle local : premier modèle distant disponible
+                return self._launch_remote(state, providers.entries(state)[0]["id"])
             if not entry:
                 self.info.update(status="error", error="Aucun modèle installé.")
                 return False
-            stop(self.proc); self.proc = None
+            loc = self.local or {}
+            if (loc.get("model") or {}).get("id") == entry["id"] and self.proc and self.proc.poll() is None:
+                # retour sur le modèle local resté chargé pendant l'usage d'un modèle distant : immédiat
+                self.info.update(status="ready", model=loc["model"], plan=loc["plan"], error=None, notice=loc.get("notice"),
+                                 unifiedMemory=loc.get("unifiedMemory", False), loadMs=loc.get("loadMs", 0))
+                self._remember_active(entry["id"])
+                return True
+            stop(self.proc); self.proc = None; self.local = None
             try:
                 plan = self.plan_for(state, entry)
             except RuntimeError as e:
@@ -112,6 +156,7 @@ class Runtime:
             self.info.update(status="ready", loadMs=r["ms"], unifiedMemory=unified,
                              notice="Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
                                     "Un modèle plus petit ou une quantification plus légère serait plus rapide." if unified else None)
+            self.local = {k: self.info.get(k) for k in ("model", "plan", "loadMs", "unifiedMemory", "notice")}
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
             state["active"] = entry["id"]
             saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan.items() if k != "mmprojPath"})
@@ -126,12 +171,17 @@ class Runtime:
             return True
 
     def shutdown(self):
-        stop(self.proc); self.proc = None
+        stop(self.proc); self.proc = None; self.local = None
         self.info["status"] = "stopped"
 
     def ctx(self) -> dict:
+        """Contexte d'exécution transmis à l'agent : où joindre le modèle actif (voir providers.request). Aucun secret ici."""
         st = config.load()
         e = self.info["model"] or {}
+        if e.get("remote"):
+            return {"port": st["server"]["enginePort"], "ctx": e.get("ctx") or providers.DEFAULT_CTX, "vision": bool(e.get("vision")),
+                    "model": providers.hint(e["upstream"]), "id": e["id"], "remote": e["provider"], "upstream": e["upstream"],
+                    "providerName": e.get("providerName")}
         return {"port": st["server"]["enginePort"], "ctx": (self.info["plan"] or {}).get("ctx", 8192), "vision": bool(e.get("mmproj")), "model": e.get("id")}
 
 
@@ -293,7 +343,8 @@ def status():
     p, m = i["plan"] or {}, i["model"] or {}
     return {
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
-        "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj"))},
+        "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj") or m.get("vision")),
+                        "remote": bool(m.get("remote")), "provider": m.get("providerName")},
         "plan": p and {**{k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates",
                                                 "loadMode", "loadS")},
                        "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
@@ -302,7 +353,7 @@ def status():
         "hardware": hw and {"cpu": hw["cpu"]["name"], "cores": hw["cpu"]["physicalCores"], "ram": hw["ram"]["total"], "ramBW": hw["ram"].get("bandwidthGBs"),
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],
                             "os": hw["os"]["name"]},
-        "models": [_model_card(st, x) for x in st["models"]], "autoModel": st.get("autoModel", True),
+        "models": [_model_card(st, x) for x in st["models"]] + [providers.card(st, x) for x in providers.entries(st)], "autoModel": st.get("autoModel", True),
         "choice": __import__("seydam.autopick", fromlist=["x"]).public(st),
         "kits": st["kits"], "kitPreset": st["kitPreset"], "capabilities": st["kits"], "capabilityPreset": st["kitPreset"], "goal": st["goal"],
         "knowledgePackages": len(__import__("seydam.knowledge", fromlist=["x"]).enabled_packages()),
@@ -318,10 +369,10 @@ def status():
 @app.post("/api/model")
 async def switch_model(req: Request):
     mid = (await req.json()).get("id")
-    if not any(m["id"] == mid for m in config.load()["models"]):
+    if not any(m["id"] == mid for m in providers.all_models(config.load())):
         raise HTTPException(404, "modèle non installé")
     ok = await asyncio.to_thread(RT.launch, mid)
-    return {"ok": ok, "error": RT.info["error"]}
+    return {"ok": ok, "error": RT.last_error or RT.info["error"]}
 
 
 @app.post("/api/choice")
@@ -342,8 +393,9 @@ async def set_choice(req: Request):
 def _route_kw(st: dict) -> dict:
     """Mesures et choix par rôle transmis au routeur."""
     from . import autopick
-    return {"speeds": {k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()},
-            "load_s": {k: p.get("loadS") for k, p in st["plans"].items()}, "preferred": autopick.preferred(st),
+    rsp, rld = providers.route_extra(st)  # modèles distants : vitesse mesurée côté client, aucun chargement
+    return {"speeds": {**{k: (p.get("measured") or {}).get("tg") or (p.get("estimates") or {}).get("tps", 0) for k, p in st["plans"].items()}, **rsp},
+            "load_s": {**{k: p.get("loadS") for k, p in st["plans"].items()}, **rld}, "preferred": autopick.preferred(st),
             "voice": voice_web.session_open()}  # conversation vocale ouverte : aucun rechargement de modèle
 
 
@@ -354,7 +406,7 @@ def _prewarm_role(meta: dict | None) -> None:
         if not meta or not st.get("autoModel", True) or RT.info["status"] == "loading":
             return
         role = "code" if meta.get("mode") == "libre" else next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
-        to, _ = router.choose("", False, st["models"], (RT.info["model"] or {}).get("id"), want=role, **_route_kw(st))
+        to, _ = router.choose("", False, providers.all_models(st), (RT.info["model"] or {}).get("id"), want=role, **_route_kw(st))
         if to:
             threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     except Exception:  # noqa: BLE001 - le préchargement ne doit jamais gêner l'ouverture du projet
@@ -368,7 +420,7 @@ async def prewarm(req: Request):
     st = config.load()
     if RT.info["status"] == "loading" or not st.get("autoModel", True):
         return {"switch": None}
-    to, why = router.choose(b.get("text") or "", bool(b.get("image")), st["models"], (RT.info["model"] or {}).get("id"), want=b.get("role"), **_route_kw(st))
+    to, why = router.choose(b.get("text") or "", bool(b.get("image")), providers.all_models(st), (RT.info["model"] or {}).get("id"), want=b.get("role"), **_route_kw(st))
     if to:
         threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     return {"switch": to, "why": why}
@@ -421,6 +473,93 @@ async def tune(req: Request):
         tune_installed(s, e)
         RT.launch(mid)
     return job("tune", "Optimisation mesurée (rechargements successifs)", work)
+
+
+# ── Fournisseurs de modèles (serveurs compatibles OpenAI, API externes) : administrateurs seulement ───────────
+def _prov(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except providers.ProviderError as e:
+        raise HTTPException(400, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+def _prov_save(st: dict) -> dict:
+    from . import autopick
+    autopick.apply(st)  # les modèles distants entrent (ou sortent) du choix automatique
+    config.save(st)
+    return providers.public(st)
+
+
+@app.get("/api/providers")
+def providers_list():
+    return providers.public(config.load())
+
+
+@app.post("/api/providers")
+async def providers_add(req: Request):
+    """{name, url, kind: server|external, apiKey?} : enregistre, teste (liste des modèles), puis mesure en arrière-plan."""
+    b = await req.json()
+    st = config.load()
+    srv = _prov(providers.add, st, b.get("name") or "", b.get("url") or "", b.get("kind") or "server", b.get("apiKey"))
+    config.save(st)
+    auth.audit("fournisseur_ajoute", auth_web.current()["id"], None, provider=srv["id"], kind=srv["kind"], url=srv["url"])
+    r = await asyncio.to_thread(_prov, providers.test, srv["id"])
+    if r["ok"]:
+        threading.Thread(target=providers.measure_some, args=(srv["id"],), daemon=True).start()
+    return {"id": srv["id"], "test": r, **providers.public(config.load())}
+
+
+@app.put("/api/providers/policy")
+async def providers_policy(req: Request):
+    b = await req.json()
+    st = config.load()
+    providers.set_policy(st, bool(b.get("allowExternal")))
+    auth.audit("fournisseurs_politique", auth_web.current()["id"], None, allowExternal=bool(b.get("allowExternal")))
+    return _prov_save(st)
+
+
+@app.put("/api/providers/{pid}")
+async def providers_update(pid: str, req: Request):
+    """{name?, url?, enabled?, timeout?, apiKey?} ; apiKey « •••• » garde la clé, chaîne vide la retire."""
+    b = await req.json()
+    st = config.load()
+    _prov(providers.update, st, pid, **{k: b[k] for k in ("name", "url", "enabled", "timeout", "apiKey") if k in b})
+    return _prov_save(st)
+
+
+@app.put("/api/providers/{pid}/models")
+async def providers_model(pid: str, req: Request):
+    """{model, enabled?, roles?, ctx?}"""
+    b = await req.json()
+    st = config.load()
+    _prov(providers.set_model, st, pid, str(b.get("model") or ""), **{k: b[k] for k in ("enabled", "roles", "ctx") if k in b})
+    return _prov_save(st)
+
+
+@app.post("/api/providers/{pid}/test")
+async def providers_test(pid: str):
+    r = await asyncio.to_thread(_prov, providers.test, pid)
+    return {"test": r, **providers.public(config.load())}
+
+
+@app.post("/api/providers/{pid}/measure")
+async def providers_measure(pid: str, req: Request):
+    """Courte mesure de vitesse d'un modèle distant (délai avant le premier mot, tok/s), faite d'ici : aucun GPU local."""
+    model = str((await req.json()).get("model") or "")
+    r = await asyncio.to_thread(_prov, providers.measure, pid, model)
+    return {"measure": r, **providers.public(config.load())}
+
+
+@app.delete("/api/providers/{pid}")
+def providers_remove(pid: str):
+    st = config.load()
+    if not providers.server(st, pid):
+        raise HTTPException(404, "Fournisseur introuvable.")
+    providers.remove(st, pid)
+    auth.audit("fournisseur_retire", auth_web.current()["id"], None, provider=pid)
+    return _prov_save(st)
 
 
 # ── Mode agent (dossier de travail) ──────────────────────────────────────────
@@ -800,7 +939,59 @@ def get_upload(aid: str, name: str):
 
 
 def _sse(ev: dict) -> bytes:
+    if ev.get("type") == "error" and "code" not in ev:  # erreur connue : code stable, traduit par l'interface
+        code, vs = errors.classify(ev.get("error"))
+        if code:
+            ev = {**ev, "code": code, **({"vars": vs} if vs else {})}
     return f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode()
+
+
+FALLBACK_TRIES = 3  # modèles essayés au plus quand un serveur distant tombe (un chargement local peut prendre du temps)
+
+
+def _fallback_sync(failed: str) -> tuple[str | None, str]:
+    """Serveur distant injoignable : bascule sur un autre modèle disponible (voir providers.fallback_order)."""
+    st = config.load()
+    loaded = ((RT.local or {}).get("model") or {}).get("id")
+    names = {m["id"]: m["name"] for m in providers.all_models(st)}
+    for mid in providers.fallback_order(st, failed, loaded)[:FALLBACK_TRIES]:
+        if RT.launch(mid):
+            return mid, names.get(mid, mid)
+    return None, ""
+
+
+async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
+    """agent.run, avec repli : si le serveur distant du modèle actif ne répond pas avant le premier mot (ou vient d'échouer),
+    on passe sur un autre modèle disponible et on relance une fois. `rt` est mis à jour sur place."""
+    for attempt in (0, 1):
+        retry, produced, err_ev = False, False, None
+        down = rt.get("remote") and attempt == 0 and providers.is_down(rt["remote"])
+        if down:  # échec il y a quelques secondes : inutile d'attendre un nouveau délai de connexion
+            retry, err_ev = True, {"type": "error", "error": down, "unreachable": True}
+        else:
+            gen = agent.run(c, st, rt, settings)
+            try:
+                async for ev in gen:
+                    t = ev["type"]
+                    if t == "error" and ev.get("unreachable") and rt.get("remote") and attempt == 0 and not produced:
+                        retry, err_ev = True, ev
+                        break
+                    if t in ("delta", "reasoning", "tool_start", "tool_end"):
+                        produced = True
+                    yield ev
+            finally:
+                await gen.aclose()
+        if not retry:
+            return
+        yield {"type": "tool_start", "name": "switch_model", "args": {"id": rt.get("id")}}
+        to, name = await asyncio.to_thread(_fallback_sync, rt.get("id") or "")
+        if not to:
+            yield {"type": "tool_end", "name": "switch_model", "summary": "aucun autre modèle disponible"}
+            yield {k: v for k, v in err_ev.items() if k != "unreachable"}
+            return
+        yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} (repli : serveur distant injoignable)"}
+        yield {"type": "model", "id": to}
+        rt.clear(); rt.update(RT.ctx())
 
 
 @app.post("/api/chat")
@@ -849,7 +1040,7 @@ async def chat(req: Request):
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
-        switch_to, why = router.choose(last.get("content", ""), has_img, st["models"], (RT.info["model"] or {}).get("id"), want=studio_role,
+        switch_to, why = router.choose(last.get("content", ""), has_img, providers.all_models(st), (RT.info["model"] or {}).get("id"), want=studio_role,
                                        **{**_route_kw(st), "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
         switch_to, why = None, ""
@@ -876,7 +1067,7 @@ async def chat(req: Request):
 
     async def _gen():
         if switch_to:
-            name = next((m["name"] for m in st["models"] if m["id"] == switch_to), switch_to)
+            name = next((m["name"] for m in providers.all_models(st) if m["id"] == switch_to), switch_to)
             yield _sse({"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}})
             ok = await asyncio.to_thread(RT.launch, switch_to)
             yield _sse({"type": "tool_end", "name": "switch_model", "summary": f"{name} ({why})" if ok else f"échec, modèle actuel conservé"})
@@ -888,7 +1079,7 @@ async def chat(req: Request):
         msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
         yield _sse({"type": "conversation", "id": c["id"], "title": c["title"]})
         try:
-            async for ev in agent.run(c, st, rt, settings):
+            async for ev in _agent_events(c, st, rt, settings):
                 t = ev["type"]
                 if t == "skill":
                     msg["skill"] = ev["skill"]
@@ -919,8 +1110,8 @@ async def chat(req: Request):
                     msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
                     msg["kits"], msg["sources"] = ev["kits"], ev["sources"] or msg["sources"]
                 yield _sse(ev)
-        except (httpx.HTTPError, OSError) as e:
-            yield _sse({"type": "error", "error": f"Moteur injoignable : {e}"})
+        except (httpx.HTTPError, OSError, providers.ProviderError) as e:
+            yield _sse({"type": "error", "error": f"Moteur injoignable : {providers.redact(e)}"})
         finally:  # même si l'utilisateur interrompt, on garde la réponse partielle
             if msg["content"] or msg["tools"]:
                 c["messages"].append(msg)
@@ -931,7 +1122,7 @@ async def chat(req: Request):
                 cp = await asyncio.to_thread(studio.checkpoint, sroot, "Tâche terminée : " + " ; ".join(f"{t['id']} · {t['title']}" for t in done))
                 yield _sse({"type": "studio_tasks", "done": [t["id"] for t in done], "checkpoint": cp})
         if first and msg["content"]:
-            title = await agent.make_title(rt["port"], c["messages"][0]["content"], msg["content"])
+            title = await agent.make_title(rt, c["messages"][0]["content"], msg["content"])
             if title:
                 c["title"] = title; store.save(c)
                 yield _sse({"type": "title", "id": c["id"], "title": title})
@@ -1084,15 +1275,15 @@ async def _run_scheduled(task: dict) -> dict:
         return {"status": scheduler.STATUS_FAIL, "error": "le modèle n'est pas prêt : " + (RT.info["error"] or RT.info["status"])}
     cur = (RT.info["model"] or {}).get("id")
     want = cur
-    if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in st["models"]):
+    if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in providers.all_models(st)):
         want = task["model"]
     elif st.get("autoModel", True):
-        want = router.choose(task["prompt"], False, st["models"], cur, **_route_kw(st))[0] or cur
+        want = router.choose(task["prompt"], False, providers.all_models(st), cur, **_route_kw(st))[0] or cur
     note = None
     if want != cur and voice_web.session_open():  # conversation vocale en cours : aucun rechargement
         want, note = cur, "modèle actuel conservé (conversation vocale en cours)"
     if want != cur:
-        heavy = ((st["plans"].get(want) or {}).get("loadS") or 99) > router.quick_load_s(_route_kw(st)["load_s"])
+        heavy = not providers.is_remote(want) and ((st["plans"].get(want) or {}).get("loadS") or 99) > router.quick_load_s(_route_kw(st)["load_s"])
         if heavy and time.time() - ACTIVE["last"] < 600:  # l'utilisateur est actif : pas de long changement de modèle
             want, note = cur, "modèle actuel conservé (utilisateur actif)"
         elif not await asyncio.to_thread(RT.launch, want):
@@ -1108,12 +1299,12 @@ async def _run_scheduled(task: dict) -> dict:
     msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
     err = None
     try:
-        async for ev in agent.run(c, st2, RT.ctx(), settings):
+        async for ev in _agent_events(c, st2, RT.ctx(), settings):
             if ev["type"] == "error":
                 err = ev["error"]
             _sched_apply(msg, ev)
-    except (httpx.HTTPError, OSError) as e:
-        err = f"moteur injoignable : {e}"
+    except (httpx.HTTPError, OSError, providers.ProviderError) as e:
+        err = f"moteur injoignable : {providers.redact(e)}"
     finally:
         if msg["content"] or msg["tools"] or err:
             if err:
@@ -1209,13 +1400,37 @@ app.router.on_startup.append(_sched_start)
 app.router.on_shutdown.append(_sched_stop)
 
 
-# ── API compatible OpenAI (relais vers llama-server) ──────────────────────────
+# ── API compatible OpenAI (relais vers llama-server ou vers le fournisseur du modèle demandé) ─────────────
 @app.api_route("/v1/{path:path}", methods=["GET", "POST"])
 async def openai_proxy(path: str, req: Request):
-    port = config.load()["server"]["enginePort"]
-    client = httpx.AsyncClient(timeout=None)
-    up = client.build_request(req.method, f"http://127.0.0.1:{port}/v1/{path}", content=await req.body(),
-                              headers={"Content-Type": req.headers.get("content-type", "application/json")})
+    st = config.load()
+    port = st["server"]["enginePort"]
+    raw = await req.body()
+    if req.method == "GET" and path.strip("/") == "models":  # modèle local chargé + modèles distants utilisables
+        data = []
+        try:
+            async with httpx.AsyncClient(timeout=3) as c:
+                data = (await c.get(f"http://127.0.0.1:{port}/v1/models")).json().get("data") or []
+        except (httpx.HTTPError, ValueError, AttributeError):
+            pass
+        data += [{"id": e["id"], "object": "model", "owned_by": e["providerName"], "created": 0} for e in providers.entries(st)]
+        return {"object": "list", "data": data}
+    url, headers, content = f"http://127.0.0.1:{port}/v1/{path}", {}, raw
+    if req.method == "POST":
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            body = None
+        mid = body.get("model") if isinstance(body, dict) else None
+        if providers.is_remote(mid):  # « model »: "@serveur/modèle" → relayé au serveur distant, avec sa clé
+            srv, m = providers.lookup(st, mid)
+            if not srv:
+                return JSONResponse({"error": {"message": "modèle inconnu ou fournisseur désactivé", "type": "invalid_request_error"}}, 404)
+            url, headers, body = providers.request({"remote": srv["id"], "upstream": m["id"]}, body, path, state=st)
+            content = json.dumps(body).encode()
+    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10))
+    up = client.build_request(req.method, url, content=content,
+                              headers={"Content-Type": req.headers.get("content-type", "application/json"), **headers})
     try:
         r = await client.send(up, stream=True)
     except httpx.HTTPError:
@@ -1231,21 +1446,50 @@ async def openai_proxy(path: str, req: Request):
     return StreamingResponse(body(), status_code=r.status_code, media_type=r.headers.get("content-type"))
 
 
-def serve(port: int | None = None, open_browser: bool = True, host: str | None = None) -> None:
-    st = config.load()
-    if not st.get("engine") or not st["models"]:
-        raise RuntimeError("Rien d'installé. Lance d'abord : seydam setup")
-    port = port or st["server"]["port"]
+def _startup_launch(mid: str | None) -> None:
+    """Modèle du démarrage ; si c'est un modèle distant injoignable, repli sur un autre modèle disponible."""
+    if not RT.launch(mid) and providers.is_remote(mid):
+        to, name = _fallback_sync(mid)
+        if to:
+            warn(f"Repli au démarrage : {name}")
+
+
+def listen_plan(st: dict, host: str | None = None, proxy: bool | None = None) -> dict:
+    """Où et comment écouter. Par défaut : 127.0.0.1 seulement (cet ordinateur). Exposé au réseau (autre adresse, ou derrière
+    un proxy inverse qui termine le HTTPS) : comptes obligatoires, et refus de démarrer sans compte administrateur."""
     host = host or st["server"].get("host") or "127.0.0.1"
-    auth.LISTEN["host"] = host
-    ssl = {}
-    if not auth.is_loopback(host):  # ouvert au réseau : comptes obligatoires et HTTPS uniquement
-        if auth.needs_setup():
-            raise RuntimeError("Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte).")
+    proxy = bool(st["server"].get("proxy")) if proxy is None else bool(proxy)
+    exposed = proxy or not auth.is_loopback(host)
+    if exposed and auth.needs_setup():
+        raise RuntimeError("Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte, ou seydam compte --admin <nom>).")
+    return {"host": host, "proxy": proxy, "exposed": exposed, "tls": exposed and not proxy}
+
+
+def serve(port: int | None = None, open_browser: bool = True, host: str | None = None, proxy: bool | None = None) -> None:
+    st = config.load()
+    plan = listen_plan(st, host, proxy)  # avant tout : jamais exposé au réseau sans compte administrateur
+    if not (st.get("engine") and st["models"]) and not providers.entries(st):
+        raise RuntimeError("Rien d'installé. Lance d'abord : seydam setup (ou ajoute un serveur de modèles : seydam fournisseurs --help)")
+    port = port or st["server"]["port"]
+    host = plan["host"]
+    auth.LISTEN.update(host=host, proxy=plan["proxy"])
+    ssl, extra = {}, {}
+    if plan["tls"]:  # ouvert au réseau : comptes obligatoires et HTTPS uniquement
         cert, key = auth_web.ensure_cert()
         ssl = {"ssl_certfile": cert, "ssl_keyfile": key}
         print(f"\n  {bold('Seydam AI')} (réseau, HTTPS) → " + ", ".join(cyan(f"https://{a}:{port}") for a in ["localhost", *auth_web.local_addresses()]))
-        print("  Certificat auto-signé : le navigateur demandera de l'accepter une fois. Connexion obligatoire.\n")
+        if auth_web.cert_is_self_signed():
+            warn("Certificat auto-signé : chaque navigateur demandera de l'accepter. En entreprise, dépose un vrai certificat "
+                 f"({P.home / 'tls' / 'cert.pem'} et key.pem) ou place Seydam derrière un proxy inverse HTTPS (seydam serve --proxy). "
+                 "Voir docs/fournisseurs-et-serveur.md.")
+        print("  Connexion obligatoire.\n")
+    elif plan["proxy"]:
+        # proxy inverse (nginx, Caddy, Traefik…) qui termine le HTTPS : adresse du client et schéma lus dans X-Forwarded-*
+        extra = {"proxy_headers": True, "forwarded_allow_ips": st["server"].get("trustedProxies") or "127.0.0.1"}
+        print(f"\n  {bold('Seydam AI')} (derrière un proxy inverse) → {cyan(f'http://{host}:{port}')}   connexion obligatoire")
+        if not auth.is_loopback(host):
+            warn("Le trafic entre le proxy et Seydam n'est pas chiffré : réserve ce lien à un réseau privé, ou garde --host 127.0.0.1.")
+        print("  Le proxy doit servir Seydam en HTTPS et transmettre X-Forwarded-For et X-Forwarded-Proto.\n")
     else:
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     from . import autopick
@@ -1254,7 +1498,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         config.save(st)
     except Exception:  # noqa: BLE001
         pass
-    threading.Thread(target=RT.launch, args=(autopick.startup_model(st),), daemon=True).start()
+    threading.Thread(target=_startup_launch, args=(autopick.startup_model(st),), daemon=True).start()
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     if st["docs"]["folders"] or P.library.exists():
         from . import knowledge
@@ -1263,7 +1507,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         import webbrowser
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}" if not ssl else f"https://localhost:{port}")).start()
     try:
-        uvicorn.run(app, host=host, port=port, log_level="warning", **ssl)
+        uvicorn.run(app, host=host, port=port, log_level="warning", **ssl, **extra)
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
         from . import terminal; terminal.close_all()

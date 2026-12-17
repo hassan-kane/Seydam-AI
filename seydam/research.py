@@ -37,18 +37,21 @@ REPORT_RULES = (
 )
 
 
-async def _ask_json(port: int, prompt: str, key: str, limit: int) -> list[str]:
+async def _ask_json(port, prompt: str, key: str, limit: int) -> list[str]:
+    """`port` : port du moteur local, ou contexte d'exécution du modèle actif (local ou distant, voir providers.request)."""
+    from .providers import ProviderError, request
     body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 400, "temperature": 0.2,
             "chat_template_kwargs": {"enable_thinking": False}}
     try:
+        url, headers, body = request(port, body)
         async with httpx.AsyncClient(timeout=120) as c:
-            r = await c.post(f"http://127.0.0.1:{port}/v1/chat/completions", json=body)
+            r = await c.post(url, json=body, headers=headers)
         txt = r.json()["choices"][0]["message"]["content"] or ""
         txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S)
         m = re.search(r"\{.*\}", txt, re.S)
         items = json.loads(m.group(0)).get(key, []) if m else []
         return [str(q).strip() for q in items if str(q).strip()][:limit]
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError):
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError, ProviderError):
         return []
 
 

@@ -1855,14 +1855,17 @@ def merge(doc: dict, result: dict, selection: list[str] | None = None, replace_f
     return out, list(dict.fromkeys(changed))[:500]
 
 
-def _chat(port: int, messages: list[dict], max_tokens: int, json_mode: bool = True, timeout: float = 900) -> str:
+def _chat(port, messages: list[dict], max_tokens: int, json_mode: bool = True, timeout: float = 900) -> str:
+    """`port` : port du moteur local, ou contexte d'exécution du modèle actif (local ou distant, voir providers.request)."""
     import httpx
+    from .providers import request
     body = {"messages": messages, "max_tokens": max_tokens, "temperature": 0.4, "stream": False,
             "chat_template_kwargs": {"enable_thinking": False}}
     if json_mode:
         body["response_format"] = {"type": "json_object"}
+    url, headers, body = request(port, body)
     with httpx.Client(timeout=timeout) as c:
-        r = c.post(f"http://127.0.0.1:{port}/v1/chat/completions", json=body)
+        r = c.post(url, json=body, headers=headers)
         if r.status_code == 400 and json_mode:  # moteur sans contrainte JSON : on redemande sans
             return _chat(port, messages, max_tokens, False, timeout)
         r.raise_for_status()

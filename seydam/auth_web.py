@@ -35,7 +35,7 @@ PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/
 PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/")  # polices et traductions : page de connexion
 PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
 ADMIN_ONLY = ("/api/models/", "/api/hub/", "/api/engine/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
-              "/api/learn/export", "/api/auth/admin/")
+              "/api/learn/export", "/api/auth/admin/", "/api/providers")
 ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/capabilities"), ("PUT", "/api/settings")}
 HOST_ONLY = ("/api/terminal/", "/api/workspace/", "/api/approve")
 STUDIO_WRITE = {"/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta", "/api/studio/checkpoint",
@@ -142,7 +142,7 @@ def _hostname(host: str) -> str:
 
 def _allowed_host(host: str) -> bool:
     """Contre le « DNS rebinding » : en local, seules les adresses de la boucle locale sont acceptées dans l'en-tête Host."""
-    if not auth.is_loopback(auth.LISTEN["host"]):
+    if auth.exposed():
         return True
     return auth.is_loopback(_hostname(host)) or _hostname(host) == "localhost"
 
@@ -349,7 +349,7 @@ def state(req: Request):
     return {"needsSetup": auth.needs_setup(), "user": auth.public(u) if u else None, "signup": auth.policy()["signup"],
             "secure": req.url.scheme == "https" or auth.is_loopback(req.url.hostname) or req.url.hostname == "localhost",
             "ipHost": bool(re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", req.url.hostname or "")),
-            "localUrl": f"http://localhost:{st['server']['port']}", "lan": not auth.is_loopback(auth.LISTEN["host"])}
+            "localUrl": f"http://localhost:{st['server']['port']}", "lan": auth.exposed()}
 
 
 @router.post("/setup")
@@ -712,6 +712,16 @@ def local_addresses() -> list[str]:
     except OSError:
         pass
     return sorted(a for a in out if not a.startswith("127."))
+
+
+def cert_is_self_signed() -> bool:
+    """Le certificat utilisé est-il celui, auto-signé, que Seydam crée lui-même ?"""
+    try:
+        from cryptography import x509
+        c = x509.load_pem_x509_certificate((P.home / "tls" / "cert.pem").read_bytes())
+        return c.issuer == c.subject
+    except Exception:  # noqa: BLE001 - illisible : on le considère comme auto-signé (avertissement seulement)
+        return True
 
 
 def ensure_cert() -> tuple[str, str]:

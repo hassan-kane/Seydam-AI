@@ -1,6 +1,6 @@
 # Seydam AI
 
-Assistant IA **100 % local** pour les LLM open source (Qwen3, Qwen3-VL, Llama, Mistral, Gemma…).
+Plateforme pour utiliser les LLM de façon **efficiente et maîtrisée** : modèles open source sur ta machine (Qwen3, Qwen3-VL, Llama, Mistral, Gemma…), sur les serveurs de calcul de l'entreprise (vLLM, llama.cpp server, Ollama…), et, si un administrateur l'autorise, sur des API externes compatibles OpenAI. Le local reste possible sans rien d'autre : rien ne quitte alors la machine.
 À l'installation, Seydam AI détecte ton matériel, choisit le moteur, le modèle, la quantification, le contexte et la répartition GPU/RAM, puis **mesure** plusieurs réglages pour garder le plus rapide.
 
 Écrit en Python (FastAPI). Le calcul est fait par [llama.cpp](https://github.com/ggml-org/llama.cpp), téléchargé automatiquement dans la bonne version : CUDA, Vulkan, Metal ou CPU.
@@ -43,6 +43,20 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 | `seydam tune [id]` | Relance l'optimisation par mesures (dont la mesure du disque) |
 | `seydam engine [auto\|native\|wsl]` | Moteur utilisé et pourquoi ; change de mode (Windows : WSL seulement en secours ou sur demande) |
 | `seydam migrate [copy\|move\|keep]` | Modèles rangés dans WSL : copier, déplacer vers le disque Windows, ou garder |
+| `seydam fournisseurs [URL] [--nom N] [--cle-env VAR]` | Serveurs de modèles distants compatibles OpenAI : liste, ajout (testé et mesuré), `--retirer ID`, `--externes oui\|non` |
+| `seydam serve --host 0.0.0.0` / `--proxy` | Mode serveur pour plusieurs employés (HTTPS et comptes obligatoires ; refus sans compte administrateur) |
+| `seydam compte --admin NOM` | Crée le compte administrateur depuis la console (serveur sans navigateur) |
+
+## Fournisseurs de modèles et mode serveur
+
+Dans **Réglages → Fournisseurs de modèles** (administrateurs), on branche n'importe quel serveur qui expose l'API compatible OpenAI : llama.cpp server, vLLM, SGLang, TGI, LM Studio, Ollama (`/v1`)… Adresse de base, clé d'API facultative, modèles découverts via `/v1/models`, test de connexion et courte mesure de vitesse (délai avant le premier mot, tok/s).
+- Les modèles distants (`@serveur/modèle`) rejoignent le menu des modèles, les rôles et le **choix automatique** ; ils ne chargent rien sur la machine. Discussion, Atelier, Studio, Design, Seydam Code et appels d'outils fonctionnent à l'identique.
+- **API externes** (fournisseurs commerciaux compatibles OpenAI) : refusées par défaut, à autoriser explicitement ; HTTPS obligatoire.
+- **Clés** rangées à part (`providers-secrets.json`), jamais renvoyées à l'interface ni écrites dans les journaux.
+- **Panne** : délais courts, nouvelles tentatives limitées, message clair, et **repli** sur un autre modèle disponible (le modèle local resté chargé d'abord).
+- Le relais `/v1` de Seydam transmet `"model": "@serveur/modèle"` au bon serveur : les applications de l'entreprise passent par une seule adresse et un seul jeu de comptes.
+
+**Mode serveur** : `seydam serve --host 0.0.0.0` (HTTPS, certificat auto-signé ou fourni) ou `seydam serve --proxy` derrière un proxy inverse HTTPS ; les employés se connectent par navigateur ou par `seydam code --server https://…`. Par défaut, Seydam n'écoute que sur 127.0.0.1, et le moteur local reste toujours lié à 127.0.0.1. Installation sur un serveur d'entreprise, branchement d'un serveur vLLM ou llama.cpp, sécurité réseau : [docs/fournisseurs-et-serveur.md](docs/fournisseurs-et-serveur.md).
 
 ## Optimisation du matériel
 

@@ -60,7 +60,11 @@ def bench_score(state: dict, mid: str) -> tuple[int, int] | None:
 
 
 def metrics(state: dict, entry: dict) -> dict | None:
-    """Vitesse (mesurée sinon estimée pour CE matériel), chargement, débordement ; None si le modèle ne tient pas."""
+    """Vitesse (mesurée sinon estimée pour CE matériel), chargement, débordement ; None si le modèle ne tient pas.
+    Modèle distant : mesure légère côté client (providers.measure), jamais de plan de l'optimiseur ni de chargement."""
+    if entry.get("remote"):
+        from .providers import metrics as remote_metrics
+        return remote_metrics(state, entry)
     p = (state.get("plans") or {}).get(entry["id"])
     if not p:
         from .models import as_candidate
@@ -109,7 +113,7 @@ def score(state: dict, entry: dict, role: str, m: dict, quick: float) -> float:
 
 
 def _why(state: dict, entry: dict, role: str, m: dict, quick: float, best_quality: bool, alone: bool) -> str:
-    parts = []
+    parts = [f"serveur distant {entry.get('providerName') or ''}".strip()] if m.get("remote") else []
     if role != "general" and role in _declared(entry):
         parts.append(f"spécialiste {ROLE_LABEL[role]}")
     if m.get("loadS"):
@@ -131,7 +135,8 @@ def _why(state: dict, entry: dict, role: str, m: dict, quick: float, best_qualit
 
 def compute(state: dict) -> dict:
     """Choix automatique, sans tenir compte des choix manuels : {"default": {...}, "roles": {rôle: {...}}}."""
-    installed = state.get("models") or []
+    from .providers import all_models
+    installed = all_models(state)  # modèles de cette machine et modèles des serveurs distants
     load_s = {k: p.get("loadS") for k, p in (state.get("plans") or {}).items() if any(m["id"] == k for m in installed)}
     quick = quick_load_s(load_s)
     usable = [(e, m) for e in installed for m in [metrics(state, e)] if m]
@@ -161,7 +166,8 @@ def compute(state: dict) -> dict:
 
 def apply(state: dict) -> dict:
     """Met à jour state["choice"] (et state["active"] si le modèle par défaut est automatique). Choix manuels conservés."""
-    ids = {m["id"] for m in state.get("models") or []}
+    from .providers import all_models
+    ids = {m["id"] for m in all_models(state)}
     new = compute(state)
     old = state.get("choice") or {}
     keep = lambda c: bool(c and c.get("manual") and c.get("id") in ids)  # noqa: E731
@@ -187,7 +193,8 @@ def set_manual(state: dict, slot: str, mid: str | None) -> dict:
         else:
             ch["roles"].pop(slot, None)
         return apply(state)
-    e = next((m for m in state.get("models") or [] if m["id"] == mid), None)
+    from .providers import all_models
+    e = next((m for m in all_models(state) if m["id"] == mid), None)
     if not e:
         raise ValueError("modèle non installé")
     c = {"id": mid, "name": e.get("name", mid), "manual": True, "why": "choisi par toi"}
@@ -201,7 +208,8 @@ def set_manual(state: dict, slot: str, mid: str | None) -> dict:
 def startup_model(state: dict) -> str | None:
     """Modèle à charger au démarrage : le choix manuel s'il existe, sinon le dernier modèle utilisé."""
     d = (state.get("choice") or {}).get("default") or {}
-    if d.get("manual") and any(m["id"] == d.get("id") for m in state.get("models") or []):
+    from .providers import all_models
+    if d.get("manual") and any(m["id"] == d.get("id") for m in all_models(state)):
         return d["id"]
     return state.get("active")
 

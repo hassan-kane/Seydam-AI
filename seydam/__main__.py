@@ -24,7 +24,12 @@ Seydam AI — assistant local, LLM open source optimisés pour ta machine
   seydam tune [id]          refait l'optimisation mesurée (dont la mesure du disque)
   seydam bench [taches]     banc d'essai de fiabilité (--model a,b pour choisir les modèles)
   seydam serve --lan        ouvre l'accès au réseau local (HTTPS et connexion obligatoires)
+  seydam serve --host ADR   adresse d'écoute (0.0.0.0 : tout le réseau ; HTTPS et comptes obligatoires)
+  seydam serve --proxy      derrière un proxy inverse HTTPS de l'entreprise (comptes obligatoires)
   seydam compte [nom]       liste les comptes, ou crée un lien de réinitialisation pour [nom]
+  seydam compte --admin NOM crée le compte administrateur (serveur sans navigateur)
+  seydam fournisseurs [URL] serveurs de modèles distants : liste, ou ajoute un serveur compatible OpenAI
+                            (--nom, --cle-env VARIABLE, --externe ; --retirer ID ; --externes oui|non)
   seydam code [dossier]     assistant de code dans le terminal (-p "consigne" : mode non interactif ; --help)
   seydam engine [mode]      moteur utilisé et pourquoi ; mode auto|native|wsl (Windows : WSL seulement en secours)
   seydam migrate [action]   modèles rangés dans WSL : copy (copier sur Windows), move (déplacer) ou keep (garder)
@@ -242,6 +247,63 @@ def migrate_cmd(state: dict, action: str | None, yes: bool = False) -> None:
         warn(f"{e['id']} : {e['error']}")
 
 
+def providers_cmd(state: dict, a) -> None:
+    """seydam fournisseurs [URL] : liste les serveurs de modèles distants, en ajoute un, en retire un, règle les API externes."""
+    import getpass
+    import os
+    from . import providers
+    if a.externes:
+        if a.externes not in ("oui", "non"):
+            raise RuntimeError("--externes oui ou non.")
+        providers.set_policy(state, a.externes == "oui"); config.save(state)
+        info(f"API externes : {'autorisées' if a.externes == 'oui' else 'refusées'}")
+    if a.retirer:
+        if not providers.server(state, a.retirer):
+            raise RuntimeError("Fournisseur introuvable.")
+        providers.remove(state, a.retirer)
+        from . import autopick
+        autopick.apply(state); config.save(state)
+        info(f"Fournisseur retiré : {a.retirer}")
+    if a.arg:
+        if a.cle_env:
+            key = os.environ.get(a.cle_env) or ""
+            if not key:
+                raise RuntimeError(f"Variable d'environnement vide : {a.cle_env}")
+        elif sys.stdin.isatty() and not a.yes:
+            key = getpass.getpass("  Clé d'API (laisser vide s'il n'y en a pas) : ").strip()
+        else:
+            key = ""
+        try:
+            srv = providers.add(state, a.nom or "", a.arg, "external" if a.externe else "server", key or None)
+        except providers.ProviderError as e:
+            raise RuntimeError(str(e)) from e
+        config.save(state)
+        step(f"Test de {srv['name']} ({srv['url']})")
+        r = providers.test(srv["id"])
+        if not r["ok"]:
+            warn(r["error"] + " — fournisseur enregistré quand même ; corrige-le dans Réglages → Fournisseurs de modèles.")
+        else:
+            info(green(f"{len(r['models'])} modèle(s) : ") + ", ".join(r["models"][:12]))
+            if srv["kind"] != "external":
+                step("Mesure de vitesse (requête courte)")
+                providers.measure_some(srv["id"])
+        state.clear(); state.update(config.load())
+    p = providers.conf(state)
+    if not (a.arg or a.retirer or a.externes):
+        info(f"{bold('API externes')} {'autorisées' if p['allowExternal'] else 'refusées (seydam fournisseurs --externes oui pour les autoriser)'}")
+        if not p["servers"]:
+            info("Aucun serveur distant. Exemple : seydam fournisseurs http://serveur-gpu:8000/v1 --nom GPU --cle-env CLE_GPU")
+    for s in p["servers"]:
+        stt = s.get("status") or {}
+        tag = green("ok") if stt.get("state") == "ok" else red("erreur") if stt.get("state") == "error" else dim("non testé")
+        info(f"{bold(s['id']):<20} {s['name']} · {'API externe' if s['kind'] == 'external' else 'serveur'} · {s['url']} · {tag}"
+             + ("" if providers.usable(state, s) else dim(" (inutilisé)")) + (f" · clé {providers.MASK}" if providers.api_key(s["id"]) else ""))
+        for m in s.get("models") or []:
+            ms = (s.get("measured") or {}).get(m["id"]) or {}
+            info(dim(f"    {providers.rid(s['id'], m['id'])}" + ("" if m.get("enabled", True) else " (désactivé)")
+                     + (f" · {ms['tps']} tok/s, 1er mot {ms['ttft']} s" if ms.get("tps") else "")))
+
+
 def main(argv=None) -> None:
     args = sys.argv[1:] if argv is None else list(argv)
     if args[:1] == ["code"]:  # Seydam Code : ses propres options (voir seydam/codeterm.py)
@@ -258,6 +320,14 @@ def main(argv=None) -> None:
     ap.add_argument("--role", choices=["general", "code", "reasoning", "vision"], help="use : impose le modèle d'un rôle")
     ap.add_argument("--lan", action="store_true", help="écoute sur le réseau local (HTTPS)")
     ap.add_argument("--no-browser", action="store_true", help="serve : ne pas ouvrir le navigateur (démarrage automatique)")
+    ap.add_argument("--host", help="serve : adresse d'écoute (défaut 127.0.0.1 ; 0.0.0.0 = tout le réseau, HTTPS et comptes obligatoires)")
+    ap.add_argument("--proxy", action="store_true", help="serve : derrière un proxy inverse HTTPS (comptes obligatoires)")
+    ap.add_argument("--admin", metavar="NOM", help="compte : crée le compte administrateur (mot de passe demandé, ou SEYDAM_ADMIN_PASSWORD)")
+    ap.add_argument("--nom", help="fournisseurs : nom affiché du serveur ajouté")
+    ap.add_argument("--cle-env", metavar="VARIABLE", help="fournisseurs : lit la clé d'API dans cette variable d'environnement")
+    ap.add_argument("--externe", action="store_true", help="fournisseurs : API externe (hors de l'entreprise, HTTPS obligatoire)")
+    ap.add_argument("--retirer", metavar="ID", help="fournisseurs : retire ce serveur et sa clé")
+    ap.add_argument("--externes", metavar="oui|non", help="fournisseurs : autorise ou refuse les API externes")
     a = ap.parse_args(argv)
     state = config.load()
     try:
@@ -282,11 +352,26 @@ def main(argv=None) -> None:
             setup(state, a)
         elif a.cmd == "serve":
             from .server import serve
-            serve(port=a.port, host="0.0.0.0" if a.lan else None, open_browser=not a.no_browser)
+            serve(port=a.port, host=a.host or ("0.0.0.0" if a.lan else None), proxy=True if a.proxy else None, open_browser=not a.no_browser)
+        elif a.cmd in ("fournisseurs", "providers"):
+            providers_cmd(state, a)
         elif a.cmd == "compte":
             # secours en local (accès au disque = propriétaire de la machine) : lister les comptes, réinitialiser un mot de passe
             from . import auth
-            if not a.arg:
+            if a.admin:  # serveur sans navigateur : premier compte administrateur depuis la console de la machine
+                import getpass
+                import os
+                if not auth.needs_setup():
+                    raise RuntimeError("Le compte administrateur existe déjà.")
+                pw = os.environ.get("SEYDAM_ADMIN_PASSWORD") or getpass.getpass("  Mot de passe : ")
+                if not os.environ.get("SEYDAM_ADMIN_PASSWORD") and getpass.getpass("  Confirme le mot de passe : ") != pw:
+                    raise RuntimeError("Les deux mots de passe diffèrent.")
+                try:
+                    u = auth.create_user(a.admin, pw, "admin", ip="console")
+                except auth.AuthError as e:
+                    raise RuntimeError(str(e)) from e
+                info(green(f"Compte administrateur créé : {u['name']}"))
+            elif not a.arg:
                 for u in auth.users():
                     info(f"{u['name']:<20} {auth.ROLE_LABEL[u['role']]:<15} {'désactivé' if u.get('disabled') else ''}")
                 if not auth.users():

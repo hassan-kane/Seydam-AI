@@ -6,6 +6,7 @@ const GB = 1024 ** 3;
 
 // ── Icônes (tracés type Lucide) ───────────────────────────────────────────────
 const ICONS = {
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   plug: '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0V8Z"/><path d="M12 18v4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
@@ -794,7 +795,7 @@ function renderModelMenu() {
     const tags = (m.tags || []).filter((t) => t !== 'vision').slice(0, 2);
     const desc = [m.tps ? `${m.measured ? '' : '~'}${I18N.number(m.tps)} tok/s` : null, m.ctx ? tr('{k}k de contexte', { k: Math.round(m.ctx / 1024) }) : null, m.quant, ...tags.map((x) => tr(x))].filter(Boolean).join(' · ');
     return `<button type="button" class="mm-item" role="menuitemradio" aria-checked="${on}" data-mid="${m.id}" ${busy && !on ? 'disabled' : ''}>
-      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
+      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
   }).join('') || `<div class="mm-row"><span class="txt">${tr('Aucun modèle installé')}</span></div>`;
   const think = s.models?.find((m) => m.id === s.model?.id)?.thinking
     ? `<label class="mm-row"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Raisonne avant de répondre : plus juste, plus lent')}</small></span><span class="switch"><input type="checkbox" id="mmThink" ${S.gen.thinking ? 'checked' : ''}><i></i></span></label>`
@@ -802,7 +803,8 @@ function renderModelMenu() {
   const auto = (s.models || []).length > 1
     ? `<label class="mm-row"><span class="txt">${tr('Choix automatique')}<small>${tr('Image → vision, code → modèle code, problème difficile → modèle qui réfléchit')}</small></span><span class="switch"><input type="checkbox" id="mmAuto" ${s.autoModel !== false ? 'checked' : ''}><i></i></span></label>` : '';
   $('#modelMenu').innerHTML = `<div class="mm-title">${tr('Modèle')}${busy ? ' · ' + tr('patiente…') : ''}</div>${items}<div class="mm-sep"></div>${think}${auto}<div class="mm-sep"></div>
-    <button type="button" class="mm-link" data-manage>${icon('download')} ${tr('Installer ou optimiser des modèles…')}</button>`;
+    <button type="button" class="mm-link" data-manage>${icon('download')} ${tr('Installer ou optimiser des modèles…')}</button>
+    <button type="button" class="mm-link" data-providers>${icon('server')} ${tr('Serveurs de modèles distants…')}</button>`;
 }
 function toggleModelMenu(open = $('#modelMenu').hidden) {
   $('#modelMenu').hidden = !open; $('#modelBtn').setAttribute('aria-expanded', open);
@@ -814,7 +816,7 @@ async function switchModel(id) {
   if (!m || id === s.model?.id) return;
   if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
   S.switching = m; renderModelBtn();
-  toast(tr('Chargement de {name}… (le modèle précédent est libéré de la mémoire)', { name: shortName(m.name) }), { ms: 5000 });
+  toast(m.remote ? tr('Connexion à {name}…', { name: shortName(m.name) }) : tr('Chargement de {name}… (le modèle précédent est libéré de la mémoire)', { name: shortName(m.name) }), { ms: 5000 });
   setTimeout(refreshStatus, 400);
   try {
     const r = await api('/api/model', { json: { id } });
@@ -830,6 +832,7 @@ $('#modelMenu').addEventListener('click', (e) => {
   e.stopPropagation();
   const it = e.target.closest('.mm-item'); if (it && !it.disabled) return switchModel(it.dataset.mid);
   if (e.target.closest('[data-manage]')) { toggleModelMenu(false); openSettings('models'); }
+  if (e.target.closest('[data-providers]')) { toggleModelMenu(false); openSettings('providers'); }
 });
 $('#modelMenu').addEventListener('change', (e) => {
   if (e.target.id === 'mmThink') { S.gen.thinking = e.target.checked; saveGen(); }
@@ -994,7 +997,7 @@ async function renderTab() {
     B.onsubmit = (e) => { if (e.target.id === 'hubForm') { e.preventDefault(); Hub.onChange({ target: $('#hubSort') }, B); } };
     if (window.Hub?.exploring()) { B.onclick = (e) => Hub.onClick(e, B); Hub.render(B); return; }
     const [cat, watch] = await Promise.all([api('/api/catalog'), window.Hub ? Hub.watchHTML() : '']);
-    const installed = s.models || [];
+    const installed = (s.models || []).filter((m) => !m.remote);  // modèles distants : Réglages → Fournisseurs de modèles
     const ROLE_LABEL = { general: tr('généraliste'), code: tr('code'), reasoning: tr('raisonnement'), vision: tr('vision') };
     delete B.dataset.hub;
     B.innerHTML = `<h3>${tr('Modèles installés')}</h3><p class="sub">${tr('Le modèle actif est rechargé avec ses réglages optimisés pour ta machine.')}</p>
@@ -1106,6 +1109,8 @@ async function renderTab() {
       <div class="field" style="margin-top:16px"><a class="btn" href="/api/learn/export?kind=dpo" download>${icon('download')} ${tr('Exporter DPO (corrections)')}</a><a class="btn" href="/api/learn/export?kind=sft" download>${icon('download')} ${tr('Exporter SFT (réponses validées)')}</a></div>`;
   } else if (currentTab === 'tools') {
     window.MCPUI?.render(B);
+  } else if (currentTab === 'providers') {
+    window.ProvidersUI?.render(B);
   } else if (currentTab === 'machine') {
     B.innerHTML = window.Studio ? Studio.machineHTML(null) : '';
     api('/api/profile').then((p) => { if (currentTab === 'machine') B.innerHTML = Studio.machineHTML(p) + `<p class="fine">${tr('Après un changement de matériel, lance <code>seydam tune</code> pour mesurer à nouveau.')}</p>`; }).catch(() => {});

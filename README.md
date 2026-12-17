@@ -16,10 +16,12 @@ Windows (PowerShell) :
 Linux / macOS :
 
 ```sh
-./install.sh
+./install.sh            # --no-setup : s'arrêter avant « seydam setup »
 ```
 
-L'installeur crée un environnement Python dans `~/.seydam-ai/venv` (chemin court : certaines bibliothèques refusent les chemins de plus de 260 caractères sous Windows) puis lance `seydam setup`. Tout est stocké dans `~/.seydam-ai` (modifiable avec la variable `SEYDAM_HOME`).
+Sous Windows, l'installeur crée un environnement Python dans `~/.seydam-ai/venv` (chemin court : certaines bibliothèques refusent les chemins de plus de 260 caractères) puis lance `seydam setup`. Sous macOS et Linux, `install.sh` vérifie Python 3.11+, crée l'environnement virtuel, installe les dépendances et la commande `seydam` dans `~/.local/bin` (ajoutée au PATH), puis lance `seydam setup`.
+
+Données : `SEYDAM_HOME` s'il est défini, sinon `~/.seydam-ai` s'il existe déjà, sinon `~/Library/Application Support/seydam-ai` (macOS), `~/.local/share/seydam-ai` (Linux) ou `~/.seydam-ai` (Windows). Détails par système, moteur, repli WSL, migration des modèles et signature du logiciel : [docs/plateformes.md](docs/plateformes.md).
 
 ## Utilisation
 
@@ -39,10 +41,12 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 | `seydam pull <id>` / `seydam use <id>` | Installe un modèle / impose le modèle par défaut (`auto` : choix automatique ; `--role code` : modèle d'un rôle) |
 | `seydam import <fichier.gguf> [--mmproj f]` | Ajoute un GGUF déjà présent |
 | `seydam tune [id]` | Relance l'optimisation par mesures (dont la mesure du disque) |
+| `seydam engine [auto\|native\|wsl]` | Moteur utilisé et pourquoi ; change de mode (Windows : WSL seulement en secours ou sur demande) |
+| `seydam migrate [copy\|move\|keep]` | Modèles rangés dans WSL : copier, déplacer vers le disque Windows, ou garder |
 
 ## Optimisation du matériel
 
-- **Moteur** : CUDA, avec la version adaptée au pilote NVIDIA (Blackwell compris), sinon Vulkan (AMD/Intel), Metal (Mac) ou CPU. En cas d'échec, Seydam AI repasse automatiquement au moteur suivant.
+- **Moteur** : build officiel de llama.cpp choisi selon le système, l'architecture et la carte (`seydam/platforms.py`) : CUDA, avec la version adaptée au pilote NVIDIA (Blackwell compris), sinon Vulkan (AMD/Intel), ROCm (Linux, si installé), Metal (Mac Apple Silicon) ou CPU. Somme SHA-256 publiée vérifiée. En cas d'échec, Seydam AI repasse automatiquement au moteur suivant. Sous Windows, le moteur natif est utilisé par défaut ; si Windows le refuse (Smart App Control, binaires non signés), Seydam bascule sur le moteur Linux de WSL et l'explique, sans toucher aux réglages de sécurité.
 - **Plan** : poids + cache KV (q8_0) + tampons de calcul comparés à la VRAM et à la RAM réellement libres. Les modèles MoE gardent l'attention sur le GPU et placent seulement les experts en RAM (`--n-cpu-moe`). Les modèles denses sont répartis par couches.
 - **Autotune** : lancements réels du moteur ; on mesure les tok/s, on recule en cas de manque de mémoire, puis on pousse au maximum sur le GPU et on teste plusieurs nombres de threads.
 

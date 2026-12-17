@@ -47,14 +47,24 @@ if [ -x "$venv/bin/python" ] && ! "$venv/bin/python" -c 'import sys' >/dev/null 
   say "Environnement virtuel cassé (Python mis à jour ?) : recréé"; rm -rf "$venv"
 fi
 if [ ! -x "$venv/bin/python" ]; then
-  "$py" -m venv "$venv" 2>/tmp/seydam-venv.$$ || {
-    err="$(cat /tmp/seydam-venv.$$)"; rm -f /tmp/seydam-venv.$$; rm -rf "$venv"
+  log="$(mktemp)"
+  if ! "$py" -m venv "$venv" >"$log" 2>&1; then
+    err="$(cat "$log")"; rm -rf "$venv"
     case "$err" in
-      *ensurepip*|*python3-venv*) die "Le module venv de Python manque. Par exemple : sudo apt install python3-venv" ;;
-      *) die "Création de l'environnement virtuel impossible : $err" ;;
+      *ensurepip*|*python3-venv*)
+        # Debian/Ubuntu sans python3-venv : environnement sans pip, puis pip installé par l'amorce officielle de PyPA
+        say "ensurepip absent : pip installé avec l'amorce officielle (bootstrap.pypa.io)"
+        "$py" -m venv --without-pip "$venv" >"$log" 2>&1 || { rm -f "$log"; die "Le module venv de Python manque. Par exemple : sudo apt install python3-venv"; }
+        gp="$(mktemp)"
+        if command -v curl >/dev/null 2>&1; then curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$gp"
+        elif command -v wget >/dev/null 2>&1; then wget -qO "$gp" https://bootstrap.pypa.io/get-pip.py
+        else rm -rf "$venv" "$gp" "$log"; die "Le module venv de Python manque. Par exemple : sudo apt install python3-venv"; fi
+        "$venv/bin/python" "$gp" --quiet >"$log" 2>&1 || { err="$(cat "$log")"; rm -rf "$venv" "$gp" "$log"; die "Installation de pip impossible : $err"; }
+        rm -f "$gp" ;;
+      *) rm -f "$log"; die "Création de l'environnement virtuel impossible : $err" ;;
     esac
-  }
-  rm -f /tmp/seydam-venv.$$
+  fi
+  rm -f "$log"
 fi
 say "Dépendances Python (quelques minutes la première fois)…"
 "$venv/bin/python" -m pip install --upgrade --quiet pip

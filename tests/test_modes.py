@@ -1,4 +1,6 @@
 """Façons de travailler : Atelier guidé / libre (mode par dossier, liste de tâches, commandes « / », « @ », « ! ») et Studio projet / libre."""
+import re
+
 import pytest
 
 from seydam import modes, studio
@@ -67,7 +69,8 @@ def test_detect_tests(tmp_path):
         return modes.detect_tests(r)
     assert d(package_dot_json='{"scripts": {"test": "vitest run"}}') == "npm test"
     assert d(package_dot_json='{"scripts": {"test": "echo \\"Error: no test specified\\" && exit 1"}}') is None
-    assert d(test_calc_dot_py="def test_x(): pass") == "python -m pytest -q"
+    # interpréteur réellement disponible : « python » sous Windows et sur la CI, « python3 » sur les Linux sans « python »
+    assert re.fullmatch(r"(python3?|py) -m pytest -q", d(test_calc_dot_py="def test_x(): pass"))
     assert d(Cargo_dot_toml="[package]") == "cargo test"
     assert d(go_dot_mod="module x") == "go test ./..."
     assert d(Makefile="all:\n\techo\ntest:\n\techo ok\n") == "make test"

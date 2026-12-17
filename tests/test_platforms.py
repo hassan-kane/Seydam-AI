@@ -413,3 +413,24 @@ def test_install_sh():
     assert sh.startswith("#!/usr/bin/env sh") and "\r\n" not in sh
     for need in ("python3.11", "-m venv", "requirements.txt", ".local/bin", "Application Support", "XDG_DATA_HOME", ".seydam-ai"):
         assert need in sh, need
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG : Linux seulement")
+def test_moteur_lance_depuis_un_fil_survit_a_ce_fil():
+    """Sous Linux, PR_SET_PDEATHSIG suit le FIL qui lance le processus : un moteur lancé depuis un fil de travail ne doit
+    pas s'arrêter à la fin de ce fil (régression : moteur tué juste après « Prêt »)."""
+    import subprocess
+    import threading
+    import time
+    from seydam.util import spawn
+    box = {}
+    t = threading.Thread(target=lambda: box.update(p=spawn([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL)))
+    t.start()
+    t.join()
+    time.sleep(1.0)
+    p = box["p"]
+    try:
+        assert p.poll() is None
+    finally:
+        p.kill()
+        p.wait(5)

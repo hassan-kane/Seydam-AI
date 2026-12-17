@@ -1,6 +1,7 @@
 """Briques communes : exécution, téléchargement avec reprise, affichage."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -54,12 +55,56 @@ def _linux_pdeathsig():
     ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
 
 
+_KEEPER = None
+
+
+def _in_keeper_thread(fn):
+    """Exécute fn dans un fil qui vit aussi longtemps que Seydam. Sous Linux, PR_SET_PDEATHSIG est lié au FIL qui a lancé
+    le processus, pas au processus entier : un moteur lancé depuis un fil de travail (chargement d'un modèle, tâche
+    de fond) serait arrêté dès la fin de ce fil. Lancé depuis ce fil permanent, il ne s'arrête qu'avec Seydam."""
+    global _KEEPER
+    import queue
+    import threading
+    if _KEEPER is None:
+        q: queue.Queue = queue.Queue()
+
+        def loop():
+            while True:
+                f, box, done = q.get()
+                try:
+                    box["r"] = f()
+                except BaseException as e:  # noqa: BLE001 - renvoyée à l'appelant
+                    box["e"] = e
+                done.set()
+        threading.Thread(target=loop, daemon=True, name="seydam-spawn").start()
+        _KEEPER = q
+    box, done = {}, threading.Event()
+    _KEEPER.put((fn, box, done))
+    done.wait()
+    if "e" in box:
+        raise box["e"]
+    return box["r"]
+
+
 def spawn(args: list[str], **kw) -> subprocess.Popen:
     """Lance un moteur (llama-server, whisper-server…) qui ne peut pas survivre à Seydam AI : pas de processus orphelin bloquant la VRAM."""
-    if sys.platform.startswith("linux"):
-        kw.setdefault("preexec_fn", _linux_pdeathsig)
     # Priorité « inférieure à la normale » : les moteurs cèdent le processeur aux applications de l'utilisateur
-    flags = NO_WINDOW | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if kw.pop("low_priority", True) else 0)
+    low = kw.pop("low_priority", True)
+    flags = NO_WINDOW | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if low else 0)
+    if sys.platform != "win32" and "preexec_fn" not in kw:
+        linux = sys.platform.startswith("linux")
+
+        def pre():  # macOS et Linux : priorité basse (nice 10) ; Linux : arrêt avec Seydam
+            if low:
+                try:
+                    os.nice(10)
+                except OSError:
+                    pass
+            if linux:
+                _linux_pdeathsig()
+        kw["preexec_fn"] = pre
+        if linux:
+            return _in_keeper_thread(lambda: subprocess.Popen(args, creationflags=flags, **kw))
     proc = subprocess.Popen(args, creationflags=flags, **kw)
     if sys.platform == "win32":
         try:

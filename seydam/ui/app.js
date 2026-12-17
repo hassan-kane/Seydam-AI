@@ -960,7 +960,7 @@ function engineHTML(e) {
     const list = m.models.filter((x) => m.pending.includes(x.id));
     h += `<h3 style="margin-top:18px">${tr('Modèles rangés dans WSL')}</h3>
       <p class="sub">${tr('Le moteur natif lit ces modèles dans WSL, plus lentement et seulement quand WSL est démarré. Tu peux les copier sur le disque Windows ({size}, {free} libres) ou les laisser où ils sont. Rien n’est supprimé sans ton accord.', { size: fmtGB(m.bytes), free: m.free ? fmtGB(m.free) : '—' })}</p>
-      ${list.map((x) => `<div class="kv"><span>${esc(x.name)}</span><span>${fmtGB(x.bytes)}${x.reachable ? '' : ` · ${tr('inaccessible (WSL arrêté ?)')}`}</span></div>`).join('')}
+      ${list.map((x) => `<div class="kv"><span>${esc(x.name)}</span><span>${x.reachable ? fmtGB(x.bytes) : tr('inaccessible (WSL arrêté ?)')}</span></div>`).join('')}
       <div class="field"><button class="btn primary" data-migrate="copy">${tr('Copier sur Windows')}</button><button class="btn" data-migrate="move">${tr('Déplacer')}</button><button class="btn" data-migrate="keep">${tr('Garder dans WSL')}</button>${jobBar(jobFor('migrate'))}</div>`;
   }
   return h;

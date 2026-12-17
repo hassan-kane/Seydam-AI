@@ -25,6 +25,8 @@
         <label class="switch" title="${tr('Activer')}"><input type="checkbox" data-enable ${s.enabled ? 'checked' : ''}><i></i></label>
         <button class="btn" data-test>${tr('Tester')}</button><button class="btn" data-key>${tr('Clé')}</button>
         <button class="btn danger" data-remove title="${tr('Retirer')}" aria-label="${tr('Retirer')}">${icon('trash')}</button></div>
+      <label class="switch-row" title="${tr('Désactivé : ses modèles ne servent que si on les choisit à la main (menu des modèles, rôles).')}"><span class="switch"><input type="checkbox" data-autopick ${s.autoPick ? 'checked' : ''}><i></i></span>
+        ${tr('Choix automatique : peut retenir ses modèles')}</label>
       <details class="mcp-tools" ${openModels.has(s.id) ? 'open' : ''} data-models><summary>${tr('{n} modèles proposés', { n })} · ${tr('{n} annoncés', { n: (s.models || []).length })}</summary>
         ${(s.models || []).map((m) => modelHTML(s, m)).join('') || `<p class="fine">${tr('Aucun modèle lu : clique sur « Tester ».')}</p>`}</details></div>`;
   }
@@ -45,7 +47,7 @@
     const v = view || { servers: [], allowExternal: false, localModels: 0 };
     const admin = S.status?.user?.role === 'admin';
     B.innerHTML = `<h3>${tr('Fournisseurs de modèles')}</h3>
-      <p class="sub">${tr('Seydam utilise les modèles de cette machine et ceux de serveurs distants, avec la même API compatible OpenAI. Les modèles distants rejoignent le choix automatique et le menu des modèles ; ils ne chargent rien sur cette machine.')}</p>
+      <p class="sub">${tr("Seydam utilise les modèles de cette machine et ceux de serveurs distants, avec la même API compatible OpenAI. Les modèles distants rejoignent le menu des modèles ; le choix automatique ne les retient que si un administrateur l'active pour leur serveur. Ils ne chargent rien sur cette machine.")}</p>
       <div class="row"><div class="grow"><b>${tr('Moteur local (llama.cpp)')}</b><span class="tag-s acc">${tr('cette machine')}</span>
         <small>${tr('{n} modèles installés · Réglages → Modèles', { n: v.localModels })}</small></div></div>
       ${admin ? '' : `<p class="fine">${tr('Réservé aux administrateurs.')}</p>`}
@@ -114,6 +116,7 @@
         return act(B, () => api('/api/providers/policy', { method: 'PUT', json: { allowExternal: el.checked } }));
       }
       if (el.dataset.enable !== undefined) return act(B, () => api(`/api/providers/${encodeURIComponent(pid)}`, { method: 'PUT', json: { enabled: el.checked } }));
+      if (el.dataset.autopick !== undefined) return act(B, () => api(`/api/providers/${encodeURIComponent(pid)}`, { method: 'PUT', json: { autoPick: el.checked } }), tr('Enregistré'));
       if (el.dataset.menable !== undefined) return act(B, () => api(`/api/providers/${encodeURIComponent(pid)}/models`, { method: 'PUT', json: { model, enabled: el.checked } }));
       if (el.dataset.role) {
         const roles = [...el.closest('[data-model]').querySelectorAll('[data-role]:checked')].map((x) => x.dataset.role);

@@ -37,6 +37,9 @@ PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
 ADMIN_ONLY = ("/api/models/", "/api/hub/", "/api/engine/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
               "/api/learn/export", "/api/auth/admin/", "/api/providers")
 ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/capabilities"), ("PUT", "/api/settings")}
+# lecture permise à tout compte connecté (usage), toute modification réservée aux administrateurs : outils connectés
+# (MCP, OpenAPI) — ajout, import, retrait, activation, secrets, accords, test (qui lance la commande d'un serveur MCP)
+ADMIN_WRITE = ("/api/mcp",)
 HOST_ONLY = ("/api/terminal/", "/api/workspace/", "/api/approve")
 STUDIO_WRITE = {"/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta", "/api/studio/checkpoint",
                 "/api/studio/restore", "/api/studio/run", "/api/studio/stop"}
@@ -218,7 +221,7 @@ def _deny(path: str, scope) -> tuple[int, str]:
     """Règles d'accès par chemin, pour un utilisateur connecté. Renvoie (0, '') si c'est permis."""
     u = CURRENT.get()
     m = scope.get("method", "GET")
-    if path.startswith(ADMIN_ONLY) or (m, path) in ADMIN_EXACT:
+    if path.startswith(ADMIN_ONLY) or (m, path) in ADMIN_EXACT or (path.startswith(ADMIN_WRITE) and m not in SAFE):
         if u["role"] != "admin":
             return 403, "Réservé aux administrateurs."
     if path.startswith(HOST_ONLY) and not auth.host_access(u):
@@ -349,7 +352,9 @@ def state(req: Request):
     return {"needsSetup": auth.needs_setup(), "user": auth.public(u) if u else None, "signup": auth.policy()["signup"],
             "secure": req.url.scheme == "https" or auth.is_loopback(req.url.hostname) or req.url.hostname == "localhost",
             "ipHost": bool(re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", req.url.hostname or "")),
-            "localUrl": f"http://localhost:{st['server']['port']}", "lan": auth.exposed()}
+            "localUrl": f"http://localhost:{st['server']['port']}", "lan": auth.exposed(),
+            # visiteur non connecté : seulement « les données restent-elles ici ? », jamais le nom ni l'adresse des serveurs
+            "dataLocal": __import__("seydam.providers", fromlist=["x"]).egress(st)["local"]}
 
 
 @router.post("/setup")

@@ -344,8 +344,7 @@
  "Une langue du système non disponible est remplacée par l'anglais. Les noms de tes conversations, documents et compétences ne sont pas traduits.": "A system language that is not available is replaced by English. The names of your conversations, documents and skills are not translated.",
  "Version {version} · une société de Seydam Group": "Version {version} · a Seydam Group company",
  "Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.": "Artificial intelligence assistant, <b>100% local</b>: models run on your machine; your conversations, documents and projects never leave it.",
- "Seydam AI est la filiale intelligence artificielle de Seydam Group, aux côtés de Seydam Pay et Seydam Telecom. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).": "Seydam AI is the artificial intelligence subsidiary of Seydam Group, alongside Seydam Pay and Seydam Telecom. Engine: llama.cpp · open models (licenses shown in Models). Caveat and Poppins fonts (SIL OFL license).",
- "La famille Seydam Group : Pay, AI, Telecom": "The Seydam Group family: Pay, AI, Telecom",
+ "Seydam AI est la filiale intelligence artificielle de Seydam Group. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).": "Seydam AI is the artificial intelligence subsidiary of Seydam Group. Engine: llama.cpp · open models (licenses shown in Models). Caveat and Poppins fonts (SIL OFL license).",
  "Modèles installés": "Installed models",
  "Le modèle actif est rechargé avec ses réglages optimisés pour ta machine.": "The active model is reloaded with settings optimized for your machine.",
  "actif": "active",
@@ -1603,7 +1602,6 @@
  "Nom (ex. GPU du service)": "Name (e.g. team GPU)",
  "Clé d'API (facultative)": "API key (optional)",
  "Ajouter et tester": "Add and test",
- "Seydam utilise les modèles de cette machine et ceux de serveurs distants, avec la même API compatible OpenAI. Les modèles distants rejoignent le choix automatique et le menu des modèles ; ils ne chargent rien sur cette machine.": "Seydam uses the models on this machine and those on remote servers, through the same OpenAI-compatible API. Remote models join the automatic choice and the model menu; they load nothing on this machine.",
  "Moteur local (llama.cpp)": "Local engine (llama.cpp)",
  "cette machine": "this machine",
  "{n} modèles installés · Réglages → Modèles": {
@@ -1636,5 +1634,15 @@
  "error.provider.http_error": "Model server {name} answered HTTP {status}: {error}",
  "error.provider.unreachable": "Model server unreachable: {name} ({error})",
  "error.provider.no_models": "No models listed by {name} (/v1/models).",
- "error.server.network_needs_admin": "Network access refused: first create the administrator account (locally, Settings → Account, or seydam compte --admin <name>)."
+ "error.server.network_needs_admin": "Network access refused: first create the administrator account (locally, Settings → Account, or seydam compte --admin <name>).",
+ "serveurs de l'entreprise ({names})": "company servers ({names})",
+ "API externes autorisées par l'administrateur": "external APIs allowed by the administrator",
+ "Données envoyées à : {targets}": "Data sent to: {targets}",
+ "Les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) quittent cette machine.": "Conversations that use a remote model (messages, attachments, document excerpts) leave this machine.",
+ "Assistant d'intelligence artificielle : les modèles installés tournent sur ta machine, mais les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) sont envoyées à : {targets}.": "Artificial intelligence assistant: installed models run on your machine, but conversations that use a remote model (messages, attachments, document excerpts) are sent to: {targets}.",
+ "Tes identifiants restent sur cette machine · les conversations peuvent être envoyées à des serveurs de modèles distants": "Your credentials stay on this machine · conversations may be sent to remote model servers",
+ "Lecture seule : seuls les administrateurs peuvent ajouter, régler ou retirer des outils connectés.": "Read only: only administrators can add, configure or remove connected tools.",
+ "Désactivé : ses modèles ne servent que si on les choisit à la main (menu des modèles, rôles).": "Off: its models are only used when picked by hand (model menu, roles).",
+ "Choix automatique : peut retenir ses modèles": "Automatic choice: may pick its models",
+ "Seydam utilise les modèles de cette machine et ceux de serveurs distants, avec la même API compatible OpenAI. Les modèles distants rejoignent le menu des modèles ; le choix automatique ne les retient que si un administrateur l'active pour leur serveur. Ils ne chargent rien sur cette machine.": "Seydam uses the models on this machine and those of remote servers, through the same OpenAI-compatible API. Remote models join the model menu; the automatic choice only picks them if an administrator enables it for their server. They load nothing on this machine."
 }

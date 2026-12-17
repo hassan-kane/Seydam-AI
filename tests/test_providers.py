@@ -213,6 +213,7 @@ def test_mesure_legere_et_choix_automatique(home, fake):
     assert sent["model"] == "petit-code-8b" and sent["stream"] is True
     st = config.load()
     providers.set_model(st, srv["id"], "petit-code-8b", roles=["code"])
+    providers.update(st, srv["id"], autoPick=True)  # permis au choix automatique par l'administrateur
     ch = autopick.apply(st)
     # aucun modèle local : les modèles distants servent par défaut et pour le code
     assert ch["default"]["id"].startswith("@gpu-du-service/") and ch["roles"]["code"]["id"] == "@gpu-du-service/petit-code-8b"
@@ -236,10 +237,88 @@ def test_ordre_de_repli(home, fake):
     config.save(st2)
     providers.test(other["id"])
     st["providers"] = config.load()["providers"]
+    # un serveur que l'administrateur n'a pas permis au choix automatique ne sert jamais de repli
+    assert not any(x.startswith("@autre/") for x in providers.fallback_order(st, "@gpu-du-service/grand-modele-70b", loaded_local="local-a"))
+    providers.update(st, other["id"], autoPick=True)
     order = providers.fallback_order(st, "@gpu-du-service/grand-modele-70b", loaded_local="local-a")
     # le modèle local déjà chargé (immédiat), les autres serveurs distants, le modèle local par défaut, puis les autres ;
     # jamais le serveur en panne
     assert order == ["local-a", "@autre/grand-modele-70b", "@autre/petit-code-8b", "local-b"]
+
+
+def test_choix_automatique_seulement_si_l_administrateur_l_active(home, fake):
+    srv = _added(fake)
+    providers.test(srv["id"])
+    st = config.load()
+    assert providers.server(st, srv["id"])["autoPick"] is False  # désactivé par défaut
+    assert providers.public(st)["servers"][0]["autoPick"] is False
+    providers.set_model(st, srv["id"], "petit-code-8b", roles=["code"])
+    local = {"id": "qwen3-8b", "name": "Qwen3 8B", "catalog": True}
+    # aucun modèle permis : le choix automatique ne retient aucun modèle distant (ni par défaut, ni par rôle)
+    ch = autopick.apply(st)
+    assert ch.get("default") is None and not ch["roles"]
+    # routeur : une question de code ne bascule pas vers un serveur non permis
+    sp, ld = providers.route_extra(st)
+    to, _ = router.choose("corrige ce bug python", False, [local, *providers.auto_models(st, "qwen3-8b")], "qwen3-8b", speeds=sp, load_s={"qwen3-8b": 4, **ld}, preferred=autopick.preferred(st))
+    assert to is None
+    assert [m["id"] for m in providers.auto_models(st, "qwen3-8b")] == []  # aucun modèle local dans cet état, aucun distant permis
+    # toujours choisissable à la main : modèle actif, choix manuel d'un rôle
+    assert [m["id"] for m in providers.auto_models(st, "@gpu-du-service/grand-modele-70b")] == ["@gpu-du-service/grand-modele-70b"]
+    autopick.set_manual(st, "code", "@gpu-du-service/petit-code-8b")
+    assert st["choice"]["roles"]["code"]["id"] == "@gpu-du-service/petit-code-8b"
+    assert "@gpu-du-service/petit-code-8b" in [m["id"] for m in providers.auto_models(st)]
+    autopick.set_manual(st, "code", None)
+    # l'administrateur l'active : les modèles du serveur entrent dans le choix automatique
+    providers.update(st, srv["id"], autoPick=True)
+    ch = autopick.apply(st)
+    assert ch["default"]["id"].startswith("@gpu-du-service/") and ch["roles"]["code"]["id"] == "@gpu-du-service/petit-code-8b"
+    to, why = router.choose("corrige ce bug python", False, [local, *providers.auto_models(st, "qwen3-8b")], "qwen3-8b", speeds=sp,
+                            load_s={"qwen3-8b": 4, **ld}, preferred=autopick.preferred(st))
+    assert to == "@gpu-du-service/petit-code-8b" and why == "question de code"
+
+
+def test_commande_fournisseurs_choix_auto(home, fake, capsys):
+    from types import SimpleNamespace
+    from seydam.__main__ import providers_cmd
+    srv = _added(fake)
+    providers.test(srv["id"])
+    a = SimpleNamespace(externes=None, retirer=None, arg=None, choix_auto=f"{srv['id']}=oui", cle_env=None, nom=None, externe=False, yes=True)
+    st = config.load()
+    providers_cmd(st, a)
+    assert providers.server(config.load(), srv["id"])["autoPick"] is True
+    assert (config.load().get("choice") or {}).get("default", {}).get("id", "").startswith("@gpu-du-service/")
+    providers_cmd(config.load(), SimpleNamespace(**{**vars(a), "choix_auto": None}))
+    assert "choix auto" in capsys.readouterr().out
+    providers_cmd(config.load(), SimpleNamespace(**{**vars(a), "choix_auto": f"{srv['id']}=non"}))
+    assert providers.server(config.load(), srv["id"])["autoPick"] is False
+    for bad in ("peut-etre", f"{srv['id']}=peut-etre", "inconnu=oui"):
+        with pytest.raises(RuntimeError):
+            providers_cmd(config.load(), SimpleNamespace(**{**vars(a), "choix_auto": bad}))
+
+
+def test_mention_locale_honnete(home, fake):
+    st = config.load()
+    assert providers.egress(st) == {"local": True, "allowExternal": False, "targets": []}
+    # serveur sur cette machine (127.0.0.1) : rien ne quitte l'ordinateur
+    srv = _added(fake)
+    providers.test(srv["id"])
+    st = config.load()
+    assert providers.egress(st)["local"]
+    # serveur de l'entreprise hors de cette machine, avec un modèle utilisable : les données en sortent
+    other = providers.add(st, "GPU du siège", "http://gpu.entreprise.test:8000/v1")
+    other["models"] = [{"id": "grand-70b", "enabled": True, "roles": ["general"]}]
+    eg = providers.egress(st)
+    assert not eg["local"] and eg["targets"] == [{"id": other["id"], "name": "GPU du siège", "kind": "server"}]
+    assert "gpu.entreprise.test" not in json.dumps(eg)  # jamais l'adresse
+    # modèle désactivé, puis serveur désactivé : plus rien ne sort
+    other["models"][0]["enabled"] = False
+    assert providers.egress(st)["local"]
+    other["models"][0]["enabled"] = True
+    providers.update(st, other["id"], enabled=False)
+    assert providers.egress(st)["local"]
+    # API externes autorisées : la mention « 100 % local » disparaît, même sans API externe configurée
+    providers.set_policy(st, True)
+    assert providers.egress(st) == {"local": False, "allowExternal": True, "targets": []}
 
 
 def test_requete_vers_le_bon_fournisseur(home, fake):

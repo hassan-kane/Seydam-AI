@@ -43,15 +43,16 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 | `seydam tune [id]` | Relance l'optimisation par mesures (dont la mesure du disque) |
 | `seydam engine [auto\|native\|wsl]` | Moteur utilisé et pourquoi ; change de mode (Windows : WSL seulement en secours ou sur demande) |
 | `seydam migrate [copy\|move\|keep]` | Modèles rangés dans WSL : copier, déplacer vers le disque Windows, ou garder |
-| `seydam fournisseurs [URL] [--nom N] [--cle-env VAR]` | Serveurs de modèles distants compatibles OpenAI : liste, ajout (testé et mesuré), `--retirer ID`, `--externes oui\|non` |
+| `seydam fournisseurs [URL] [--nom N] [--cle-env VAR]` | Serveurs de modèles distants compatibles OpenAI : liste, ajout (testé et mesuré), `--retirer ID`, `--externes oui\|non`, `--choix-auto ID=oui\|non` |
 | `seydam serve --host 0.0.0.0` / `--proxy` | Mode serveur pour plusieurs employés (HTTPS et comptes obligatoires ; refus sans compte administrateur) |
 | `seydam compte --admin NOM` | Crée le compte administrateur depuis la console (serveur sans navigateur) |
 
 ## Fournisseurs de modèles et mode serveur
 
 Dans **Réglages → Fournisseurs de modèles** (administrateurs), on branche n'importe quel serveur qui expose l'API compatible OpenAI : llama.cpp server, vLLM, SGLang, TGI, LM Studio, Ollama (`/v1`)… Adresse de base, clé d'API facultative, modèles découverts via `/v1/models`, test de connexion et courte mesure de vitesse (délai avant le premier mot, tok/s).
-- Les modèles distants (`@serveur/modèle`) rejoignent le menu des modèles, les rôles et le **choix automatique** ; ils ne chargent rien sur la machine. Discussion, Atelier, Studio, Design, Seydam Code et appels d'outils fonctionnent à l'identique.
+- Les modèles distants (`@serveur/modèle`) rejoignent le menu des modèles et les rôles ; le **choix automatique** ne les retient que si un administrateur l'active pour leur serveur (désactivé par défaut). Ils ne chargent rien sur la machine. Discussion, Atelier, Studio, Design, Seydam Code et appels d'outils fonctionnent à l'identique.
 - **API externes** (fournisseurs commerciaux compatibles OpenAI) : refusées par défaut, à autoriser explicitement ; HTTPS obligatoire.
+- La mention « 100 % local » ne s'affiche que si rien ne sort réellement ; sinon l'interface indique à quels serveurs les conversations sont envoyées.
 - **Clés** rangées à part (`providers-secrets.json`), jamais renvoyées à l'interface ni écrites dans les journaux.
 - **Panne** : délais courts, nouvelles tentatives limitées, message clair, et **repli** sur un autre modèle disponible (le modèle local resté chargé d'abord).
 - Le relais `/v1` de Seydam transmet `"model": "@serveur/modèle"` au bon serveur : les applications de l'entreprise passent par une seule adresse et un seul jeu de comptes.

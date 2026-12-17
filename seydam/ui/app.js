@@ -879,6 +879,25 @@ function renderStats(l) { if (!l) return; $('#stUp').textContent = l.utiles; $('
 function setCtxBar(used) { const ctx = S.status.plan.ctx, pct = Math.min(100, (used / ctx) * 100); $('#ctxBar').style.width = pct + '%'; $('#ctxInfo').textContent = `${I18N.number(used)} / ${I18N.number(ctx)}`; }
 
 // ── Statut et tâches ──────────────────────────────────────────────────────────
+// Mention « 100 % local » honnête : seulement si rien ne sort réellement (aucune API externe autorisée, aucun modèle
+// distant hors de cette machine utilisable). Sinon : à qui partent les conversations (voir providers.egress côté serveur).
+function egressTargets(eg) {
+  const t = eg?.targets || [], ext = t.filter((x) => x.kind === 'external').map((x) => x.name), srv = t.filter((x) => x.kind !== 'external').map((x) => x.name);
+  const parts = [];
+  if (srv.length) parts.push(tr("serveurs de l'entreprise ({names})", { names: srv.join(', ') }));
+  parts.push(...ext);
+  if (!parts.length && eg?.allowExternal) parts.push(tr("API externes autorisées par l'administrateur"));
+  return parts.join(' · ');
+}
+function renderLocalNote(eg) {
+  const el = $('#localNote'); if (!el) return;
+  const local = !eg || eg.local;
+  el.innerHTML = local ? `${icon('lock')}<span>${tr('100 % local · rien ne quitte ta machine')}</span>`
+    : `${icon('globe')}<span>${esc(tr('Données envoyées à : {targets}', { targets: egressTargets(eg) }))}</span>`;
+  el.classList.toggle('remote', !local);
+  el.title = local ? '' : tr('Les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) quittent cette machine.');
+}
+
 async function refreshStatus() {
   let s; try { s = await api('/api/status'); } catch { $('#dot').className = 'dot error'; $('#statusTxt').textContent = tr('serveur injoignable'); return; }
   const hadModel = !!S.status?.model;
@@ -902,6 +921,7 @@ async function refreshStatus() {
   const g = s.hardware?.gpus?.find((x) => !x.integrated);
   $('#gpuInfo').textContent = g ? `${g.name.replace(/NVIDIA GeForce |AMD Radeon |Laptop GPU/g, '').trim()} · ${I18N.size(Math.round(g.vram / GB) * GB)}` : tr('aucun');
   $('#autoRead').checked = !!s.voice?.autoRead;
+  renderLocalNote(s.egress);
   renderModelBtn(); renderDeep(); if (!$('#modelMenu').hidden) renderModelMenu();
   renderKits(); renderStats(s.learn);
   if (!hadModel && s.model && !S.conv) renderMessages();
@@ -987,9 +1007,9 @@ async function renderTab() {
   if (currentTab === 'about') {  // filiale de Seydam Group
     B.innerHTML = `<div class="about"><div class="about-head"><div class="logo about-logo">${$('.brand .logo').innerHTML}</div><div><h3>Seydam AI</h3>
       <p class="sub">${tr('Version {version} · une société de Seydam Group', { version: esc(s.version || '—') })}</p><div class="signature">by Seydam Group</div></div></div>
-      <p>${tr("Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.")}</p>
-      <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group, aux côtés de Seydam Pay et Seydam Telecom. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p>
-      <div class="about-brands"><img src="/ui/brand/systeme-marques.svg" alt="${tr('La famille Seydam Group : Pay, AI, Telecom')}"></div></div>`;
+      <p>${!s.egress || s.egress.local ? tr("Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.")
+        : tr("Assistant d'intelligence artificielle : les modèles installés tournent sur ta machine, mais les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) sont envoyées à : {targets}.", { targets: esc(egressTargets(s.egress)) })}</p>
+      <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p></div>`;
     return;
   }
   if (currentTab === 'models') {

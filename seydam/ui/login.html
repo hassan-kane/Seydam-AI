@@ -6,9 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="same-origin">
 <title>Connexion · Seydam AI</title>
-<link rel="icon" href="/ui/brand/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/ui/brand/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="/ui/brand/apple-touch-icon-180.png">
+<link rel="icon" href="/ui/brand/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/ui/brand/favicon-32.png?v=2" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/ui/brand/apple-touch-icon-180.png?v=2">
 <link rel="manifest" href="/manifest.webmanifest">
 <script>
   (function () { try { var t = localStorage.getItem('seydam.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
@@ -18,7 +18,7 @@
 <body class="auth-page">
 <main class="auth-card" aria-live="polite">
   <div class="auth-brand">
-    <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 12c0-3 3-4 6-4s5 1 6 3M22 20c0 3-3 4-6 4s-5-1-6-3M10 12c0 3 3 4 6 4s6 1 6 4" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></div>
+    <div class="logo"><svg viewBox="10 10 44 44" aria-hidden="true"><circle cx="32" cy="32" r="19" fill="none" stroke="#5B6CC4" stroke-width="2.4"/><g stroke="currentColor" stroke-width="3.8" stroke-linecap="round"><path d="M32 32L32.00 13.00"/><path d="M32 32L15.55 22.50"/><path d="M32 32L48.45 22.50"/></g><g fill="currentColor"><circle cx="32.00" cy="13.00" r="4.8"/><circle cx="15.55" cy="22.50" r="4.8"/><circle cx="48.45" cy="22.50" r="4.8"/><circle cx="32" cy="32" r="7.2"/></g></svg></div>
     <span class="brand-name">Seydam AI</span>
   </div>
 
@@ -29,11 +29,33 @@
     <label>Identifiant<input id="lName" name="username" autocomplete="username webauthn" required autofocus></label>
     <label>Mot de passe<input id="lPw" name="password" type="password" autocomplete="current-password" required></label>
     <button class="btn primary wide" type="submit">Se connecter</button>
+    <p class="hint"><a href="#oubli" id="lOubli">Mot de passe ou identifiant oublié ?</a></p>
     <div class="auth-sep"><span>ou</span></div>
     <a class="btn primary wide" id="bSso" href="/api/auth/oidc/start" hidden>Se connecter avec l'annuaire de l'entreprise</a>
     <button class="btn wide" type="button" id="bPasskey">Se connecter avec une clé d'accès</button>
     <p class="hint" id="pkHint" hidden></p>
     <p class="hint" id="signupLink" hidden><a href="#signup">Créer un compte</a></p>
+  </form>
+
+  <!-- Mot de passe oublié : code affiché sur l'ordinateur -->
+  <form id="fOubli" class="auth-form" hidden>
+    <h1>Mot de passe oublié</h1>
+    <div id="oIci" class="auth-form">
+      <p class="sub">Seydam va afficher un code dans une fenêtre de cet ordinateur. Recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.</p>
+      <button class="btn primary wide" type="submit">Afficher le code</button>
+    </div>
+    <div id="oLoin" class="auth-form" hidden>
+      <p class="sub">Pour ta sécurité, cela se fait sur l'ordinateur qui fait tourner Seydam :</p>
+      <ol class="auth-pas"><li>Sur cet ordinateur, ouvre Seydam, puis Réglages → Compte → « Mot de passe oublié ? ».</li><li>Recopie le code affiché et choisis un nouveau mot de passe.</li><li>Reviens ici avec ce mot de passe, ou scanne le QR code de « Connecter un téléphone ».</li></ol>
+    </div>
+    <p class="hint"><a href="/login" data-retour>Revenir</a></p>
+  </form>
+  <form id="fOubliCode" class="auth-form" hidden>
+    <h1>Entre le code affiché</h1>
+    <p class="sub">Il est dans la fenêtre « Code de récupération » de cet ordinateur. Si tu ne la vois pas, regarde derrière le navigateur.</p>
+    <label>Code<input id="oCode" inputmode="numeric" autocomplete="off" required maxlength="11" placeholder="1234 5678"></label>
+    <button class="btn primary wide" type="submit">Valider</button>
+    <p class="hint"><a href="#" id="oEncore">Afficher un nouveau code</a> · <a href="/login" data-retour>Revenir</a></p>
   </form>
 
   <!-- Deuxième facteur -->
@@ -57,6 +79,7 @@
   <form id="fSetup" class="auth-form" hidden>
     <h1 id="sTitle">Créer le compte administrateur</h1>
     <p class="sub" id="sSub">Premier lancement : ce compte gère les modèles, les réglages et les autres utilisateurs.</p>
+    <label id="sCompteL" hidden>Compte<select id="sCompte"></select></label>
     <label id="sNameL">Identifiant<input id="sName" autocomplete="username" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" title="Lettres minuscules, chiffres, point, tiret ou souligné"></label>
     <label id="sDispL">Nom affiché<input id="sDisp" autocomplete="name" placeholder="Facultatif"></label>
     <label>Mot de passe<input id="sPw" type="password" autocomplete="new-password" required minlength="12"></label>

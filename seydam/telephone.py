@@ -122,9 +122,9 @@ def manifeste():
     return JSONResponse({
         "id": "/", "name": "Seydam AI", "short_name": "Seydam", "start_url": "/", "scope": "/", "display": "standalone",
         "background_color": "#171615", "theme_color": "#171615",
-        "icons": [{"src": "/ui/brand/icone-512.png", "sizes": "512x512", "type": "image/png"},
-                  {"src": "/ui/brand/apple-touch-icon-180.png", "sizes": "180x180", "type": "image/png"},
-                  {"src": "/ui/brand/favicon.svg", "sizes": "any", "type": "image/svg+xml"}],
+        "icons": [{"src": "/ui/brand/icone-512.png?v=2", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/ui/brand/apple-touch-icon-180.png?v=2", "sizes": "180x180", "type": "image/png"},
+                  {"src": "/ui/brand/favicon.svg?v=2", "sizes": "any", "type": "image/svg+xml"}],
     }, media_type="application/manifest+json", headers={"Cache-Control": "max-age=3600"})
 
 

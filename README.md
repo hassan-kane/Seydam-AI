@@ -83,6 +83,8 @@ Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/i
 
 - **Connecter un téléphone** (Réglages → Compte) : un QR code à usage unique ouvre ton compte sur le téléphone, sans retaper
   le mot de passe. Il faut que l'accès réseau soit activé et que les deux appareils soient sur le même réseau.
+- **Mot de passe oublié** : sur l'ordinateur, « Mot de passe oublié ? » (page de connexion ou Réglages → Compte) affiche un code à
+  recopier, puis demande un nouveau mot de passe. Aucune commande ; impossible depuis un autre appareil.
 - **Synchronisation en direct** : conversations et réponses en cours se mettent à jour sur tous tes appareils ; « Continuer sur un
   autre appareil » y ouvre la conversation et ton brouillon.
 - **Atelier et Studio à distance** : le dossier se choisit dans la page ; aucune fenêtre ne s'ouvre sur l'ordinateur.

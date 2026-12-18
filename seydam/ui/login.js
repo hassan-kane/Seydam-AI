@@ -3,8 +3,8 @@
 // Langue : celle choisie dans ce navigateur, sinon celle du navigateur (i18n.js) ; erreurs du serveur traduites par leur code.
 (function () {
   const $ = (s) => document.querySelector(s);
-  const forms = ['#fLogin', '#f2fa', '#fSetup', '#fTel'];
-  let jeton = null, pending = null, invite = null, state = null;
+  const forms = ['#fLogin', '#fOubli', '#fOubliCode', '#f2fa', '#fSetup', '#fTel'];
+  let ticket = null, jeton = null, pending = null, invite = null, state = null;
   const show = (id) => { forms.forEach((f) => ($(f).hidden = f !== id)); err(''); const a = $(id).querySelector('input:not([hidden])'); if (a) setTimeout(() => a.focus(), 30); };
   const err = (m) => { $('#err').textContent = m || ''; $('#err').hidden = !m; };
   const next = () => { const n = new URLSearchParams(location.search).get('next'); location.replace(n && n.startsWith('/') && !n.startsWith('//') ? n : '/'); };
@@ -57,11 +57,43 @@
     try { await window.SeydamPasskey.login(); next(); } catch (x) { err(x.message); } finally { $('#bPasskey').disabled = false; }
   };
 
+  // mot de passe oublié : code affiché sur l'ordinateur, recopié ici, puis nouveau mot de passe (voir recuperation.py)
+  const retour = () => { ticket = null; history.replaceState(null, '', '/login'); location.reload(); };
+  document.querySelectorAll('[data-retour]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); retour(); }));
+  async function demander(form) {
+    err(''); busy(form, true);
+    try { ticket = (await post('/api/auth/oubli', { lang: I18N.lang })).ticket; $('#oCode').value = ''; show('#fOubliCode'); }
+    catch (x) { err(x.message); } finally { busy(form, false); }
+  }
+  $('#fOubli').addEventListener('submit', (e) => { e.preventDefault(); if (state.oubliIci) demander(e.target); });
+  $('#oEncore').onclick = (e) => { e.preventDefault(); demander($('#fOubliCode')); };
+  $('#fOubliCode').addEventListener('submit', async (e) => {
+    e.preventDefault(); busy(e.target, true);
+    try {
+      const { comptes } = await post('/api/auth/oubli/code', { ticket, code: $('#oCode').value });
+      $('#sTitle').textContent = tr('Nouveau mot de passe');
+      $('#sSub').textContent = comptes.length === 1 ? tr('Ton identifiant est « {name} ». Choisis un nouveau mot de passe.', { name: comptes[0].name }) : tr('Choisis ton compte, puis un nouveau mot de passe.');
+      $('#sCompte').innerHTML = '';
+      for (const c of comptes) $('#sCompte').add(new Option(c.display === c.name ? c.name : `${c.display} (${c.name})`, c.id));
+      $('#sCompteL').hidden = comptes.length === 1;
+      $('#sNameL').hidden = $('#sDispL').hidden = true; $('#sName').required = false; $('#sName').value = comptes[0].name;
+      $('#sCompte').onchange = () => { $('#sName').value = comptes[$('#sCompte').selectedIndex].name; };   // pour le gestionnaire de mots de passe
+      $('#sBtn').textContent = tr('Enregistrer et me connecter'); $('#sBack').hidden = true;
+      show('#fSetup'); if (comptes.length === 1) setTimeout(() => $('#sPw').focus(), 60);
+    } catch (x) { err(x.message); $('#oCode').select(); } finally { busy(e.target, false); }
+  });
+
   $('#fSetup').addEventListener('submit', async (e) => {
     e.preventDefault();
     if ($('#sPw').value !== $('#sPw2').value) return err(tr('Les deux mots de passe ne sont pas identiques.'));
     busy(e.target, true);
     try {
+      if (ticket) {
+        const d = await post('/api/auth/oubli/mot-de-passe', { ticket, compte: $('#sCompte').value, password: $('#sPw').value });
+        ticket = null; history.replaceState(null, '', '/login');
+        if (d.pending) { pending = d.pending; $('#code').value = ''; show('#f2fa'); } else next();
+        return;
+      }
       const body = { name: $('#sName').value.trim().toLowerCase(), display: $('#sDisp').value.trim(), password: $('#sPw').value };
       if (state.needsSetup) await post('/api/auth/setup', body);
       else await post('/api/auth/register', { ...body, invite });
@@ -123,6 +155,8 @@
       $('#sBtn').textContent = i.reset ? tr('Enregistrer') : tr('Créer mon compte');
       $('#sBack').hidden = false;
       show('#fSetup');
+    } else if (location.hash === '#oubli') {
+      $('#oIci').hidden = !state.oubliIci; $('#oLoin').hidden = !!state.oubliIci; show('#fOubli');
     } else if (location.hash === '#signup' && state.signup === 'open') {
       $('#sTitle').textContent = tr('Créer un compte'); $('#sSub').textContent = tr("Ton compte démarre en lecteur ; un administrateur pourra l'élargir.");
       $('#sBtn').textContent = tr('Créer mon compte'); $('#sBack').hidden = false; show('#fSetup');

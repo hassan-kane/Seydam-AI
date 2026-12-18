@@ -162,6 +162,11 @@ MESSAGES: dict[str, str] = {
     "sentinelle.check_first": "Lance d'abord une vérification : la surveillance relira les mêmes informations.",
     "sentinelle.confirm_watch": "Confirme ce que la surveillance va relire.",
     "sentinelle.no_settings": "Impossible d'ouvrir ce réglage.",
+    # ── mot de passe oublié (recuperation.py) ──
+    "recover.local_only": "La récupération se fait sur l'ordinateur qui fait tourner Seydam.",
+    "recover.expired": "Cette demande a expiré. Demande un nouveau code.",
+    "recover.none": "Aucun compte de cet ordinateur n'a de mot de passe à récupérer.",
+    "recover.no_screen": "Impossible d'afficher le code : cet ordinateur n'a pas d'écran disponible. Demande à l'administrateur un lien de réinitialisation.",
     # ── téléphone et autres appareils (telephone.py, workspace.py) ──
     "tel.expired": "Ce QR code a expiré ou a déjà servi. Affiche-en un nouveau sur l'ordinateur.",
     "direct.need_session": "Connecte-toi dans un navigateur pour suivre tes appareils.",

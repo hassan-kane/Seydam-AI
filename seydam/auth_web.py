@@ -33,6 +33,7 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register",
           "/api/auth/oidc/start", "/api/auth/oidc/callback",
+          "/api/auth/oubli", "/api/auth/oubli/code", "/api/auth/oubli/mot-de-passe",  # code affiché sur l'ordinateur (recuperation.py)
           "/api/auth/telephone/info", "/api/auth/telephone/connexion",  # jeton du QR code à usage unique (voir telephone.py)
           "/manifest.webmanifest", "/sw.js"}
 # /scim/v2/ : provisionnement, authentifié par son propre jeton porteur (voir scim.py), jamais par cookie
@@ -456,6 +457,7 @@ def state(req: Request):
             "localUrl": f"http://localhost:{st['server']['port']}", "lan": auth.exposed(),
             # visiteur non connecté : seulement « les données restent-elles ici ? », jamais le nom ni l'adresse des serveurs
             "dataLocal": __import__("seydam.providers", fromlist=["x"]).egress(st)["local"],
+            "oubliIci": client_local(),  # « Mot de passe oublié ? » : possible d'ici, ou à faire devant l'ordinateur
             "sso": _sso_state()}
 
 
@@ -913,8 +915,9 @@ def install(app) -> None:
     app.add_middleware(Guard)
     app.include_router(router)
     from . import iam_web
-    from . import telephone
+    from . import recuperation, telephone
     app.include_router(telephone.router)  # QR code « Connecter un téléphone », application installable
+    app.include_router(recuperation.router)  # « Mot de passe oublié ? »
     iam_web.install(app)  # organisation, équipes, rôles (/api/iam), connexion unique OIDC, provisionnement SCIM (/scim/v2)
     errors.install(app)  # erreurs HTTP connues : code stable en plus du message, traduit par l'interface
 

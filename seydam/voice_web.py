@@ -236,12 +236,33 @@ def _langs(q: str | None) -> list[str]:
     return [x for x in dict.fromkeys((q or "").split(",")) if tts.norm_lang(x)]
 
 
+# Changement automatique de langue, avec hystérésis : la langue verrouillée ne change que sur une détection nettement sûre,
+# parmi les langues que l'utilisateur parle. Un mot étranger isolé (« OK », un nom propre, un anglicisme dans une phrase
+# française) ne fait pas basculer : whisper reconnaît alors la langue de la phrase entière.
+# Mesuré (whisper small, voix Piper) : la détection donne p ≈ 0,99 dès ~1 s de voix ; un mot seul (« Thanks. ») ≈ 0,5 s.
+SWITCH_RULES = ((2.0, 0.85), (1.0, 0.95), (0.6, 0.97))   # (secondes de voix au moins, probabilité au-dessus)
+SWITCH_FIRST = ((0.6, 0.7),)   # premier tour : aucune langue encore établie, la détection l'emporte sur l'interface
+SWITCH_MIN = 0.6               # en dessous (« thanks », « OK ») : jamais de changement
+
+
+def decide_switch(cur: str | None, lang: str | None, p: float, speech: float | None, first: bool = False) -> str | None:
+    """Langue à adopter pour ce tour (ou None : on garde la langue verrouillée)."""
+    if not lang or lang == cur or not speech:
+        return None
+    for dur, need in SWITCH_FIRST if first else SWITCH_RULES:
+        if speech >= dur and p > need:
+            return lang
+    return None
+
+
 @router.post("/api/voice/turn")
 async def voice_turn(req: Request):
     """WAV 16 kHz d'un tour → {text, lang, ms, …}.
     lang : langue VERROUILLÉE de la conversation (whisper ne détecte plus la langue à chaque tour).
     chunk=1 : morceau d'une phrase en cours (affichage en direct) ; final=1 : transcription finale, plus précise.
     ctx : derniers échanges (noms propres, vocabulaire) ; prev : début de la phrase déjà transcrit.
+    allowed=fr,en (finale) : langues parlées ; si whisper reconnaît nettement une autre de ces langues (decide_switch),
+    le tour est transcrit dans cette langue et la réponse indique switch (la conversation la suit).
     Silero écarte d'abord les tours sans voix (sauf morceaux)."""
     wav = await req.body()
     q = req.query_params
@@ -257,6 +278,16 @@ async def voice_turn(req: Request):
     # Morceau en direct : seulement les noms et le début de la phrase (prev). Mesuré : avec la fin des échanges dans l'invite,
     # whisper recopiait l'invite sur les morceaux (« D'accord. Et ensuite ? D'accord ») et mettait ~0,85 s au lieu de ~0,15 s.
     ctx, prev = (q.get("ctx") or "")[-800:], (q.get("prev") or "")[-200:]
+    allowed, det, switch = _langs(q.get("allowed")), None, None
+    if not chunk and lang != "auto" and len(allowed) >= 2 and lang in allowed and (a["speech"] or 0) >= SWITCH_MIN:
+        try:
+            det = await asyncio.to_thread(voice.detect_language, a["trimmed"], allowed)
+            switch = decide_switch(lang, det["lang"], det["p"], a["speech"], q.get("first") == "1")
+        except (RuntimeError, httpx.HTTPError):
+            det = None   # la détection est un plus : la transcription continue dans la langue verrouillée
+    if switch:
+        lang = switch
+        ctx = ""   # les derniers échanges sont dans l'autre langue : ils tireraient whisper vers elle (noms propres gardés via prev)
     plang = None if lang == "auto" else lang
     if chunk:
         prompt = voice.build_prompt(plang, [prev] if prev else [], [ctx]) if ctx or prev else None
@@ -267,22 +298,22 @@ async def voice_turn(req: Request):
                                     True, q.get("final") == "1", a["speech"])
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
-    return {**r, "speech": a["speech"], "vadMs": vad_ms}
+    return {**r, "speech": a["speech"], "vadMs": vad_ms, "switch": switch, "detect": det}
 
 
 @router.post("/api/voice/detect")
 async def voice_detect(req: Request):
-    """Changement de langue : détection sur une phrase de plus de 2 s, limitée aux langues déclarées (allowed=fr,en).
-    switch : la langue à adopter si la probabilité dépasse 0,85 et qu'elle diffère de la langue actuelle (lang)."""
+    """Détection anticipée (pendant que l'utilisateur parle encore), limitée aux langues parlées (allowed=fr,en).
+    switch : la langue à adopter selon decide_switch (durée de l'audio, probabilité ; first=1 au premier tour)."""
     wav = await req.body()
     allowed, cur = _langs(req.query_params.get("allowed")), req.query_params.get("lang")
-    if len(allowed) < 2 or max(0, len(wav) - 44) / 32000 < 2:
+    if len(allowed) < 2 or max(0, len(wav) - 44) / 32000 < SWITCH_MIN:
         return {"lang": None, "p": 0, "switch": None}
     try:
         d = await asyncio.to_thread(voice.detect_language, wav, allowed)
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
-    return {**d, "switch": d["lang"] if d["lang"] and d["lang"] != cur and d["p"] > 0.85 else None}
+    return {**d, "switch": decide_switch(cur, d["lang"], d["p"], max(0, len(wav) - 44) / 32000, req.query_params.get("first") == "1")}
 
 
 @router.post("/api/voice/retract")

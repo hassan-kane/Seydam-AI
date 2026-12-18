@@ -10,19 +10,24 @@
 const VOICE_LANGS = { fr: 'Français', en: 'English', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português', ar: 'العربية' };
 const LEARN_LANGS = ['en', 'es', 'de', 'it', 'pt', 'fr'];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-// lang : langue de la conversation ('' = celle de l'interface) ; spoken : langues que l'utilisateur parle (changement possible)
+// langMode : 'auto' (par défaut : Seydam reconnaît à chaque tour la langue parlée, parmi « spoken ») ou 'fixed' (langue forcée : lang)
+// spoken : langues que l'utilisateur parle (défaut : interface, anglais, langues du navigateur)
 // dictSilence : silence (s) qui termine la dictée ; dictSend : envoyer le message à la fin ; debug : afficher les latences
-const VPREF = Object.assign({ lang: '', spoken: null, speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2', dictSilence: 1.2, dictSend: false, debug: false },
+const VPREF = Object.assign({ langMode: 'auto', lang: '', spoken: null, speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2', dictSilence: 1.2, dictSend: false, debug: false },
   (() => { try { return JSON.parse(localStorage.getItem('seydam.voice') || '{}'); } catch { return {}; } })());
-if (VPREF.lang === 'auto') VPREF.lang = '';   // la détection à chaque tour n'existe plus : elle confondait les langues
+// Anciens réglages : la langue choisie à la main devait l'être à chaque changement ; tout le monde passe en automatique
+if (VPREF.langMode !== 'fixed') { VPREF.langMode = 'auto'; if (VPREF.lang === 'auto') VPREF.lang = ''; }
+const vmFixed = () => VPREF.langMode === 'fixed' && !!VOICE_LANGS[VPREF.lang];
 const saveVPref = () => localStorage.setItem('seydam.voice', JSON.stringify(VPREF));
-/** Langue verrouillée de départ : la langue cible en apprentissage, sinon celle choisie, sinon celle de l'interface */
-const vmBaseLang = () => (VM.learn ? VM.learn.lang : VPREF.lang || I18N.lang);
+/** Langue verrouillée de départ : la langue cible en apprentissage, sinon la langue forcée, sinon celle de l'interface
+    (en automatique, le premier tour la corrige dès que la détection est confiante) */
+const vmBaseLang = () => (VM.learn ? VM.learn.lang : vmFixed() ? VPREF.lang : I18N.lang);
 /** Langues parlées par défaut : interface, anglais et langues du navigateur (un francophone avec l'interface en anglais est compris) */
 const defaultSpoken = () => VoiceLogic.defaultSpoken(I18N.lang, navigator.languages, VOICE_LANGS);
-/** Langues entre lesquelles Seydam peut basculer : déclarées (défaut : voir defaultSpoken) ; en apprentissage, maternelle + cible */
-const vmAllowed = () => (VM.learn ? [...new Set([VM.learn.native, VM.learn.lang])]
-  : [...new Set([VPREF.lang || I18N.lang, ...(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken())])].filter((l) => VOICE_LANGS[l]));
+/** Langues entre lesquelles Seydam peut basculer : déclarées (défaut : voir defaultSpoken) ; en apprentissage, maternelle + cible ;
+    langue forcée : elle seule (aucune détection) */
+const vmAllowed = () => (VM.learn ? [...new Set([VM.learn.native, VM.learn.lang])] : vmFixed() ? [VPREF.lang]
+  : [...new Set([I18N.lang, ...(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken())])].filter((l) => VOICE_LANGS[l]));
 const LANG_NAME = { fr: nt('français'), en: nt('anglais'), es: nt('espagnol'), de: nt('allemand'), it: nt('italien'), pt: nt('portugais'), ar: nt('arabe') };
 const sec = (ms) => (ms == null ? '—' : I18N.number(Math.round(ms / 100) / 10) + ' s');
 
@@ -231,6 +236,9 @@ function dictAsr(wav, U, mode = 'chunk') {
   const ctx = VoiceLogic.asrContext([...(S.conv?.messages || []).slice(-2).map((m) => speechText(m.content || '')), DICT.base], 600);
   if (ctx) q.set('ctx', ctx);
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
+  // finale : si tu dictes nettement dans une autre de tes langues, elle est transcrite dans cette langue
+  const allowed = [...new Set([dictLang(), ...(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken())])].filter((l) => VOICE_LANGS[l]);
+  if (mode === 'final' && allowed.length > 1) q.set('allowed', allowed.join(','));
   return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
 }
 const dictWav = (U, from, to) => encodeWav(U.frames.slice(from, to), U.rate);
@@ -370,9 +378,8 @@ function vmState(phase, label) {
 function vmRender() {
   const el = $('#voiceMode');
   el.setAttribute('data-i18n-skip', '');
-  const cur = VM.convLang || VPREF.lang || I18N.lang;
-  const langOpts = Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar')
-    .map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const langOpts = `<option value="auto" ${vmFixed() ? '' : 'selected'}>${vmAutoLabel()}</option>` + Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar')
+    .map(([v, l]) => `<option value="${v}" ${vmFixed() && VPREF.lang === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
   el.innerHTML = `
     <div class="vm-top">
       <span class="vm-badge" id="vmBadge"></span><span class="vm-model" id="vmModel"></span>
@@ -406,12 +413,18 @@ function vmRender() {
     $('#vmMute').classList.toggle('off', VM.muted); $('#vmMute').innerHTML = icon(VM.muted ? 'mic-off' : 'mic');
     $('#voiceMode').classList.toggle('muted', VM.muted); if (VM.phase === 'listening' || VM.phase === 'hearing') vmState('listening');
   };
-  $('#vmLang').onchange = (e) => { VPREF.lang = e.target.value; saveVPref(); if (!VM.learn) VM.convLang = VPREF.lang; };
+  $('#vmLang').onchange = (e) => {   // « Automatique » ou une langue forcée
+    const v = e.target.value;
+    if (v === 'auto') VPREF.langMode = 'auto'; else Object.assign(VPREF, { langMode: 'fixed', lang: v });
+    saveVPref(); if (!VM.learn) VM.convLang = vmFixed() ? VPREF.lang : VM.convLang || I18N.lang;
+  };
   $('#vmSaid').onclick = (e) => { if (e.target.closest('.vm-fix') && !VM.editing) vmEditSaid(); };
   $('#vmLearnBtn').onclick = () => (VM.learn ? vmLearnEnd() : vmLearnSetup());
   $('#vmType').onsubmit = (e) => { e.preventDefault(); const t = $('#vmInput').value.trim(); if (!t) return; $('#vmInput').value = ''; vmInterrupt(); vmAsk(t, null); };
   vmHeader(); vmSide();
 }
+/** « Automatique · English » : la langue reconnue en ce moment */
+const vmAutoLabel = () => esc(tr('Automatique')) + (VM.convLang && VOICE_LANGS[VM.convLang] ? ' · ' + esc(VOICE_LANGS[VM.convLang]) : '');
 function vmHeader() {
   if (!$('#vmBadge')) return;
   $('#vmBadge').textContent = VM.learn ? tr('Apprentissage · {lang} {level}', { lang: VOICE_LANGS[VM.learn.lang], level: VM.learn.level }) : tr('Mode conversation');
@@ -427,7 +440,7 @@ async function startVoiceMode() {
   if (S.status?.status === 'error') return toast(tr("Le modèle n'est pas encore prêt."), { error: true });
   if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
   Player.audio(); // créé pendant le clic : le navigateur autorise le son
-  Object.assign(VM, { on: true, muted: false, mic: false, utt: null, feed: false, pre: [], speech: 0, silence: 0, onset: 0, barge: 0, turnLang: null, replyLang: null, lat: null, log: [], editing: false, lastAsk: '' });
+  Object.assign(VM, { on: true, muted: false, mic: false, utt: null, feed: false, pre: [], speech: 0, silence: 0, onset: 0, barge: 0, turnLang: null, replyLang: null, lat: null, log: [], editing: false, lastAsk: '', settled: false });
   VM.convLang = vmBaseLang();
   vmRender();
   $('#voiceMode').hidden = false; $('#voiceMode').classList.remove('muted');
@@ -535,21 +548,28 @@ async function vmAsr(wav, U, mode = 'chunk') {
   const ctx = VoiceLogic.asrContext(VM.log.slice(-4), 600);   // derniers échanges : noms propres, vocabulaire
   if (ctx) q.set('ctx', ctx);
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
+  if (mode === 'final' && !U.detSure && vmAllowed().length > 1) { q.set('allowed', vmAllowed().join(',')); if (!VM.settled) q.set('first', '1'); }
   return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
 }
-// Changement de langue : seulement sur une phrase de plus de 2 s, vers une langue déclarée, avec une probabilité > 0,85
+// Changement automatique de langue (hystérésis décidée par le serveur, voice_web.decide_switch) :
+// - détection anticipée PENDANT que l'utilisateur parle (dès 1 s d'audio), sans délai ajouté en général ;
+// - sinon, ou si cette détection n'était pas sûre : la transcription finale détecte elle-même (allowed=…).
+// La langue verrouillée suit le choix : transcription, consigne de réponse et voix de lecture passent dans la nouvelle langue.
+function vmSwitchLang(U, lang) {
+  if (!lang || VM.utt !== U) return;
+  U.lang = VM.convLang = lang;
+  const auto = $('#vmLang option[value="auto"]'); if (auto) auto.innerHTML = vmAutoLabel();
+  toast(tr('Langue de la conversation : {lang}', { lang: VOICE_LANGS[lang] }));
+}
 function vmDetect(U) {
   const allowed = vmAllowed(); U.detected = true;
   if (allowed.length < 2) return;
   const wav = vmFramesWav(U, 0, U.frames.length);
   U.detP = (async () => {
     try {
-      const r = await api(`/api/voice/detect?allowed=${allowed.join(',')}&lang=${vmAsrLang(U)}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
-      if (r?.switch && VM.utt === U) {
-        U.lang = VM.convLang = r.switch;
-        const sel = $('#vmLang'); if (sel && !VM.learn) sel.value = r.switch;
-        toast(tr('Langue de la conversation : {lang}', { lang: VOICE_LANGS[r.switch] }));
-      }
+      const r = await api(`/api/voice/detect?allowed=${allowed.join(',')}&lang=${vmAsrLang(U)}${VM.settled ? '' : '&first=1'}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+      U.detSure = (r?.p || 0) > 0.85;   // sûre (changement ou non) : la finale n'a pas à détecter de nouveau
+      if (r?.switch) vmSwitchLang(U, r.switch);
     } catch {}
   })();
 }
@@ -654,7 +674,7 @@ function vmAudio(raw, band) {
   if (U.voicedSinceCut >= 5) vmCommit(U, U.frames.length);
   else if (!VM.silence) vmInterim(U);
   U.dur = (U.dur || 0) + dt;
-  if (!U.detected && !U.specWait && !U.spec && U.dur >= 2.4) vmDetect(U);   // phrase de plus de 2 s : la détection tourne pendant qu'il parle encore
+  if (!U.detected && !U.specWait && !U.spec && U.dur >= 1.0) vmDetect(U);   // dès 1 s : la détection tourne pendant qu'il parle encore
   // fin de parole : silence adaptatif (court après une phrase brève, plus patient après une longue ou une phrase inachevée)
   const endSil = vmEndSil(U);
   if (VM.silence >= VAD.spec && !U.spec && !U.specWait) {
@@ -667,8 +687,7 @@ function vmAudio(raw, band) {
 // Dès ~300 ms de silence : derniers mots transcrits, la réponse commence (sans être lue tant que la fin n'est pas confirmée)
 async function vmSpeculate(U) {
   U.specWait = true; tone('got');
-  if (!U.detected && (U.dur || 0) - VM.silence > 2) vmDetect(U);   // phrase juste au-dessus de 2 s : détection avant la finale
-  await U.detP;   // seule la détection de langue est attendue : les morceaux ne servent qu'à l'affichage
+  await U.detP;   // seule la détection anticipée est attendue : les morceaux ne servent qu'à l'affichage
   let r = null;
   if (VM.on && VM.utt === U && VM.silence >= VAD.spec) {
     // transcription FINALE de toute la phrase (plus fiable que les morceaux mis bout à bout)
@@ -676,6 +695,8 @@ async function vmSpeculate(U) {
   }
   U.specWait = false;
   if (!VM.on || VM.utt !== U || VM.silence < VAD.spec) return;  // il a repris la parole entre-temps
+  if (r?.switch) vmSwitchLang(U, r.switch);   // la finale a reconnu nettement une autre langue parlée
+  if (r?.text) VM.settled = true;              // premier tour compris : la langue de la conversation est établie
   const text = (r?.text || '').trim();
   if (!text || text.replace(/[^\p{L}\p{N}]/gu, '').length < 2) { VM.utt = null; $('#vmSaid').textContent = ''; vmState('listening'); return; }
   if (r.ms) VM.whisperMs = r.ms;
@@ -775,7 +796,9 @@ function vmFeed(m, final = false) {
   VM.spoken += Math.max(0, used);
   for (const s of sentences) {
     const say = speechText(s); if (!say) continue;
-    const d = VM.learn ? detectLang(say) : null;   // en apprentissage, explications possibles dans la langue maternelle
+    // en apprentissage (explications dans la langue maternelle) et en langue automatique (le modèle n'a pas suivi la langue du
+    // tour) : chaque phrase est lue avec la voix de SA langue, parmi les langues parlées
+    const d = VM.learn || !vmFixed() ? detectLang(say) : null;
     const lang = d && vmAllowed().includes(d) ? d : VM.replyLang || vmBaseLang();
     Player.enqueue(say, lang);
   }
@@ -906,7 +929,7 @@ async function renderVoiceSettings(B, s) {
       ${[...Object.entries(VOICE_LANGS), ['auto', tr('Détection automatique (plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="vt-speed">${tr('Fin de la dictée après un silence de')} <b id="vtDictSilV">${sec(VPREF.dictSilence * 1000)}</b><input type="range" id="vtDictSil" min="0.6" max="3" step="0.1" value="${VPREF.dictSilence}"></label>
     <label class="switch-row"><span class="switch"><input type="checkbox" id="vtDictSend" ${VPREF.dictSend ? 'checked' : ''}><i></i></span> ${tr('Envoyer automatiquement le message à la fin de la dictée')}</label>
-    <p class="sub">${tr('En conversation, la langue est fixée : celle de l\'interface, ou celle choisie dans le mode vocal. Seydam ne change de langue que si tu parles clairement une des langues cochées, sur une phrase de plus de 2 secondes.')}</p>
+    <p class="sub">${tr('En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu\'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.')}</p>
     <div class="vt-spoken"><span class="sub">${tr('Langues que je parle')}</span>${Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar').map(([k, n]) =>
       `<label class="chk"><input type="checkbox" data-spoken="${k}" ${(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken()).includes(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
     <h3 style="margin-top:18px">${tr('Voix neuronales')}</h3>

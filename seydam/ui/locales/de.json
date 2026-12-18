@@ -1664,5 +1664,8 @@
  "Micro : dicter un message (le texte s'écrit pendant que tu parles). Bouton Conversation : parler à Seydam à voix haute, mains libres.": "Mikrofon: eine Nachricht diktieren (der Text erscheint, während du sprichst). Schaltfläche Gespräch: laut mit Seydam sprechen, freihändig.",
  "Fin de la dictée après un silence de": "Diktat beenden nach einer Stille von",
  "Envoyer automatiquement le message à la fin de la dictée": "Nachricht am Ende des Diktats automatisch senden",
- "Afficher les latences de la voix (débogage)": "Sprachlatenzen anzeigen (Debugging)"
+ "Afficher les latences de la voix (débogage)": "Sprachlatenzen anzeigen (Debugging)",
+ "Enregistre ta version puis fait répondre Seydam de nouveau, en s'en inspirant": "Speichert deine Version und lässt Seydam dann neu antworten, daran orientiert",
+ "Enregistrer et relancer": "Speichern und neu antworten",
+ "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "Im Gespräch erkennt Seydam selbst, welche der angehakten Sprachen du sprichst, schon ab der ersten Runde, und antwortet in dieser Sprache. Es wechselt nur, wenn es sicher ist: Ein einzelnes Fremdwort oder ein Eigenname löst keinen Wechsel aus. Du kannst im Gesprächsmodus auch eine Sprache erzwingen."
 }

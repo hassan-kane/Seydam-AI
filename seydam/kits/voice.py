@@ -21,7 +21,6 @@ PORT = int(os.environ.get("SEYDAM_WHISPER_PORT") or 8094)
 RELEASES = "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=6"
 _proc: subprocess.Popen | None = None
 _lock = threading.Lock()
-_ready: dict = {}  # processus whisper-server dont le port répond déjà (clé : id du processus)
 EXE = ".exe" if sys.platform == "win32" else ""
 
 
@@ -143,7 +142,7 @@ def _launch(conv: bool) -> bool:
     with _lock:
         proc = _conv if conv else _proc
         if proc and proc.poll() is None:
-            if _ready.get(id(proc)):
+            if getattr(proc, "seydam_ready", False):
                 return True
             spawned = False  # lancé par une autre requête, pas encore prêt (dictée qui commence pendant le chargement)
         else:
@@ -153,7 +152,7 @@ def _launch(conv: bool) -> bool:
     with _lock:
         proc = _conv if conv else _proc
         if proc and proc.poll() is None:  # lancé entre-temps
-            return _ready.get(id(proc)) or _wait_ready(proc, port)
+            return getattr(proc, "seydam_ready", False) or _wait_ready(proc, port)
         v = load()["voice"]
         if not v.get("installed"):
             return False
@@ -173,11 +172,12 @@ def _launch(conv: bool) -> bool:
 
 
 def _wait_ready(proc, port: int) -> bool:
-    """Attend (30 s au plus) que whisper-server réponde sur son port."""
+    """Attend (30 s au plus) que whisper-server réponde sur son port. Marque le processus lui-même comme prêt
+    (pas son id() : un nouveau processus peut réutiliser l'id d'un ancien, arrêté entre-temps)."""
     for _ in range(120):
         try:
             httpx.get(f"http://127.0.0.1:{port}/", timeout=1)
-            _ready[id(proc)] = True
+            proc.seydam_ready = True
             return True
         except httpx.HTTPError:
             if proc.poll() is not None:
@@ -330,7 +330,9 @@ def detect_language(wav: bytes, allowed: list[str]) -> dict:
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
     t0 = time.perf_counter()
     r = httpx.post(f"http://127.0.0.1:{port}/inference", files={"file": ("audio.wav", wav, "audio/wav")},
-                   data={"response_format": "verbose_json", "language": "auto", "detect_language": "true"}, timeout=60)
+                   data={"response_format": "verbose_json", "language": "auto", "detect_language": "true",
+                         # contexte audio réduit à la phrase : ~4 fois plus rapide qu'une fenêtre de 30 s
+                         "audio_ctx": str(final_ctx(wav))}, timeout=60)
     r.raise_for_status()
     probs = r.json().get("language_probabilities") or {}
     best = max(((k, v) for k, v in probs.items() if k in allowed), key=lambda x: x[1], default=(None, 0.0))

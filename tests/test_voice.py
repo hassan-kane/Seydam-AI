@@ -347,10 +347,9 @@ def test_whisper_lance_par_une_autre_requete_est_attendu(monkeypatch):
             return None
     p, waits = P(), []
     monkeypatch.setattr(whisper, "_conv", p)
-    monkeypatch.setattr(whisper, "_ready", {})
     monkeypatch.setattr(whisper, "_wait_ready", lambda proc, port: waits.append(port) or True)
     assert whisper._launch(True) and waits == [whisper.CONV_PORT]   # pas encore prêt : on attend au lieu d'échouer
-    whisper._ready[id(p)] = True
+    p.seydam_ready = True
     assert whisper._launch(True) and len(waits) == 1                # prêt : réponse immédiate
 
 
@@ -408,3 +407,49 @@ def test_logique_voix_js_sous_node(tmp_path):
     script.write_text(NODE_TESTS, encoding="utf-8")
     r = subprocess.run([node, str(script), str(lib)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0 and "ok" in r.stdout, r.stderr + r.stdout
+
+
+# ── Changement automatique de langue (hystérésis) ────────────────────────────
+def test_decision_de_changement_de_langue():
+    from seydam.voice_web import decide_switch as d
+    assert d("fr", "en", 0.9, 2.5) == "en"        # phrase longue, nettement anglaise
+    assert d("fr", "en", 0.8, 2.5) is None        # pas assez sûr
+    assert d("fr", "en", 0.97, 1.3) == "en"       # phrase courte : il faut être presque certain
+    assert d("fr", "en", 0.9, 1.3) is None
+    assert d("fr", "en", 0.99, 0.5) is None       # « thanks », « OK » : un mot isolé ne fait jamais basculer
+    assert d("fr", "en", 0.99, 0.8) == "en" and d("fr", "en", 0.96, 0.8) is None   # « Can you help me? » (0,8 s, p 0,99)
+    assert d("fr", "en", 0.75, 0.8, first=True) == "en"   # premier tour : la détection l'emporte sur la langue de l'interface
+    assert d("fr", "en", 0.75, 0.8) is None
+    assert d("fr", "fr", 0.99, 3) is None and d("fr", None, 0, 3) is None
+
+
+def test_finale_change_de_langue_seulement_si_sure(home, monkeypatch):
+    seen = []
+    speech = {"v": 2.4}
+    monkeypatch.setattr(vad, "analyse", lambda wav: {"ok": True, "speech": speech["v"], "trimmed": wav})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False, speech=None:
+                        seen.append((lang, prompt)) or {"text": "hello", "lang": lang, "ms": 10})
+    det = {"lang": "en", "p": 0.96, "ms": 40}
+    monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: dict(det))
+    c = _client()
+    r = c.post("/api/voice/turn", params={"lang": "fr", "final": "1", "allowed": "fr,en", "ctx": "Quentin parle du projet."},
+               content=b"RIFF").json()
+    assert r["switch"] == "en" and seen[-1][0] == "en" and "parle du projet" not in seen[-1][1]  # contexte français écarté
+    det.update(lang="fr", p=0.99)   # phrase française avec un mot anglais : whisper reconnaît le français
+    r = c.post("/api/voice/turn", params={"lang": "fr", "final": "1", "allowed": "fr,en"}, content=b"RIFF").json()
+    assert r["switch"] is None and seen[-1][0] == "fr"
+    det.update(lang="en", p=0.99); speech["v"] = 0.5   # mot isolé : pas de détection du tout
+    calls = []
+    monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: calls.append(1) or dict(det))
+    r = c.post("/api/voice/turn", params={"lang": "fr", "final": "1", "allowed": "fr,en"}, content=b"RIFF").json()
+    assert r["switch"] is None and not calls and seen[-1][0] == "fr"
+    speech["v"] = 2.4   # morceaux en direct et langue unique : jamais de détection
+    c.post("/api/voice/turn", params={"lang": "fr", "chunk": "1", "allowed": "fr,en"}, content=b"RIFF")
+    c.post("/api/voice/turn", params={"lang": "fr", "final": "1", "allowed": "fr"}, content=b"RIFF")
+    assert not calls
+    def boom(wav, allowed):
+        raise RuntimeError("whisper indisponible")
+    monkeypatch.setattr(whisper, "detect_language", boom)   # détection en panne : la transcription continue
+    r = c.post("/api/voice/turn", params={"lang": "fr", "final": "1", "allowed": "fr,en"}, content=b"RIFF").json()
+    assert r["text"] == "hello" and r["switch"] is None and seen[-1][0] == "fr"
+

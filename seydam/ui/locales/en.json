@@ -1664,5 +1664,8 @@
  "Micro : dicter un message (le texte s'écrit pendant que tu parles). Bouton Conversation : parler à Seydam à voix haute, mains libres.": "Microphone: dictate a message (the text appears as you speak). Conversation button: talk to Seydam out loud, hands-free.",
  "Fin de la dictée après un silence de": "End dictation after a silence of",
  "Envoyer automatiquement le message à la fin de la dictée": "Send the message automatically when dictation ends",
- "Afficher les latences de la voix (débogage)": "Show voice latencies (debugging)"
+ "Afficher les latences de la voix (débogage)": "Show voice latencies (debugging)",
+ "Enregistre ta version puis fait répondre Seydam de nouveau, en s'en inspirant": "Saves your version, then has Seydam answer again, inspired by it",
+ "Enregistrer et relancer": "Save and rerun",
+ "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "In conversation, Seydam recognizes on its own which of the checked languages you are speaking, from the very first turn, and answers in that language. It only switches when it is sure: an isolated foreign word or a proper name does not make it switch. You can also force a language in conversation mode."
 }

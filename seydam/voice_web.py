@@ -2,10 +2,15 @@
 
 Session vocale : tant que le mode conversation est ouvert (le navigateur envoie un signe de vie toutes les 20 s),
 whisper et les voix restent chargés, et le choix automatique du modèle ne recharge AUCUN autre modèle (router.choose(voice=True)).
+Dictée en direct : son propre signe de vie garde seulement le whisper rapide chargé (ni voix, ni verrou du modèle).
+Latences : le navigateur envoie les mesures de chaque tour (fin de parole → texte, → début de réponse, → premier son),
+gardées dans logs/voice-latency.jsonl (500 dernières) et résumées par GET /api/voice/latency.
 """
 from __future__ import annotations
 
 import asyncio
+import json
+import statistics
 import threading
 import time
 
@@ -17,7 +22,7 @@ from . import auth_web, config, store
 from .kits import langlearn, tts, vad, voice
 
 router = APIRouter()
-SESSION = {"open": False, "beat": 0.0, "since": 0.0, "langs": [], "warm": {}}
+SESSION = {"open": False, "beat": 0.0, "since": 0.0, "langs": [], "warm": {}, "dictBeat": 0.0}
 TTL = 60  # sans signe de vie pendant 60 s, la session est considérée fermée (onglet fermé, veille)
 _warm_lock = threading.Lock()
 
@@ -30,6 +35,27 @@ def _srv():
 def session_open() -> bool:
     """Une conversation vocale est-elle en cours ? (le routeur garde alors le modèle chargé)"""
     return SESSION["open"] and time.time() - SESSION["beat"] < TTL
+
+
+def asr_wanted() -> bool:
+    """Le whisper rapide doit-il rester chargé ? (conversation ouverte, ou dictée il y a moins d'une minute)"""
+    return session_open() or time.time() - SESSION.get("dictBeat", 0.0) < TTL
+
+
+def _warm_asr() -> None:
+    """Dictée : démarre le whisper rapide (sinon celui de dictée) et le fait tourner une fois à vide."""
+    with _warm_lock:
+        try:
+            if config.load()["voice"].get("installed"):
+                voice.preload()
+        except Exception:  # noqa: BLE001 - la transcription relancera whisper au besoin
+            pass
+
+
+def _ensure_watch() -> None:
+    if not SESSION.get("watch"):
+        SESSION["watch"] = True
+        threading.Thread(target=_watch, daemon=True).start()
 
 
 def status_extra() -> dict:
@@ -105,10 +131,10 @@ def _start_conv_job() -> dict:
 
 
 def _watch() -> None:
-    """Arrête le whisper de conversation quand la session vocale se termine (fermée ou plus de signe de vie)."""
+    """Arrête le whisper de conversation quand la session vocale et la dictée sont terminées (fermées ou plus de signe de vie)."""
     while True:
         time.sleep(5)
-        if not session_open():
+        if not asr_wanted():
             voice.stop_conv()
             SESSION["watch"] = False
             return
@@ -125,9 +151,17 @@ def _safe(fn, *a):
 @router.post("/api/voice/session")
 async def voice_session(req: Request):
     b = await req.json()
+    if b.get("dictation"):  # dictée en direct : whisper rapide seulement, sans téléchargement ni verrou du modèle
+        cold = not asr_wanted()
+        SESSION["dictBeat"] = time.time()
+        if cold:
+            threading.Thread(target=_warm_asr, daemon=True).start()
+        _ensure_watch()
+        return {"dictation": True, "whisper": voice.running(), "fastAsr": voice.conv_ready()}
     if b.get("open") is False:
         SESSION.update(open=False)
-        await asyncio.to_thread(voice.stop_conv)
+        if not asr_wanted():
+            await asyncio.to_thread(voice.stop_conv)
         return {"open": False}
     first = not session_open()
     SESSION.update(open=True, beat=time.time(), langs=[x for x in b.get("langs") or [] if isinstance(x, str)][:6])
@@ -142,9 +176,7 @@ async def voice_session(req: Request):
         if not tts.fake() and auth_web.current().get("role") != "invite" and not (tts.deps_ok() and tts.installed_langs()):
             installing.append(_start_tts_job([ui if ui in tts.VOICES else "fr"])["kind"])
         threading.Thread(target=_warm, args=(SESSION["langs"],), daemon=True).start()
-        if not SESSION.get("watch"):
-            SESSION["watch"] = True
-            threading.Thread(target=_watch, daemon=True).start()
+        _ensure_watch()
     rt = _srv().RT.info
     return {"open": True, "model": (rt.get("model") or {}).get("name"), "modelStatus": rt["status"], "tts": tts.installed_langs() if tts.deps_ok() else [],
             "warm": SESSION["warm"], "whisper": voice.running(), "installing": installing,
@@ -204,12 +236,33 @@ def _langs(q: str | None) -> list[str]:
     return [x for x in dict.fromkeys((q or "").split(",")) if tts.norm_lang(x)]
 
 
+# Changement automatique de langue, avec hystérésis : la langue verrouillée ne change que sur une détection nettement sûre,
+# parmi les langues que l'utilisateur parle. Un mot étranger isolé (« OK », un nom propre, un anglicisme dans une phrase
+# française) ne fait pas basculer : whisper reconnaît alors la langue de la phrase entière.
+# Mesuré (whisper small, voix Piper) : la détection donne p ≈ 0,99 dès ~1 s de voix ; un mot seul (« Thanks. ») ≈ 0,5 s.
+SWITCH_RULES = ((2.0, 0.85), (1.0, 0.95), (0.6, 0.97))   # (secondes de voix au moins, probabilité au-dessus)
+SWITCH_FIRST = ((0.6, 0.7),)   # premier tour : aucune langue encore établie, la détection l'emporte sur l'interface
+SWITCH_MIN = 0.6               # en dessous (« thanks », « OK ») : jamais de changement
+
+
+def decide_switch(cur: str | None, lang: str | None, p: float, speech: float | None, first: bool = False) -> str | None:
+    """Langue à adopter pour ce tour (ou None : on garde la langue verrouillée)."""
+    if not lang or lang == cur or not speech:
+        return None
+    for dur, need in SWITCH_FIRST if first else SWITCH_RULES:
+        if speech >= dur and p > need:
+            return lang
+    return None
+
+
 @router.post("/api/voice/turn")
 async def voice_turn(req: Request):
     """WAV 16 kHz d'un tour → {text, lang, ms, …}.
     lang : langue VERROUILLÉE de la conversation (whisper ne détecte plus la langue à chaque tour).
     chunk=1 : morceau d'une phrase en cours (affichage en direct) ; final=1 : transcription finale, plus précise.
     ctx : derniers échanges (noms propres, vocabulaire) ; prev : début de la phrase déjà transcrit.
+    allowed=fr,en (finale) : langues parlées ; si whisper reconnaît nettement une autre de ces langues (decide_switch),
+    le tour est transcrit dans cette langue et la réponse indique switch (la conversation la suit).
     Silero écarte d'abord les tours sans voix (sauf morceaux)."""
     wav = await req.body()
     q = req.query_params
@@ -221,29 +274,46 @@ async def voice_turn(req: Request):
     vad_ms = round((time.perf_counter() - t0) * 1000)
     if not a["ok"]:
         return {"text": "", "lang": None, "speech": a["speech"], "vadMs": vad_ms, "ms": 0, "skipped": True, "dropped": "silence"}
-    recent = [x for x in ((q.get("ctx") or "")[-400:], q.get("prev") or "") if x]
-    prompt = voice.build_prompt(None if lang == "auto" else lang, recent) if recent or not chunk else None
+    # ctx : jusqu'à ~4 derniers échanges ; les noms propres sont pris dans tout ce contexte.
+    # Morceau en direct : seulement les noms et le début de la phrase (prev). Mesuré : avec la fin des échanges dans l'invite,
+    # whisper recopiait l'invite sur les morceaux (« D'accord. Et ensuite ? D'accord ») et mettait ~0,85 s au lieu de ~0,15 s.
+    ctx, prev = (q.get("ctx") or "")[-800:], (q.get("prev") or "")[-200:]
+    allowed, det, switch = _langs(q.get("allowed")), None, None
+    if not chunk and lang != "auto" and len(allowed) >= 2 and lang in allowed and (a["speech"] or 0) >= SWITCH_MIN:
+        try:
+            det = await asyncio.to_thread(voice.detect_language, a["trimmed"], allowed)
+            switch = decide_switch(lang, det["lang"], det["p"], a["speech"], q.get("first") == "1")
+        except (RuntimeError, httpx.HTTPError):
+            det = None   # la détection est un plus : la transcription continue dans la langue verrouillée
+    if switch:
+        lang = switch
+        ctx = ""   # les derniers échanges sont dans l'autre langue : ils tireraient whisper vers elle (noms propres gardés via prev)
+    plang = None if lang == "auto" else lang
+    if chunk:
+        prompt = voice.build_prompt(plang, [prev] if prev else [], [ctx]) if ctx or prev else None
+    else:
+        prompt = voice.build_prompt(plang, [x for x in (ctx, prev) if x])
     try:
         r = await asyncio.to_thread(voice.transcribe_turn, a["trimmed"] if not chunk else wav, lang, prompt,
-                                    True, q.get("final") == "1")
+                                    True, q.get("final") == "1", a["speech"])
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
-    return {**r, "speech": a["speech"], "vadMs": vad_ms}
+    return {**r, "speech": a["speech"], "vadMs": vad_ms, "switch": switch, "detect": det}
 
 
 @router.post("/api/voice/detect")
 async def voice_detect(req: Request):
-    """Changement de langue : détection sur une phrase de plus de 2 s, limitée aux langues déclarées (allowed=fr,en).
-    switch : la langue à adopter si la probabilité dépasse 0,85 et qu'elle diffère de la langue actuelle (lang)."""
+    """Détection anticipée (pendant que l'utilisateur parle encore), limitée aux langues parlées (allowed=fr,en).
+    switch : la langue à adopter selon decide_switch (durée de l'audio, probabilité ; first=1 au premier tour)."""
     wav = await req.body()
     allowed, cur = _langs(req.query_params.get("allowed")), req.query_params.get("lang")
-    if len(allowed) < 2 or max(0, len(wav) - 44) / 32000 < 2:
+    if len(allowed) < 2 or max(0, len(wav) - 44) / 32000 < SWITCH_MIN:
         return {"lang": None, "p": 0, "switch": None}
     try:
         d = await asyncio.to_thread(voice.detect_language, wav, allowed)
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
-    return {**d, "switch": d["lang"] if d["lang"] and d["lang"] != cur and d["p"] > 0.85 else None}
+    return {**d, "switch": decide_switch(cur, d["lang"], d["p"], max(0, len(wav) - 44) / 32000, req.query_params.get("first") == "1")}
 
 
 @router.post("/api/voice/retract")
@@ -258,6 +328,77 @@ async def voice_retract(req: Request):
         msgs.pop()
     store.save(c)
     return {"ok": True, "messages": len(msgs)}
+
+
+# ── Latences ─────────────────────────────────────────────────────────────────
+LAT_KEEP = 500
+LAT_FIELDS = {"kind": str, "reason": str, "tr": float, "asr": float, "reply": float, "sound": float, "synth": float, "endSil": float,
+              "confirm": float, "speech": float, "text": float, "dur": float, "final": bool}
+_lat_lock = threading.Lock()
+
+
+def _lat_path():
+    return config.P.logs / "voice-latency.jsonl"
+
+
+def lat_clean(b: dict) -> dict:
+    """Garde seulement les mesures connues (nombres bornés, pas de texte libre) : jamais ce que l'utilisateur a dit."""
+    out = {"ts": round(time.time(), 1)}
+    for k, typ in LAT_FIELDS.items():
+        v = b.get(k)
+        if v is None or isinstance(v, (dict, list)):
+            continue
+        try:
+            if typ is str:
+                v = str(v)[:16]
+            elif typ is bool:
+                v = bool(v)
+            else:
+                v = round(float(v), 1)
+                if not 0 <= v < 600000:
+                    continue
+        except (TypeError, ValueError):
+            continue
+        out[k] = v
+    out["kind"] = out.get("kind") if out.get("kind") in ("conv", "dict") else "conv"
+    return out
+
+
+def lat_add(rec: dict) -> None:
+    p = _lat_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with _lat_lock:
+        lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else []
+        lines = [*lines[-(LAT_KEEP - 1):], json.dumps(rec, ensure_ascii=False)]
+        p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def lat_summary(n: int = 50) -> dict:
+    p = _lat_path()
+    rows = []
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines()[-LAT_KEEP:]:
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    med = {}
+    for kind, keys in (("conv", ("tr", "reply", "sound", "asr", "endSil")), ("dict", ("text", "asr"))):
+        sel = [r for r in rows if r.get("kind") == kind][-n:]
+        med[kind] = {"n": len(sel), **{k: round(statistics.median(v)) for k in keys if (v := [r[k] for r in sel if isinstance(r.get(k), (int, float))])}}
+    return {"last": rows[-n:], "median": med}
+
+
+@router.post("/api/voice/latency")
+async def voice_latency(req: Request):
+    rec = lat_clean(await req.json())
+    await asyncio.to_thread(lat_add, rec)
+    return {"ok": True}
+
+
+@router.get("/api/voice/latency")
+def voice_latency_get(n: int = 50):
+    return lat_summary(max(1, min(LAT_KEEP, n)))
 
 
 # ── Apprendre une langue ─────────────────────────────────────────────────────

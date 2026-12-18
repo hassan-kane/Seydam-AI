@@ -138,17 +138,27 @@ def _threads() -> str:
 
 def _launch(conv: bool) -> bool:
     global _proc, _conv
+    port = CONV_PORT if conv else PORT
     with _lock:
         proc = _conv if conv else _proc
         if proc and proc.poll() is None:
-            return True
+            if getattr(proc, "seydam_ready", False):
+                return True
+            spawned = False  # lancé par une autre requête, pas encore prêt (dictée qui commence pendant le chargement)
+        else:
+            spawned = True
+    if not spawned:
+        return _wait_ready(proc, port)
+    with _lock:
+        proc = _conv if conv else _proc
+        if proc and proc.poll() is None:  # lancé entre-temps
+            return getattr(proc, "seydam_ready", False) or _wait_ready(proc, port)
         v = load()["voice"]
         if not v.get("installed"):
             return False
         model = str(conv_model_path()) if conv else v["model"]
         if conv and not Path(model).exists():
             return False
-        port = CONV_PORT if conv else PORT
         lang = v.get("lang") or "fr"  # langue par défaut ; chaque requête peut la changer (« auto » : détection)
         P.logs.mkdir(parents=True, exist_ok=True)
         log = open(P.logs / ("whisper-conv.log" if conv else "whisper.log"), "w", encoding="utf-8", errors="replace")
@@ -158,9 +168,16 @@ def _launch(conv: bool) -> bool:
             _conv = proc
         else:
             _proc = proc
+    return _wait_ready(proc, port)
+
+
+def _wait_ready(proc, port: int) -> bool:
+    """Attend (30 s au plus) que whisper-server réponde sur son port. Marque le processus lui-même comme prêt
+    (pas son id() : un nouveau processus peut réutiliser l'id d'un ancien, arrêté entre-temps)."""
     for _ in range(120):
         try:
             httpx.get(f"http://127.0.0.1:{port}/", timeout=1)
+            proc.seydam_ready = True
             return True
         except httpx.HTTPError:
             if proc.poll() is not None:
@@ -239,9 +256,12 @@ def _dedupe(text: str) -> str:
     return " ".join(words[k] for k in out)
 
 
-def clean_transcript(j: dict, lang: str | None = None, prompt: str | None = None) -> dict:
+def clean_transcript(j: dict, lang: str | None = None, prompt: str | None = None, speech: float | None = None) -> dict:
     """Réponse verbose_json de whisper → {text, dropped, logprob}. Écarte les segments sans voix, les phrases
-    hallucinées, les répétitions, et un texte qui ne fait que recopier l'invite."""
+    hallucinées, les répétitions, et un texte qui ne fait que recopier l'invite.
+    speech : secondes de voix mesurées par Silero. Avec au moins 0,6 s de vraie voix, un texte présent dans l'invite est gardé :
+    l'utilisateur peut redire une phrase des derniers échanges (« d'accord, et ensuite ? ») sans qu'elle soit prise pour
+    une recopie de l'invite (celle-ci n'arrive que sur du silence ou du bruit)."""
     segs = j.get("segments")
     if segs is None:
         segs = [{"text": j.get("text") or ""}]
@@ -263,7 +283,8 @@ def clean_transcript(j: dict, lang: str | None = None, prompt: str | None = None
         text, dropped = "", dropped or "bruit"
     if re.fullmatch(r"\W*[\[(].*[\])]\W*", text or ""):
         text, dropped = "", "bruit"
-    if prompt and text and len(text) > 8 and text.lower().strip(" .") in prompt.lower():
+    voiced = speech is not None and speech >= 0.6
+    if prompt and text and len(text) > 8 and not voiced and text.lower().strip(" .") in prompt.lower():
         text, dropped = "", "invite"
     return {"text": text, "dropped": None if text else dropped, "logprob": round(sum(lp) / len(lp), 3) if lp else None}
 
@@ -276,7 +297,7 @@ def final_ctx(wav: bytes) -> int:
 
 
 def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None = None, conv: bool = True,
-                    final: bool = False) -> dict:
+                    final: bool = False, speech: float | None = None) -> dict:
     """Un tour (ou un morceau) de parole → {text, lang, ms, model, logprob, dropped, seconds}.
     `language` : code de langue (verrouillée), « auto » (dictée seulement) ou None (réglage).
     conv=True : modèle rapide de conversation s'il est prêt, sinon le modèle de dictée.
@@ -297,7 +318,7 @@ def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None 
     j = r.json()
     got = (j.get("detected_language") or j.get("language") or "").lower()
     code = WHISPER_LANGS.get(got, got if len(got) == 2 else None)
-    c = clean_transcript(j, lang, prompt)
+    c = clean_transcript(j, lang, prompt, speech)
     return {**c, "lang": code if lang == "auto" else lang, "ms": round((time.perf_counter() - t0) * 1000),
             "model": "conv" if use_conv else "dictee", "seconds": round(max(0, len(wav) - 44) / 32000, 2)}
 
@@ -309,7 +330,9 @@ def detect_language(wav: bytes, allowed: list[str]) -> dict:
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
     t0 = time.perf_counter()
     r = httpx.post(f"http://127.0.0.1:{port}/inference", files={"file": ("audio.wav", wav, "audio/wav")},
-                   data={"response_format": "verbose_json", "language": "auto", "detect_language": "true"}, timeout=60)
+                   data={"response_format": "verbose_json", "language": "auto", "detect_language": "true",
+                         # contexte audio réduit à la phrase : ~4 fois plus rapide qu'une fenêtre de 30 s
+                         "audio_ctx": str(final_ctx(wav))}, timeout=60)
     r.raise_for_status()
     probs = r.json().get("language_probabilities") or {}
     best = max(((k, v) for k, v in probs.items() if k in allowed), key=lambda x: x[1], default=(None, 0.0))

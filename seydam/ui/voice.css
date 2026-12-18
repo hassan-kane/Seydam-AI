@@ -85,3 +85,15 @@
 .vm-fixform input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; }
 .vt-spoken { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0 4px; }
 .vt-spoken .chk { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
+
+/* dictée en direct : état au-dessus de la zone de saisie, cadre accentué pendant l'écoute */
+.dict-state { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--accent-text); padding: 4px 10px 0; }
+.dict-state[hidden] { display: none; }
+.dict-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: pulse 1.2s infinite; flex: none; }
+.box.dictating { border-color: color-mix(in srgb, var(--danger) 55%, var(--line-2)); }
+.box.dictating textarea { cursor: default; }
+
+/* premier usage du mode conversation */
+.vm-intro h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.vm-intro h3 svg.i { width: 20px; height: 20px; color: var(--accent-text); }
+.vm-intro ul { margin: 0; padding-left: 18px; display: grid; gap: 7px; font-size: 13.5px; line-height: 1.45; }

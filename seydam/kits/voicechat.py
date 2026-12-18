@@ -29,7 +29,8 @@ def lang_name(code: str | None, english: bool = False) -> str:
 
 def oral_prompt(lang: str | None, fixed: bool = False) -> str:
     p = ("Conversation orale en temps réel : ta réponse est lue à voix haute dès ses premiers mots. Parle comme à l'oral : "
-         "une à trois phrases courtes et naturelles (au plus une soixantaine de mots), l'essentiel d'abord. "
+         "commence directement par la réponse, avec une première phrase courte (moins de quinze mots) : elle est lue pendant que "
+         "tu écris la suite. Une à trois phrases courtes et naturelles en tout (au plus une cinquantaine de mots), l'essentiel d'abord. "
          "Aucun markdown : pas de titre, de liste, de tableau, de gras, de bloc de code ni d'émoji. "
          "Pas de formule d'introduction (« Bien sûr ! », « Excellente question »). Écris les nombres et symboles comme on les dit. "
          "Si le sujet demande plus de détails, donne l'essentiel puis propose de développer. "

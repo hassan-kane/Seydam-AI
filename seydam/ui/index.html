@@ -78,10 +78,11 @@
       <form class="composer" id="composer">
         <div class="box">
           <div class="attachments" id="attachments" data-i18n-skip></div>
+          <div class="dict-state" id="dictState" aria-live="polite" hidden></div>
           <textarea id="input" rows="1" placeholder="Pose ta question à Seydam AI" aria-label="Message"></textarea>
           <div class="toolbar">
             <button type="button" class="icon-btn" id="attachBtn" title="Joindre un fichier" aria-label="Joindre un fichier" data-icon="paperclip"></button>
-            <button type="button" class="icon-btn mic" id="micBtn" title="Dicter" aria-label="Dicter" data-icon="mic"></button>
+            <button type="button" class="icon-btn mic" id="micBtn" title="Dicter (le texte s'écrit pendant que tu parles)" aria-label="Dicter" data-icon="mic"></button>
             <input type="file" id="fileInput" multiple hidden>
             <button type="button" class="toggle-chip" id="deepBtn" title="Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé" aria-pressed="false"><span data-icon="telescope"></span><span class="lbl">Recherche approfondie</span></button>
             <div class="ws-pick">
@@ -93,7 +94,7 @@
               <button type="button" class="model-btn" id="modelBtn" title="Choisir le modèle" aria-haspopup="menu" aria-expanded="false"><span id="modelBtnName">…</span><span data-icon="chevron"></span></button>
               <div class="model-menu" id="modelMenu" role="menu" hidden data-i18n-skip></div>
             </div>
-            <button type="button" class="icon-btn talk" id="talkBtn" title="Mode conversation vocale" aria-label="Mode conversation vocale" data-icon="waves"></button>
+            <button type="button" class="toggle-chip talk" id="talkBtn" title="Mode conversation : parle à Seydam à voix haute, il te répond dès que tu fais une pause" aria-label="Mode conversation vocale"><span data-icon="waves"></span><span class="lbl">Conversation</span></button>
             <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer" data-icon="arrow-up"></button>
           </div>
         </div>
@@ -184,6 +185,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite" data-i18n-skip></div>
 <!-- scripts chargés dans l'ordre une fois la langue prête (voir i18n.js) -->
-<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js']);</script>
+<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js']);</script>
 </body>
 </html>

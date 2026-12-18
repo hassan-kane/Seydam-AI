@@ -508,20 +508,24 @@ $('#messages').addEventListener('click', async (e) => {
 function editAnswer(i) {
   const m = S.conv.messages[i];
   const card = $(`.msg[data-i="${i}"] .card`);
+  // dernière réponse : « Enregistrer et relancer » régénère la réponse, guidée par la correction (capacité Apprentissage)
+  const last = i === S.conv.messages.length - 1;
   card.classList.add('editing');
   card.innerHTML = `<textarea>${esc(m.feedback?.correction || splitThink(m.content).answer)}</textarea>
     <div class="edit-acts"><small style="margin-right:auto;color:var(--muted)">${tr('Ta version sera réutilisée pour les questions proches (capacité Apprentissage).')}</small>
-    <button class="btn" data-x="cancel">${tr('Annuler')}</button><button class="btn primary" data-x="save">${tr('Enregistrer la correction')}</button></div>`;
+    <button class="btn" data-x="cancel">${tr('Annuler')}</button>${last ? `<button class="btn" data-x="rerun" title="${tr('Enregistre ta version puis fait répondre Seydam de nouveau, en s\'en inspirant')}">${icon('refresh')}${tr('Enregistrer et relancer')}</button>` : ''}
+    <button class="btn primary" data-x="save">${tr('Enregistrer la correction')}</button></div>`;
   card.querySelector('textarea').focus();
   card.onclick = async (e) => {
-    const x = e.target.dataset.x; if (!x) return;
-    if (x === 'save') {
+    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
+    if (x === 'save' || x === 'rerun') {
       const correction = card.querySelector('textarea').value.trim();
       m.feedback = { ...(m.feedback || {}), correction: correction && correction !== splitThink(m.content).answer ? correction : null };
       renderStats(await api('/api/feedback', { json: { conversationId: S.conv.id, index: i, rating: m.feedback.rating || null, correction: m.feedback.correction } }));
       toast(m.feedback.correction ? tr('Correction enregistrée') : tr('Aucune modification'));
     }
     card.onclick = null; renderMessages(false);
+    if (x === 'rerun' && !S.streaming) send({ regenerate: true });
   };
 }
 

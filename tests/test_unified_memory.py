@@ -61,3 +61,12 @@ def test_server_retries_with_shared_memory_and_remembers(tmp_path):
         assert state["plans"]["qwen3-8b"]["unifiedMemory"] is True  # retenu pour les prochains chargements
     finally:
         proc.kill(); proc.wait(10)
+
+
+def test_reglages_enregistres_avant_d_annoncer_pret():
+    """« Prêt » ne s'affiche qu'une fois l'état enregistré : sinon un arrêt juste après perd ce qui vient d'être appris."""
+    import inspect
+    from seydam import server
+    src = inspect.getsource(server)
+    pret = src.index('self.info.update(status="ready", loadMs=r["ms"]')
+    assert src.rindex("config.save(state)", 0, pret) > src.index('saved["unifiedMemory"] = True')

@@ -22,6 +22,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
+from . import fichiers
 from .config import P
 
 GRACE_S = 300          # au-delà de 5 min de retard, l'exécution est considérée comme manquée (Seydam arrêté, veille)
@@ -277,7 +278,7 @@ def _file():
 def load_all() -> list[dict]:
     with _LOCK:
         try:
-            return json.loads(_file().read_text(encoding="utf-8")).get("tasks", [])
+            return fichiers.lire_json(_file()).get("tasks", [])
         except (OSError, ValueError):
             return []
 
@@ -285,9 +286,7 @@ def load_all() -> list[dict]:
 def save_all(tasks: list[dict]) -> None:
     with _LOCK:
         P.home.mkdir(parents=True, exist_ok=True)
-        tmp = _file().with_suffix(".tmp")
-        tmp.write_text(json.dumps({"version": 1, "tasks": tasks}, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(_file())
+        fichiers.ecrire(_file(), json.dumps({"version": 1, "tasks": tasks}, ensure_ascii=False, indent=1))
 
 
 def _update(tid: str, fn) -> dict | None:

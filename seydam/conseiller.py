@@ -28,6 +28,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import fichiers
 from .catalog import CATALOG, penalty
 from .config import P
 
@@ -285,7 +286,7 @@ def _file() -> Path:
 
 def etat() -> dict:
     try:
-        d = json.loads(_file().read_text(encoding="utf-8"))
+        d = fichiers.lire_json(_file())
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -294,9 +295,7 @@ def etat() -> dict:
 def _save(d: dict) -> None:
     with _LOCK:
         P.home.mkdir(parents=True, exist_ok=True)
-        tmp = _file().with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, _file())
+        fichiers.ecrire(_file(), json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def materiel(state: dict) -> dict:

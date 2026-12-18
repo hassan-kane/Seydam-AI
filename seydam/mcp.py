@@ -27,6 +27,7 @@ import time
 import unicodedata
 from pathlib import Path
 
+from . import fichiers
 from . import config
 
 PROTOCOL = "2025-06-18"
@@ -63,21 +64,13 @@ def _logs_dir() -> Path:
 
 def _read_json(p: Path, default):
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return fichiers.lire_json(p)
     except (OSError, ValueError):
         return default
 
 
 def _write_json(p: Path, data, private: bool = False) -> None:
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    if private:
-        try:
-            os.chmod(tmp, 0o600)  # lecture réservée au compte (sous Windows, le dossier personnel est déjà privé)
-        except OSError:
-            pass
-    os.replace(tmp, p)
+    fichiers.ecrire(p, json.dumps(data, ensure_ascii=False, indent=1), sauvegarde=not private, prive=private)  # secrets : jamais de copie
 
 
 def load_config() -> dict:

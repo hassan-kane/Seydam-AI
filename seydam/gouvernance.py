@@ -36,6 +36,7 @@ import time
 import uuid
 from pathlib import Path
 
+from . import fichiers
 from . import masquage
 from .config import P
 from .providers import ProviderError
@@ -74,7 +75,7 @@ def _file() -> Path:
 def charger() -> dict:
     cfg = copy.deepcopy(DEFAULT)
     try:
-        data = json.loads(_file().read_text(encoding="utf-8"))
+        data = fichiers.lire_json(_file())
     except (OSError, ValueError):
         return cfg
     if not isinstance(data, dict):
@@ -91,9 +92,7 @@ def charger() -> dict:
 def enregistrer(cfg: dict) -> None:
     with _LOCK:
         P.home.mkdir(parents=True, exist_ok=True)
-        tmp = _file().with_suffix(".tmp")
-        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, _file())
+        fichiers.ecrire(_file(), json.dumps(cfg, ensure_ascii=False, indent=1))
 
 
 def _label(x, allow_none: bool = False) -> str | None:

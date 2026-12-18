@@ -25,6 +25,7 @@ from pathlib import Path
 
 import httpx
 
+from . import fichiers
 from . import auth, zim
 from .config import P
 
@@ -79,7 +80,7 @@ def coll_root() -> Path:
 
 def load() -> dict:
     try:
-        d = json.loads(_file().read_text(encoding="utf-8"))
+        d = fichiers.lire_json(_file())
     except (OSError, ValueError):
         d = {}
     d.setdefault("packages", {}); d.setdefault("collections", {}); d.setdefault("catalogCache", {}); d.setdefault("catalogUrl", None)
@@ -88,9 +89,7 @@ def load() -> dict:
 
 def save(d: dict) -> None:
     P.home.mkdir(parents=True, exist_ok=True)
-    tmp = _file().with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, _file())
+    fichiers.ecrire(_file(), json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def catalog_url() -> str:

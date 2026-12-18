@@ -15,6 +15,7 @@ import re
 import threading
 from pathlib import Path
 
+from . import fichiers
 from .config import P
 
 ATELIER_MODES = ("guide", "libre")
@@ -37,7 +38,7 @@ def _key(path: str) -> str:
 
 def _all() -> dict:
     try:
-        d = json.loads(_file().read_text(encoding="utf-8"))
+        d = fichiers.lire_json(_file())
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -56,9 +57,7 @@ def set_mode(path: str, mode: str) -> str:
         d[_key(path)] = mode
         f = _file()
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, f)
+        fichiers.ecrire(f, json.dumps(d, ensure_ascii=False, indent=1))
     return mode
 
 

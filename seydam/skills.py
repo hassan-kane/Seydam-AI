@@ -20,6 +20,7 @@ import time
 import unicodedata
 import uuid
 
+from . import fichiers
 from . import knowledge
 from .config import P
 from .kits.retrieval import tokenize
@@ -45,16 +46,14 @@ def _file():
 
 def load_all() -> list[dict]:
     try:
-        return json.loads(_file().read_text(encoding="utf-8"))
+        return fichiers.lire_json(_file())
     except (OSError, ValueError):
         return []
 
 
 def save_all(items: list[dict]) -> None:
     P.home.mkdir(parents=True, exist_ok=True)
-    tmp = _file().with_suffix(".tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, _file())
+    fichiers.ecrire(_file(), json.dumps(items, ensure_ascii=False, indent=1))
 
 
 def slugify(name: str) -> str:

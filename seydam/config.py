@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 
+from . import fichiers
 from .platforms import data_home
 
 HOME = data_home()
@@ -60,7 +61,7 @@ DEFAULT = {
 
 def load() -> dict:
     try:
-        data = json.loads(P.state.read_text(encoding="utf-8"))
+        data = fichiers.lire_json(P.state)
         out = copy.deepcopy(DEFAULT)
         out.update(data)
         for k in ("kits", "docs", "voice", "code", "server", "providers"):
@@ -72,6 +73,4 @@ def load() -> dict:
 
 def save(state: dict) -> None:
     HOME.mkdir(parents=True, exist_ok=True)
-    tmp = P.state.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(P.state)
+    fichiers.ecrire(P.state, json.dumps(state, indent=2, ensure_ascii=False))

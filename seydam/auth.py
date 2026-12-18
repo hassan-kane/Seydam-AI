@@ -28,6 +28,7 @@ import threading
 import time
 import uuid
 
+from . import fichiers
 from . import iam
 from .config import P
 
@@ -87,12 +88,18 @@ def _empty() -> dict:
     return d
 
 
+def _apres_reprise(d: dict) -> None:
+    """Version précédente reprise après un fichier abîmé : une session fermée entre-temps ne doit pas revivre."""
+    d["sessions"] = {}
+
+
 def load() -> dict:
     with _LOCK:
+        # Seul un fichier ABSENT veut dire « aucun compte ». Abîmé ou illisible : on s'arrête avec une erreur, sinon Seydam
+        # se croirait neuf, donc ouvert sans mot de passe.
         try:
-            raw = _FILE().read_text(encoding="utf-8")
-            d = json.loads(raw)
-        except (OSError, ValueError):
+            d = fichiers.lire_json(_FILE(), _apres_reprise)
+        except FileNotFoundError:
             return _empty()
         d.setdefault("version", 1)
         for k, v in _empty().items():
@@ -106,7 +113,7 @@ def load() -> dict:
                 bak = _FILE().with_name("auth.json.avant-iam.bak")
                 if not bak.exists():
                     try:
-                        bak.write_text(raw, encoding="utf-8")
+                        bak.write_bytes(_FILE().read_bytes())  # pas encore réenregistré : copie exacte
                         os.chmod(bak, 0o600)
                     except OSError:
                         pass
@@ -118,13 +125,7 @@ def load() -> dict:
 def save(d: dict) -> None:
     with _LOCK:
         P.home.mkdir(parents=True, exist_ok=True)
-        tmp = _FILE().with_suffix(".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        try:
-            os.chmod(tmp, 0o600)  # sous Windows, le fichier hérite des droits du profil utilisateur (déjà privé)
-        except OSError:
-            pass
-        os.replace(tmp, _FILE())
+        fichiers.ecrire(_FILE(), json.dumps(d, ensure_ascii=False, indent=1), prive=True)
 
 
 def audit(event: str, uid: str | None = None, ip: str | None = None, **details) -> None:

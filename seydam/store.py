@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 
+from . import fichiers
 from .config import P
 
 
@@ -38,18 +39,7 @@ def save(c: dict, touch: bool = True) -> None:
     if touch or "updated" not in c:
         c["updated"] = time.time()
     f = _path(c["id"])
-    tmp = f.with_name(f"{f.stem}.{os.getpid()}.{time.time_ns()}.tmp")
-    tmp.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
-    for i in range(20):
-        try:
-            os.replace(tmp, f)
-            return
-        except PermissionError:  # Windows : fichier ouvert en lecture à cet instant, on réessaie
-            time.sleep(0.01 * (i + 1))
-    try:  # dernier recours : écriture directe
-        f.write_text(tmp.read_text(encoding="utf-8"), encoding="utf-8")
-    finally:
-        tmp.unlink(missing_ok=True)
+    fichiers.ecrire(f, json.dumps(c, ensure_ascii=False), sauvegarde=False)  # sans copie : une conversation supprimée disparaît vraiment
 
 
 def delete(cid: str) -> None:

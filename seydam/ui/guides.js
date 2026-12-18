@@ -74,7 +74,7 @@
       ],
       machine: () => [
         [!distant(), tr('Corrections possibles : tu es devant l\'ordinateur de Seydam.'), tr('Corrections impossibles d\'ici : elles se font devant l\'ordinateur de Seydam.')],
-        [/windows/i.test(st().hardware?.os || ''), tr('Fermer un port : possible avec le pare-feu de Windows.'), tr('Fermer un port : seulement sous Windows pour l\'instant.')],
+        [st().systeme === 'win32', tr('Fermer un port : possible avec le pare-feu de Windows.'), tr('Fermer un port : seulement sous Windows pour l\'instant.')],
       ],
       limites: [nt('Sentinelle complète ton antivirus, elle ne le remplace pas.'),
         nt('La surveillance s\'arrête quand Seydam est fermé.'),
@@ -122,6 +122,7 @@
     const montrer = (g) => {
       m.querySelectorAll('[data-guide]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.guide === g)));
       m.querySelector('.g-corps').innerHTML = corps(g); m.querySelector('.g-corps').scrollTop = 0;
+      m.querySelector(`[data-guide="${g}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
       vu(g);
     };
     const clavier = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); } };

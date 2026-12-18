@@ -892,11 +892,12 @@ function renderModelBtn() {
 }
 function renderModelMenu() {
   const s = S.status || {}, busy = !!(S.streaming || S.switching || s.status === 'loading');
+  const perms = s.user?.perms || [], choose = perms.includes('modeles.choose');   // choix personnel (n'affecte pas les autres comptes)
   const items = (s.models || []).map((m) => {
     const on = m.id === s.model?.id;
     const tags = (m.tags || []).filter((t) => t !== 'vision').slice(0, 2);
     const desc = [m.tps ? `${m.measured ? '' : '~'}${I18N.number(m.tps)} tok/s` : null, m.ctx ? tr('{k}k de contexte', { k: Math.round(m.ctx / 1024) }) : null, m.quant, ...tags.map((x) => tr(x))].filter(Boolean).join(' · ');
-    return `<button type="button" class="mm-item" role="menuitemradio" aria-checked="${on}" data-mid="${m.id}" ${busy && !on ? 'disabled' : ''}>
+    return `<button type="button" class="mm-item" role="menuitemradio" aria-checked="${on}" data-mid="${m.id}" ${(busy || !choose) && !on ? 'disabled' : ''}>
       <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
   }).join('') || `<div class="mm-row"><span class="txt">${tr('Aucun modèle installé')}</span></div>`;
   const think = s.models?.find((m) => m.id === s.model?.id)?.thinking
@@ -905,8 +906,8 @@ function renderModelMenu() {
   const auto = (s.models || []).length > 1
     ? `<label class="mm-row"><span class="txt">${tr('Choix automatique')}<small>${tr('Image → vision, code → modèle code, problème difficile → modèle qui réfléchit')}</small></span><span class="switch"><input type="checkbox" id="mmAuto" ${s.autoModel !== false ? 'checked' : ''}><i></i></span></label>` : '';
   $('#modelMenu').innerHTML = `<div class="mm-title">${tr('Modèle')}${busy ? ' · ' + tr('patiente…') : ''}</div>${items}<div class="mm-sep"></div>${think}${auto}<div class="mm-sep"></div>
-    <button type="button" class="mm-link" data-manage>${icon('download')} ${tr('Installer ou optimiser des modèles…')}</button>
-    <button type="button" class="mm-link" data-providers>${icon('server')} ${tr('Serveurs de modèles distants…')}</button>`;
+    ${perms.includes('modeles.admin') ? `<button type="button" class="mm-link" data-manage>${icon('download')} ${tr('Installer ou optimiser des modèles…')}</button>` : ''}
+    ${perms.includes('fournisseurs.admin') ? `<button type="button" class="mm-link" data-providers>${icon('server')} ${tr('Serveurs de modèles distants…')}</button>` : ''}`;
 }
 function toggleModelMenu(open = $('#modelMenu').hidden) {
   $('#modelMenu').hidden = !open; $('#modelBtn').setAttribute('aria-expanded', open);
@@ -923,6 +924,8 @@ async function switchModel(id) {
   try {
     const r = await api('/api/model', { json: { id } });
     if (!r.ok) toast(tr('Échec du chargement : {error}', { error: r.error }), { error: true, ms: 8000 });
+    // moteur local occupé par un autre compte : ton choix est gardé, le modèle sera chargé à ton prochain message
+    else if (r.queued) toast(tr('{name} est ton modèle : il sera chargé à ton prochain message (le moteur local sert une autre personne).', { name: shortName(m.name) }), { ms: 7000 });
     else toast(tr('{name} est prêt', { name: shortName(m.name) }));
   } catch (e) { toast(e.message, { error: true }); }
   S.switching = null;

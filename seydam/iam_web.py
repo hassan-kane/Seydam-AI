@@ -42,12 +42,14 @@ def overview():
     from . import oidc, scim
     d = auth.load()
     st = config.load()
-    return {"org": d["org"], "users": [auth.public(u, d) for u in auth.users(d)],
+    return {"org": d["org"], "users": [{**auth.public(u, d), "models": u.get("models") or {}}
+                                       for u in auth.users(d)],
             "teams": [iam.team_public(d, t) for t in sorted(d["teams"].values(), key=lambda t: t["name"].lower())],
             "roles": iam.roles_list(d), "permissions": iam.catalog(), "invites": auth.list_invites(), "policy": d["policy"],
             "models": [{"id": m["id"], "name": m["name"], "remote": bool(m.get("remote")), "kind": m.get("kind") or "local"}
                        for m in providers.all_models(st)],
-            "oidc": oidc.public_config(d), "scim": scim.public_tokens(d), "me": {"owner": iam.is_owner(auth_web.current())}}
+            "oidc": oidc.public_config(d), "scim": scim.public_tokens(d),
+            "scimDefaultRole": iam.norm_role((d.get("scim") or {}).get("defaultRole") or iam.MEMBER), "me": {"owner": iam.is_owner(auth_web.current())}}
 
 
 @router.put("/org")

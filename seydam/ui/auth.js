@@ -1,4 +1,4 @@
-// Comptes dans l'interface : onglets « Compte » et « Utilisateurs » des Réglages, carte utilisateur dans la barre latérale,
+// Comptes dans l'interface : onglet « Compte » des Réglages (l'administration est dans org.js), carte utilisateur dans la barre latérale,
 // moteur occupé par un autre membre, partage, et redirection vers /login si la session expire.
 // Se branche sur app.js sans le modifier : renderTab et refreshStatus sont enveloppées.
 (function () {
@@ -15,13 +15,16 @@
     return r;
   };
 
-  const ROLES = { admin: nt('Administrateur'), membre: nt('Membre'), invite: nt('Invité') };
+  // rôles intégrés (les rôles personnalisés portent leur propre nom, roleLabel)
+  const ROLES = { proprietaire: nt('Propriétaire'), administrateur: nt('Administrateur'), membre: nt('Membre'), lecteur: nt('Lecteur') };
   const ROLE = new Proxy(ROLES, { get: (o, k) => (o[k] ? tr(o[k]) : '') });   // libellé du rôle dans la langue courante
+  const roleOf = (u) => ROLE[u.role] || u.roleLabel || '';
   const when = (t) => t ? I18N.date(t, { dateStyle: 'short', timeStyle: 'short' }) : tr('jamais');
   // moyen de connexion d'une session (enregistré en français par le serveur)
   const METHOD = [nt('mot de passe'), nt('mot de passe + code'), nt("clé d'accès"), nt('inscription')];
   // évènements du journal de sécurité
   const AUDIT = { connexion: nt("connexion"), connexion_echec: nt("échec de connexion"), connexion_bloquee_ip: nt("adresse bloquée (trop d'échecs)"), deconnexion: nt("déconnexion"), compte_cree: nt("compte créé"), compte_desactive: nt("compte désactivé"), compte_reactive: nt("compte réactivé"), role_change: nt("rôle changé"), mot_de_passe_change: nt("mot de passe changé"), reinitialisation_creee: nt("lien de réinitialisation créé"), sessions_fermees: nt("sessions fermées"), double_auth_activee: nt("double authentification activée"), double_auth_desactivee: nt("double authentification désactivée"), double_auth_echec: nt("code de double authentification refusé"), double_auth_reinitialisee: nt("double authentification retirée"), code_secours_utilise: nt("code de secours utilisé"), codes_secours_generes: nt("codes de secours générés"), cle_acces_ajoutee: nt("clé d'accès ajoutée"), cle_acces_supprimee: nt("clé d'accès supprimée"), cle_acces_echec: nt("échec d'enrôlement d'une clé d'accès"), cle_acces_inconnue: nt("clé d'accès inconnue"), cle_acces_refusee: nt("clé d'accès refusée"), cle_api_creee: nt("clé d'API créée"), cle_api_revoquee: nt("clé d'API révoquée"), partage: nt("partage"), politique_modifiee: nt("politique modifiée"), reseau_modifie: nt("accès réseau modifié"), csrf_refuse: nt("requête d'une autre origine refusée") };
+  window.SeydamAuditLabel = (e) => (AUDIT[e] ? tr(AUDIT[e]) : null);   // pour le journal d'audit (org.js)
   const me = () => S.status?.user || {};
 
   // ── onglets ──
@@ -31,10 +34,6 @@
       const general = tabs.querySelector('[data-tab="general"]');   // « Général » reste en tête
       (general || tabs).insertAdjacentHTML(general ? 'afterend' : 'afterbegin', `<button data-tab="account"><span>${icon('lock')}</span><span>${tr('Compte')}</span></button>`);
     }
-    const admin = me().role === 'admin' && !me().implicit;
-    const ub = tabs.querySelector('[data-tab="users"]');
-    if (admin && !ub) tabs.querySelector('[data-tab="account"]').insertAdjacentHTML('afterend', `<button data-tab="users"><span>${icon('shield')}</span><span>${tr('Utilisateurs')}</span></button>`);
-    if (!admin && ub) ub.remove();
   }
 
   // ── carte utilisateur et moteur partagé ──
@@ -46,7 +45,7 @@
       $('#ucCreate').onclick = () => { location.href = '/login'; };
     } else {
       el.innerHTML = `<span class="avatar">${esc((u.display || u.name || '?').slice(0, 1).toUpperCase())}</span>
-        <span class="grow"><b>${esc(u.display || u.name)}</b><small>${ROLE[u.role] || ''}</small></span>
+        <span class="grow"><b>${esc(u.display || u.name)}</b><small>${esc(roleOf(u))}</small></span>
         <button class="icon-btn" id="ucOut" title="${tr('Se déconnecter')}" aria-label="${tr('Se déconnecter')}">${icon('x')}</button>`;
       $('#ucOut').onclick = async () => { await fetch('/api/auth/logout', { method: 'POST' }); location.href = '/login'; };
     }
@@ -58,9 +57,6 @@
       b.textContent = '· ' + tr('moteur utilisé par {names}', { names: I18N.list(others) });
       b.title = tr('Le modèle local est partagé : ta demande passera dès que la réponse en cours sera terminée.');
     } else if (b) b.remove();
-    // sans accès à la machine hôte : ni terminal ni Atelier (le serveur refuse de toute façon)
-    const host = u.hostAccess !== false;
-    for (const id of ['#termBtn', '#modeAtelier']) { const x = $(id); if (x) x.hidden = !host; }
   }
 
   const _refresh = refreshStatus;
@@ -79,7 +75,7 @@
     const u = d.user, pk = window.SeydamPasskey?.supported(), ipHost = /^[\d.]+$|^\[/.test(location.hostname);
     B.innerHTML = `<h3>${tr('Compte')}</h3>
       ${d.twofaRequired ? `<p class="auth-warn">${tr("La politique impose la double authentification : active une application d'authentification ou une clé d'accès pour continuer.")}</p>` : ''}
-      <div class="row"><div class="grow"><b>${esc(u.display)}</b> <span class="tag-s">${esc(u.name)}</span><span class="tag-s acc">${ROLE[u.role]}</span>
+      <div class="row"><div class="grow"><b>${esc(u.display)}</b> <span class="tag-s">${esc(u.name)}</span><span class="tag-s acc">${esc(roleOf(u))}</span>
         <small>${tr('Compte créé le {date} · accès à la machine hôte : {access}', { date: when(u.created), access: u.hostAccess ? tr('oui') : tr('non') })}</small></div></div>
 
       <h3 style="margin-top:18px">${tr('Mot de passe')}</h3>
@@ -164,7 +160,7 @@
       <div class="field"><select id="shKind"><option value="conversation">${tr('Conversation')}</option><option value="project">${tr('Projet du Studio')}</option></select>
         <select id="shConv" style="flex:1">${mine.map((c) => `<option value="${c.id}" ${c.id === S.conv?.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
         <input id="shPath" placeholder="${tr('Dossier du projet')}" value="${esc(proj)}" hidden></div>
-      <div class="field"><select id="shUser" style="flex:1">${people.map((p) => `<option value="${p.id}">${esc(p.display)} (${ROLE[p.role]})</option>`).join('')}</select>
+      <div class="field"><select id="shUser" style="flex:1">${people.map((p) => `<option value="${p.id}">${esc(p.display)} (${esc(roleOf(p))})</option>`).join('')}</select>
         <select id="shLevel"><option value="read">${tr('Lecture')}</option><option value="edit">${tr('Modification')}</option><option value="none">${tr('Retirer le partage')}</option></select>
         <button class="btn primary" id="shGo">${tr('Partager')}</button></div>
       <p class="sub">${tr("Modifier ou exécuter un projet du Studio demande en plus l'accès à la machine hôte (réglé par l'administrateur).")}</p>` : `<p class="sub">${tr("Personne d'autre n'a de compte pour l'instant.")}</p>`}`;
@@ -183,75 +179,15 @@
     };
   }
 
-  // ── Réglages → Utilisateurs (administrateurs) ──
-  async function renderUsers(B) {
-    const [d, net, audit] = await Promise.all([api('/api/auth/admin/users'), api('/api/auth/admin/network'), api('/api/auth/admin/audit?n=40')]);
-    const p = d.policy, meId = me().id;
-    B.innerHTML = `<h3>${tr('Utilisateurs')}</h3><p class="sub">${tr('Chacun a ses conversations, sa mémoire et ses projets. Le modèle local est partagé : une réponse à la fois.')}</p>
-      ${d.users.map((u) => `<div class="row"><div class="grow"><b>${esc(u.display)}</b> <span class="tag-s">${esc(u.name)}</span>${u.disabled ? `<span class="tag-s">${tr('désactivé')}</span>` : ''}${u.twofa || u.passkeys.length ? '<span class="tag-s acc">2FA</span>' : ''}
-          <small>${tr('Dernière connexion : {date}', { date: when(u.lastLogin) })} · ${tr("{n} clés d'accès", { n: u.passkeys.length })}</small></div>
-        <select data-role="${u.id}" ${u.id === meId ? 'disabled' : ''}>${Object.keys(ROLES).map((k) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${ROLE[k]}</option>`).join('')}</select>
-        ${u.id === meId ? '' : `<button class="btn" data-reset="${u.id}">${tr('Lien de réinitialisation')}</button>${u.twofa ? `<button class="btn" data-2fa="${u.id}">${tr('Retirer la 2FA')}</button>` : ''}
-          <button class="btn" data-sessions="${u.id}">${tr('Déconnecter')}</button><button class="btn ${u.disabled ? '' : 'danger'}" data-dis="${u.id}" data-v="${u.disabled ? 0 : 1}">${u.disabled ? tr('Réactiver') : tr('Désactiver')}</button>`}</div>`).join('')}
-      <h3 style="margin-top:18px">${tr('Inviter')}</h3>
-      <div class="field"><select id="invRole"><option value="membre">${ROLE.membre}</option><option value="invite">${ROLE.invite}</option><option value="admin">${ROLE.admin}</option></select>
-        <select id="invHours"><option value="24">${tr('valable {n} h', { n: 24 })}</option><option value="48" selected>${tr('valable {n} h', { n: 48 })}</option><option value="168">${tr('valable {n} jours', { n: 7 })}</option></select>
-        <button class="btn primary" id="invGo">${tr("Créer un lien d'invitation")}</button></div><div id="invBox"></div>
-      ${d.invites.map((i) => `<div class="row"><div class="grow"><b>${i.reset ? tr('Réinitialisation') : tr('Invitation')} · ${ROLE[i.role]}</b><small>${tr('Expire le {date}', { date: when(i.expires) })}</small></div><button class="btn danger" data-inv="${i.id}">${tr('Annuler')}</button></div>`).join('')}
-
-      <h3 style="margin-top:18px">${tr('Politique')}</h3>
-      <div class="pol">
-        <label>${tr('Double authentification obligatoire')} <select data-pol="require2fa"><option value="none">${tr('non')}</option><option value="admins">${tr('administrateurs')}</option><option value="all">${tr('tout le monde')}</option></select></label>
-        <label>${tr('Inscription')} <select data-pol="signup"><option value="invite">${tr('sur invitation')}</option><option value="open">${tr('ouverte (rôle invité)')}</option><option value="closed">${tr('fermée')}</option></select></label>
-        <label>${tr('Déconnexion après inactivité (heures)')} <input type="number" min="1" max="720" data-pol="sessionIdleHours"></label>
-        <label>${tr("Durée maximale d'une session (jours)")} <input type="number" min="1" max="90" data-pol="sessionMaxDays"></label>
-        <label>${tr("Validité d'une invitation (heures)")} <input type="number" min="1" max="720" data-pol="inviteHours"></label>
-        <label class="chk"><input type="checkbox" data-pol="memberHostAccess"> ${tr("Les membres peuvent utiliser le terminal, l'Atelier et le Studio sur cette machine")}</label>
-        <label class="chk"><input type="checkbox" data-pol="autoLogin"> ${tr("Connexion automatique sur cet ordinateur quand il n'y a qu'un compte (mode solo)")}</label>
-      </div>
-
-      <h3 style="margin-top:18px">${tr('Accès réseau')}</h3>
-      <div class="row"><div class="grow"><b>${net.lan ? tr('Ouvert au réseau local (HTTPS)') : tr('Cet ordinateur uniquement')}</b>
-        <small>${net.lan ? tr('Adresses : {list} · nom : {host}', { list: net.addresses.map((a) => `https://${a}:${net.port}`).join(', ') || '—', host: esc(net.hostname) }) : tr("Recommandé si tu es seul. Pour travailler à plusieurs, ouvre l'accès au réseau local : HTTPS et connexion deviennent obligatoires.")}
-        ${net.running !== net.host ? ` · <b>${tr('redémarre Seydam pour appliquer')}</b>` : ''}</small></div>
-        <button class="btn" id="netToggle">${net.lan ? tr('Limiter à cet ordinateur') : tr('Ouvrir au réseau local')}</button></div>
-      <p class="sub">${tr("Les clés d'accès ont besoin d'un nom (ex. {example}) : elles ne fonctionnent pas avec une adresse IP.", { example: `https://${esc(net.hostname)}.local:${net.port}` })}</p>
-
-      <h3 style="margin-top:18px">${tr('Journal de sécurité')}</h3>
-      <div class="audit">${audit.map((e) => `<div><span>${when(e.t)}</span><b>${esc(AUDIT[e.event] ? tr(AUDIT[e.event]) : e.event.replace(/_/g, ' '))}</b><span>${esc(e.userName || '')}</span><span>${esc(e.ip || '')}</span></div>`).join('') || `<p class="sub">${tr('Vide.')}</p>`}</div>`;
-    B.querySelectorAll('[data-pol]').forEach((el) => {
-      const k = el.dataset.pol;
-      if (el.type === 'checkbox') el.checked = !!p[k]; else el.value = p[k];
-      el.onchange = async () => { try { await api('/api/auth/admin/policy', { method: 'PUT', json: { [k]: el.type === 'checkbox' ? el.checked : el.value } }); toast(tr('Politique enregistrée.')); } catch (e) { toast(e.message, { error: true }); renderTab(); } };
-    });
-    const act = async (fn, msg) => { try { const r = await fn(); if (msg) toast(msg); renderTab(); return r; } catch (e) { toast(e.message, { error: true }); } };
-    const link = (r, box) => { $(box || '#invBox').innerHTML = `<p class="auth-warn">${tr('Lien à transmettre (usage unique, expire le {date}) :', { date: when(r.expires) })} <code class="secret">${esc(r.link)}</code></p>`; };
-    $('#invGo').onclick = async () => { try { link(await api('/api/auth/admin/invites', { json: { role: $('#invRole').value, hours: +$('#invHours').value } })); } catch (e) { toast(e.message, { error: true }); } };
-    $('#netToggle').onclick = () => {
-      if (!net.lan && !confirm(tr("Ouvrir Seydam au réseau local ? Les autres appareils pourront s'y connecter avec un compte (HTTPS, certificat auto-signé). Il faudra redémarrer Seydam."))) return;
-      act(() => api('/api/auth/admin/network', { method: 'PUT', json: { lan: !net.lan } }), tr('Enregistré : redémarre Seydam pour appliquer.'));
-    };
-    B.onchange = (e) => { const s = e.target.closest('[data-role]'); if (s) act(() => api('/api/auth/admin/users/' + s.dataset.role, { method: 'PATCH', json: { role: s.value } }), tr('Rôle modifié.')); };
-    B.onclick = async (e) => {
-      const t = e.target.closest('button'); if (!t) return;
-      if (t.dataset.reset) { try { link(await api(`/api/auth/admin/users/${t.dataset.reset}/reset`, { json: {} })); } catch (x) { toast(x.message, { error: true }); } }
-      if (t.dataset['2fa'] && confirm(tr('Retirer la double authentification de ce compte ?'))) act(() => api(`/api/auth/admin/users/${t.dataset['2fa']}/2fa-reset`, { json: {} }), tr('Double authentification retirée.'));
-      if (t.dataset.sessions) act(() => api(`/api/auth/admin/users/${t.dataset.sessions}/sessions`, { method: 'DELETE' }), tr('Sessions fermées.'));
-      if (t.dataset.dis) act(() => api('/api/auth/admin/users/' + t.dataset.dis, { method: 'PATCH', json: { disabled: t.dataset.v === '1' } }));
-      if (t.dataset.inv) act(() => api('/api/auth/admin/invites/' + t.dataset.inv, { method: 'DELETE' }));
-    };
-  }
-
   const _render = renderTab;
   renderTab = async function () {
     if (currentTab === 'account') return renderAccount($('#tabBody'));
-    if (currentTab === 'users') return renderUsers($('#tabBody'));
     return _render();
   };
   // changement de langue : onglets et carte redessinés
   window.addEventListener('seydam:lang', () => {
-    const a = $('#tabs [data-tab="account"] span:last-child'), u = $('#tabs [data-tab="users"] span:last-child');
-    if (a) a.textContent = tr('Compte'); if (u) u.textContent = tr('Utilisateurs');
+    const a = $('#tabs [data-tab="account"] span:last-child');
+    if (a) a.textContent = tr('Compte');
     try { sideCard(); } catch { /* statut pas encore connu */ }
   });
   // premier affichage : onglets et carte dès que le statut est connu

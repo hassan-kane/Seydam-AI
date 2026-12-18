@@ -1,4 +1,5 @@
-// Page de connexion : mot de passe, clé d'accès (WebAuthn), code de double authentification, premier compte, invitation.
+// Page de connexion : mot de passe, clé d'accès (WebAuthn), connexion unique par l'annuaire de l'entreprise (OIDC),
+// code de double authentification, premier compte, invitation.
 // Langue : celle choisie dans ce navigateur, sinon celle du navigateur (i18n.js) ; erreurs du serveur traduites par leur code.
 (function () {
   const $ = (s) => document.querySelector(s);
@@ -17,6 +18,15 @@
     }
     return d;
   }
+  // erreurs de la connexion unique (code renvoyé par /api/auth/oidc/callback dans l'ancre #sso_error=…)
+  const SSO_ERR = {
+    state: nt('Connexion expirée ou commencée dans un autre navigateur : recommence.'), denied: nt("L'annuaire a refusé la connexion."),
+    no_account: nt("Aucun compte Seydam n'est associé à cette identité : demande à un administrateur de t'inviter."),
+    disabled_account: nt('Ce compte est désactivé.'), domain: nt("Ce domaine n'est pas autorisé à se connecter."),
+    expired: nt("Jeton de l'annuaire expiré : vérifie l'horloge de cet ordinateur."), clock: nt("Jeton de l'annuaire émis dans le futur : vérifie l'horloge de cet ordinateur."),
+    disabled: nt("La connexion unique n'est pas activée."), busy: nt('Trop de connexions en cours : réessaie dans quelques minutes.'),
+  };
+  const ssoError = (c) => (SSO_ERR[c] ? tr(SSO_ERR[c]) : tr("Connexion par l'annuaire impossible ({code}). Un administrateur trouvera le détail dans le journal d'audit.", { code: c }));
   const busy = (form, on) => form.querySelectorAll('button').forEach((b) => (b.disabled = on));
 
   // force du mot de passe : longueur et variété, sans règles arbitraires
@@ -72,6 +82,16 @@
       $('#pkHint').innerHTML = state.ipHost ? tr("Les clés d'accès ont besoin d'un nom d'hôte : {link}.", { link: `<a href="${state.localUrl}/login">${tr('ouvre {url}', { url: state.localUrl })}</a>` })
         : tr("Les clés d'accès demandent une connexion sécurisée (localhost ou HTTPS).");
     }
+    // connexion unique par l'annuaire de l'entreprise (texte du bouton réglé par l'administrateur, sinon traduit)
+    if (state.sso?.enabled) {
+      const n = new URLSearchParams(location.search).get('next');
+      $('#bSso').hidden = false;
+      $('#bSso').href = '/api/auth/oidc/start' + (n && n.startsWith('/') && !n.startsWith('//') ? '?next=' + encodeURIComponent(n) : '');
+      $('#bSso').textContent = state.sso.label || tr("Se connecter avec l'annuaire de l'entreprise");
+      // obligatoire : le formulaire local ne reste qu'en secours (propriétaires)
+      if (state.sso.enforce) $('#bSso').parentElement.insertBefore($('#bSso'), $('#fLogin h1').nextElementSibling.nextElementSibling);
+    }
+    const se = location.hash.match(/sso_error=([\w-]+)/);
     const m = location.hash.match(/invite=([\w-]+)/);
     if (state.needsSetup) {
       show('#fSetup');
@@ -80,7 +100,7 @@
       const r = await fetch('/api/auth/invite/' + invite);
       if (!r.ok) { show('#fLogin'); return err(I18N.err('auth.invite_invalid', null, "Lien d'invitation invalide ou expiré.")); }
       const i = await r.json();
-      const ROLE = { admin: nt('administrateur'), membre: nt('membre'), invite: nt('invité') };
+      const ROLE = { proprietaire: nt('propriétaire'), administrateur: nt('administrateur'), membre: nt('membre'), lecteur: nt('lecteur') };
       $('#sTitle').textContent = i.reset ? tr('Nouveau mot de passe') : tr('Rejoindre Seydam AI');
       $('#sSub').textContent = i.reset ? tr('Choisis un nouveau mot de passe pour « {name} ».', { name: i.name }) : tr('Tu es invité en tant que {role}.', { role: ROLE[i.role] ? tr(ROLE[i.role]) : i.roleLabel.toLowerCase() });
       if (i.reset) { $('#sNameL').hidden = true; $('#sDispL').hidden = true; $('#sName').required = false; $('#sName').value = i.name; }
@@ -88,11 +108,12 @@
       $('#sBack').hidden = false;
       show('#fSetup');
     } else if (location.hash === '#signup' && state.signup === 'open') {
-      $('#sTitle').textContent = tr('Créer un compte'); $('#sSub').textContent = tr("Ton compte démarre en invité ; un administrateur pourra l'élargir.");
+      $('#sTitle').textContent = tr('Créer un compte'); $('#sSub').textContent = tr("Ton compte démarre en lecteur ; un administrateur pourra l'élargir.");
       $('#sBtn').textContent = tr('Créer mon compte'); $('#sBack').hidden = false; show('#fSetup');
     } else {
       $('#signupLink').hidden = state.signup !== 'open';
       show('#fLogin');
+      if (se) { err(ssoError(se[1])); history.replaceState(null, '', location.pathname + location.search); }
       // proposition automatique des clés d'accès enregistrées (remplissage conditionnel du navigateur)
     }
   }

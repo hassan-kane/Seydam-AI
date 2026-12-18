@@ -24,7 +24,7 @@
 
   let view = null, adding = null;
   // Modifier les outils connectés est réservé aux administrateurs (le serveur refuse aussi) : les autres ne font que lire.
-  const isAdmin = () => S.status?.user?.role === 'admin';
+  const isAdmin = () => (S.status?.user?.perms || []).includes('outils.admin');   // ajouter et configurer
 
   function sourceHTML(s) {
     const where = s.kind === 'openapi' ? `API · ${esc(s.baseUrl || '')}` : s.url ? `${s.type === 'sse' ? 'SSE' : 'HTTP'} · ${esc(s.url)}` : `<code>${esc([s.command, ...(s.args || [])].join(' '))}</code>`;

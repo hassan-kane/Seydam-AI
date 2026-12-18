@@ -45,7 +45,7 @@
 
   function paint(B) {
     const v = view || { servers: [], allowExternal: false, localModels: 0 };
-    const admin = S.status?.user?.role === 'admin';
+    const admin = (S.status?.user?.perms || []).includes('fournisseurs.admin');
     B.innerHTML = `<h3>${tr('Fournisseurs de modèles')}</h3>
       <p class="sub">${tr("Seydam utilise les modèles de cette machine et ceux de serveurs distants, avec la même API compatible OpenAI. Les modèles distants rejoignent le menu des modèles ; le choix automatique ne les retient que si un administrateur l'active pour leur serveur. Ils ne chargent rien sur cette machine.")}</p>
       <div class="row"><div class="grow"><b>${tr('Moteur local (llama.cpp)')}</b><span class="tag-s acc">${tr('cette machine')}</span>

@@ -255,6 +255,50 @@ def decide_switch(cur: str | None, lang: str | None, p: float, speech: float | N
     return None
 
 
+# ── Langue automatique (auto=1) : la transcription n'est JAMAIS forcée dans une langue que l'audio ne parle pas ──
+# Mesuré (voix5, 266 tours dégradés) : forcer la langue de la conversation traduisait la phrase dès que la bascule n'était
+# pas décidée (67 tours traduits) : « Thanks. » → « Merci. », un Français qui parle anglais → « Où est-il un iriste… ».
+# Désormais la phrase est transcrite dans la langue la plus probable selon whisper parmi les langues parlées.
+# Essayé puis écarté : transcrire dans les deux langues candidates et garder la plus vraisemblable (log-probabilité) ;
+# une traduction forcée est souvent jugée PLUS vraisemblable (« And in London? » → « Et dans l'Ordinien. », -0,06 contre
+# -0,75), et chaque tour coûtait une transcription de plus.
+# Mot isolé (moins de 0,6 s de voix) : la détection est fragile (« Oui. » donné anglais à 75-90 %) ; la langue de la
+# conversation reçoit alors un avantage (AUTO_PRIOR), insuffisant pour masquer un « Yes. » net (anglais à 98 %).
+# Pas au-delà : « Et à Marseille demain ? » (0,9 s, bruit) donné français à 51 % aurait été traduit en anglais.
+# La langue de RÉPONSE garde une hystérésis : un mot isolé (moins de REPLY_MIN s) ne fait pas changer la conversation.
+AUTO_SHORT = 0.6      # secondes de voix en dessous desquelles la langue de la conversation est avantagée
+AUTO_PRIOR = 0.45     # poids de cet avantage (mélange avec les probabilités de whisper)
+AUTO_HINT = 0.9       # détection anticipée (début de phrase) au-delà : pas de nouvelle détection sur la phrase entière
+REPLY_MIN = 0.6       # en dessous : la langue de réponse reste celle de la conversation
+
+
+def asr_lang(cur: str, probs: dict, speech: float | None) -> str:
+    """Langue dans laquelle transcrire la phrase : la plus probable, la conversation avantagée pour un mot isolé."""
+    if not probs:
+        return cur
+    w = AUTO_PRIOR if (speech or 0) < AUTO_SHORT else 0.0
+    score = {k: (1 - w) * v + (w if k == cur else 0.0) for k, v in probs.items()}
+    return max(score, key=lambda k: (score[k], k == cur))
+
+
+def reply_lang(cur: str, lang: str, speech: float | None) -> str:
+    """Langue de réponse : celle de la phrase, sauf pour un mot isolé (hystérésis)."""
+    return lang if lang == cur or (speech or 0) >= REPLY_MIN else cur
+
+
+def _hint(q: str | None, allowed: list[str]) -> dict | None:
+    """Probabilités de la détection anticipée (navigateur, pendant que l'utilisateur parlait) : « fr:0.95,en:0.05 »."""
+    out = {}
+    for part in (q or "").split(","):
+        k, _, v = part.partition(":")
+        try:
+            if k in allowed:
+                out[k] = float(v)
+        except ValueError:
+            continue
+    return out if len(out) >= 2 else None
+
+
 @router.post("/api/voice/turn")
 async def voice_turn(req: Request):
     """WAV 16 kHz d'un tour → {text, lang, ms, …}.
@@ -263,6 +307,8 @@ async def voice_turn(req: Request):
     ctx : derniers échanges (noms propres, vocabulaire) ; prev : début de la phrase déjà transcrit.
     allowed=fr,en (finale) : langues parlées ; si whisper reconnaît nettement une autre de ces langues (decide_switch),
     le tour est transcrit dans cette langue et la réponse indique switch (la conversation la suit).
+    auto=1 (langue automatique) : voir asr_lang ; la réponse donne lang (langue de la transcription) et replyLang
+    (langue de réponse). hint=fr:0.9,en:0.1 : détection anticipée déjà faite (évite de la refaire si elle est nette).
     Silero écarte d'abord les tours sans voix (sauf morceaux)."""
     wav = await req.body()
     q = req.query_params
@@ -279,6 +325,8 @@ async def voice_turn(req: Request):
     # whisper recopiait l'invite sur les morceaux (« D'accord. Et ensuite ? D'accord ») et mettait ~0,85 s au lieu de ~0,15 s.
     ctx, prev = (q.get("ctx") or "")[-800:], (q.get("prev") or "")[-200:]
     allowed, det, switch = _langs(q.get("allowed")), None, None
+    if not chunk and q.get("auto") == "1" and lang != "auto" and len(allowed) >= 2:
+        return await _turn_auto(a, lang, allowed, ctx, prev, q, vad_ms)
     if not chunk and lang != "auto" and len(allowed) >= 2 and lang in allowed and (a["speech"] or 0) >= SWITCH_MIN:
         try:
             det = await asyncio.to_thread(voice.detect_language, a["trimmed"], allowed)
@@ -299,6 +347,31 @@ async def voice_turn(req: Request):
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
     return {**r, "speech": a["speech"], "vadMs": vad_ms, "switch": switch, "detect": det}
+
+
+async def _turn_auto(a: dict, cur: str, allowed: list[str], ctx: str, prev: str, q, vad_ms: int) -> dict:
+    """Finale en langue automatique : détection (anticipée si nette, sinon sur la phrase entière), puis transcription
+    dans la langue reconnue."""
+    t0 = time.perf_counter()
+    probs, det = _hint(q.get("hint"), allowed), None
+    if not probs or max(probs.values()) < AUTO_HINT:
+        try:
+            det = await asyncio.to_thread(voice.detect_language, a["trimmed"], allowed)
+            probs = det.get("probs") or ({det["lang"]: 1.0} if det.get("lang") else {})
+        except (RuntimeError, httpx.HTTPError):
+            probs = probs or {}   # détection impossible : la détection anticipée, sinon la langue de la conversation
+    cur = cur if cur in allowed else allowed[0]
+    lg = asr_lang(cur, probs, a["speech"])
+    # derniers échanges dans l'invite seulement s'ils sont dans la langue de la phrase : sinon ils tireraient whisper vers
+    # leur langue (traduction) ; les noms propres restent (build_prompt les prend dans ctx)
+    prompt = voice.build_prompt(lg, [x for x in ((ctx if lg == cur else ""), prev) if x], [ctx] if ctx else None)
+    try:
+        r = await asyncio.to_thread(voice.transcribe_turn, a["trimmed"], lg, prompt, True, True, a["speech"])
+    except (RuntimeError, httpx.HTTPError) as e:
+        raise HTTPException(503, str(e)) from e
+    rl = reply_lang(cur, lg, a["speech"]) if r.get("text") else cur
+    return {**r, "lang": lg, "speech": a["speech"], "vadMs": vad_ms, "replyLang": rl, "switch": rl if rl != cur else None,
+            "detect": det, "probs": probs, "ms": round((time.perf_counter() - t0) * 1000)}
 
 
 @router.post("/api/voice/detect")

@@ -24,10 +24,11 @@ const saveVPref = () => localStorage.setItem('seydam.voice', JSON.stringify(VPRE
 const vmBaseLang = () => (VM.learn ? VM.learn.lang : vmFixed() ? VPREF.lang : I18N.lang);
 /** Langues parlées par défaut : interface, anglais et langues du navigateur (un francophone avec l'interface en anglais est compris) */
 const defaultSpoken = () => VoiceLogic.defaultSpoken(I18N.lang, navigator.languages, VOICE_LANGS);
-/** Langues entre lesquelles Seydam peut basculer : déclarées (défaut : voir defaultSpoken) ; en apprentissage, maternelle + cible ;
-    langue forcée : elle seule (aucune détection) */
-const vmAllowed = () => (VM.learn ? [...new Set([VM.learn.native, VM.learn.lang])] : vmFixed() ? [VPREF.lang]
-  : [...new Set([I18N.lang, ...(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken())])].filter((l) => VOICE_LANGS[l]));
+/** Langues reconnues : en automatique, celles de l'interface, du navigateur, l'anglais ET les langues cochées (jamais une
+    seule : un réglage ancien où seul le français était coché forçait le français et traduisait l'anglais) ;
+    en apprentissage, maternelle + cible ; langue forcée : elle seule (aucune détection) */
+const spokenLangs = () => [...new Set([I18N.lang, ...defaultSpoken(), ...(VPREF.spoken || [])])].filter((l) => VOICE_LANGS[l]);
+const vmAllowed = () => (VM.learn ? [...new Set([VM.learn.native, VM.learn.lang])] : vmFixed() ? [VPREF.lang] : spokenLangs());
 const LANG_NAME = { fr: nt('français'), en: nt('anglais'), es: nt('espagnol'), de: nt('allemand'), it: nt('italien'), pt: nt('portugais'), ar: nt('arabe') };
 const sec = (ms) => (ms == null ? '—' : I18N.number(Math.round(ms / 100) / 10) + ' s');
 
@@ -142,14 +143,18 @@ const Player = {
   playBuf(buf) {
     return new Promise((done) => {
       const s = this.audio().createBufferSource(); s.buffer = buf; s.connect(this.gain);
-      const end = () => { this.cur = null; done(); };
-      s.onended = end; this.cur = { stop: () => { s.onended = null; try { s.stop(); } catch {} end(); } }; s.start();
+      // garde-fou : vu dans le navigateur intégré, un « onended » qui ne vient jamais bloquait la conversation (Seydam
+      // restait « en train de parler », sans plus écouter)
+      let t = 0; const end = () => { clearTimeout(t); s.onended = null; if (this.cur === cur) this.cur = null; done(); };
+      const cur = { stop: () => { try { s.stop(); } catch {} end(); } };
+      s.onended = end; this.cur = cur; s.start(); t = setTimeout(end, (buf.duration + 1.5) * 1000);
     });
   },
   playSystem(text, lang) {
     return new Promise((done) => {
-      const u = utter(text, lang), end = () => { this.cur = null; done(); };
+      let t = 0; const u = utter(text, lang), end = () => { clearTimeout(t); u.onend = u.onerror = null; this.cur = null; done(); };
       u.onend = u.onerror = end; this.cur = { stop: () => { speechSynthesis.cancel(); end(); } }; speechSynthesis.speak(u);
+      t = setTimeout(end, (4 + text.length * 0.12 / (u.rate || 1)) * 1000);   // voix du système muette : on n'attend pas sans fin
     });
   },
   stop() { this.gen++; this.hold = false; this.queue.forEach((i) => i.ctrl.abort()); this.queue = []; this.cur?.stop(); this.duck(false); },
@@ -179,8 +184,8 @@ $('#micBtn').onclick = () => {
   if (VM.on) return;
   dictStart();
 };
-/** Langue de la dictée : celle des réglages (Réglages → Voix), sinon celle de l'interface */
-const dictLang = () => S.status?.voice?.lang || I18N.lang;
+/** Langue de départ de la dictée : la dernière reconnue, sinon celle des réglages (Réglages → Voix), sinon celle de l'interface */
+const dictLang = () => DICT.lastLang || S.status?.voice?.lang || I18N.lang;
 async function dictStart(src = null) {
   if (DICT.on) return;
   const t = $('#input');
@@ -236,9 +241,9 @@ function dictAsr(wav, U, mode = 'chunk') {
   const ctx = VoiceLogic.asrContext([...(S.conv?.messages || []).slice(-2).map((m) => speechText(m.content || '')), DICT.base], 600);
   if (ctx) q.set('ctx', ctx);
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
-  // finale : si tu dictes nettement dans une autre de tes langues, elle est transcrite dans cette langue
-  const allowed = [...new Set([dictLang(), ...(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken())])].filter((l) => VOICE_LANGS[l]);
-  if (mode === 'final' && allowed.length > 1) q.set('allowed', allowed.join(','));
+  // finale : langue reconnue automatiquement parmi tes langues, jamais forcée (pas de traduction involontaire)
+  const allowed = [...new Set([dictLang(), ...spokenLangs()])].filter((l) => VOICE_LANGS[l]);
+  if (mode === 'final' && allowed.length > 1 && dictLang() !== 'auto') { q.set('allowed', allowed.join(',')); q.set('auto', '1'); }
   return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
 }
 const dictWav = (U, from, to) => encodeWav(U.frames.slice(from, to), U.rate);
@@ -319,6 +324,7 @@ async function dictFinish(reason) {
       const fin = (U.specP && DICT.speech === U.specAt && U.specP) || dictAsr(dictWav(U, 0, U.frames.length), U, 'final');
       U.final = true;
       const r = await fin; asr = r?.ms;
+      if (r?.text && r.lang && VOICE_LANGS[r.lang]) DICT.lastLang = r.lang;   // la prochaine dictée part de cette langue
       text = (r?.text || '').trim(); final = true;
       if (!text) { await U.chain; text = U.text; }   // rien de sûr dans la finale : on garde les morceaux
     } else { dictCommit(U, U.frames.length); await U.chain; text = U.text; }
@@ -544,17 +550,24 @@ function vmFramesWav(U, from, to) { return encodeWav(U.frames.slice(from, to), V
 const vmAsrLang = (U) => U?.lang || VM.convLang || vmBaseLang();
 /** mode 'chunk' : morceau en cours (affichage) ; 'final' : la phrase entière, transcrite avec plus de contexte audio */
 async function vmAsr(wav, U, mode = 'chunk') {
-  const q = new URLSearchParams({ lang: vmAsrLang(U), [mode]: '1' });
+  // finale en automatique : la langue de la conversation sert de référence (hystérésis de la langue de réponse)
+  const auto = mode === 'final' && vmAllowed().length > 1;
+  const q = new URLSearchParams({ lang: auto ? VM.convLang || vmBaseLang() : vmAsrLang(U), [mode]: '1' });
   const ctx = VoiceLogic.asrContext(VM.log.slice(-4), 600);   // derniers échanges : noms propres, vocabulaire
   if (ctx) q.set('ctx', ctx);
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
-  if (mode === 'final' && !U.detSure && vmAllowed().length > 1) { q.set('allowed', vmAllowed().join(',')); if (!VM.settled) q.set('first', '1'); }
+  if (auto) {   // jamais de langue forcée : whisper transcrit dans la langue que l'audio parle (voice_web._turn_auto)
+    q.set('allowed', vmAllowed().join(',')); q.set('auto', '1');
+    if (U.hint) q.set('hint', U.hint);   // probabilités de la détection anticipée : la finale ne la refait pas
+  }
   return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
 }
-// Changement automatique de langue (hystérésis décidée par le serveur, voice_web.decide_switch) :
-// - détection anticipée PENDANT que l'utilisateur parle (dès 1 s d'audio), sans délai ajouté en général ;
-// - sinon, ou si cette détection n'était pas sûre : la transcription finale détecte elle-même (allowed=…).
-// La langue verrouillée suit le choix : transcription, consigne de réponse et voix de lecture passent dans la nouvelle langue.
+// Langue automatique (voix5) :
+// - détection anticipée PENDANT que l'utilisateur parle (dès 1 s d'audio) : ses probabilités sont transmises à la finale
+//   (hint) et l'aperçu en direct passe dans la langue reconnue ;
+// - la finale n'est jamais forcée dans la langue de la conversation : elle transcrit dans la langue la plus probable
+//   parmi les langues parlées (voice_web._turn_auto, asr_lang) ;
+// - la langue de la conversation (réponse, voix de lecture) suit replyLang, avec une hystérésis pour les mots isolés.
 function vmSwitchLang(U, lang) {
   if (!lang || VM.utt !== U) return;
   U.lang = VM.convLang = lang;
@@ -567,9 +580,11 @@ function vmDetect(U) {
   const wav = vmFramesWav(U, 0, U.frames.length);
   U.detP = (async () => {
     try {
-      const r = await api(`/api/voice/detect?allowed=${allowed.join(',')}&lang=${vmAsrLang(U)}${VM.settled ? '' : '&first=1'}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
-      U.detSure = (r?.p || 0) > 0.85;   // sûre (changement ou non) : la finale n'a pas à détecter de nouveau
-      if (r?.switch) vmSwitchLang(U, r.switch);
+      const r = await api(`/api/voice/detect?allowed=${allowed.join(',')}&lang=${vmAsrLang(U)}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
+      const probs = r?.probs || {}, best = Object.keys(probs).sort((a, b) => probs[b] - probs[a])[0];
+      if (VM.utt !== U) return;
+      if (Object.keys(probs).length > 1) U.hint = Object.entries(probs).map(([k, v]) => `${k}:${v}`).join(',');
+      if (best && probs[best] >= 0.9) U.lang = best;   // aperçu en direct dans la langue reconnue (la finale tranche)
     } catch {}
   })();
 }
@@ -695,8 +710,9 @@ async function vmSpeculate(U) {
   }
   U.specWait = false;
   if (!VM.on || VM.utt !== U || VM.silence < VAD.spec) return;  // il a repris la parole entre-temps
-  if (r?.switch) vmSwitchLang(U, r.switch);   // la finale a reconnu nettement une autre langue parlée
-  if (r?.text) VM.settled = true;              // premier tour compris : la langue de la conversation est établie
+  // la finale a reconnu la langue parlée : la conversation la suit (réponse et voix), sauf mot isolé (replyLang)
+  if (r?.switch) vmSwitchLang(U, r.switch);
+  if (r?.replyLang && VOICE_LANGS[r.replyLang] && VM.utt === U) U.lang = r.replyLang;   // langue de la réponse et de la voix
   const text = (r?.text || '').trim();
   if (!text || text.replace(/[^\p{L}\p{N}]/gu, '').length < 2) { VM.utt = null; $('#vmSaid').textContent = ''; vmState('listening'); return; }
   if (r.ms) VM.whisperMs = r.ms;
@@ -709,7 +725,10 @@ async function vmSpeculate(U) {
   Player.hold = !U.confirmed;
   const endSil = vmEndSil(U);   // le texte final est connu : « … et » ou « euh » allongent l'attente
   lat.endSil = Math.round(endSil * 1000);
-  if (VM.silence >= endSil) { U.confirmed = true; Player.hold = false; }
+  // fin de tour déjà atteinte (transcription plus longue que le silence attendu) : confirmée ici, ET l'état passe à
+  // « réfléchit ». Sans cela il restait « écoute » pendant toute la réponse : la reprise de parole n'était plus détectée
+  // et ce que l'utilisateur disait pendant la lecture était perdu (vu en essai : tours suivants ignorés).
+  if (VM.silence >= endSil) vmConfirm(U);
   vmAsk(text, U.lang, lat, U);
 }
 function vmConfirm(U) {

@@ -453,3 +453,48 @@ def test_finale_change_de_langue_seulement_si_sure(home, monkeypatch):
     r = c.post("/api/voice/turn", params={"lang": "fr", "final": "1", "allowed": "fr,en"}, content=b"RIFF").json()
     assert r["text"] == "hello" and r["switch"] is None and seen[-1][0] == "fr"
 
+
+# ── Langue automatique (voix5) : jamais de traduction involontaire ───────────
+def test_langue_de_transcription_automatique():
+    from seydam.voice_web import asr_lang, reply_lang
+    assert asr_lang("fr", {"fr": 0.02, "en": 0.98}, 2.5) == "en"    # on parle anglais dans une conversation française
+    assert asr_lang("fr", {"fr": 0.22, "en": 0.78}, 3.2) == "en"    # accent français : jamais forcé en français
+    assert asr_lang("en", {"fr": 0.86, "en": 0.14}, 2.8) == "fr"    # retour au français, même peu sûr
+    assert asr_lang("fr", {"fr": 0.004, "en": 0.996}, 0.48) == "en"  # « Yes. » net dans une conversation française
+    assert asr_lang("fr", {"fr": 0.25, "en": 0.75}, 0.35) == "fr"   # « Oui. » mal reconnu : la conversation l'emporte
+    assert asr_lang("en", {"fr": 0.51, "en": 0.49}, 0.93) == "fr"   # « Et à Marseille demain ? » bruité : pas d'avantage
+    assert asr_lang("fr", {"fr": 0.15, "en": 0.85}, 0.42) == "fr"
+    assert asr_lang("fr", {}, 2.0) == "fr"                           # détection en panne
+    assert reply_lang("fr", "en", 2.0) == "en" and reply_lang("fr", "en", 0.45) == "fr"   # « Thanks. » seul : on reste
+    assert reply_lang("en", "en", 0.3) == "en"
+
+
+def test_finale_automatique_transcrit_dans_la_langue_parlee(home, monkeypatch):
+    seen, calls = [], []
+    speech = {"v": 2.4}
+    monkeypatch.setattr(vad, "analyse", lambda wav: {"ok": True, "speech": speech["v"], "trimmed": wav})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False, speech=None:
+                        seen.append((lang, prompt)) or {"text": "hello there", "lang": lang, "ms": 10})
+    det = {"lang": "en", "p": 0.6, "probs": {"fr": 0.2, "en": 0.8}, "ms": 40}
+    monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: calls.append(1) or dict(det))
+    c = _client()
+    q = {"lang": "fr", "final": "1", "allowed": "fr,en", "auto": "1", "ctx": "Quentin parle du projet."}
+    r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
+    # détection peu sûre (0,6) : l'ancienne hystérésis gardait le français et whisper traduisait ; ici, anglais
+    assert r["lang"] == "en" and r["replyLang"] == "en" and r["switch"] == "en" and seen[-1][0] == "en"
+    assert "parle du projet" not in seen[-1][1] and "Quentin" in seen[-1][1]   # contexte français écarté, noms gardés
+    r = c.post("/api/voice/turn", params={**q, "hint": "fr:0.97,en:0.03"}, content=b"RIFF").json()
+    assert r["lang"] == "fr" and r["switch"] is None and len(calls) == 1   # détection anticipée nette : pas refaite
+    assert "parle du projet" in seen[-1][1]
+    r = c.post("/api/voice/turn", params={**q, "hint": "fr:0.6,en:0.4"}, content=b"RIFF").json()
+    assert r["lang"] == "en" and len(calls) == 2   # anticipée peu nette : détection sur la phrase entière
+    speech["v"] = 0.45   # « Thanks. » : transcrit en anglais (pas « Merci. »), mais la réponse reste en français
+    det.update(probs={"fr": 0.01, "en": 0.99})
+    r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
+    assert r["lang"] == "en" and r["replyLang"] == "fr" and r["switch"] is None and seen[-1][0] == "en"
+    def boom(wav, allowed):
+        raise RuntimeError("whisper indisponible")
+    monkeypatch.setattr(whisper, "detect_language", boom)   # détection en panne : la langue de la conversation
+    speech["v"] = 2.4
+    r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
+    assert r["text"] == "hello there" and r["lang"] == "fr" and r["switch"] is None

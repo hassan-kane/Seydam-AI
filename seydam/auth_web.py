@@ -167,7 +167,18 @@ def client_local() -> bool:
     if auth.LISTEN.get("proxy"):
         return False
     ip = CLIENT.get()
-    return not ip or auth.is_loopback(ip) or ip in local_addresses()  # sans adresse : appel interne, hors réseau
+    return not ip or auth.is_loopback(ip) or _adresse_d_ici(ip)  # sans adresse : appel interne, hors réseau
+
+
+def _adresse_d_ici(ip: str) -> bool:
+    """Adresse de cet ordinateur ? Le système n'accepte d'ouvrir un port que sur les siennes. Immédiat, rien n'est envoyé
+    (chercher le nom de la machine peut bloquer plus de 30 s sur certains Mac)."""
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_DGRAM) as x:
+            x.bind((ip, 0))
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def require_local(msg: str) -> None:

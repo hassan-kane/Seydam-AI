@@ -48,6 +48,7 @@ const ICONS = {
   terminal: '<path d="m4 17 6-5-6-5M12 19h8"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  radar: '<path d="M19.07 4.93A10 10 0 1 0 22 12"/><path d="M16.24 7.76A6 6 0 1 0 18 12"/><path d="M12 12l6.5-6.5"/><circle cx="12" cy="12" r="1.6"/>',
   telescope: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/>',
   waves: '<path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/>',
   'mic-off': '<path d="m2 2 20 20M18.89 13.23A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3"/>',
@@ -230,14 +231,15 @@ function renderConvs() {
   const day = 86400000, now = new Date(); now.setHours(0, 0, 0, 0);
   const groupOf = (t) => { const d = t * 1000; return d >= now ? tr("Aujourd'hui") : d >= now - day ? tr('Hier') : d >= now - 7 * day ? tr('7 derniers jours') : tr('Plus ancien'); };
   let html = '', last = '';
-  const inMode = (x) => S.mode === 'studio' ? !!x.studio && (!window.Studio?.cur || x.studio === Studio.cur.meta.id) : !x.studio && (S.mode === 'atelier') === !!x.workspace;
+  const inMode = (x) => S.mode === 'sentinelle' ? !!x.sentinelle : x.sentinelle ? false   // analyses Sentinelle : dans leur espace seulement
+    : S.mode === 'studio' ? !!x.studio && (!window.Studio?.cur || x.studio === Studio.cur.meta.id) : !x.studio && (S.mode === 'atelier') === !!x.workspace;
   for (const c of S.convs.filter(inMode)) {
     const g = groupOf(c.updated);
     if (g !== last) { html += `<div class="group">${g}</div>`; last = g; }
     html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}">${taskBadge(c.id)}<span class="t">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
       <span class="acts"><button data-act="rename" title="${tr('Renommer')}" aria-label="${tr('Renommer')}">${icon('pencil')}</button><button data-act="del" title="${tr('Supprimer')}" aria-label="${tr('Supprimer')}">${icon('trash')}</button></span></div>`;
   }
-  $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? tr('Aucun résultat') : S.mode === 'atelier' ? tr("Tes tâches d'atelier apparaîtront ici") : S.mode === 'studio' ? tr('Les conversations du projet ouvert apparaîtront ici') : tr('Tes discussions apparaîtront ici')}</div>`;
+  $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? tr('Aucun résultat') : S.mode === 'atelier' ? tr("Tes tâches d'atelier apparaîtront ici") : S.mode === 'studio' ? tr('Les conversations du projet ouvert apparaîtront ici') : S.mode === 'sentinelle' ? tr('Tes analyses par l\'IA apparaîtront ici') : tr('Tes discussions apparaîtront ici')}</div>`;
 }
 $('#convList').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('conv')) { e.preventDefault(); e.target.click(); } });
 $('#convList').addEventListener('click', async (e) => {
@@ -274,12 +276,15 @@ async function openConv(id) {
   const c = await api('/api/conversations/' + id);
   detachLive();
   S.conv = c; rememberConv();
-  setMode(S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
+  setMode(S.conv.sentinelle ? 'sentinelle' : S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
   if (!S.conv.studio && S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
   renderConvs(); renderMessages(true); closeOverlays();
   if (taskActive(S.conv.liveTask)) attachTask(S.conv.liveTask);  // réponse encore en cours : elle se réaffiche et continue
 }
-function newChat() { detachLive(); S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
+function newChat() {
+  if (S.mode === 'sentinelle') { closeOverlays(); return window.Sentinelle?.home(); }   // Sentinelle : « nouvelle analyse »
+  detachLive(); S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus();
+}
 $('#newChat').onclick = newChat;
 $('#newChatTop').onclick = newChat;
 let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadConvs, 200); };
@@ -444,6 +449,7 @@ function renderMessages(scroll = true) {
   $('#chat').classList.toggle('is-empty', empty);
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
+  if (empty && S.mode === 'sentinelle' && window.Sentinelle) { box.innerHTML = Sentinelle.emptyHTML(); updateToBottom(); return; }
   if (empty) {
     box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}</h2>
       <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${tr('{name} tourne en local sur ta machine', { name: esc(shortName(S.status.model.name)) })}` : `<span class="spin"></span> ${tr('Chargement du modèle…')}`}</p>
@@ -562,6 +568,7 @@ async function send({ regenerate = false } = {}) {
   if (S.status?.status === 'error') return toast(tr("Le modèle n'a pas pu démarrer : {error}", { error: S.status.error || tr('voir Réglages') }), { error: true });
   if (S.mode === 'atelier' && !S.ws) return toast(tr("Choisis d'abord un dossier de travail."), { error: true });
   if (S.mode === 'studio' && !window.Studio?.cur) return toast(tr("Ouvre ou crée d'abord un projet."), { error: true });
+  if (S.mode === 'sentinelle' && !S.conv?.id) return toast(tr("Ouvre d'abord un rapport, puis « Analyser avec l'IA »."), { error: true });
   const attachments = S.pending.map(({ id, name, kind }) => ({ id, name, kind }));
   if (!S.conv) S.conv = { id: null, title: content.slice(0, 60), messages: [] };
   const conv = S.conv;
@@ -799,7 +806,7 @@ function setWorkspace(ws) {
   $('#wsLabel').textContent = ws ? ws.name : tr('Dossier');
   b.title = ws ? tr('Mode agent dans {path}', { path: ws.path }) : tr('Mode agent : Seydam travaille dans un dossier de ton choix');
   window.IDE?.onWorkspace(ws);
-  $('#input').placeholder = ws ? tr('Que dois-je faire dans « {name} » ?', { name: ws.name }) : S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : (S.deep ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI'));
+  if (S.mode !== 'sentinelle') $('#input').placeholder = ws ? tr('Que dois-je faire dans « {name} » ?', { name: ws.name }) : S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : (S.deep ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI'));
   window.Atelier?.onWorkspace(ws);
 }
 function renderWsMenu() {
@@ -841,18 +848,29 @@ $('#messages').addEventListener('change', (e) => {
   if (e.target.name === 'homePolicy' && S.ws) { S.ws.policy = e.target.value; renderMessages(); }
 });
 // ── Modes : Discussion / Atelier ───────────────────────────────────────────────
-S.mode = ['atelier', 'studio'].includes(localStorage.getItem('seydam.mode')) ? localStorage.getItem('seydam.mode') : 'chat';
+S.mode = ['atelier', 'studio', 'sentinelle'].includes(localStorage.getItem('seydam.mode')) ? localStorage.getItem('seydam.mode') : 'chat';
+// Curseur du sélecteur de mode : placé sur le bouton choisi (les boutons sans permission sont masqués)
+function placeModeThumb() {
+  const b = $(`.mode-switch [data-mode="${S.mode}"]`), th = $('.mode-thumb');
+  if (!b || !th || b.hidden || !b.offsetWidth) return;
+  th.style.width = b.offsetWidth + 'px'; th.style.transform = `translateX(${b.offsetLeft - 3}px)`;
+}
+window.placeModeThumb = placeModeThumb;
+window.addEventListener('resize', placeModeThumb);
 function setMode(mode, { keep = false } = {}) {
   if (!keep) detachLive();  // la réponse en cours continue en arrière-plan
   S.mode = mode; localStorage.setItem('seydam.mode', mode);
-  const was = $('#app').classList.contains('mode-studio');
+  const was = $('#app').classList.contains('mode-studio'), wasSn = $('#app').classList.contains('mode-sentinelle');
   $('#app').classList.toggle('mode-atelier', mode === 'atelier');
   $('#app').classList.toggle('mode-studio', mode === 'studio');
+  $('#app').classList.toggle('mode-sentinelle', mode === 'sentinelle');
   $('#app').dataset.mode = mode;
   for (const b of $$('.mode-switch [data-mode]')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
-  $('#newChatLbl').textContent = mode === 'atelier' ? tr('Nouvelle tâche') : mode === 'studio' ? tr('Nouvelle conversation') : tr('Nouvelle discussion');
+  $('#newChatLbl').textContent = mode === 'atelier' ? tr('Nouvelle tâche') : mode === 'studio' ? tr('Nouvelle conversation') : mode === 'sentinelle' ? tr('Nouvelle analyse') : tr('Nouvelle discussion');
   if (mode !== 'atelier') setWorkspace(null);
   if (mode === 'studio') window.Studio?.enter(); else if (was) window.Studio?.leave();
+  if (mode === 'sentinelle') window.Sentinelle?.enter(); else if (wasSn) window.Sentinelle?.leave();
+  placeModeThumb();
   window.IDE?.onMode(mode);
   if (!keep) { S.conv = null; rememberConv(); renderMessages(); }
   renderConvs();
@@ -879,7 +897,7 @@ function renderDeep() {
   const b = $('#deepBtn'), web = !!S.status?.kits?.web;
   b.classList.toggle('on', S.deep && web); b.setAttribute('aria-pressed', String(S.deep && web)); b.disabled = !web;
   b.title = web ? tr('Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé') : tr('Active la capacité Recherche web pour utiliser la recherche approfondie');
-  if (!S.ws && S.mode !== 'studio') $('#input').placeholder = S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : S.deep && web ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI');
+  if (!S.ws && S.mode !== 'studio' && S.mode !== 'sentinelle') $('#input').placeholder = S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : S.deep && web ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI');
 }
 $('#deepBtn').onclick = () => { S.deep = !S.deep; renderDeep(); $('#input').focus(); };
 
@@ -1333,7 +1351,8 @@ async function setLanguage(p) {
 }
 // Changement de langue sans recharger : chaque zone dessinée par le code est redessinée.
 window.addEventListener('seydam:lang', () => {
-  $('#newChatLbl').textContent = S.mode === 'atelier' ? tr('Nouvelle tâche') : S.mode === 'studio' ? tr('Nouvelle conversation') : tr('Nouvelle discussion');
+  $('#newChatLbl').textContent = S.mode === 'atelier' ? tr('Nouvelle tâche') : S.mode === 'studio' ? tr('Nouvelle conversation') : S.mode === 'sentinelle' ? tr('Nouvelle analyse') : tr('Nouvelle discussion');
+  placeModeThumb();
   if (S.ws) { $('#wsLabel').textContent = S.ws.name; $('#wsBtn').title = tr('Mode agent dans {path}', { path: S.ws.path }); $('#input').placeholder = tr('Que dois-je faire dans « {name} » ?', { name: S.ws.name }); }
   else $('#wsLabel').textContent = tr('Dossier');
   renderDeep(); setSendState(); renderModelBtn(); renderKits(); renderConvs(); renderMessages(false);

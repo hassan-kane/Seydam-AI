@@ -20,6 +20,7 @@
     'gouvernance.admin': nt('Gouvernance de la donnée : étiquettes, règles de sortie, masquage, rétention'),
     'pilotage.read': nt('Pilotage : consommation, coûts et latences'),
     'pilotage.admin': nt('Pilotage : prix, énergie et quotas'),
+    'sentinelle.use': nt('Sentinelle : analyser la machine qui fait tourner Seydam (lit des informations du système)'),
   };
   const BUILTIN = { proprietaire: nt('Propriétaire'), administrateur: nt('Administrateur'), membre: nt('Membre'), lecteur: nt('Lecteur') };
   const roleName = (r) => (BUILTIN[r?.id || r] ? tr(BUILTIN[r?.id || r]) : (r?.name || r || ''));
@@ -38,6 +39,7 @@
     scim_groupe_supprime: nt('groupe supprimé par provisionnement'),
     gouvernance_modifiee: nt('politique de gouvernance modifiée'), etiquette_posee: nt('étiquette de sensibilité posée'),
     envoi_refuse: nt('envoi refusé par une règle de gouvernance'), retention_purge: nt('purge de rétention'),
+    sentinelle_analyse: nt('analyse Sentinelle lancée'), sentinelle_suppression: nt('rapport Sentinelle supprimé'),
     journal_envois_exporte: nt('journal des envois exporté'), pilotage_modifie: nt('prix ou quotas modifiés'),
     consommation_exportee: nt('consommation exportée'), quota_bloque: nt('quota atteint (bloqué)'), quota_alerte: nt("quota : seuil d'alerte"),
   };
@@ -60,8 +62,10 @@
     } else if (tabHidden('org') && b) b.remove();
     tabs.querySelectorAll('button[data-tab]').forEach((x) => { if (x.dataset.tab !== 'org') x.hidden = tabHidden(x.dataset.tab); });
     // éléments de l'interface principale réservés à une permission
-    const show = { '#modeAtelier': can('atelier.use'), '#termBtn': can('atelier.use'), '#modeStudio': can('studio.use') };
+    const show = { '#modeAtelier': can('atelier.use'), '#termBtn': can('atelier.use'), '#modeStudio': can('studio.use'), '#modeSentinelle': can('sentinelle.use') };
     for (const [sel, ok] of Object.entries(show)) { const x = $(sel); if (x) x.hidden = !ok; }
+    if (S.status?.user && S.mode === 'sentinelle' && !can('sentinelle.use')) setMode('chat');
+    window.placeModeThumb?.();
   }
   const _sel = selectTab;
   selectTab = function (t) { return _sel(tabHidden(t) ? (t === 'models' ? 'account' : 'general') : t); };

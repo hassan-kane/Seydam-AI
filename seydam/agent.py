@@ -442,6 +442,16 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     vision = bool(runtime.get("vision"))
     max_tokens = int(settings.get("maxTokens") or 4096)
     custom = settings.get("system", "")
+    if conv.get("sentinelle"):
+        # Sentinelle : rapport « secret ». Aucun outil (ni web, ni outils connectés, ni mémoire, ni documents) : rien ne
+        # sort et rien n'est inventé ; le rapport (résumé structuré, lu ici côté serveur) est joint à la consigne.
+        from . import sentinelle
+        kits = dict.fromkeys(kits, False)
+        skill = None
+        settings = {**settings, "noConnectedTools": True, "deep": False, "skill": None}
+        rap = sentinelle.lire(conv["sentinelle"]) if re.fullmatch(r"[a-f0-9]{12}", str(conv["sentinelle"])) else None
+        custom = (sentinelle.consigne(rap) if rap else "Le rapport Sentinelle de cette conversation a été supprimé : dis-le, sans rien inventer.") \
+            + ("\n\n" + custom if custom else "")
     if settings.get("voice"):  # mode conversation : réponse orale courte, dans la langue du tour (ou mode « Apprendre une langue »)
         from .kits import voicechat
         custom, settings = voicechat.adapt(custom, settings)
@@ -574,6 +584,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         tools = [t for t in tools if t is not TOOLS["web"]]
         max_tokens = max(max_tokens, 4096)
 
+    if conv.get("sentinelle"):
+        tools = []  # Sentinelle : le modèle explique le rapport joint, sans aucun outil (ni document, ni tâche, ni code)
     remote = runtime.get("remote")  # modèle d'un fournisseur distant (providers.py) : même API, autre adresse et clé
     rname = runtime.get("providerName") or remote
     timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)

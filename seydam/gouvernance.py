@@ -470,7 +470,8 @@ def lire_journal(since: float | None = None, until: float | None = None, uid: st
         recs[r.get("id")] = r
     out = []
     names = _noms()
-    for r in sorted(recs.values(), key=lambda x: -x.get("t", 0)):
+    # à horodatage égal (même milliseconde), le dernier écrit passe devant : tri stable sur l'ordre inverse d'écriture
+    for r in sorted(reversed(list(recs.values())), key=lambda x: -x.get("t", 0)):
         if since and r.get("t", 0) < since or until and r.get("t", 0) > until:
             continue
         if uid and r.get("uid") != uid or serveur and r.get("serveur") != serveur or etiquette and r.get("etiquette") != etiquette:

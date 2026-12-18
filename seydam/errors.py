@@ -165,6 +165,8 @@ MESSAGES: dict[str, str] = {
     # ── mot de passe oublié (recuperation.py) ──
     "recover.local_only": "La récupération se fait sur l'ordinateur qui fait tourner Seydam.",
     "recover.expired": "Cette demande a expiré. Demande un nouveau code.",
+    "recover.busy": "Une demande est déjà en cours : réponds à la fenêtre affichée sur l'ordinateur.",
+    "recover.not_confirmed": "Identité non confirmée : aucun code n'a été affiché.",
     "recover.none": "Aucun compte de cet ordinateur n'a de mot de passe à récupérer.",
     "recover.no_screen": "Impossible d'afficher le code : cet ordinateur n'a pas d'écran disponible. Demande à l'administrateur un lien de réinitialisation.",
     # ── téléphone et autres appareils (telephone.py, workspace.py) ──

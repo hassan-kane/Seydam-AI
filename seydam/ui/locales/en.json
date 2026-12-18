@@ -2701,7 +2701,6 @@
  "Régler": "Set up",
  "Mot de passe ou identifiant oublié ?": "Forgot your password or username?",
  "Mot de passe oublié": "Forgot password",
- "Seydam va afficher un code dans une fenêtre de cet ordinateur. Recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.": "Seydam will show a code in a window on this computer. Copy it here, then choose a new password. Your conversations and settings are kept.",
  "Afficher le code": "Show the code",
  "Pour ta sécurité, cela se fait sur l'ordinateur qui fait tourner Seydam :": "For your security, this is done on the computer running Seydam:",
  "Sur cet ordinateur, ouvre Seydam, puis Réglages → Compte → « Mot de passe oublié ? ».": "On that computer, open Seydam, then Settings → Account → “Forgot your password?”.",
@@ -2720,5 +2719,8 @@
  "error.recover.local_only": "Recovery is done on the computer running Seydam.",
  "error.recover.expired": "This request has expired. Ask for a new code.",
  "error.recover.none": "No account on this computer has a password to recover.",
- "error.recover.no_screen": "Cannot show the code: this computer has no available screen. Ask the administrator for a reset link."
+ "error.recover.no_screen": "Cannot show the code: this computer has no available screen. Ask the administrator for a reset link.",
+ "Si Windows Hello est configuré, Windows te demande d'abord ton visage, ton empreinte ou ton code PIN. Ensuite, un code s'affiche dans une fenêtre de cet ordinateur : recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.": "If Windows Hello is set up, Windows first asks for your face, fingerprint or PIN. A code then appears in a window on this computer: copy it here, then choose a new password. Your conversations and settings are kept.",
+ "error.recover.busy": "A request is already in progress: answer the window shown on the computer.",
+ "error.recover.not_confirmed": "Identity not confirmed: no code was shown."
 }

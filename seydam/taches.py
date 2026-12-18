@@ -18,6 +18,7 @@ from typing import AsyncIterator, Callable
 MAX_PAR_COMPTE = 3      # tâches simultanées (en cours + en attente) par compte
 GARDE_S = 600           # une tâche finie reste consultable 10 min (rattachement, notification)
 ACTIVES = ("waiting", "running")
+ECOUTEURS: list = []    # prévenus quand une tâche démarre, attend, demande un accord ou finit : f(tache), voir direct.py
 
 
 class Refus(Exception):
@@ -54,6 +55,12 @@ class Tache:
             self.approvals.discard(ev.get("id"))
         self.events.append(ev)
         self._wake()
+        if t in ("queued", "started", "approval", "approval_done", "end"):
+            self.annoncer()
+
+    def annoncer(self) -> None:
+        for f in ECOUTEURS:
+            f(self)
 
     def _wake(self) -> None:
         s, self._signal = self._signal, asyncio.Event()
@@ -188,6 +195,7 @@ class Taches:
         t = Tache(cid, uid, kind, title)
         self.all[t.id] = t
         t.task = asyncio.create_task(self._run(t, factory))
+        t.annoncer()
         return t
 
     async def _run(self, t: Tache, factory) -> None:

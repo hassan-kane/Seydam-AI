@@ -14,6 +14,23 @@ Règles de sécurité (`seydam/telephone.py`) :
 
 Le QR code propose d'abord l'adresse de la carte réseau réellement utilisée, puis les autres (machines virtuelles, WSL).
 
+## Synchronisation en direct
+
+Une conversation modifiée sur un appareil se met à jour sur les autres : liste, messages, titre, suppression. Une réponse lancée
+sur l'ordinateur s'affiche au fil de l'eau sur le téléphone, et inversement, sans recharger la page.
+
+« Continuer sur un autre appareil » (en haut à droite, visible dès qu'un autre appareil est connecté à ton compte) y affiche la
+conversation ouverte et ton brouillon. Si Seydam n'y est pas ouvert, la conversation attend une heure. Si tu es en train d'écrire
+sur l'autre appareil, il te demande avant de changer de conversation. Les fichiers joints à un brouillon ne suivent pas.
+
+Règles (`seydam/direct.py`) :
+- le flux ne transporte que des signaux, filtrés selon les droits sur chaque conversation ; le contenu passe par les routes habituelles ;
+- un envoi ne peut viser que les sessions de ton propre compte ; il reste en mémoire et n'est jamais écrit sur le disque ;
+- le flux s'arrête avec la session ; une clé d'API ne peut pas l'ouvrir ;
+- page cachée : le flux se ferme après 30 secondes et rattrape les changements au retour.
+
+Les deux appareils doivent pouvoir joindre l'ordinateur de Seydam (même réseau, ou adresse de l'entreprise).
+
 ## Dossiers et éditeurs
 
 Le sélecteur de dossier du système s'ouvre seulement si tu es devant l'ordinateur de Seydam. Depuis un autre appareil, la page

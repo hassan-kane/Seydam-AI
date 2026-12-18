@@ -83,6 +83,8 @@ Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/i
 
 - **Connecter un téléphone** (Réglages → Compte) : un QR code à usage unique ouvre ton compte sur le téléphone, sans retaper
   le mot de passe. Il faut que l'accès réseau soit activé et que les deux appareils soient sur le même réseau.
+- **Synchronisation en direct** : conversations et réponses en cours se mettent à jour sur tous tes appareils ; « Continuer sur un
+  autre appareil » y ouvre la conversation et ton brouillon.
 - **Atelier et Studio à distance** : le dossier se choisit dans la page ; aucune fenêtre ne s'ouvre sur l'ordinateur.
 - **Écran d'accueil** : Seydam s'ajoute comme une application. Détails et limites : `docs/telephone.md`.
 

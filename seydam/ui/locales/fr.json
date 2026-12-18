@@ -1680,5 +1680,11 @@
  "error.task.conv_busy": "Une réponse est déjà en cours dans cette conversation.",
  "error.task.too_many": "Trop de réponses en cours ({n} au plus) : attends qu'une se termine ou arrête-en une.",
  "error.task.model_busy": "Des réponses en cours utilisent le modèle chargé : attends qu'elles se terminent, ou arrête-les.",
- "error.task.not_found": "Tâche introuvable ou terminée depuis longtemps."
+ "error.task.not_found": "Tâche introuvable ou terminée depuis longtemps.",
+ "error.auth.last_owner": "Impossible : c'est le dernier propriétaire. Nomme d'abord un autre propriétaire.",
+ "error.auth.cannot_disable_owner": "Impossible de désactiver ce compte (dernier propriétaire ou ton propre compte).",
+ "error.auth.owner_only_role": "Seul un propriétaire peut modifier le rôle d'un propriétaire.",
+ "error.auth.owner_only_disable": "Seul un propriétaire peut désactiver un propriétaire.",
+ "error.auth.owner_only_name": "Seul un propriétaire peut nommer un propriétaire.",
+ "error.auth.permission": "Ton compte n'a pas la permission « {perm} ». Demande-la à un administrateur."
 }

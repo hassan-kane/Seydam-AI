@@ -1680,5 +1680,11 @@
  "error.task.conv_busy": "An answer is already in progress in this conversation.",
  "error.task.too_many": "Too many answers in progress ({n} at most): wait for one to finish or stop one.",
  "error.task.model_busy": "Answers in progress are using the loaded model: wait for them to finish, or stop them.",
- "error.task.not_found": "Task not found, or finished a long time ago."
+ "error.task.not_found": "Task not found, or finished a long time ago.",
+ "error.auth.last_owner": "Not possible: this is the last owner. Make someone else an owner first.",
+ "error.auth.cannot_disable_owner": "This account cannot be disabled (last owner or your own account).",
+ "error.auth.owner_only_role": "Only an owner can change an owner's role.",
+ "error.auth.owner_only_disable": "Only an owner can disable an owner.",
+ "error.auth.owner_only_name": "Only an owner can make someone an owner.",
+ "error.auth.permission": "Your account does not have the “{perm}” permission. Ask an administrator."
 }

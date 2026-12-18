@@ -72,7 +72,7 @@ def _solo_save(root: Path, meta: dict) -> None:
 
 def _solo_visible(meta: dict) -> bool:
     oid, u = auth_web.owner_id(), auth_web.current()
-    return not meta.get("owner") or not oid or meta["owner"] == oid or u.get("role") == "admin"
+    return not meta.get("owner") or not oid or meta["owner"] == oid or auth.can(u, "reglages.admin")
 
 
 def _solo(sid) -> tuple[Path, dict]:

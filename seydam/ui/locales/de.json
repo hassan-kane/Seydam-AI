@@ -1680,5 +1680,11 @@
  "error.task.conv_busy": "In dieser Unterhaltung läuft bereits eine Antwort.",
  "error.task.too_many": "Zu viele laufende Antworten (höchstens {n}): Warte, bis eine fertig ist, oder stoppe eine.",
  "error.task.model_busy": "Laufende Antworten nutzen das geladene Modell: Warte, bis sie fertig sind, oder stoppe sie.",
- "error.task.not_found": "Aufgabe nicht gefunden oder schon lange beendet."
+ "error.task.not_found": "Aufgabe nicht gefunden oder schon lange beendet.",
+ "error.auth.last_owner": "Nicht möglich: Dies ist der letzte Eigentümer. Ernenne zuerst einen weiteren Eigentümer.",
+ "error.auth.cannot_disable_owner": "Dieses Konto kann nicht deaktiviert werden (letzter Eigentümer oder dein eigenes Konto).",
+ "error.auth.owner_only_role": "Nur ein Eigentümer kann die Rolle eines Eigentümers ändern.",
+ "error.auth.owner_only_disable": "Nur ein Eigentümer kann einen Eigentümer deaktivieren.",
+ "error.auth.owner_only_name": "Nur ein Eigentümer kann jemanden zum Eigentümer ernennen.",
+ "error.auth.permission": "Dein Konto hat die Berechtigung „{perm}“ nicht. Frag einen Administrator."
 }

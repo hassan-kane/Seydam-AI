@@ -43,7 +43,7 @@ def _err(fn, *a, **kw):
 def knowledge_overview():
     me = _me()
     jobs = [j for j in _srv().JOBS.values() if j["kind"].startswith("zim") and (j["status"] == "running" or time.time() - j["started"] < 30)]
-    admin = me["role"] == "admin"
+    admin = auth.can(me, "savoirs.admin")
     pk = [p if admin else {k: v for k, v in p.items() if k != "file"} for p in knowledge.packages()]
     return {**knowledge.status(), "packages": pk, "catalog": knowledge.catalog(), "partials": knowledge.partials() if admin else [],
             "collections": knowledge.collections(me), "jobs": jobs, "admin": admin, "host": auth.host_access(me)}
@@ -51,14 +51,14 @@ def knowledge_overview():
 
 @router.post("/api/knowledge/catalog/refresh")
 async def knowledge_refresh():
-    auth_web.require_admin()
+    auth_web.require("savoirs.admin")
     r = await asyncio.to_thread(knowledge.refresh_catalog)
     return {**r, "catalog": knowledge.catalog()}
 
 
 @router.get("/api/knowledge/catalog/search")
 async def knowledge_remote(q: str = "", lang: str = ""):
-    auth_web.require_admin()
+    auth_web.require("savoirs.admin")
     if len(q.strip()) < 2:
         raise HTTPException(400, "Tape au moins deux lettres.")
     return {"results": await asyncio.to_thread(_err, knowledge.search_remote, q.strip(), lang.strip()[:3])}
@@ -81,7 +81,7 @@ def start_download(item: dict, owner: str | None, kit: str | None = None, ref: s
 @router.post("/api/knowledge/zim/download")
 async def zim_download(req: Request):
     """{name, flavour} d'un paquet du catalogue, ou {url, title, size} d'un résultat de recherche Kiwix."""
-    auth_web.require_admin()
+    auth_web.require("savoirs.admin")
     b = await req.json()
     item = {k: b.get(k) for k in ("name", "flavour", "url", "title", "size", "sha256", "lang")}
     if not item.get("url") and not item.get("name"):
@@ -97,7 +97,7 @@ async def zim_download(req: Request):
 
 @router.post("/api/knowledge/zim/cancel")
 async def zim_cancel(req: Request):
-    auth_web.require_admin()
+    auth_web.require("savoirs.admin")
     ev = knowledge.CANCEL.get(str((await req.json()).get("job")))
     if ev:
         ev.set()
@@ -107,20 +107,20 @@ async def zim_cancel(req: Request):
 @router.post("/api/knowledge/zim/add")
 async def zim_add(req: Request):
     """Paquet .zim déjà présent sur la machine (par exemple une bibliothèque Kiwix existante) : référencé, pas copié."""
-    auth_web.require_admin(); auth_web.require_host()
+    auth_web.require("savoirs.admin"); auth_web.require_host()
     path = str((await req.json()).get("path") or "").strip().strip('"')
     return await asyncio.to_thread(_err, knowledge.register_file, path, auth_web.owner_id())
 
 
 @router.patch("/api/knowledge/zim/{pid}")
 async def zim_update(pid: str, req: Request):
-    auth_web.require_admin()
+    auth_web.require("savoirs.admin")
     return _err(knowledge.set_enabled, pid, bool((await req.json()).get("enabled")))
 
 
 @router.delete("/api/knowledge/zim/{pid}")
 def zim_delete(pid: str):
-    auth_web.require_admin()
+    auth_web.require("savoirs.admin")
     _err(knowledge.remove_package, pid)
     return {"ok": True}
 
@@ -170,7 +170,7 @@ def collections_list():
 @router.post("/api/collections")
 async def collection_create(req: Request):
     me = _me()
-    if me["role"] == "invite":
+    if not auth.can(me, "savoirs.write"):
         raise HTTPException(403, "Les invités ne peuvent pas créer de collection.")
     return _err(knowledge.create_collection, await req.json(), auth_web.owner_id(), auth.host_access(me))
 
@@ -188,7 +188,7 @@ async def collection_update(cid: str, req: Request):
 @router.delete("/api/collections/{cid}")
 def collection_delete(cid: str):
     c = _coll(cid, "edit")
-    if auth.owner_of(c) != (auth_web.owner_id() or auth.legacy_owner()) and _me()["role"] != "admin":
+    if auth.owner_of(c) != (auth_web.owner_id() or auth.legacy_owner()) and not auth.can(_me(), "savoirs.admin"):
         raise HTTPException(403, "Seul le propriétaire peut supprimer la collection.")
     _err(knowledge.delete_collection, cid)
     return {"ok": True}
@@ -234,7 +234,7 @@ def skills_list():
 
 @router.post("/api/skills")
 async def skill_create(req: Request):
-    if _me()["role"] == "invite":
+    if not auth.can(_me(), "savoirs.write"):
         raise HTTPException(403, "Les invités ne peuvent pas créer de compétence.")
     return skills.public(_err(skills.create, await req.json(), auth_web.owner_id()), _me())
 
@@ -254,7 +254,7 @@ async def skill_update(sid: str, req: Request):
 @router.delete("/api/skills/{sid}")
 def skill_delete(sid: str):
     s = _skill(sid, "edit")
-    if auth.owner_of(s) != (auth_web.owner_id() or auth.legacy_owner()) and _me()["role"] != "admin":
+    if auth.owner_of(s) != (auth_web.owner_id() or auth.legacy_owner()) and not auth.can(_me(), "savoirs.admin"):
         raise HTTPException(403, "Seul le propriétaire peut supprimer la compétence.")
     _err(skills.delete, sid)
     return {"ok": True}
@@ -338,16 +338,21 @@ async def skill_evaluate(sid: str):
 
 
 # ── Kits installables (.seydamkit) ────────────────────────────────────────────
+def _kit_admin(me: dict) -> bool:
+    """Un kit peut toucher aux outils connectés, aux capacités et aux paquets communs : il faut alors les trois droits."""
+    return all(auth.can(me, p) for p in ("outils.admin", "reglages.admin", "savoirs.admin"))
+
+
 @router.get("/api/kit-packages")
 def kit_list():
     me = _me()
-    items = [i for i in kitpkg.installed() if me["role"] == "admin" or auth.owner_of(i) == (auth_web.owner_id() or auth.legacy_owner())]
+    items = [i for i in kitpkg.installed() if _kit_admin(me) or auth.owner_of(i) == (auth_web.owner_id() or auth.legacy_owner())]
     return {"installed": items, "key": kitpkg.pretty_fp(kitpkg.own_fingerprint()), "format": kitpkg.FORMAT_VERSION, "ext": kitpkg.EXT}
 
 
 @router.post("/api/kit-packages/preview")
 async def kit_preview(file: UploadFile):
-    if _me()["role"] == "invite":
+    if not auth.can(_me(), "savoirs.write"):
         raise HTTPException(403, "Les invités ne peuvent pas installer de kit.")
     data = await file.read()
     if len(data) > kitpkg.MAX_TOTAL:
@@ -358,14 +363,14 @@ async def kit_preview(file: UploadFile):
 @router.post("/api/kit-packages/install")
 async def kit_install(req: Request):
     me = _me()
-    if me["role"] == "invite":
+    if not auth.can(me, "savoirs.write"):
         raise HTTPException(403, "Les invités ne peuvent pas installer de kit.")
     b = await req.json()
     consent = b.get("consent") or {}
     rec = await asyncio.to_thread(_err, kitpkg.install, str(b.get("token") or ""), consent, me, auth_web.owner_id(),
-                                  me["role"] == "admin", auth.host_access(me))
+                                  _kit_admin(me), auth.host_access(me))
     jobs = [start_download(z, auth_web.owner_id(), rec["id"], z.get("id") or z.get("name")) for z in rec["items"]["zimPending"]]
-    if b.get("trust") and rec.get("keyFingerprint") and me["role"] == "admin":
+    if b.get("trust") and rec.get("keyFingerprint") and _kit_admin(me):
         kitpkg.trust(rec["keyFingerprint"])
     if rec["items"]["mcp"]:
         from . import auth as a
@@ -379,9 +384,9 @@ def kit_uninstall(kid: str, deleteZim: bool = False):
     rec = next((i for i in kitpkg.installed() if i["id"] == kid), None)
     if not rec:
         raise HTTPException(404, "Kit non installé.")
-    if me["role"] != "admin" and auth.owner_of(rec) != (auth_web.owner_id() or auth.legacy_owner()):
+    if not _kit_admin(me) and auth.owner_of(rec) != (auth_web.owner_id() or auth.legacy_owner()):
         raise HTTPException(403, "Seul celui qui a installé ce kit (ou un administrateur) peut le désinstaller.")
-    if (rec["items"]["mcp"] or rec["items"].get("capabilitiesBefore") is not None or deleteZim) and me["role"] != "admin":
+    if (rec["items"]["mcp"] or rec["items"].get("capabilitiesBefore") is not None or deleteZim) and not _kit_admin(me):
         raise HTTPException(403, "Ce kit a modifié des réglages de la machine : un administrateur doit le désinstaller.")
     _err(kitpkg.uninstall, kid, deleteZim)
     return {"ok": True}
@@ -391,7 +396,7 @@ def kit_uninstall(kid: str, deleteZim: bool = False):
 async def kit_export(req: Request):
     me = _me()
     b = await req.json()
-    if b.get("mcp") and me["role"] != "admin":
+    if b.get("mcp") and not auth.can(me, "outils.admin"):
         raise HTTPException(403, "Seul un administrateur peut exporter des outils connectés.")
     name, data = await asyncio.to_thread(_err, kitpkg.export, b, b.get("skills") or [], b.get("collections") or [], b.get("zim") or [],
                                          bool(b.get("capabilities")), b.get("mcp") or [], me, b.get("sign", True))

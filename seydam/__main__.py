@@ -394,7 +394,7 @@ def main(argv=None) -> None:
                 info(green(f"Compte administrateur créé : {u['name']}"))
             elif not a.arg:
                 for u in auth.users():
-                    info(f"{u['name']:<20} {auth.ROLE_LABEL[u['role']]:<15} {'désactivé' if u.get('disabled') else ''}")
+                    info(f"{u['name']:<20} {auth.role_label(u['role']):<15} {'désactivé' if u.get('disabled') else ''}")
                 if not auth.users():
                     info("Aucun compte : le premier se crée dans l'interface (Réglages → Compte).")
             else:

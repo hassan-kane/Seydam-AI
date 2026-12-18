@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, auth, auth_web, config, errors, iam, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -40,6 +40,7 @@ class Runtime:
         self.info = {"status": "stopped", "model": None, "plan": None, "error": None, "loadMs": 0}
         self.local: dict | None = None   # ce que contient le moteur local : {"model", "plan", "loadMs", "unifiedMemory", "notice"}
         self.last_error: str | None = None  # échec du dernier changement de modèle (le modèle actif reste alors utilisable)
+        self._remember = True
 
     def plan_for(self, state: dict, entry: dict) -> dict:
         p = state["plans"].get(entry["id"])
@@ -53,6 +54,8 @@ class Runtime:
         return p
 
     def _remember_active(self, mid: str) -> None:
+        if not self._remember:
+            return
         state = config.load()
         state["active"] = mid
         config.save(state)
@@ -78,8 +81,11 @@ class Runtime:
         warn(err)
         return False
 
-    def launch(self, mid: str | None) -> bool:
+    def launch(self, mid: str | None, remember: bool = True) -> bool:
+        """Charge (local) ou connecte (distant) le modèle `mid`. remember=False : chargement pour le choix d'un compte,
+        sans toucher au modèle par défaut de l'instance (state["active"])."""
         with self.lock:
+            self._remember = remember
             if mid and self.info["status"] == "ready" and (self.info["model"] or {}).get("id") == mid and (
                     providers.is_remote(mid) or (self.proc and self.proc.poll() is None)):
                 return True  # déjà chargé (préchargement ou demande simultanée) : rien à refaire
@@ -167,7 +173,8 @@ class Runtime:
                                     "Un modèle plus petit ou une quantification plus légère serait plus rapide." if unified else None)
             self.local = {k: self.info.get(k) for k in ("model", "plan", "loadMs", "unifiedMemory", "notice")}
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
-            state["active"] = entry["id"]
+            if remember:
+                state["active"] = entry["id"]
             saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan.items() if k not in ("mmprojPath", "parallel")})
             saved["loadS"] = round(r["ms"] / 1000, 1)  # sert au choix automatique (coût d'un changement, seuil du routeur)
             for k in ("loadMode", "loadProbe", "loadModeRefused"):  # mesure du disque et replis : retenus
@@ -215,6 +222,24 @@ class Runtime:
         stop(self.proc); self.proc = None; self.local = None
         self.info["status"] = "stopped"
 
+    def ctx_for(self, mid: str | None) -> dict | None:
+        """Contexte d'exécution pour un modèle précis, sans rien changer pour les autres : modèle distant (aucun chargement),
+        ou modèle local à condition qu'il soit celui chargé dans le moteur. None si ce n'est pas possible maintenant."""
+        st = config.load()
+        if providers.is_remote(mid):
+            srv, m = providers.lookup(st, mid)
+            if not srv:
+                return None
+            e = providers.entry(srv, m)
+            return {"port": st["server"]["enginePort"], "ctx": e.get("ctx") or providers.DEFAULT_CTX, "vision": bool(e.get("vision")),
+                    "model": providers.hint(e["upstream"]), "id": e["id"], "remote": e["provider"], "upstream": e["upstream"],
+                    "providerName": e.get("providerName")}
+        if not mid or mid != self.loaded_local():
+            return None
+        loc = self.local or {}
+        e = loc.get("model") or {}
+        return {"port": st["server"]["enginePort"], "ctx": (loc.get("plan") or {}).get("ctx", 8192), "vision": bool(e.get("mmproj")), "model": e.get("id")}
+
     def ctx(self) -> dict:
         """Contexte d'exécution transmis à l'agent : où joindre le modèle actif (voir providers.request). Aucun secret ici."""
         st = config.load()
@@ -229,6 +254,28 @@ class Runtime:
 RT = Runtime()
 JOBS: dict[str, dict] = {}
 taches.TACHES.moteur.capacite = RT.slots  # file d'attente du moteur local : autant d'emplacements que --parallel
+
+
+def _stop_user_tasks(uid: str) -> None:
+    """Compte désactivé (administration ou SCIM) : ses réponses en cours sont arrêtées tout de suite."""
+    for t in taches.TACHES.actives(uid):
+        try:
+            loop = t.task.get_loop() if t.task else None
+            if loop is None:
+                continue
+            try:
+                same = asyncio.get_running_loop() is loop
+            except RuntimeError:
+                same = False
+            if same:
+                taches.TACHES.arreter(t)
+            else:
+                loop.call_soon_threadsafe(taches.TACHES.arreter, t)
+        except Exception:  # noqa: BLE001 - jamais bloquant pour la désactivation
+            pass
+
+
+auth.DISABLE_HOOKS.append(_stop_user_tasks)
 
 
 def job(kind: str, label: str, fn) -> dict:
@@ -288,7 +335,7 @@ async def terminal_ws(ws: WebSocket, shell: str = "", path: str = "", cols: int 
     from . import terminal
     host = ws.headers.get("host", "")
     origin = ws.headers.get("origin", "")
-    if origin not in (f"http://{host}", f"https://{host}") or not auth.host_access(auth_web.current()):
+    if origin not in (f"http://{host}", f"https://{host}") or not auth.can(auth_web.current(), "atelier.use"):
         await ws.close(code=1008)
         return
     cwd = Path(path).expanduser() if path else Path.home()
@@ -378,15 +425,95 @@ def _model_card(st: dict, x: dict) -> dict:
             "external": not any(_managed(f) for f in _files_of(x))}  # fichier importé : la désinstallation ne le supprime pas
 
 
+# ── Modèle par utilisateur ────────────────────────────────────────────────────
+# Chaque compte (ou son équipe) choisit son modèle ; changer de modèle ne touche plus les autres. Le moteur local ne tient
+# qu'un modèle à la fois : deux comptes qui veulent deux modèles locaux différents passent à tour de rôle (file d'attente
+# du moteur, voir _reponse) ; les modèles distants n'ont pas cette contrainte.
+def allowed_models(st: dict, u: dict | None = None, d: dict | None = None) -> list[dict]:
+    """Modèles (installés et distants) permis au compte : rôle, équipes, permission api_externes.use."""
+    u = u or auth_web.current()
+    d = d or auth.load()
+    return [m for m in providers.all_models(st) if iam.model_allowed(u, d, m)]
+
+
+def instance_model(st: dict) -> str | None:
+    """Modèle par défaut de l'instance (Réglages → Modèles) : ne change pas quand un compte charge son propre modèle."""
+    from . import autopick
+    return autopick.startup_model(st) or (RT.info["model"] or {}).get("id")
+
+
+def _chooser(u: dict, d: dict) -> dict:
+    """Le compte tel que le lit iam.model_choice (« Cet ordinateur », sans compte : préférences locales)."""
+    return {**u, "models": (d.get("localPrefs") or {}).get("models") or {}} if u.get("implicit") else d["users"].get(u["id"], u)
+
+
+def user_model(st: dict, u: dict | None = None, d: dict | None = None) -> str | None:
+    """Modèle de base d'un compte : son choix, sinon celui de son équipe, sinon celui de l'instance ; toujours parmi
+    les modèles qui lui sont permis (sinon le modèle local chargé s'il est permis, sinon le premier permis)."""
+    u = u or auth_web.current()
+    d = d or auth.load()
+    ok = {m["id"] for m in allowed_models(st, u, d)}
+    ch = iam.model_choice(_chooser(u, d), d)
+    for mid in ((ch["default"] or {}).get("id"), instance_model(st), RT.loaded_local()):
+        if mid and mid in ok:
+            return mid
+    return next(iter(m["id"] for m in allowed_models(st, u, d)), None)
+
+
+def user_preferred(st: dict, u: dict | None = None, d: dict | None = None) -> dict:
+    """Choix par rôle pour le routeur : ceux de l'instance, remplacés par ceux du compte ou de son équipe."""
+    from . import autopick
+    u = u or auth_web.current()
+    d = d or auth.load()
+    ok = {m["id"] for m in allowed_models(st, u, d)}
+    out = {r: c for r, c in autopick.preferred(st).items() if c["id"] in ok}
+    for r, c in (iam.model_choice(_chooser(u, d), d)["roles"] or {}).items():
+        if c.get("id") in ok:
+            out[r] = {"id": c["id"], "manual": True}
+    return out
+
+
+def _set_user_default(u: dict, mid: str | None) -> None:
+    """Enregistre le modèle par défaut personnel du compte (« Cet ordinateur » sans compte : préférences locales)."""
+    with auth._LOCK:
+        d = auth.load()
+        box = d.setdefault("localPrefs", {}) if u.get("implicit") else (d["users"].get(u["id"]) or {})
+        m = box.setdefault("models", {})
+        if mid:
+            m["default"] = {"id": mid, "manual": True}
+        else:
+            m.pop("default", None)
+        auth.save(d)
+
+
+def _card(st: dict, mid: str | None) -> dict | None:
+    m = next((x for x in providers.all_models(st) if x["id"] == mid), None)
+    return m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj") or m.get("vision")),
+                  "remote": bool(m.get("remote")), "provider": m.get("providerName")}
+
+
 @app.get("/api/status")
 def status():
     st = config.load()
     hw, eng, i = st.get("hardware") or {}, st.get("engine") or {}, RT.info
     p, m = i["plan"] or {}, i["model"] or {}
+    me, d = auth_web.current(), auth.load()
+    mine = user_model(st, me, d)
+    loaded = RT.loaded_local()
+    if mine and mine != m.get("id"):  # le compte a son propre modèle : on montre le sien, pas celui des autres
+        if providers.is_remote(mine) or mine == loaded:
+            i = {**i, "status": "ready", "error": None, "notice": None}
+        p = (st["plans"].get(mine) or {}) if not providers.is_remote(mine) else {}
+        if mine == loaded:
+            p = {**p, **((RT.local or {}).get("plan") or {})}
+    mcard = _card(st, mine) if mine and mine != m.get("id") else (m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"],
+                                                                        "vision": bool(m.get("mmproj") or m.get("vision")),
+                                                                        "remote": bool(m.get("remote")), "provider": m.get("providerName")})
+    ok_ids = {x["id"] for x in allowed_models(st, me, d)}
     return {
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
-        "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj") or m.get("vision")),
-                        "remote": bool(m.get("remote")), "provider": m.get("providerName")},
+        "model": mcard, "loaded": loaded, "instanceModel": instance_model(st),
+        "myChoice": iam.model_choice(_chooser(me, d), d),
         "plan": p and {**{k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates",
                                                 "loadMode", "loadS", "parallel")},
                        "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
@@ -395,7 +522,8 @@ def status():
         "hardware": hw and {"cpu": hw["cpu"]["name"], "cores": hw["cpu"]["physicalCores"], "ram": hw["ram"]["total"], "ramBW": hw["ram"].get("bandwidthGBs"),
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],
                             "os": hw["os"]["name"]},
-        "models": [_model_card(st, x) for x in st["models"]] + [providers.card(st, x) for x in providers.entries(st)], "autoModel": st.get("autoModel", True),
+        "models": [_model_card(st, x) for x in st["models"] if x["id"] in ok_ids] + [providers.card(st, x) for x in providers.entries(st) if x["id"] in ok_ids],
+        "autoModel": st.get("autoModel", True),
         "choice": __import__("seydam.autopick", fromlist=["x"]).public(st),
         "kits": st["kits"], "kitPreset": st["kitPreset"], "capabilities": st["kits"], "capabilityPreset": st["kitPreset"], "goal": st["goal"],
         "knowledgePackages": len(__import__("seydam.knowledge", fromlist=["x"]).enabled_packages()),
@@ -412,13 +540,73 @@ def status():
 
 @app.post("/api/model")
 async def switch_model(req: Request):
+    """Choix personnel du modèle (permission modeles.choose) : enregistré pour ce compte seulement. Un modèle distant est
+    seulement testé (rien n'est chargé) ; un modèle local est chargé tout de suite si le moteur est libre, sinon au
+    prochain message (à son tour dans la file d'attente du moteur)."""
     mid = (await req.json()).get("id")
-    if not any(m["id"] == mid for m in providers.all_models(config.load())):
+    st = config.load()
+    me = auth_web.current()
+    if not any(m["id"] == mid for m in providers.all_models(st)):
         raise HTTPException(404, "modèle non installé")
-    if _loaded_conflict(mid):  # recharger le moteur couperait les réponses en cours
-        raise HTTPException(409, "Des réponses en cours utilisent le modèle chargé : attends qu'elles se terminent, ou arrête-les.")
-    ok = await asyncio.to_thread(RT.launch, mid)
-    return {"ok": ok, "error": RT.last_error or RT.info["error"]}
+    if not any(m["id"] == mid for m in allowed_models(st, me)):
+        raise HTTPException(403, "Ce modèle n'est pas autorisé pour ton compte.")
+    solo = len(auth.active_users()) <= 1  # une seule personne : son choix reste aussi le modèle de l'instance (comme avant)
+    if providers.is_remote(mid):
+        ok, err = await asyncio.to_thread(providers.reachable, st, providers.split(mid)[0])
+        if not ok:
+            return {"ok": False, "error": err}
+        if solo:
+            await asyncio.to_thread(RT.launch, mid, True)
+    elif mid != RT.loaded_local():
+        if _loaded_conflict(mid):  # recharger le moteur couperait les réponses en cours : chargé à son tour, au prochain message
+            _set_user_default(me, mid)
+            return {"ok": True, "queued": True, "error": None}
+        if not await asyncio.to_thread(RT.launch, mid, solo):
+            return {"ok": False, "error": RT.last_error or RT.info["error"]}
+    elif solo:
+        await asyncio.to_thread(RT.launch, mid, True)
+    _set_user_default(me, mid)
+    auth.audit("modele_choisi", None if me.get("implicit") else me["id"], auth_web.CLIENT.get(), model=mid)
+    return {"ok": True, "error": None}
+
+
+@app.get("/api/me/models")
+def my_models():
+    """Choix de modèle du compte : personnel, hérité de l'équipe, de l'instance ; modèles permis."""
+    st, me, d = config.load(), auth_web.current(), auth.load()
+    return {"choice": iam.model_choice(_chooser(me, d), d), "effective": user_model(st, me, d), "instance": instance_model(st),
+            "allowed": [m["id"] for m in allowed_models(st, me, d)], "preferred": user_preferred(st, me, d)}
+
+
+@app.put("/api/me/models")
+async def my_models_set(req: Request):
+    """{"default": id|null, "code": id|null, ...} : choix personnels par rôle (null : hérité de l'équipe ou de l'instance)."""
+    b = await req.json()
+    st, me = config.load(), auth_web.current()
+    ok = {m["id"] for m in allowed_models(st, me)}
+    for slot, mid in (b or {}).items():
+        if mid and mid not in ok:
+            raise HTTPException(403, "Ce modèle n'est pas autorisé pour ton compte.")
+    try:
+        with auth._LOCK:
+            d = auth.load()
+            box = d.setdefault("localPrefs", {}) if me.get("implicit") else d["users"][me["id"]]
+            cur = iam.clean_model_choice(box.get("models") or {"roles": {}})
+            new = iam.clean_model_choice({k: v for k, v in b.items()})
+            for slot in b:
+                if slot == "default":
+                    cur.pop("default", None)
+                    if new.get("default"):
+                        cur["default"] = new["default"]
+                else:
+                    cur["roles"].pop(slot, None)
+                    if slot in new["roles"]:
+                        cur["roles"][slot] = new["roles"][slot]
+            box["models"] = cur
+            auth.save(d)
+    except iam.IamError as e:
+        raise HTTPException(e.status, str(e)) from e
+    return my_models()
 
 
 @app.post("/api/choice")
@@ -634,7 +822,7 @@ def mcp_list():
 @app.post("/api/mcp/source")
 async def mcp_save(req: Request):
     """Ajoute ou modifie une source : {kind: mcp|openapi, name, entry: {command,args,env | url,type,headers | spec,baseUrl,headers}}."""
-    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
+    auth_web.require("outils.admin")  # modification des outils connectés (voir auth_web.RULES)
     from . import mcp
     b = await req.json()
     name = await asyncio.to_thread(_mcp_call, mcp.save_server, b.get("name") or "", b.get("entry") or {}, b.get("kind") or "mcp")
@@ -643,7 +831,7 @@ async def mcp_save(req: Request):
 
 @app.post("/api/mcp/import")
 async def mcp_import(req: Request):
-    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
+    auth_web.require("outils.admin")  # modification des outils connectés (voir auth_web.RULES)
     from . import mcp
     added = await asyncio.to_thread(_mcp_call, mcp.import_config, (await req.json()).get("text") or "")
     return {"added": added, **mcp.public_view()}
@@ -652,7 +840,7 @@ async def mcp_import(req: Request):
 @app.post("/api/mcp/update")
 async def mcp_update(req: Request):
     """{kind, name, disabled?, approval?, tool?, enabled?}"""
-    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
+    auth_web.require("outils.admin")  # modification des outils connectés (voir auth_web.RULES)
     from . import mcp
     b = await req.json()
     ch = {k: b[k] for k in ("disabled", "approval", "tool", "enabled") if k in b}
@@ -663,7 +851,7 @@ async def mcp_update(req: Request):
 @app.post("/api/mcp/test")
 async def mcp_test(req: Request):
     """Connecte la source et liste ses outils."""
-    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
+    auth_web.require("outils.admin")  # modification des outils connectés (voir auth_web.RULES)
     from . import mcp
     b = await req.json()
     tools = await asyncio.to_thread(_mcp_call, mcp.MANAGER.refresh, b.get("kind") or "mcp", b.get("name") or "")
@@ -672,7 +860,7 @@ async def mcp_test(req: Request):
 
 @app.post("/api/mcp/remove")
 async def mcp_remove(req: Request):
-    auth_web.require_admin()  # modification des outils connectés : administrateurs seulement (voir auth_web.ADMIN_WRITE)
+    auth_web.require("outils.admin")  # modification des outils connectés (voir auth_web.RULES)
     from . import mcp
     b = await req.json()
     await asyncio.to_thread(_mcp_call, mcp.remove_server, b.get("name") or "", b.get("kind") or "mcp")
@@ -1011,13 +1199,22 @@ def _sse(ev: dict) -> bytes:
 FALLBACK_TRIES = 3  # modèles essayés au plus quand un serveur distant tombe (un chargement local peut prendre du temps)
 
 
-def _fallback_sync(failed: str) -> tuple[str | None, str]:
-    """Serveur distant injoignable : bascule sur un autre modèle disponible (voir providers.fallback_order)."""
+def _fallback_sync(failed: str, allowed: set | None = None, instance: bool = True) -> tuple[str | None, str]:
+    """Serveur distant injoignable : bascule sur un autre modèle disponible (voir providers.fallback_order).
+    instance=False : repli pour une réponse d'un compte, parmi ses modèles permis (`allowed`), sans changer le modèle
+    de l'instance ni celui des autres comptes (un modèle distant est seulement testé)."""
     st = config.load()
     loaded = ((RT.local or {}).get("model") or {}).get("id")
     names = {m["id"]: m["name"] for m in providers.all_models(st)}
-    for mid in [m for m in providers.fallback_order(st, failed, loaded) if not _loaded_conflict(m)][:FALLBACK_TRIES]:
-        if RT.launch(mid):
+    cands = [m for m in providers.fallback_order(st, failed, loaded) if (allowed is None or m in allowed) and not _loaded_conflict(m)]
+    for mid in cands[:FALLBACK_TRIES]:
+        if instance:
+            ok = RT.launch(mid)
+        elif providers.is_remote(mid):
+            ok = providers.reachable(st, providers.split(mid)[0])[0]
+        else:
+            ok = RT.launch(mid, remember=False)
+        if ok:
             return mid, names.get(mid, mid)
     return None, ""
 
@@ -1046,14 +1243,19 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
         if not retry:
             return
         yield {"type": "tool_start", "name": "switch_model", "args": {"id": rt.get("id")}}
-        to, name = await asyncio.to_thread(_fallback_sync, rt.get("id") or "")
+        me = auth_web.current()
+        allowed = {m["id"] for m in allowed_models(config.load(), me)}
+        to, name = await asyncio.to_thread(_fallback_sync, rt.get("id") or "", allowed, False)
         if not to:
             yield {"type": "tool_end", "name": "switch_model", "summary": "aucun autre modèle disponible"}
             yield {k: v for k, v in err_ev.items() if k != "unreachable"}
             return
         yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} (repli : serveur distant injoignable)"}
+        d = auth.load()
+        if (iam.model_choice(_chooser(me, d), d)["default"] or {}).get("id") == rt.get("id"):
+            _set_user_default(me, to)  # son modèle est en panne : le repli devient son choix (il peut y revenir à tout moment)
         yield {"type": "model", "id": to}
-        rt.clear(); rt.update(RT.ctx())
+        rt.clear(); rt.update(RT.ctx_for(to) or RT.ctx())
 
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
@@ -1105,49 +1307,80 @@ def _recover_interrupted() -> int:
     return n
 
 
-async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why: str, studio_ctx: tuple, first: bool, t):
+async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why: str, studio_ctx: tuple, first: bool, t,
+                   base: str | None = None):
     """Une réponse complète, en événements : choix du modèle, place dans la file du moteur local, agent, enregistrement
-    au fil de l'eau, point de restauration du Studio, titre. `t` : la tâche (None : mode vocal, lié à sa connexion)."""
+    au fil de l'eau, point de restauration du Studio, titre. `t` : la tâche (None : mode vocal, lié à sa connexion).
+    `base` : modèle du compte (son choix, celui de son équipe ou de l'instance) ; `switch_to` : modèle proposé par le
+    routeur pour ce message. Un modèle distant ne change rien pour les autres ; un modèle local différent de celui chargé
+    attend que le moteur soit libre (temps partagé, dans l'ordre d'arrivée), puis il est chargé pour cette réponse."""
     sroot, smeta, tasks_before = studio_ctx
     mot = taches.TACHES.moteur
     tid = t.id if t else None
     slot = None  # "excl" pendant un changement de modèle local, "part" ensuite
     busy = auth_web.busy_enter()
     ACTIVE["n"] += 1
+    names = {m["id"]: m["name"] for m in providers.all_models(st)}
+    base = base or (RT.info["model"] or {}).get("id")
     try:
         yield {"type": "conversation", "id": c["id"], "title": c["title"]}
         if t:
             yield {"type": "task", "id": t.id}
-        if switch_to and not providers.is_remote(switch_to) and switch_to != RT.loaded_local():
-            if mot.occupe():  # d'autres réponses utilisent le modèle chargé : on le garde, sans les interrompre
-                name = next((m["name"] for m in providers.all_models(st) if m["id"] == switch_to), switch_to)
-                yield {"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}}
-                yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} : modèle actuel conservé (une autre réponse l'utilise)"}
-                switch_to = None
-            elif t:
-                await mot.prendre(t, exclusive=True); slot = "excl"
-        if switch_to:
-            name = next((m["name"] for m in providers.all_models(st) if m["id"] == switch_to), switch_to)
+        target = switch_to or base
+        local_swap = lambda m: bool(m) and not providers.is_remote(m) and m != RT.loaded_local()  # noqa: E731
+        if switch_to and switch_to != base and local_swap(switch_to) and mot.occupe():
+            # suggestion du routeur : on n'impose ni attente ni rechargement aux autres réponses en cours
             yield {"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}}
-            ok = await asyncio.to_thread(RT.launch, switch_to)
-            yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} ({why})" if ok else "échec, modèle actuel conservé"}
-            yield {"type": "model", "id": switch_to if ok else None}
-            if not ok and RT.info["status"] != "ready":
-                yield {"type": "error", "error": RT.info["error"] or "Le modèle n'a pas pu démarrer."}
-                return
-        rt = RT.ctx()
-        if t is not None and not rt.get("remote"):  # moteur local : une place parmi ses emplacements, sinon la file d'attente
+            yield {"type": "tool_end", "name": "switch_model", "summary": f"{names.get(switch_to, switch_to)} : modèle actuel conservé (une autre réponse l'utilise)"}
+            target, switch_to = base, None
+        waited = False
+        if local_swap(target):
+            if t:
+                waited = mot.occupe()
+                await mot.prendre(t, exclusive=True); slot = "excl"  # à son tour : le moteur entier, le temps de charger
+            elif mot.occupe():  # mode vocal : aucune attente ; repli explicite sur le modèle chargé s'il est permis
+                loaded = RT.loaded_local()
+                if loaded and any(m["id"] == loaded for m in allowed_models(st)):
+                    yield {"type": "tool_start", "name": "switch_model", "args": {"id": target}}
+                    yield {"type": "tool_end", "name": "switch_model", "summary": f"{names.get(loaded, loaded)} (repli : le moteur local sert une autre réponse)"}
+                    target = loaded
+                else:
+                    yield {"type": "error", "error": "Le moteur local sert une autre réponse avec un autre modèle : réessaie dans un instant."}
+                    return
+        if local_swap(target) or (switch_to and target == switch_to):
+            name = names.get(target, target)
+            yield {"type": "tool_start", "name": "switch_model", "args": {"id": target}}
+            ok = await asyncio.to_thread(RT.launch, target, False) if local_swap(target) else True
+            label = why or ("en attente du moteur local, qui servait un autre modèle" if waited else "ton modèle")
+            yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} ({label})" if ok else "échec, modèle actuel conservé"}
+            if not ok:
+                if target != base and base and (providers.is_remote(base) or base == RT.loaded_local()):
+                    target = base
+                else:
+                    yield {"type": "model", "id": None}
+                    yield {"type": "error", "error": RT.info["error"] or "Le modèle n'a pas pu démarrer."}
+                    return
+            yield {"type": "model", "id": target}
+        if t is not None and not providers.is_remote(target):  # moteur local : une place parmi ses emplacements, sinon la file d'attente
             if slot == "excl":
                 mot.degrader()
             else:
                 await mot.prendre(t)
-                if RT.info["status"] != "ready":
-                    yield {"type": "error", "error": RT.info["error"] or "Le modèle n'est pas prêt."}
-                    return
-                rt = RT.ctx()  # le modèle a pu changer pendant l'attente
+                if RT.loaded_local() != target:  # un autre compte a changé le modèle pendant l'attente : rechargement, à son tour
+                    mot.rendre()
+                    await mot.prendre(t, exclusive=True)
+                    if RT.loaded_local() != target and not await asyncio.to_thread(RT.launch, target, False):
+                        mot.rendre(True)
+                        yield {"type": "error", "error": RT.info["error"] or "Le modèle n'est pas prêt."}
+                        return
+                    mot.degrader()
             slot = "part"
         elif slot == "excl":
             mot.rendre(True); slot = None
+        rt = RT.ctx_for(target)
+        if rt is None:
+            yield {"type": "error", "error": RT.info["error"] or "Le modèle n'est pas prêt."}
+            return
         msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
         saved = 0.0  # premier enregistrement dès le premier événement, puis au plus toutes les SAVE_EVERY_S
         try:
@@ -1261,9 +1494,12 @@ async def task_stop(tid: str):
 @app.post("/api/chat")
 async def chat(req: Request):
     b = await req.json()
-    if RT.info["status"] != "ready":
-        raise HTTPException(503, "Le modèle n'est pas prêt.")
     me = auth_web.current()
+    base = user_model(config.load(), me)
+    # modèle local pas encore chargé : il le sera à son tour (le chargement en cours, au démarrage, est attendu) ;
+    # refus seulement si rien n'est utilisable, ou si ce modèle vient d'échouer à démarrer
+    if not base or (not providers.is_remote(base) and RT.info["status"] == "error" and base == (RT.info["model"] or {}).get("id")):
+        raise HTTPException(503, "Le modèle n'est pas prêt.")
     voice = bool((b.get("settings") or {}).get("voice"))  # mode vocal : lié à sa connexion, hors file d'attente
     c = auth_web.conv_access(store.get(b["conversationId"]), "edit") if b.get("conversationId") and store.get(b["conversationId"]) else None
     if not voice:
@@ -1275,7 +1511,7 @@ async def chat(req: Request):
         c = store.new((b.get("content") or "Nouvelle conversation").strip()[:60] or "Nouvelle conversation", owner=auth_web.owner_id())
     w = (b.get("settings") or {}).get("workspace")
     if (w or {}).get("path"):  # Atelier et Studio agissent sur la machine hôte
-        auth_web.require_host()
+        auth_web.require("studio.use" if (b.get("settings") or {}).get("studio") else "atelier.use")
         try:
             wroot = workspace.validate_root(w["path"])
         except workspace.WorkspaceError as e:
@@ -1309,9 +1545,11 @@ async def chat(req: Request):
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
-        cur = (RT.info["model"] or {}).get("id")  # modèles distants : seulement ceux permis au choix automatique (ou choisis à la main)
-        switch_to, why = router.choose(last.get("content", ""), has_img, providers.auto_models(st, cur), cur, want=studio_role,
-                                       **{**_route_kw(st), "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
+        cur = base  # le modèle du compte ; modèles distants : seulement ceux permis au choix automatique (ou choisis à la main)
+        ok_ids = {m["id"] for m in allowed_models(st, me)}
+        switch_to, why = router.choose(last.get("content", ""), has_img, [m for m in providers.auto_models(st, cur) if m["id"] in ok_ids], cur,
+                                       want=studio_role, **{**_route_kw(st), "preferred": user_preferred(st, me),
+                                                            "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
         switch_to, why = None, ""
     # Compétence : « @nom » dans le message, sinon choix automatique si une compétence est clairement pertinente
@@ -1330,7 +1568,7 @@ async def chat(req: Request):
     kind = "studio" if smeta else "atelier" if (c.get("workspace") or {}).get("path") else "deep" if settings.get("deep") else "chat"
 
     def factory(t):
-        return _reponse(c, st, settings, switch_to, why, (sroot, smeta, tasks_before), first, t)
+        return _reponse(c, st, settings, switch_to, why, (sroot, smeta, tasks_before), first, t, base)
 
     if voice:  # conversation vocale : la couper (l'utilisateur reprend la parole) arrête la réponse, comme avant
         async def direct():
@@ -1492,7 +1730,7 @@ async def _run_scheduled(task: dict) -> dict:
         heavy = not providers.is_remote(want) and ((st["plans"].get(want) or {}).get("loadS") or 99) > router.quick_load_s(_route_kw(st)["load_s"])
         if heavy and time.time() - ACTIVE["last"] < 600:  # l'utilisateur est actif : pas de long changement de modèle
             want, note = cur, "modèle actuel conservé (utilisateur actif)"
-        elif not await asyncio.to_thread(RT.launch, want):
+        elif not await asyncio.to_thread(RT.launch, want, False):  # le modèle par défaut de l'instance ne change pas
             return {"status": scheduler.STATUS_FAIL, "error": "changement de modèle impossible : " + (RT.info["error"] or "?")}
     c = store.new(f"[Tâche] {task['name']} — {time.strftime('%d/%m/%Y %H:%M')}")
     c["task"], c["owner"] = task["id"], task.get("owner")
@@ -1667,7 +1905,7 @@ async def openai_proxy(path: str, req: Request):
 def _startup_launch(mid: str | None) -> None:
     """Modèle du démarrage ; si c'est un modèle distant injoignable, repli sur un autre modèle disponible."""
     if not RT.launch(mid) and providers.is_remote(mid):
-        to, name = _fallback_sync(mid)
+        to, name = _fallback_sync(mid, instance=True)
         if to:
             warn(f"Repli au démarrage : {name}")
 

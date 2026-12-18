@@ -191,7 +191,11 @@ def comparer(prec: dict | None, cur: dict) -> dict | None:
     """Ce qui a changé depuis l'analyse précédente de la même machine (seulement pour les catégories lues les deux fois)."""
     if not prec:
         return None
-    out = {"precedent": prec["id"], "t": prec["t"], "note": prec.get("note"), "ecartNote": cur["note"] - (prec.get("note") or 0)}
+    # notes comparables seulement si les mêmes catégories ont été analysées les deux fois
+    memes = sorted(prec.get("categories") or []) == sorted(cur.get("categories") or [])
+    out = {"precedent": prec["id"], "t": prec["t"], "note": prec.get("note"), "memesCategories": memes,
+           "ecartNote": cur["note"] - (prec.get("note") or 0) if memes else None}
+    communes = set(prec.get("categories") or []) & set(cur.get("categories") or [])
     pp = {p["nom"] for p in prec.get("programmes") or [] if p["publiques"]}
     pc = {p["nom"] for p in cur.get("programmes") or [] if p["publiques"]}
     if (prec.get("lectures") or {}).get("reseau", {}).get("etat") in ("ok", "partiel") and cur["lectures"].get("reseau", {}).get("etat") in ("ok", "partiel"):
@@ -205,8 +209,9 @@ def comparer(prec: dict | None, cur: dict) -> dict | None:
         a, b = _ensemble(prec, cat, champ), _ensemble(cur, cat, champ)
         if a is not None and b is not None:
             out[k] = sorted(b - a)
-    cp = {c["code"] + json.dumps(c["vars"], sort_keys=True) for c in prec.get("constats") or [] if c["niveau"] in ("critique", "attention")}
-    cc = {c["code"] + json.dumps(c["vars"], sort_keys=True) for c in cur["constats"] if c["niveau"] in ("critique", "attention")}
+    # points nouveaux ou résolus : seulement dans les catégories analysées les deux fois (une catégorie non relue n'est pas « résolue »)
+    cp = {c["code"] + json.dumps(c["vars"], sort_keys=True) for c in prec.get("constats") or [] if c["niveau"] in ("critique", "attention") and c["categorie"] in communes}
+    cc = {c["code"] + json.dumps(c["vars"], sort_keys=True) for c in cur["constats"] if c["niveau"] in ("critique", "attention") and c["categorie"] in communes}
     out["constatsNouveaux"] = len(cc - cp)
     out["constatsResolus"] = len(cp - cc)
     return out
@@ -220,7 +225,8 @@ def ajouter_comparaison(rap: dict, prec: dict | None) -> None:
                                constat("reseau.nouveau", "attention", "reseau", {"noms": ", ".join(nv[:10])}, [f"reseau : nouveaux programmes = {', '.join(nv)}"],
                                        elements=nv))
         rap["note"], rap["niveau"] = note(rap["constats"])
-        rap["comparaison"]["ecartNote"] = rap["note"] - (prec.get("note") or 0)   # écart recalculé avec la note définitive
+        if rap["comparaison"]["memesCategories"]:
+            rap["comparaison"]["ecartNote"] = rap["note"] - (prec.get("note") or 0)   # écart recalculé avec la note définitive
 
 
 # ── Stockage local ────────────────────────────────────────────────────────────
@@ -320,7 +326,8 @@ def resume_ia(rap: dict, maxi: int = 14000) -> str:
     cmp_ = rap.get("comparaison")
     if cmp_:
         l += ["", "## Changements depuis l'analyse précédente",
-              f"Note précédente : {cmp_.get('note')}/100 (écart {cmp_.get('ecartNote'):+d})."]
+              f"Note précédente : {cmp_.get('note')}/100 (écart {cmp_.get('ecartNote'):+d})." if cmp_.get("ecartNote") is not None
+              else f"Note précédente : {cmp_.get('note')}/100, sur d'autres catégories : notes non comparables."]
         for k, lib in (("nouveauxProgrammes", "Nouveaux programmes qui communiquent"), ("programmesDisparus", "Programmes qui ne communiquent plus"),
                        ("nouveauxPorts", "Nouveaux ports ouverts"), ("nouveauxDemarrage", "Nouveaux programmes au démarrage"),
                        ("nouveauxServices", "Nouveaux services"), ("nouveauxAdmins", "Nouveaux comptes administrateurs"), ("nouveauxPartages", "Nouveaux partages")):

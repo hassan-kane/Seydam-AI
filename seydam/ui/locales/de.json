@@ -2416,5 +2416,21 @@
  "error.sentinelle.consent": "Starte die Analyse, indem du die Liste dessen bestätigst, was gelesen wird.",
  "error.sentinelle.no_category": "Wähle mindestens eine Kategorie.",
  "error.sentinelle.busy": "Eine Sentinelle-Analyse läuft bereits.",
- "error.sentinelle.not_found": "Bericht nicht gefunden."
+ "error.sentinelle.not_found": "Bericht nicht gefunden.",
+ "FTP": "FTP",
+ "Telnet": "Telnet",
+ "Docker": "Docker",
+ "VNC": "VNC",
+ "Bureau à distance": "Remotedesktop",
+ "SMB": "SMB",
+ "NetBIOS": "NetBIOS",
+ "MySQL": "MySQL",
+ "PostgreSQL": "PostgreSQL",
+ "MongoDB": "MongoDB",
+ "Redis": "Redis",
+ "Elasticsearch": "Elasticsearch",
+ "Memcached": "Memcached",
+ "SQL Server": "SQL Server",
+ "SSH": "SSH",
+ "Catégories différentes : notes non comparables.": "Andere Kategorien: Noten nicht vergleichbar."
 }

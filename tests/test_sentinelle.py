@@ -487,6 +487,10 @@ def test_comparaison_ignore_les_categories_non_lues_les_deux_fois():
     b = analyser("windows")
     c = rapport.comparer(a, b)
     assert "nouveauxProgrammes" not in c and "nouveauxServices" not in c
+    assert c["memesCategories"] is False and c["ecartNote"] is None   # notes non comparables
+    assert c["constatsResolus"] == 0   # les points des catégories non relues ne sont pas « résolus »
+    assert c["constatsNouveaux"] == 0  # même pare-feu les deux fois
+    assert "notes non comparables" in rapport.resume_ia({**b, "comparaison": c})
 
 
 def test_stockage_liste_suppression(home):
@@ -685,8 +689,7 @@ def test_analyse_ia_jamais_vers_un_modele_distant(stack):
     texte = "".join(e["text"] for e in of(ev, "delta"))
     # le modèle local a reçu le rapport (note des règles) et aucun outil qui sortirait des données
     assert texte.startswith(f"SENTINELLE note={rap['note']}"), texte
-    outils = texte.split("outils=", 1)[1].split(",")
-    assert not any(o.startswith(("web_search", "mcp__", "remember", "search_docs", "search_knowledge", "programmer_tache")) for o in outils), outils
+    assert texte.endswith("outils=aucun"), texte   # aucun outil proposé au modèle
     conv = httpx.get(f"{base_url}/api/conversations/{cid}").json()
     assert conv["label"] == "secret" and conv["title"].startswith("Sentinelle")   # titre daté conservé
     full = httpx.get(f"{base_url}/api/sentinelle/rapports/{rap['id']}").json()

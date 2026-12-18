@@ -15,7 +15,11 @@
   const box = () => $('#sentinelle');
   const can = () => (window.can ? window.can('sentinelle.use') : true);
   // variables des constats : les mots connus du catalogue (raisons, noms d'outils) sont traduits aussi
-  const trv = (v) => Object.fromEntries(Object.entries(v || {}).map(([k, x]) => [k, typeof x === 'string' && I18N.has(x) ? tr(x) : x]));
+  // variables d'un constat : seuls les libellés de Seydam (catégorie, raison, outil, service) sont traduits, jamais les données lues
+  // (un profil « Public » reste « Public ») ; les numéros (ports…) restent bruts, sans séparateur de milliers
+  const TRADUITS = new Set(['categorie', 'raison', 'outil', 'service']);
+  const trv = (v) => Object.fromEntries(Object.entries(v || {}).map(([k, x]) => [k,
+    TRADUITS.has(k) && typeof x === 'string' && I18N.has(x) ? tr(x) : (typeof x === 'number' && k !== 'n' ? String(x) : x)]));
   const when = (t) => I18N.date(t, { dateStyle: 'medium', timeStyle: 'short' });
   const prog = (n) => (n && n !== '?' ? n : tr('programme non visible'));
 
@@ -69,8 +73,8 @@
           ${c.commandes.length ? `<div class="sn-cmds-lbl">${tr('Commandes en lecture seule lancées')}</div><code class="sn-cmdlist">${c.commandes.map(esc).join('<br>')}</code>` : ''}</details></li>`).join('');
     const hist = SN.rapports.map((r) => `<div class="sn-hist" data-id="${esc(r.id)}" tabindex="0" role="button">
         <span class="sn-score-s n-${esc(r.niveau)}">${r.note}</span>
-        <span class="sn-hist-t"><b>${esc(when(r.t))}</b><small>${esc(r.machine?.nom || '')} · ${esc(SYSTEMES[r.machine?.systeme] || '')}${r.demo ? ' · ' + tr('démonstration') : ''}</small></span>
-        <span class="sn-counts">${r.constats.critique ? `<i class="c">${r.constats.critique}</i>` : ''}${r.constats.attention ? `<i class="a">${r.constats.attention}</i>` : ''}</span>
+        <span class="sn-hist-t"><b>${esc(I18N.date(r.t, { dateStyle: 'short', timeStyle: 'short' }))}</b><small>${esc(r.machine?.nom || '')} · ${esc(SYSTEMES[r.machine?.systeme] || '')}${r.demo ? ' · ' + tr('démonstration') : ''}</small>
+          <span class="sn-counts">${r.constats.critique ? `<i class="c">${esc(tr('{n} critiques', { n: r.constats.critique }))}</i>` : ''}${r.constats.attention ? `<i class="a">${esc(tr('{n} à surveiller', { n: r.constats.attention }))}</i>` : ''}</span></span>
         ${r.conversation ? `<span class="sn-ia" title="${esc(tr('Analyse par l\'IA'))}">${icon('chat')}</span>` : ''}
         <button class="icon-btn" data-del="${esc(r.id)}" title="${esc(tr('Supprimer'))}" aria-label="${esc(tr('Supprimer'))}">${icon('trash')}</button></div>`).join('');
     paint(`<div class="sn-wrap">
@@ -149,7 +153,7 @@
       ['nouveauxPartages', nt('Nouveaux partages')]].filter(([k]) => c[k]?.length)
       .map(([k, l]) => `<li><b>${tr(l)}</b> : ${c[k].map((x) => `<code>${esc(x)}</code>`).join(' ')}</li>`).join('');
     const d = c.ecartNote;
-    return `<p>${tr('Comparé à l\'analyse du {date} (note {note}).', { date: esc(when(c.t)), note: c.note })} <b class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d}</b>
+    return `<p>${tr('Comparé à l\'analyse du {date} (note {note}).', { date: esc(when(c.t)), note: c.note })} ${d == null ? `<span class="muted">${tr('Catégories différentes : notes non comparables.')}</span>` : `<b class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : ''}${d}</b>`}
       · ${tr('{n} nouveaux points', { n: c.constatsNouveaux })} · ${tr('{n} points résolus', { n: c.constatsResolus })}</p>${lignes ? `<ul class="sn-comp">${lignes}</ul>` : `<p class="muted small">${tr('Aucun changement notable.')}</p>`}`;
   }
   function renderReport() {

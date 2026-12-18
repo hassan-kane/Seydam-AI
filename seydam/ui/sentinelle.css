@@ -20,7 +20,7 @@
 .sn-banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; margin: 0 0 14px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-text); font-size: 13.5px; line-height: 1.45; }
 .sn-banner.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--ink); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
 .sn-banner svg.i { width: 18px; height: 18px; flex: none; margin-top: 1px; }
-.sn-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.sn-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
 .sn-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow-sm); }
 .sn-card.err { color: var(--danger); }
 .sn-card h2 { margin: 0 0 8px; font-size: 17px; }
@@ -43,13 +43,13 @@
 #snGo { margin-top: 6px; } #snGo[disabled] { opacity: .5; box-shadow: none; cursor: not-allowed; }
 .sn-hist { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 6px; cursor: pointer; transition: border-color var(--fast), background var(--fast); }
 .sn-hist:hover, .sn-hist:focus-visible { border-color: var(--line-2); background: var(--hover); outline: none; }
-.sn-hist-t { flex: 1; min-width: 0; } .sn-hist-t b { display: block; font-size: 13.5px; } .sn-hist-t small { color: var(--muted); font-size: 12px; }
+.sn-hist-t { flex: 1; min-width: 0; } .sn-hist-t b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sn-hist-t small { color: var(--muted); font-size: 12px; }
 .sn-ia svg.i { width: 16px; height: 16px; color: var(--accent-text); }
 .sn-score-s { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
 .n-bon { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .n-moyen { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
 .n-faible { background: var(--danger-soft); color: var(--danger); }
-.sn-counts { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.sn-counts { display: inline-flex; gap: 6px; flex-wrap: wrap; } .sn-hist-t .sn-counts { display: flex; margin-top: 4px; }
 .sn-counts i { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: var(--r-full); }
 .sn-counts i.c { background: var(--danger-soft); color: var(--danger); } .sn-counts i.a { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
 .sn-counts i.o { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }

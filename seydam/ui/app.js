@@ -806,7 +806,7 @@ function setWorkspace(ws) {
   $('#wsLabel').textContent = ws ? ws.name : tr('Dossier');
   b.title = ws ? tr('Mode agent dans {path}', { path: ws.path }) : tr('Mode agent : Seydam travaille dans un dossier de ton choix');
   window.IDE?.onWorkspace(ws);
-  $('#input').placeholder = ws ? tr('Que dois-je faire dans « {name} » ?', { name: ws.name }) : S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : (S.deep ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI'));
+  if (S.mode !== 'sentinelle') $('#input').placeholder = ws ? tr('Que dois-je faire dans « {name} » ?', { name: ws.name }) : S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : (S.deep ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI'));
   window.Atelier?.onWorkspace(ws);
 }
 function renderWsMenu() {
@@ -897,7 +897,7 @@ function renderDeep() {
   const b = $('#deepBtn'), web = !!S.status?.kits?.web;
   b.classList.toggle('on', S.deep && web); b.setAttribute('aria-pressed', String(S.deep && web)); b.disabled = !web;
   b.title = web ? tr('Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé') : tr('Active la capacité Recherche web pour utiliser la recherche approfondie');
-  if (!S.ws && S.mode !== 'studio') $('#input').placeholder = S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : S.deep && web ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI');
+  if (!S.ws && S.mode !== 'studio' && S.mode !== 'sentinelle') $('#input').placeholder = S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : S.deep && web ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI');
 }
 $('#deepBtn').onclick = () => { S.deep = !S.deep; renderDeep(); $('#input').focus(); };
 

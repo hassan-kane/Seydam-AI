@@ -584,6 +584,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         tools = [t for t in tools if t is not TOOLS["web"]]
         max_tokens = max(max_tokens, 4096)
 
+    if conv.get("sentinelle"):
+        tools = []  # Sentinelle : le modèle explique le rapport joint, sans aucun outil (ni document, ni tâche, ni code)
     remote = runtime.get("remote")  # modèle d'un fournisseur distant (providers.py) : même API, autre adresse et clé
     rname = runtime.get("providerName") or remote
     timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)

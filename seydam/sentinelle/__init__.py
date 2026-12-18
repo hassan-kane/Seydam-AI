@@ -52,4 +52,5 @@ def phrases() -> list[str]:
     for col in COLLECTEURS.values():
         out += [s for lst in col.lit.values() for s in lst]
     out += ["Pare-feu Windows Defender", "Pare-feu d'applications macOS"]
+    out += [s for s, _ in verifications.PORTS_SENSIBLES.values()]   # noms de services (« Bureau à distance »)
     return list(dict.fromkeys(out))

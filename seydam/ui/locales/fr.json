@@ -2416,5 +2416,21 @@
  "error.sentinelle.consent": "Lance l'analyse en confirmant la liste de ce qui sera lu.",
  "error.sentinelle.no_category": "Choisis au moins une catégorie.",
  "error.sentinelle.busy": "Une analyse Sentinelle est déjà en cours.",
- "error.sentinelle.not_found": "Rapport introuvable."
+ "error.sentinelle.not_found": "Rapport introuvable.",
+ "FTP": "FTP",
+ "Telnet": "Telnet",
+ "Docker": "Docker",
+ "VNC": "VNC",
+ "Bureau à distance": "Bureau à distance",
+ "SMB": "SMB",
+ "NetBIOS": "NetBIOS",
+ "MySQL": "MySQL",
+ "PostgreSQL": "PostgreSQL",
+ "MongoDB": "MongoDB",
+ "Redis": "Redis",
+ "Elasticsearch": "Elasticsearch",
+ "Memcached": "Memcached",
+ "SQL Server": "SQL Server",
+ "SSH": "SSH",
+ "Catégories différentes : notes non comparables.": "Catégories différentes : notes non comparables."
 }

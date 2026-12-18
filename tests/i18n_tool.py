@@ -70,6 +70,9 @@ PLURALS = {
     "{n} permissions ajoutées": {"one": "{n} permission ajoutée", "other": "{n} permissions ajoutées"},
     "{n} modèles autorisés": {"one": "{n} modèle autorisé", "other": "{n} modèles autorisés"},
     "{n} évènements affichés": {"one": "{n} évènement affiché", "other": "{n} évènements affichés"},
+    "{n} critiques": {"one": "{n} critique", "other": "{n} critiques"},
+    "{n} nouveaux points": {"one": "{n} nouveau point", "other": "{n} nouveaux points"},
+    "{n} points résolus": {"one": "{n} point résolu", "other": "{n} points résolus"},
     "Annuaire joignable : {n} clés de signature, PKCE {pkce}.": {"one": "Annuaire joignable : {n} clé de signature, PKCE {pkce}.", "other": "Annuaire joignable : {n} clés de signature, PKCE {pkce}."},
 }
 
@@ -157,6 +160,8 @@ def server_strings() -> list[str]:
     out += ["mot de passe", "mot de passe + code", "clé d'accès", "inscription",   # moyen de connexion d'une session (auth_web)
             "conversation", "manuel"]                                           # origine d'un souvenir (kits/memory)
     out += ["non mesuré", "aucun modèle vision installé"]                    # durées du profil machine (profile.human)
+    from seydam import sentinelle
+    out += sentinelle.phrases()                                               # Sentinelle : catégories, constats, programmes connus
     return out
 
 

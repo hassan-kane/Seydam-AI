@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="/ui/voice.css">
 <link rel="stylesheet" href="/ui/atelier.css">
 <link rel="stylesheet" href="/ui/design.css">
+<link rel="stylesheet" href="/ui/sentinelle.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -60,6 +61,7 @@
         <button type="button" role="tab" id="modeChat" data-mode="chat" aria-selected="true"><span data-icon="chat"></span><span>Discussion</span></button>
         <button type="button" role="tab" id="modeAtelier" data-mode="atelier" aria-selected="false"><span data-icon="hammer"></span><span>Atelier</span></button>
         <button type="button" role="tab" id="modeStudio" data-mode="studio" aria-selected="false"><span data-icon="code"></span><span>Studio</span></button>
+        <button type="button" role="tab" id="modeSentinelle" data-mode="sentinelle" aria-selected="false" title="Sentinelle : diagnostic de la machine"><span data-icon="radar"></span><span>Sentinelle</span></button>
         <i class="mode-thumb" aria-hidden="true"></i>
       </div>
       <div class="tb-right">
@@ -70,6 +72,7 @@
     </header>
 
     <section class="studio" id="studio" hidden data-i18n-skip></section>
+    <section class="sentinelle" id="sentinelle" hidden data-i18n-skip></section>
     <section class="chat is-empty" id="chat">
       <div class="messages" id="messages" data-i18n-skip></div>
       <button class="to-bottom" id="toBottom" title="Aller en bas" aria-label="Aller en bas" data-icon="arrow-down" hidden></button>
@@ -185,6 +188,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite" data-i18n-skip></div>
 <!-- scripts chargés dans l'ordre une fois la langue prête (voir i18n.js) -->
-<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/conseiller.js']);</script>
+<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/conseiller.js', '/ui/sentinelle.js']);</script>
 </body>
 </html>

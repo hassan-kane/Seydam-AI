@@ -189,7 +189,7 @@
   // ── Rôles ──
   function drawRoles(B) {
     B.innerHTML = `<p class="sub">${tr('Les rôles intégrés ne se modifient pas. Un rôle personnalisé réunit des permissions choisies, et peut limiter les modèles utilisables.')}</p>
-      ${O.roles.map((r) => `<div class="row"><div class="grow"><b>${esc(roleName(r))}</b>${r.builtin ? `<span class="tag-s">${tr('intégré')}</span>` : ''}
+      ${O.roles.map((r) => `<div class="row"><div class="grow"><b>${esc(roleName(r))}</b>${r.builtin ? `<span class="tag-s">${tr('rôle intégré')}</span>` : ''}
         <small>${r.builtin ? esc(tr(r.description)) : esc(r.description || '')} · ${tr('{n} permissions', { n: r.perms.length })}</small></div>
         ${r.builtin ? '' : `<button class="btn" data-ropen="${r.id}">${tr('Modifier')}</button><button class="btn danger" data-rdel="${r.id}">${tr('Supprimer')}</button>`}</div>
         ${open === r.id ? rolePanel(r) : ''}`).join('')}

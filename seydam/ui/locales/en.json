@@ -1873,5 +1873,6 @@
   "one": "{n} event shown",
   "other": "{n} events shown"
  },
- "ouverte (rôle lecteur)": "open (reader role)"
+ "ouverte (rôle lecteur)": "open (reader role)",
+ "rôle intégré": "built-in role"
 }

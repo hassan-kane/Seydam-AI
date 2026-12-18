@@ -324,7 +324,8 @@ def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None 
 
 
 def detect_language(wav: bytes, allowed: list[str]) -> dict:
-    """Langue parlée parmi `allowed` : {lang, p, ms}. Sert seulement à CHANGER de langue verrouillée (phrase > 2 s)."""
+    """Langue parlée parmi `allowed` : {lang, p, probs, ms}. p : probabilité brute de whisper ; probs : probabilités
+    ramenées aux seules langues autorisées (somme 1), qui servent au choix de la langue de transcription."""
     port = CONV_PORT if _launch(True) else PORT
     if port == PORT and not _start():
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
@@ -336,7 +337,9 @@ def detect_language(wav: bytes, allowed: list[str]) -> dict:
     r.raise_for_status()
     probs = r.json().get("language_probabilities") or {}
     best = max(((k, v) for k, v in probs.items() if k in allowed), key=lambda x: x[1], default=(None, 0.0))
-    return {"lang": best[0], "p": round(float(best[1]), 3), "ms": round((time.perf_counter() - t0) * 1000)}
+    tot = sum(float(probs.get(k) or 0) for k in allowed) or 1.0
+    rel = {k: round(float(probs.get(k) or 0) / tot, 4) for k in allowed}
+    return {"lang": best[0], "p": round(float(best[1]), 3), "probs": rel, "ms": round((time.perf_counter() - t0) * 1000)}
 
 
 def _warm(port: int) -> None:

@@ -65,6 +65,12 @@ PLURALS = {
     "{n} cadres": {"one": "{n} cadre", "other": "{n} cadres"},
     "{n} éléments": {"one": "{n} élément", "other": "{n} éléments"},
     "Page importée : {n} éléments modifiables.": {"one": "Page importée : {n} élément modifiable.", "other": "Page importée : {n} éléments modifiables."},
+    "{n} membres": {"one": "{n} membre", "other": "{n} membres"},
+    "{n} permissions": {"one": "{n} permission", "other": "{n} permissions"},
+    "{n} permissions ajoutées": {"one": "{n} permission ajoutée", "other": "{n} permissions ajoutées"},
+    "{n} modèles autorisés": {"one": "{n} modèle autorisé", "other": "{n} modèles autorisés"},
+    "{n} évènements affichés": {"one": "{n} évènement affiché", "other": "{n} évènements affichés"},
+    "Annuaire joignable : {n} clés de signature, PKCE {pkce}.": {"one": "Annuaire joignable : {n} clé de signature, PKCE {pkce}.", "other": "Annuaire joignable : {n} clés de signature, PKCE {pkce}."},
 }
 
 

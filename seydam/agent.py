@@ -418,6 +418,12 @@ def explicit_memory(text: str) -> str | None:
     return f"L'utilisateur : {third[0].lower() + third[1:]}" if third else None
 
 
+def _may_use_tools() -> bool:
+    """Permission « outils.use » du compte qui a lancé la réponse (tâche programmée, sans requête : la machine)."""
+    from . import auth, auth_web
+    return auth.can(auth_web.current(), "outils.use")
+
+
 def _last_user_text(conv: dict) -> str:
     for m in reversed(conv.get("messages", [])):
         if m["role"] == "user":
@@ -477,7 +483,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if not settings.get("voice"):
         from . import office
         tools.append(office.TOOL)  # créer un .docx ou un .xlsx à télécharger
-    if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools"):
+    if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools") and _may_use_tools():
         from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
         extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))
         if skill:  # une compétence n'utilise que les outils connectés qu'elle autorise

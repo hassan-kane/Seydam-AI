@@ -20,7 +20,8 @@
   const plural = (n, w) => (PL[w] ? tr(PL[w], { n }) : `${n} ${w}${n > 1 ? 's' : ''}`);
   const size = (b) => (!b ? '' : b < 1048576 ? fmtSize(b) : fmtGB(b));
   const host = (u) => { try { return new URL(u).hostname; } catch (e) { return ''; } };
-  const isAdmin = () => (S.status?.user?.role || 'admin') === 'admin';
+  // outils connectés, paquets et capacités : mêmes permissions que le serveur (savoirs_web._kit_admin)
+  const isAdmin = () => !S.status?.user || ['outils.admin', 'reglages.admin', 'savoirs.admin'].every((p) => (S.status.user.perms || []).includes(p));
   const err = (e) => toast(e.message || String(e), { error: true });
 
   // ── Entrées de la barre latérale et fenêtre ────────────────────────────────

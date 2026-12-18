@@ -59,6 +59,25 @@ Dans **Réglages → Fournisseurs de modèles** (administrateurs), on branche n'
 
 **Mode serveur** : `seydam serve --host 0.0.0.0` (HTTPS, certificat auto-signé ou fourni) ou `seydam serve --proxy` derrière un proxy inverse HTTPS ; les employés se connectent par navigateur ou par `seydam code --server https://…`. Par défaut, Seydam n'écoute que sur 127.0.0.1, et le moteur local reste toujours lié à 127.0.0.1. Installation sur un serveur d'entreprise, branchement d'un serveur vLLM ou llama.cpp, sécurité réseau : [docs/fournisseurs-et-serveur.md](docs/fournisseurs-et-serveur.md).
 
+## Organisation, rôles et connexion unique
+
+**Réglages → Organisation** : comptes, équipes imbriquables, rôles intégrés (propriétaire, administrateur, membre,
+lecteur) et rôles personnalisés faits de permissions fines (`chat.use`, `atelier.use`, `studio.use`, `savoirs.*`,
+`outils.*`, `modeles.*`, `fournisseurs.admin`, `api_externes.use`, `iam.admin`, `audit.read`…), attribuables à un compte
+ou à une équipe. Il reste toujours au moins un propriétaire.
+- **Modèle par personne** : chacun choisit son modèle sans changer celui des autres ; modèles autorisés et modèle par
+  défaut réglables par rôle ou par équipe (API externes réservées à qui en a la permission). Le moteur local est partagé
+  à tour de rôle quand deux personnes veulent deux modèles locaux différents.
+- **Connexion unique OpenID Connect** (« Se connecter avec l'annuaire de l'entreprise ») : Microsoft Entra ID, Okta,
+  Keycloak, Google Workspace, Authentik… ; groupes de l'annuaire → équipes et rôle, création des comptes à la première
+  connexion, mot de passe local de secours pour les propriétaires.
+- **Provisionnement SCIM 2.0** (`/scim/v2`) : l'annuaire crée, met à jour et désactive les comptes et les équipes ;
+  une désactivation coupe aussitôt sessions, clés d'API et réponses en cours.
+- **Journal d'audit** filtrable, exportable en CSV ou JSON.
+
+Les comptes existants passent automatiquement aux nouveaux rôles (le premier administrateur devient propriétaire).
+Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/iam.md).
+
 ## Optimisation du matériel
 
 - **Moteur** : build officiel de llama.cpp choisi selon le système, l'architecture et la carte (`seydam/platforms.py`) : CUDA, avec la version adaptée au pilote NVIDIA (Blackwell compris), sinon Vulkan (AMD/Intel), ROCm (Linux, si installé), Metal (Mac Apple Silicon) ou CPU. Somme SHA-256 publiée vérifiée. En cas d'échec, Seydam AI repasse automatiquement au moteur suivant. Sous Windows, le moteur natif est utilisé par défaut ; si Windows le refuse (Smart App Control, binaires non signés), Seydam bascule sur le moteur Linux de WSL et l'explique, sans toucher aux réglages de sécurité.

@@ -5,11 +5,10 @@ Tout reste sur la machine : ~/.seydam-ai/auth.json (droits restreints au compte 
 ~/.seydam-ai/logs/audit.log. Aucun secret n'est stocké en clair : mots de passe hachés avec scrypt (sel par compte),
 jetons de session, clés d'API, invitations et codes de secours stockés sous forme d'empreinte SHA-256.
 
-Rôles :
-- admin  : tout, dont les modèles, les réglages, les utilisateurs et l'accès à la machine hôte (terminal, Atelier, Studio) ;
-- membre : discussions, mémoire et documents personnels ; accès à la machine hôte seulement si la politique l'autorise ;
-           projets et conversations partagés avec lui ;
-- invite : discussions personnelles et éléments partagés avec lui, sans accès à la machine hôte.
+Rôles et permissions : voir iam.py (organisation, équipes, rôles intégrés propriétaire / administrateur / membre /
+lecteur, rôles personnalisés, permissions fines). Toute décision d'accès passe par `can(utilisateur, permission)`.
+Anciens rôles (auth.json version 1) migrés automatiquement : admin → administrateur (le premier devient propriétaire),
+membre → membre, invite → lecteur.
 
 Mode solo : tant qu'il n'y a qu'un compte et que le serveur n'écoute que sur la boucle locale, l'ordinateur lui-même
 est « connecté automatiquement » (désactivable). Dès que l'écoute s'ouvre au réseau, il faut se connecter.
@@ -29,10 +28,10 @@ import threading
 import time
 import uuid
 
+from . import iam
 from .config import P
 
-ROLES = ("admin", "membre", "invite")
-ROLE_LABEL = {"admin": "Administrateur", "membre": "Membre", "invite": "Invité"}
+ROLES = tuple(iam.BUILTIN)  # rôles intégrés ; les rôles personnalisés sont dans auth.json (voir iam.py)
 DEFAULT_POLICY = {
     "sessionIdleHours": 12,        # déconnexion après 12 h sans activité
     "sessionMaxDays": 7,           # durée maximale d'une session, même active
@@ -43,7 +42,8 @@ DEFAULT_POLICY = {
     "inviteHours": 48,
 }
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
-LOCAL = {"id": "local", "name": "local", "display": "Cet ordinateur", "role": "admin", "implicit": True}
+LOCAL = {"id": "local", "name": "local", "display": "Cet ordinateur", "role": iam.OWNER, "implicit": True}
+DISABLE_HOOKS: list = []  # appelés avec l'identifiant d'un compte désactivé (le serveur y arrête ses tâches en cours)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,31}$")
 COMMON = set("""
 123456789012 1234567890123 12345678910 azertyuiopqs azertyuiop12 qwertyuiop12 motdepasse123 motdepasse1234 password1234
@@ -82,19 +82,36 @@ def _h(token: str) -> str:
 
 
 def _empty() -> dict:
-    return {"version": 1, "users": {}, "sessions": {}, "invites": {}, "apikeys": {}, "projects": {}, "policy": dict(DEFAULT_POLICY)}
+    d = {"version": iam.VERSION, "users": {}, "sessions": {}, "invites": {}, "apikeys": {}, "projects": {}, "policy": dict(DEFAULT_POLICY)}
+    iam.defaults(d)
+    return d
 
 
 def load() -> dict:
     with _LOCK:
         try:
-            d = json.loads(_FILE().read_text(encoding="utf-8"))
+            raw = _FILE().read_text(encoding="utf-8")
+            d = json.loads(raw)
         except (OSError, ValueError):
             return _empty()
-        base = _empty()
-        for k, v in base.items():
-            d.setdefault(k, v)
+        d.setdefault("version", 1)
+        for k, v in _empty().items():
+            if k not in ("version", "org"):
+                d.setdefault(k, v)
         d["policy"] = {**DEFAULT_POLICY, **d.get("policy", {})}
+        old = d["version"]
+        if iam.migrate(d):
+            # migration transparente vers l'IAM : copie de l'ancien fichier gardée une fois, puis enregistrement
+            if old < iam.VERSION:
+                bak = _FILE().with_name("auth.json.avant-iam.bak")
+                if not bak.exists():
+                    try:
+                        bak.write_text(raw, encoding="utf-8")
+                        os.chmod(bak, 0o600)
+                    except OSError:
+                        pass
+                audit("migration_iam", None, None, version=iam.VERSION, owner=d.get("legacyOwner"))
+            save(d)
         return d
 
 
@@ -134,6 +151,33 @@ def audit_tail(n: int = 200) -> list[dict]:
     return out
 
 
+def audit_search(event: str = "", user: str = "", since: float | None = None, until: float | None = None, q: str = "",
+                 limit: int = 1000) -> list[dict]:
+    """Journal filtré (le plus récent d'abord) : type d'évènement (préfixe), compte (identifiant), période, texte libre."""
+    try:
+        lines = (P.logs / "audit.log").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out, q = [], (q or "").lower()
+    for l in reversed(lines):
+        try:
+            e = json.loads(l)
+        except ValueError:
+            continue
+        if event and not str(e.get("event", "")).startswith(event):
+            continue
+        if user and e.get("user") != user and e.get("target") != user:
+            continue
+        if since and e.get("t", 0) < since or until and e.get("t", 0) > until:
+            continue
+        if q and q not in l.lower():
+            continue
+        out.append(e)
+        if len(out) >= limit:
+            break
+    return out
+
+
 # ── Mots de passe ─────────────────────────────────────────────────────────────
 def hash_password(pw: str) -> dict:
     salt = os.urandom(16)
@@ -168,14 +212,36 @@ def password_problem(pw: str, name: str = "") -> str | None:
 
 
 # ── Utilisateurs ──────────────────────────────────────────────────────────────
-def public(u: dict) -> dict:
+def role_label(rid: str | None, d: dict | None = None) -> str:
+    r = iam.role_def(d or load(), rid)
+    return r["name"] if r else str(rid or "")
+
+
+def permissions(u: dict | None, d: dict | None = None) -> set[str]:
+    """Permissions effectives d'un compte (voir iam.permissions)."""
+    if u and u.get("implicit"):
+        return set(iam.ALL)
+    return iam.permissions(u, d or load())
+
+
+def can(u: dict | None, perm: str, d: dict | None = None) -> bool:
+    """LA vérification d'accès : utilisée par la garde des routes, les routes elles-mêmes et l'interface (liste des permissions)."""
+    return perm in permissions(u, d)
+
+
+def public(u: dict, d: dict | None = None) -> dict:
     """Vue sans secret d'un utilisateur (pour l'interface et l'administration)."""
     if u.get("implicit"):
-        return {k: u[k] for k in ("id", "name", "display", "role")} | {"implicit": True, "twofa": False, "passkeys": []}
+        return {k: u[k] for k in ("id", "name", "display", "role")} | {"implicit": True, "twofa": False, "passkeys": [],
+                                                                         "perms": sorted(iam.ALL), "owner": True}
+    d = d or load()
     return {"id": u["id"], "name": u["name"], "display": u.get("display") or u["name"], "role": u["role"],
-            "roleLabel": ROLE_LABEL[u["role"]], "disabled": bool(u.get("disabled")), "created": u["created"],
+            "roleLabel": role_label(u["role"], d), "disabled": bool(u.get("disabled")), "created": u["created"],
             "lastLogin": u.get("lastLogin"), "twofa": bool((u.get("totp") or {}).get("enabled")),
-            "recoveryLeft": len(u.get("recovery") or []),
+            "recoveryLeft": len(u.get("recovery") or []), "owner": iam.is_owner(u),
+            "perms": sorted(iam.permissions(u, d)), "extraPerms": sorted(u.get("perms") or []),
+            "teams": iam.user_teams(d, u["id"], inherited=False), "source": u.get("source") or "local", "email": u.get("email"),
+            "sso": bool(u.get("oidc")), "localLogin": bool(u.get("pw")),
             "passkeys": [{"id": k["id"], "name": k["name"], "created": k["created"], "lastUsed": k.get("lastUsed")} for k in u.get("passkeys", [])]}
 
 
@@ -219,12 +285,18 @@ def active_users(d: dict | None = None) -> list[dict]:
 
 
 def first_admin(d: dict | None = None) -> dict | None:
-    return next((u for u in users(d) if u["role"] == "admin"), None)
+    """Premier propriétaire (à défaut, premier administrateur)."""
+    us = users(d)
+    return next((u for u in us if u["role"] == iam.OWNER), None) or next((u for u in us if u["role"] in iam.ADMIN_LIKE), None)
 
 
 def legacy_owner() -> str:
-    """Propriétaire des données d'avant les comptes (conversations, mémoires) : le premier administrateur."""
-    a = first_admin()
+    """Propriétaire des données d'avant les comptes (conversations, mémoires) : le premier administrateur, retenu
+    au moment de la migration vers l'IAM (il ne change pas si la propriété de l'instance change ensuite)."""
+    d = load()
+    if d.get("legacyOwner") in d["users"]:
+        return d["legacyOwner"]
+    a = first_admin(d)
     return a["id"] if a else LOCAL["id"]
 
 
@@ -239,24 +311,31 @@ def by_name(name: str, d: dict | None = None) -> dict | None:
     return next((u for u in (d or load())["users"].values() if u["name"] == name), None)
 
 
-def create_user(name: str, password: str, role: str = "membre", display: str = "", by: str | None = None, ip: str | None = None) -> dict:
+def create_user(name: str, password: str | None, role: str = "membre", display: str = "", by: str | None = None, ip: str | None = None,
+                source: str = "local", email: str | None = None, extra: dict | None = None) -> dict:
+    """Crée un compte. password=None : compte sans mot de passe local (connexion unique ou provisionnement SCIM).
+    Le premier compte administrateur de l'instance devient propriétaire."""
     name = (name or "").strip().lower()
     if not NAME_RE.match(name):
         raise AuthError("Identifiant : 2 à 32 caractères, lettres minuscules, chiffres, point, tiret ou souligné.")
-    if role not in ROLES:
-        raise AuthError("Rôle inconnu.")
-    if pb := password_problem(password, name):
+    role = iam.norm_role(role)
+    if password is not None and (pb := password_problem(password, name)):
         raise AuthError(pb)
     with _LOCK:
         d = load()
+        if not iam.role_exists(d, role):
+            raise AuthError("Rôle inconnu.")
+        if role in iam.ADMIN_LIKE and not iam.owners(d, active_only=False):
+            role = iam.OWNER
         if by_name(name, d):
             raise AuthError("Cet identifiant est déjà pris.")
         u = {"id": uuid.uuid4().hex[:16], "name": name, "display": (display or name).strip()[:60], "role": role,
-             "pw": hash_password(password), "created": time.time(), "handle": _b64(os.urandom(16)),
-             "failed": 0, "lockedUntil": 0, "passkeys": [], "recovery": [], "totp": None, "disabled": False}
+             "pw": hash_password(password) if password is not None else None, "created": time.time(), "handle": _b64(os.urandom(16)),
+             "failed": 0, "lockedUntil": 0, "passkeys": [], "recovery": [], "totp": None, "disabled": False,
+             "perms": [], "models": {}, "source": source, "email": (email or None) and str(email)[:200], **(extra or {})}
         d["users"][u["id"]] = u
         save(d)
-    audit("compte_cree", by or u["id"], ip, target=u["id"], name=name, role=role)
+    audit("compte_cree", by or u["id"], ip, target=u["id"], name=name, role=role, source=source)
     return u
 
 
@@ -282,32 +361,73 @@ def set_password(uid: str, new: str, old: str | None = None, by: str | None = No
     audit("mot_de_passe_change", by or uid, ip, target=uid)
 
 
-def update_user(uid: str, by: dict, ip: str | None = None, role: str | None = None, disabled: bool | None = None, display: str | None = None) -> dict:
+def update_user(uid: str, by: dict | None, ip: str | None = None, role: str | None = None, disabled: bool | None = None,
+                display: str | None = None, perms: list | None = None, email: str | None = None) -> dict:
+    """Modifie un compte. Protections : seul un propriétaire touche au rôle d'un propriétaire ou nomme un propriétaire ;
+    il reste toujours au moins un propriétaire actif ; on ne se désactive pas soi-même. by=None : système (SCIM, console)."""
+    role = iam.norm_role(role)
+    by_id = (by or {}).get("id")
     with _LOCK:
         d = load()
         u = d["users"].get(uid)
         if not u:
             raise AuthError("Compte introuvable.", 404)
-        admins = [x for x in d["users"].values() if x["role"] == "admin" and not x.get("disabled")]
-        last_admin = u["role"] == "admin" and not u.get("disabled") and len(admins) == 1
-        if role is not None and role != u["role"]:
-            if role not in ROLES:
+        by_owner = by is None or iam.is_owner(d["users"].get(by_id) or by)
+        is_own = u["role"] == iam.OWNER
+        last_owner = is_own and not u.get("disabled") and len(iam.owners(d)) == 1
+        changed_role = role is not None and role != u["role"]
+        if (changed_role or (perms is not None and is_own)) and is_own and not by_owner:
+            raise AuthError("Seul un propriétaire peut modifier le rôle d'un propriétaire.", 403)
+        if disabled and is_own and not by_owner:
+            raise AuthError("Seul un propriétaire peut désactiver un propriétaire.", 403)
+        if changed_role:
+            if not iam.role_exists(d, role):
                 raise AuthError("Rôle inconnu.")
-            if last_admin:
-                raise AuthError("Impossible : c'est le dernier administrateur.")
-            audit("role_change", by["id"], ip, target=uid, old=u["role"], new=role)
+            if role == iam.OWNER and not by_owner:
+                raise AuthError("Seul un propriétaire peut nommer un propriétaire.", 403)
+            if last_owner:
+                raise AuthError("Impossible : c'est le dernier propriétaire. Nomme d'abord un autre propriétaire.")
+            audit("role_change", by_id, ip, target=uid, old=u["role"], new=role)
             u["role"] = role
+        if perms is not None:
+            try:
+                new = iam._clean_perms(perms)
+            except iam.IamError as e:
+                raise AuthError(str(e)) from e
+            if new != sorted(u.get("perms") or []):
+                audit("permissions_modifiees", by_id, ip, target=uid, perms=new)
+                u["perms"] = new
         if disabled is not None and bool(disabled) != bool(u.get("disabled")):
-            if disabled and (last_admin or uid == by["id"]):
-                raise AuthError("Impossible de désactiver ce compte (dernier administrateur ou ton propre compte).")
+            if disabled and (last_owner or uid == by_id):
+                raise AuthError("Impossible de désactiver ce compte (dernier propriétaire ou ton propre compte).")
             u["disabled"] = bool(disabled)
-            audit("compte_desactive" if disabled else "compte_reactive", by["id"], ip, target=uid)
+            audit("compte_desactive" if disabled else "compte_reactive", by_id, ip, target=uid)
         if display is not None:
             u["display"] = display.strip()[:60] or u["name"]
+        if email is not None:
+            u["email"] = str(email)[:200] or None
         save(d)
-    if role is not None or disabled:
+    if changed_role or disabled:
         revoke_user_sessions(uid)
+    if disabled:
+        cut_access(uid)
     return u
+
+
+def cut_access(uid: str) -> None:
+    """Compte désactivé : sessions, clés d'API et tâches en cours coupées immédiatement."""
+    revoke_user_sessions(uid)
+    with _LOCK:
+        d = load()
+        n = len(d["apikeys"])
+        d["apikeys"] = {h: k for h, k in d["apikeys"].items() if k["uid"] != uid}
+        if len(d["apikeys"]) != n:
+            save(d)
+    for hook in list(DISABLE_HOOKS):
+        try:
+            hook(uid)
+        except Exception:  # noqa: BLE001 - une coupure ne doit jamais échouer à moitié
+            pass
 
 
 # ── Verrouillage progressif ───────────────────────────────────────────────────
@@ -361,11 +481,20 @@ def login_password(name: str, password: str, ip: str | None = None) -> dict:
             raise AuthError("Identifiant ou mot de passe incorrect." if not (u and ok) else "Ce compte est désactivé.", 401 if not (u and ok) else 403)
         u["failed"], u["lockedUntil"] = 0, 0
         save(d)
+    _sso_guard(u, ip)
     if (u.get("totp") or {}).get("enabled"):
         tok = secrets.token_urlsafe(24)
         _PENDING[_h(tok)] = {"uid": u["id"], "exp": time.time() + 300, "tries": 0, "ip": ip}
         return {"pending": tok, "methods": ["totp", "recovery"]}
     return {"user": u}
+
+
+def _sso_guard(u: dict, ip: str | None) -> None:
+    """Connexion unique rendue obligatoire : mot de passe et clé d'accès locaux refusés, sauf pour un propriétaire."""
+    from . import oidc
+    if not oidc.password_login_allowed(u):
+        audit("connexion_echec", u["id"], ip, reason="sso_obligatoire")
+        raise AuthError("Connexion par l'annuaire de l'entreprise obligatoire pour ce compte.", 403)
 
 
 def login_second_factor(pending: str, code: str, ip: str | None = None) -> dict:
@@ -462,8 +591,10 @@ def list_sessions(uid: str, current_key: str | None = None) -> list[dict]:
 def needs_2fa_enrollment(u: dict, d: dict | None = None) -> bool:
     if u.get("implicit") or (u.get("totp") or {}).get("enabled") or u.get("passkeys"):
         return False
+    if u.get("oidc") and not u.get("pw"):
+        return False  # compte de l'annuaire sans mot de passe local : la double authentification est celle de l'annuaire
     req = (d or load())["policy"]["require2fa"]
-    return req == "all" or (req == "admins" and u["role"] == "admin")
+    return req == "all" or (req == "admins" and u.get("role") in iam.ADMIN_LIKE)
 
 
 # ── Clés d'API personnelles (API compatible OpenAI, scripts) ──────────────────
@@ -586,7 +717,7 @@ def totp_disable(uid: str, password: str, ip: str | None = None) -> None:
 
 def needs_2fa_policy(u: dict, d: dict) -> bool:
     req = d["policy"]["require2fa"]
-    return req == "all" or (req == "admins" and u["role"] == "admin")
+    return req == "all" or (req == "admins" and u.get("role") in iam.ADMIN_LIKE)
 
 
 def new_recovery_codes(uid: str) -> list[str]:
@@ -693,6 +824,7 @@ def passkey_login_verify(ceremony: str, credential: dict, origin: str, ip: str |
             _ip_fail(ip)
             audit("cle_acces_echec", owner["id"], ip, reason=str(e)[:120])
             raise AuthError("Clé d'accès refusée.", 401) from e
+        _sso_guard(owner, ip)
         key["count"], key["lastUsed"] = v.new_sign_count, time.time()
         owner["failed"], owner["lockedUntil"] = 0, 0
         save(d)
@@ -722,14 +854,17 @@ def passkey_delete(uid: str, kid: str, ip: str | None = None) -> None:
 
 
 # ── Invitations et réinitialisations ──────────────────────────────────────────
-def create_invite(by: str, role: str = "membre", hours: int | None = None, reset_uid: str | None = None) -> dict:
-    if role not in ROLES:
+def create_invite(by: str, role: str = "membre", hours: int | None = None, reset_uid: str | None = None, teams: list | None = None) -> dict:
+    role = iam.norm_role(role)
+    d0 = load()
+    if not iam.role_exists(d0, role):
         raise AuthError("Rôle inconnu.")
+    teams = [t for t in (teams or []) if t in d0["teams"]]
     tok = secrets.token_urlsafe(24)
     with _LOCK:
         d = load()
         hours = hours or d["policy"]["inviteHours"]
-        i = {"by": by, "role": role, "created": time.time(), "expires": time.time() + hours * 3600, "used": None, "reset": reset_uid, "id": _h(tok)[:12]}
+        i = {"by": by, "role": role, "created": time.time(), "expires": time.time() + hours * 3600, "used": None, "reset": reset_uid, "id": _h(tok)[:12], "teams": teams}
         d["invites"][_h(tok)] = i
         save(d)
     audit("reinitialisation_creee" if reset_uid else "invitation_creee", by, None, role=role, target=reset_uid)
@@ -741,7 +876,7 @@ def invite_info(tok: str) -> dict | None:
     if not i or i["used"] or i["expires"] < time.time():
         return None
     u = get_user(i["reset"]) if i.get("reset") else None
-    return {"role": i["role"], "roleLabel": ROLE_LABEL[i["role"]], "expires": i["expires"], "reset": bool(i.get("reset")), "name": u["name"] if u else None}
+    return {"role": iam.norm_role(i["role"]), "roleLabel": role_label(i["role"]), "expires": i["expires"], "reset": bool(i.get("reset")), "name": u["name"] if u else None}
 
 
 def use_invite(tok: str, name: str, password: str, display: str = "", ip: str | None = None) -> dict:
@@ -756,6 +891,9 @@ def use_invite(tok: str, name: str, password: str, display: str = "", ip: str | 
         else:
             u = create_user(name, password, i["role"], display, by=i["by"], ip=ip)
         d = load()
+        for tid in i.get("teams") or []:  # équipes choisies dans l'invitation
+            if tid in d["teams"] and u["id"] not in d["teams"][tid].setdefault("members", []):
+                d["teams"][tid]["members"].append(u["id"])
         d["invites"][_h(tok)]["used"] = u["id"]
         save(d)
     return u
@@ -763,7 +901,8 @@ def use_invite(tok: str, name: str, password: str, display: str = "", ip: str | 
 
 def list_invites() -> list[dict]:
     now = time.time()
-    return sorted([{"id": i["id"], "role": i["role"], "expires": i["expires"], "reset": bool(i.get("reset")), "created": i["created"]}
+    return sorted([{"id": i["id"], "role": iam.norm_role(i["role"]), "expires": i["expires"], "reset": bool(i.get("reset")), "created": i["created"],
+                    "teams": i.get("teams") or []}
                    for i in load()["invites"].values() if not i["used"] and i["expires"] > now], key=lambda x: -x["created"])
 
 
@@ -832,10 +971,11 @@ def solo_user(client_ip: str | None) -> dict | None:
 
 # ── Droits et partage ─────────────────────────────────────────────────────────
 def host_access(u: dict | None) -> bool:
-    """Terminal, Atelier et Studio agissent sur la machine hôte : réservés aux administrateurs, sauf si la politique l'ouvre aux membres."""
+    """Terminal, Atelier et Studio agissent sur la machine hôte : permission atelier.use ou studio.use (voir iam.py ;
+    l'ancienne politique « memberHostAccess » donne ces deux permissions au rôle membre)."""
     if not u:
         return False
-    return u["role"] == "admin" or (u["role"] == "membre" and policy()["memberHostAccess"])
+    return any(can(u, p) for p in iam.HOST_PERMS)
 
 
 def owner_of(item: dict) -> str:
@@ -872,5 +1012,6 @@ def project_access(path: str, u: dict) -> str | None:
     e = project_entry(path)
     if e:
         lvl = access(e, u)
-        return lvl or ("owner" if u["role"] == "admin" else None)
-    return "owner" if host_access(u) else None
+        # accès à tous les projets : Studio + administration de l'instance (comme l'ancien rôle administrateur)
+        return lvl or ("owner" if can(u, "studio.use") and can(u, "reglages.admin") else None)
+    return "owner" if can(u, "studio.use") else None

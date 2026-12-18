@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, config, errors
+from . import auth, config, errors, iam
 from .auth import AuthError
 from .config import P
 
@@ -31,19 +31,56 @@ PATH: contextvars.ContextVar[str] = contextvars.ContextVar("seydam_path", defaul
 CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip", default=None)
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
-          "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register"}
-PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/")  # polices et traductions : page de connexion
+          "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register",
+          "/api/auth/oidc/start", "/api/auth/oidc/callback"}
+# /scim/v2/ : provisionnement, authentifié par son propre jeton porteur (voir scim.py), jamais par cookie
+PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/", "/scim/v2/")  # polices et traductions : page de connexion
 PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
-ADMIN_ONLY = ("/api/models/", "/api/hub/", "/api/engine/", "/api/tune", "/api/docs/folders", "/api/docs/reindex", "/api/embedder/", "/api/voice/install",
-              "/api/learn/export", "/api/auth/admin/", "/api/providers")
-ADMIN_EXACT = {("POST", "/api/model"), ("PUT", "/api/kits"), ("PUT", "/api/capabilities"), ("PUT", "/api/settings")}
-# lecture permise à tout compte connecté (usage), toute modification réservée aux administrateurs : outils connectés
-# (MCP, OpenAPI) — ajout, import, retrait, activation, secrets, accords, test (qui lance la commande d'un serveur MCP)
-ADMIN_WRITE = ("/api/mcp",)
-HOST_ONLY = ("/api/terminal/", "/api/workspace/", "/api/approve")
+# Règles d'accès par chemin : (chemin, exact ?, méthodes, permissions — l'une suffit). La première règle qui correspond
+# décide (les plus précises d'abord). Méthodes : None = toutes, WRITE = celles qui modifient. Tout le reste : compte connecté.
+WRITE = "write"
+RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
+    ("/api/models/", False, None, ("modeles.admin",)),
+    ("/api/hub/", False, None, ("modeles.admin",)),
+    ("/api/engine/", False, None, ("modeles.admin",)),
+    ("/api/tune", False, None, ("modeles.admin",)),
+    ("/api/choice", True, WRITE, ("modeles.admin",)),          # modèle par défaut de l'instance (le choix personnel : /api/me/models)
+    ("/api/model", True, WRITE, ("modeles.choose",)),          # choix personnel du modèle (ne touche plus les autres comptes)
+    ("/api/me/models", True, WRITE, ("modeles.choose",)),
+    ("/api/docs/folders", False, None, ("savoirs.admin",)),
+    ("/api/docs/reindex", False, None, ("savoirs.admin",)),
+    ("/api/embedder/", False, None, ("savoirs.admin",)),
+    ("/api/docs/upload", False, None, ("savoirs.write",)),
+    ("/api/voice/install", False, None, ("reglages.admin",)),
+    ("/api/learn/export", False, None, ("reglages.admin",)),
+    ("/api/auth/admin/audit", False, None, ("audit.read",)),
+    ("/api/auth/admin/network", False, None, ("reglages.admin",)),
+    ("/api/auth/admin/", False, None, ("iam.admin",)),
+    ("/api/iam/audit", False, None, ("audit.read",)),
+    ("/api/iam/", False, None, ("iam.admin",)),
+    ("/api/iam", True, None, ("iam.admin",)),
+    ("/api/providers", False, None, ("fournisseurs.admin",)),
+    ("/api/kits", True, WRITE, ("reglages.admin",)),
+    ("/api/capabilities", True, WRITE, ("reglages.admin",)),
+    ("/api/settings", True, WRITE, ("reglages.admin",)),
+    # outils connectés (MCP, OpenAPI) : lecture pour l'usage, toute modification (ajout, import, retrait, activation,
+    # secrets, accords, test qui lance la commande d'un serveur MCP) réservée à outils.admin
+    ("/api/mcp", False, WRITE, ("outils.admin",)),
+    ("/api/mcp", False, None, ("outils.use", "outils.admin")),
+    ("/api/terminal/", False, None, ("atelier.use",)),
+    ("/api/workspace/", False, None, ("atelier.use", "studio.use")),
+    ("/api/approve", False, None, ("atelier.use", "studio.use")),
+    *((p, True, None, ("studio.use",)) for p in ("/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta",
+                                                 "/api/studio/checkpoint", "/api/studio/restore", "/api/studio/run", "/api/studio/stop")),
+    ("/api/collections", False, None, ("savoirs.read",)),     # écritures : savoirs.write, vérifié par les routes
+    ("/api/skills", False, None, ("savoirs.read",)),
+    ("/api/knowledge", False, None, ("savoirs.read",)),
+    ("/api/kit-packages", False, None, ("savoirs.read",)),
+    ("/api/chat", True, WRITE, ("chat.use",)),
+    ("/v1/", False, WRITE, ("chat.use",)),
+]
 STUDIO_WRITE = {"/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta", "/api/studio/checkpoint",
                 "/api/studio/restore", "/api/studio/run", "/api/studio/stop"}
-NOT_GUEST = ("/api/docs/upload",)
 SAFE = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -53,18 +90,36 @@ def current() -> dict:
     return CURRENT.get() or dict(auth.LOCAL)
 
 
-def require_admin() -> dict:
+def denial(perms: tuple[str, ...] | str) -> str:
+    """Message de refus pour une permission manquante (codes stables dans errors.py)."""
+    perms = (perms,) if isinstance(perms, str) else perms
+    if all(p in iam.HOST_PERMS for p in perms):
+        return "Ton compte n'a pas accès à la machine hôte (terminal, Atelier, Studio). Demande-le à un administrateur."
+    if any(p in iam.ADMIN_PERMS for p in perms):
+        return "Réservé aux administrateurs."
+    return f"Ton compte n'a pas la permission « {perms[0]} ». Demande-la à un administrateur."
+
+
+def can(perm: str) -> bool:
+    """L'utilisateur de la requête en cours a-t-il cette permission ? (voir auth.can)"""
+    return auth.can(current(), perm)
+
+
+def require(*perms: str) -> dict:
+    """Exige l'une des permissions données (403 sinon)."""
     u = current()
-    if u["role"] != "admin":
-        raise HTTPException(403, "Réservé aux administrateurs.")
+    if not any(auth.can(u, p) for p in perms):
+        raise HTTPException(403, denial(perms))
     return u
+
+
+def require_admin() -> dict:
+    """Ancien contrôle « administrateur » : administration des utilisateurs et des accès (iam.admin)."""
+    return require("iam.admin")
 
 
 def require_host() -> dict:
-    u = current()
-    if not auth.host_access(u):
-        raise HTTPException(403, "Ton compte n'a pas accès à la machine hôte (terminal, Atelier, Studio). Demande-le à un administrateur.")
-    return u
+    return require(*iam.HOST_PERMS)
 
 
 def check_project(root, write: bool | None = None) -> str:
@@ -74,7 +129,7 @@ def check_project(root, write: bool | None = None) -> str:
     lvl = auth.project_access(str(root), u)
     if not lvl:
         raise HTTPException(403, "Ce projet n'est pas partagé avec toi.")
-    if write and (lvl == "read" or not auth.host_access(u)):
+    if write and (lvl == "read" or not auth.can(u, "studio.use")):
         raise HTTPException(403, "Lecture seule : ce projet est partagé avec toi en lecture, ou ton compte n'a pas accès à la machine hôte.")
     if not auth.project_entry(str(root)) and not u.get("implicit"):
         auth.set_project(str(root), owner=u["id"])  # premier à l'ouvrir : propriétaire
@@ -119,6 +174,7 @@ def status_extra() -> dict:
     with _BUSY_LOCK:
         others = sorted({b["name"] for b in _BUSY.values() if b["uid"] != u["id"]})
     return {"user": auth.public(u) | {"hostAccess": auth.host_access(u), "prefs": auth.get_prefs(u["id"])}, "busyBy": others,
+            "org": {"name": (auth.load().get("org") or {}).get("name")},
             "auth": {"needsSetup": auth.needs_setup()}}
 
 
@@ -217,19 +273,23 @@ def resolve(scope) -> tuple[dict | None, dict | None, str]:
     return (u, None, "solo") if u else (None, None, "")
 
 
+def rule_for(path: str, method: str) -> tuple[str, ...] | None:
+    """Permissions exigées par un chemin (l'une suffit), ou None si un compte connecté suffit."""
+    for p, exact, methods, perms in RULES:
+        if (path == p) if exact else path.startswith(p):
+            if methods is None or (methods == WRITE and method not in SAFE):
+                return perms
+    return None
+
+
 def _deny(path: str, scope) -> tuple[int, str]:
     """Règles d'accès par chemin, pour un utilisateur connecté. Renvoie (0, '') si c'est permis."""
     u = CURRENT.get()
-    m = scope.get("method", "GET")
-    if path.startswith(ADMIN_ONLY) or (m, path) in ADMIN_EXACT or (path.startswith(ADMIN_WRITE) and m not in SAFE):
-        if u["role"] != "admin":
-            return 403, "Réservé aux administrateurs."
-    if path.startswith(HOST_ONLY) and not auth.host_access(u):
-        return 403, "Ton compte n'a pas accès à la machine hôte (terminal, Atelier, Studio)."
-    if path in STUDIO_WRITE and not auth.host_access(u):
-        return 403, "Lecture seule : ton compte n'a pas accès à la machine hôte."
-    if path.startswith(NOT_GUEST) and u["role"] == "invite":
-        return 403, "Les invités ne peuvent pas ajouter de documents."
+    perms = rule_for(path, scope.get("method", "GET"))
+    if perms:
+        d = auth.load()
+        if not any(auth.can(u, p, d) for p in perms):
+            return 403, denial(perms)
     return 0, ""
 
 
@@ -251,7 +311,7 @@ class Guard:
         try:
             if scope["type"] == "websocket":
                 # terminal : session valide, accès hôte, et même origine (une page web tierce ne doit jamais s'y connecter)
-                if not u or not auth.host_access(u) or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
+                if not u or not auth.can(u, "atelier.use") or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
                     await receive()
                     return await send({"type": "websocket.close", "code": 1008})
                 return await self.app(scope, receive, send)
@@ -354,7 +414,14 @@ def state(req: Request):
             "ipHost": bool(re.fullmatch(r"[\d.]+|\[?[0-9a-f:]+\]?", req.url.hostname or "")),
             "localUrl": f"http://localhost:{st['server']['port']}", "lan": auth.exposed(),
             # visiteur non connecté : seulement « les données restent-elles ici ? », jamais le nom ni l'adresse des serveurs
-            "dataLocal": __import__("seydam.providers", fromlist=["x"]).egress(st)["local"]}
+            "dataLocal": __import__("seydam.providers", fromlist=["x"]).egress(st)["local"],
+            "sso": _sso_state()}
+
+
+def _sso_state() -> dict:
+    from . import oidc
+    c = oidc.config()
+    return {"enabled": bool(c["enabled"]), "label": c["buttonLabel"] or None, "enforce": bool(c["enabled"] and c["enforce"])}
 
 
 @router.post("/setup")
@@ -610,13 +677,21 @@ def shared():
 # Administration
 @router.get("/admin/users")
 def admin_users():
-    return {"users": [auth.public(u) for u in auth.users()], "invites": auth.list_invites(), "policy": auth.policy()}
+    d = auth.load()
+    return {"users": [auth.public(u, d) for u in auth.users(d)], "invites": auth.list_invites(), "policy": auth.policy()}
+
+
+def _owner_guard(role: str | None) -> None:
+    """Seul un propriétaire nomme un propriétaire (compte, invitation)."""
+    if iam.norm_role(role) == iam.OWNER and not iam.is_owner(current()):
+        raise AuthError("Seul un propriétaire peut nommer un propriétaire.", 403)
 
 
 @router.post("/admin/users")
 @_body_errors
 async def admin_create(req: Request):
     b = await req.json()
+    _owner_guard(b.get("role"))
     u = auth.create_user(b.get("name", ""), b.get("password", ""), b.get("role", "membre"), b.get("display", ""), by=current()["id"], ip=_ip(req))
     return auth.public(u)
 
@@ -625,7 +700,8 @@ async def admin_create(req: Request):
 @_body_errors
 async def admin_update(uid: str, req: Request):
     b = await req.json()
-    u = auth.update_user(uid, current(), _ip(req), role=b.get("role"), disabled=b.get("disabled"), display=b.get("display"))
+    u = auth.update_user(uid, current(), _ip(req), role=b.get("role"), disabled=b.get("disabled"), display=b.get("display"),
+                         perms=b.get("perms"), email=b.get("email"))
     return auth.public(u)
 
 
@@ -664,7 +740,8 @@ def admin_revoke(uid: str, req: Request):
 @_body_errors
 async def admin_invite(req: Request):
     b = await req.json()
-    i = auth.create_invite(current()["id"], b.get("role", "membre"), int(b.get("hours") or 0) or None)
+    _owner_guard(b.get("role"))
+    i = auth.create_invite(current()["id"], b.get("role", "membre"), int(b.get("hours") or 0) or None, teams=b.get("teams") or [])
     return {"link": f"{_origin(req)}/login#invite={i['token']}", "expires": i["expires"], "id": i["id"]}
 
 
@@ -685,6 +762,34 @@ async def admin_policy(req: Request):
 def admin_audit(n: int = 200):
     names = {u["id"]: u["name"] for u in auth.users()}
     return [{**e, "userName": names.get(e.get("user"))} for e in auth.audit_tail(min(max(n, 1), 1000))]
+
+
+@router.get("/admin/audit/search")
+def admin_audit_search(event: str = "", user: str = "", since: float = 0, until: float = 0, q: str = "", limit: int = 500,
+                       format: str = "json"):  # noqa: A002 - nom du paramètre d'URL
+    """Journal d'audit filtrable et exportable (format=json ou csv)."""
+    names = {u["id"]: u["name"] for u in auth.users()}
+    rows = [{**e, "userName": names.get(e.get("user")), "targetName": names.get(e.get("target"))}
+            for e in auth.audit_search(event, user, since or None, until or None, q, min(max(limit, 1), 100000))]
+    if format == "csv":
+        import csv
+        import io
+        from fastapi.responses import Response
+        buf = io.StringIO()
+        cols = ["t", "date", "event", "user", "userName", "ip", "target", "targetName", "details"]
+        w = csv.writer(buf)
+        w.writerow(cols)
+        for e in rows:
+            details = {k: v for k, v in e.items() if k not in cols}
+            cells = [e.get("t"), time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e.get("t") or 0)), e.get("event"), e.get("user"),
+                     e.get("userName"), e.get("ip"), e.get("target"), e.get("targetName"), json.dumps(details, ensure_ascii=False)]
+            # pas d'injection de formule dans un tableur : une cellule qui commence par = + - @ est préfixée d'une apostrophe
+            w.writerow(["'" + c if isinstance(c, str) and c[:1] in ("=", "+", "-", "@", "\t", "\r") else c for c in cells])
+        return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="seydam-audit.csv"'})
+    if format == "download":
+        return JSONResponse(rows, headers={"Content-Disposition": 'attachment; filename="seydam-audit.json"'})
+    return rows
 
 
 @router.get("/admin/network")
@@ -766,6 +871,8 @@ def install(app) -> None:
     """Branche la garde, les routes /api/auth et la page de connexion sur l'application."""
     app.add_middleware(Guard)
     app.include_router(router)
+    from . import iam_web
+    iam_web.install(app)  # organisation, équipes, rôles (/api/iam), connexion unique OIDC, provisionnement SCIM (/scim/v2)
     errors.install(app)  # erreurs HTTP connues : code stable en plus du message, traduit par l'interface
 
     @app.get("/login")

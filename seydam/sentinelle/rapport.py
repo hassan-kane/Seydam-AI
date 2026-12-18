@@ -153,6 +153,30 @@ def analyser(ex: Executeur, categories: list[str] | None = None, options: dict |
             ctx.donnees[cat] = f.result()
     if "reseau" in ctx.donnees:
         enrichir_reseau(ctx.donnees["reseau"], opts, dns)
+    constats, n, niveau = _juger(ctx, cats)
+    return {"id": uuid.uuid4().hex[:12], "version": VERSION, "t": time.time(), "etiquette": ETIQUETTE,
+            "machine": machine or machine_courante(ex), "categories": cats, "options": opts, "admin": ex.admin, "demo": ex.demo,
+            "donnees": ctx.donnees, "constats": constats, "note": n, "niveau": niveau, "programmes": programmes(ctx.donnees.get("reseau")),
+            "lectures": _lectures(ctx.donnees)}
+
+
+def _lectures(donnees: dict) -> dict:
+    return {c: {"etat": d.get("etat"), "raison": d.get("raison"), "duree": d.get("duree")} for c, d in donnees.items()}
+
+
+def relire(ex: Executeur, rap: dict, categorie: str, prec: dict | None = None) -> None:
+    """Après une correction : relit une seule catégorie et rejuge le rapport, sur place."""
+    ctx = Contexte(ex, {**rap["options"], "maintenant": time.time()}, dict(rap["donnees"]))
+    col = next(x for x in COLLECTEURS.values() if x.categorie == categorie and ex.systeme in x.systemes)
+    ctx.donnees[categorie] = _collecter(col, ctx)
+    if categorie == "reseau":
+        enrichir_reseau(ctx.donnees["reseau"], rap["options"])
+    rap["constats"], rap["note"], rap["niveau"] = _juger(ctx, rap["categories"])
+    rap.update(donnees=ctx.donnees, programmes=programmes(ctx.donnees.get("reseau")), lectures=_lectures(ctx.donnees), verifie=time.time())
+    ajouter_comparaison(rap, prec)
+
+
+def _juger(ctx: Contexte, cats: list[str]) -> tuple[list[dict], int, str]:
     constats = []
     for v in VERIFICATIONS.values():
         if all(c in ctx.donnees for c in v.categories):
@@ -166,11 +190,7 @@ def analyser(ex: Executeur, categories: list[str] | None = None, options: dict |
                                     [f"{cat} : {d.get('raison')}"]))
     ordre = {"critique": 0, "attention": 1, "info": 2, "ok": 3}
     constats.sort(key=lambda c: (ordre[c["niveau"]], cats.index(c["categorie"]) if c["categorie"] in cats else 99))
-    n, niveau = note(constats)
-    return {"id": uuid.uuid4().hex[:12], "version": VERSION, "t": time.time(), "etiquette": ETIQUETTE,
-            "machine": machine or machine_courante(ex), "categories": cats, "options": opts, "admin": ex.admin, "demo": ex.demo,
-            "donnees": ctx.donnees, "constats": constats, "note": n, "niveau": niveau, "programmes": programmes(ctx.donnees.get("reseau")),
-            "lectures": {c: {"etat": d.get("etat"), "raison": d.get("raison"), "duree": d.get("duree")} for c, d in ctx.donnees.items()}}
+    return constats, *note(constats)
 
 
 def machine_courante(ex: Executeur) -> dict:
@@ -346,7 +366,8 @@ CONSIGNE = (
     "- N'invente aucun fait : appuie-toi uniquement sur les données du rapport et cite-les (catégorie et valeur). "
     "Si une information manque, dis-le.\n"
     "- Les règles ont déjà fixé la note et les niveaux ; tu expliques, tu priorises, tu ne contredis pas une donnée.\n"
-    "- Tu ne peux rien exécuter ni modifier : propose des actions claires ; les commandes sont des suggestions à copier "
+    "- Tu ne peux rien exécuter ni modifier : propose des actions claires. Certains points se corrigent depuis l'accueil de "
+    "Sentinelle (bouton « Corriger »), avec l'accord de l'utilisateur ; les autres commandes sont des suggestions à copier "
     "par l'utilisateur, à vérifier avant de les lancer.\n"
     "- Structure de la première réponse : 1) Note globale et verdict en une phrase ; 2) Points critiques ; 3) À surveiller ; "
     "4) Ce qui va bien ; 5) Programmes qui communiquent : pour chacun, « ce programme envoie des données vers… ; utile pour… ; "

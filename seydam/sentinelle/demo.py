@@ -176,3 +176,25 @@ JEUX = {"windows": windows, "macos": macos, "linux": linux}
 
 def jeu(systeme: str, maintenant: float | None = None) -> dict:
     return JEUX[systeme](maintenant or time.time())
+
+
+# ── Corrections simulées : elles changent le jeu d'essai, jamais la machine ───
+_CORRIGES: set[str] = set()
+_EFFETS = {
+    ("windows", "parefeu.profils_inactifs"): ("windows.parefeu", '"e": "False"', '"e": "True"'),
+    ("windows", "partages.bureau_distant"): ("windows.partages", '"rdp": 0', '"rdp": 1'),
+    ("macos", "parefeu.inactif"): ("macos.parefeu.etat", "disabled. (State = 0)", "enabled. (State = 1)"),
+}
+
+
+def simuler(code: str, annuler: bool = False) -> str:
+    _CORRIGES.discard(code) if annuler else _CORRIGES.add(code)
+    return "ok"
+
+
+def jeu_courant(systeme: str) -> dict:
+    d = jeu(systeme)
+    for (s, code), (cmd, a, b) in _EFFETS.items():
+        if s == systeme and code in _CORRIGES:
+            d["commandes"][cmd] = d["commandes"][cmd].replace(a, b)
+    return d

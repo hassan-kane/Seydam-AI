@@ -1,4 +1,4 @@
-# Sentinelle : diagnostic de la machine
+# Sentinelle : centre de sécurité de la machine
 
 Sentinelle est le quatrième espace de Seydam AI, à côté de Discussion, Atelier et Studio. Elle examine la machine qui
 fait tourner Seydam :
@@ -8,8 +8,48 @@ fait tourner Seydam :
 
 Elle explique ensuite le résultat avec le modèle local.
 
-**Sentinelle lit et ne modifie jamais rien.** Les actions proposées sont des commandes affichées, à copier. Tu les lances
-toi-même si tu es d'accord. Seydam ne les exécute pas.
+**L'analyse ne modifie jamais rien.** Une correction est une action séparée, que tu confirmes à chaque fois. Sentinelle
+complète ton antivirus ; elle ne le remplace pas et ne surveille pas la machine en continu.
+
+## Le centre de sécurité
+
+L'accueil montre :
+- **l'état d'ensemble** : « En danger » (au moins un point critique), « À corriger », « Rien à corriger » ou « Protégé ».
+  « Protégé » s'affiche seulement si tous les domaines ont été vérifiés depuis moins de 7 jours ;
+- **six domaines** : réseau et accès, antivirus, mises à jour, disque, comptes, démarrage et services ;
+- **les points à traiter**, du plus urgent au moins urgent ;
+- **le journal** des corrections, annulations et risques acceptés.
+
+Pour chaque point, tu peux :
+- **Corriger**, quand Sentinelle sait le faire ;
+- **ouvrir le bon réglage du système**, quand c'est à toi de choisir (mises à jour, chiffrement, programmes inconnus) ;
+- **accepter le risque** : il ne compte plus dans l'état, mais reste visible. Si la situation change (un partage de plus, par
+  exemple), le point revient.
+
+### Déroulé d'une correction
+
+1. Sentinelle montre ce qui change, ce que tu peux remarquer et la commande exacte.
+2. Tu confirmes. Le système demande alors lui-même l'autorisation. Seydam ne voit jamais ton mot de passe.
+3. Sentinelle relit la catégorie concernée et dit si le point a vraiment disparu.
+4. Si la correction s'annule, le journal propose « Annuler », avec la même confirmation.
+
+| Correction | Windows | macOS | Linux |
+|---|---|---|---|
+| Activer le pare-feu | oui | oui | non : `ufw enable` peut couper un accès SSH |
+| Bloquer l'entrant par défaut | oui | | |
+| Réactiver l'antivirus en temps réel, mettre à jour ses signatures | oui, sans annulation | | |
+| Reprendre BitLocker | oui, sans annulation | | |
+| Désactiver le compte Invité | oui | oui | |
+| Désactiver SMB 1, refuser le Bureau à distance | oui | | |
+| Activer les mises à jour automatiques | | oui | oui (apt) |
+
+### Garanties (`seydam/sentinelle/remediation.py`)
+
+- La liste des corrections est fermée et écrite dans le code. Le navigateur, le modèle et les fichiers de rapport ne
+  fournissent jamais de commande.
+- Si la commande a changé depuis l'affichage, elle n'est pas lancée.
+- Il faut la permission `sentinelle.corriger` et être devant l'ordinateur. Une clé d'API ne peut rien corriger.
+- Chaque demande est inscrite au journal d'audit avant d'être lancée.
 
 ## Ce qui est lu
 
@@ -89,6 +129,7 @@ Règles d'exécution :
 
 ## Droits et mode serveur
 
+- Permission `sentinelle.corriger` pour corriger, annuler ou accepter un risque, réservée par défaut aux mêmes rôles.
 - Permission `sentinelle.use`, réservée par défaut aux propriétaires et administrateurs. Un rôle personnalisé peut la
   recevoir.
 - Quand Seydam est utilisé à distance (mode serveur), Sentinelle analyse **le serveur**, pas l'ordinateur de la personne
@@ -122,5 +163,5 @@ Il faut aussi ajouter les textes du constat dans `textes.py` et des sorties synt
 ## Mode démonstration et tests
 
 `SEYDAM_SENTINELLE_DEMO=windows|macos|linux` remplace l'exécuteur réel par des sorties de commandes synthétiques. Rien
-n'est alors lu sur la machine, et l'écran l'indique. Ce mode sert aux tests (`tests/test_sentinelle.py`) et aux
+n'est alors lu ni modifié sur la machine (les corrections sont simulées), et l'écran l'indique. Ce mode sert aux tests (`tests/test_sentinelle.py`) et aux
 démonstrations.

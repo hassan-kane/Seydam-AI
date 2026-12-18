@@ -2,8 +2,9 @@
 chiffrement, démarrage, services, comptes administrateurs, partages).
 
 Principes
-- Lecture seule, toujours : aucune modification du système. Sentinelle propose, l'utilisateur agit (les commandes
-  proposées sont affichées, à copier ; Seydam ne les exécute jamais).
+- L'analyse est en lecture seule, toujours. Une correction est une action séparée : liste fermée (remediation.py), commande
+  exacte montrée, accord à chaque fois, autorisation demandée par le système, puis nouvelle lecture et annulation possible.
+  Le modèle n'y a pas accès.
 - Rien n'est lu sans que l'utilisateur lance l'analyse, après avoir vu la liste de ce qui sera lu et choisi les catégories.
 - Aucun service en ligne par défaut : pays et organisation d'une adresse viennent d'une base locale facultative ; la
   résolution inverse (DNS) est une option désactivée par défaut.
@@ -14,7 +15,8 @@ Mode démonstration (tests, essais) : SEYDAM_SENTINELLE_DEMO=windows|macos|linux
 synthétiques (demo.py) au lieu de lire la machine.
 
 Modules : base (registre, exécuteurs), collecteurs_* (lectures), verifications (règles), ipinfo (adresses), textes
-(phrases traduites par l'interface), rapport (analyse, note, comparaison, stockage, résumé pour le modèle), demo.
+(phrases traduites par l'interface), rapport (analyse, note, comparaison, stockage, résumé pour le modèle),
+remediation (corrections), centre (état d'ensemble, file d'actions, journal), demo.
 """
 from __future__ import annotations
 
@@ -39,14 +41,23 @@ def executeur() -> Executeur:
     d = mode_demo()
     if d:
         from . import demo
-        return ExecuteurFixtures(demo.jeu(d), demo=True)
+        return ExecuteurFixtures(demo.jeu_courant(d), demo=True)
     return ExecuteurReel()
+
+
+def corriger(code: str, commande: str, annuler: bool = False) -> str:
+    """Lance une commande de remediation.py (simulée en démonstration). Résultat : voir remediation.elever."""
+    if mode_demo():
+        from . import demo
+        return demo.simuler(code, annuler)
+    from . import remediation
+    return remediation.elever(commande)
 
 
 def phrases() -> list[str]:
     """Phrases françaises envoyées à l'interface et traduites par elle (tests/i18n_tool.py)."""
-    from . import textes
-    out = textes.toutes()
+    from . import centre, textes
+    out = textes.toutes() + centre.phrases()
     for c in CATEGORIES.values():
         out += [c.titre, c.description]
     for col in COLLECTEURS.values():

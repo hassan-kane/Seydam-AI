@@ -9,3 +9,17 @@ if not os.environ.get("SEYDAM_HOME"):
 
 # Les tests vérifient les textes français du terminal : la langue du système (LANG=en_US sur les machines de CI) ne doit pas jouer.
 os.environ["SEYDAM_LANG"] = "fr"
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _jamais_de_correction_reelle(monkeypatch):
+    """Aucun test ne peut demander des droits administrateur ni modifier la machine qui lance les tests."""
+    from seydam.sentinelle import demo, remediation
+
+    def interdit(*a, **k):
+        raise AssertionError("correction réelle interdite pendant les tests")
+    monkeypatch.setattr(remediation, "elever", interdit)
+    monkeypatch.setattr(remediation, "ouvrir", interdit)
+    demo._CORRIGES.clear()

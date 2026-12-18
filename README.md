@@ -240,13 +240,15 @@ Un kit est une archive zip avec un `manifest.json` versionné (`format`, `format
     - **Design ↔ code** : « Transformer en code » écrit un HTML/CSS propre et responsive dans le projet (`maquettes/` avant la construction, `pages/` ensuite ; mise en page déduite en lignes et colonnes flex, tailles de titre fluides, passage en colonne sous 720 px, couleurs partagées en variables CSS) et l'affiche à côté de la toile ; « Importer depuis le code » transforme une page HTML du projet en toile modifiable (mesure fidèle dans le navigateur, conversion approchée côté serveur en secours).
     - **Exports** PNG (×2), SVG et PDF (une page par cadre), téléchargés et, au choix, enregistrés dans `exports/` du projet.
     - Tout est embarqué, sans dépendance externe : rendu, PDF et icônes écrits pour Seydam (même licence que Seydam) ; polices Poppins et Caveat déjà fournies (SIL Open Font License 1.1, usage commercial autorisé).
-- **Sentinelle** : diagnostic de la machine qui fait tourner Seydam.
+- **Sentinelle** : centre de sécurité de la machine qui fait tourner Seydam.
+  - **État d'ensemble** : « Protégé », « À corriger » ou « En danger », par domaine, avec les points à traiter du plus urgent au moins urgent.
+  - **Corrections** : pare-feu, antivirus, SMB 1, Bureau à distance, compte Invité… La commande exacte est montrée, tu confirmes, le système demande l'autorisation, puis Sentinelle vérifie le résultat. La plupart s'annulent depuis le journal.
   - **Ce qu'elle regarde** : ce qui sort sur le réseau et ce qui y entre (programme par programme, avec les destinations), les ports en écoute, le pare-feu, l'antivirus (Windows Defender, Gatekeeper…), les mises à jour, le chiffrement du disque (BitLocker, FileVault, LUKS), les programmes au démarrage, les services, les comptes administrateurs et les partages. Windows, macOS et Linux.
-  - **Lecture seule** : rien n'est lu avant ton accord, donné après avoir vu la liste de ce qui sera lu. Les actions proposées sont des commandes à copier ; Seydam ne les exécute jamais.
+  - **Accord d'abord** : rien n'est lu avant ton accord, donné après avoir vu la liste de ce qui sera lu. L'analyse est en lecture seule, et rien n'est corrigé sans une confirmation à chaque fois.
   - **Aucun service en ligne par défaut** : base pays et organisation locale et facultative, résolution inverse en option.
   - **Analyse** : des règles fixes donnent la note et les constats. Le modèle local explique, priorise et répond aux questions sur le rapport, car les rapports sont étiquetés « secret ».
   - **Historique** : comparaison avec l'analyse précédente (« nouveau programme qui communique »), rapports supprimables.
-  - **Droits** : permission `sentinelle.use`, réservée par défaut aux propriétaires et administrateurs. En mode serveur, c'est le serveur qui est analysé.
+  - **Droits** : permissions `sentinelle.use` (analyser) et `sentinelle.corriger` (corriger, devant l'ordinateur seulement), réservées par défaut aux propriétaires et administrateurs. En mode serveur, c'est le serveur qui est analysé.
   - Détails : [docs/sentinelle.md](docs/sentinelle.md).
 
 ## Seydam Code dans le terminal

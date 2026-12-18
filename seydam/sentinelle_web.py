@@ -1,5 +1,7 @@
 """Routes de Sentinelle (diagnostic de la machine où tourne Seydam). Permission : sentinelle.use (propriétaires et
 administrateurs par défaut, car l'analyse lit des informations du système), vérifiée par la garde (auth_web.RULES).
+Corriger, annuler ou accepter un risque demande en plus sentinelle.corriger. Corriger et annuler demandent aussi d'être devant
+l'ordinateur (le système y affiche sa demande d'autorisation), et jamais par une clé d'API.
 
 - GET    /api/sentinelle/plan                      ce qui sera lu (par catégorie, avec les commandes), machine analysée
 - POST   /api/sentinelle/analyses                  lance l'analyse : {categories, options, consentement: true}
@@ -7,6 +9,11 @@ administrateurs par défaut, car l'analyse lit des informations du système), v�
 - GET    /api/sentinelle/rapports/{id}             rapport complet (+ texte de l'analyse par l'IA s'il existe)
 - DELETE /api/sentinelle/rapports/{id}             supprime le rapport et sa conversation d'analyse
 - DELETE /api/sentinelle/rapports                  supprime tout l'historique
+- GET    /api/sentinelle/centre                    état d'ensemble, domaines, actions, risques acceptés, journal
+- POST   /api/sentinelle/corriger                  {rapport, cle, empreinte, consentement: true}
+- POST   /api/sentinelle/annuler                   {entree, empreinte, consentement: true}
+- POST   /api/sentinelle/ouvrir                    {rapport, cle} : ouvre le réglage du système
+- POST   /api/sentinelle/risques                   {rapport, cle} : accepte un risque ; DELETE …/risques/{cle} : le remet à traiter
 - POST   /api/sentinelle/rapports/{id}/conversation  conversation d'analyse par l'IA (étiquette « secret »)
 
 En mode serveur (Seydam ouvert au réseau, ou consulté depuis un autre appareil), c'est le SERVEUR qui est analysé :
@@ -21,7 +28,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 
 from . import auth, auth_web, gouvernance, sentinelle, store
-from .sentinelle import rapport
+from .sentinelle import centre, rapport, remediation
 
 router = APIRouter()
 _EN_COURS = threading.Lock()
@@ -144,3 +151,125 @@ def conversation(rid: str):
     rap["conversation"] = c["id"]
     rapport.enregistrer(rap)
     return {"conversationId": c["id"], "existante": False}
+
+
+# ── Centre de sécurité ────────────────────────────────────────────────────────
+ISSUES = {"refus": "Autorisation refusée : rien n'a été changé.",
+          "absent": "Ce système ne permet pas à Seydam de demander l'autorisation. Copie la commande et lance-la toi-même.",
+          "delai": "Pas de réponse à temps. La correction a peut-être eu lieu : relance une vérification.",
+          "echec": "La correction a échoué. Elle est peut-être bloquée par un réglage de ton organisation."}
+
+
+@router.get("/api/sentinelle/centre")
+def centre_etat():
+    machine = _machine(sentinelle.executeur())
+    return {**centre.etat(centre.dernier(machine), machine), "machine": machine, "local": auth_web.client_local(),
+            "peutCorriger": auth_web.can("sentinelle.corriger")}
+
+
+def _agir(req: Request) -> None:
+    """Change la machine : permission dédiée, devant l'ordinateur, dans l'interface (pas par une clé d'API)."""
+    auth_web.require("sentinelle.corriger")
+    if req.headers.get("authorization"):
+        raise HTTPException(403, "Une clé d'API ne peut pas modifier la machine : utilise l'interface de Seydam.")
+    auth_web.require_local("Va sur l'ordinateur qui fait tourner Seydam : c'est lui qui affichera la demande d'autorisation.")
+
+
+def _point(b: dict) -> tuple[dict, dict]:
+    """(constat, machine) : seulement dans le dernier rapport de cette machine, relu sur le disque."""
+    machine = rapport.machine_courante(sentinelle.executeur())
+    rap = centre.dernier(machine)
+    c = next((c for c in rap["constats"] if centre.cle(c) == b.get("cle") and c["niveau"] in ("critique", "attention")), None) if rap else None
+    if not c or rap["id"] != b.get("rapport"):
+        raise HTTPException(409, "La situation a changé depuis l'affichage : actualise Sentinelle.")
+    return c, machine
+
+
+def _executer(code: str, commande: str, categorie: str, machine: dict, annuler: bool) -> bool | None:
+    """Lance la commande, puis relit la catégorie : le point est-il encore là ? (None : impossible à dire)"""
+    issue = sentinelle.corriger(code, commande, annuler)
+    if issue != "ok":
+        raise HTTPException(409 if issue in ("refus", "delai") else 400, ISSUES[issue])
+    rap = centre.dernier(machine)
+    if not rap or categorie not in rap["categories"]:
+        return None
+    rapport.relire(sentinelle.executeur(), rap, categorie, rapport.precedent(machine, rap["t"]))
+    rapport.enregistrer(rap)
+    return any(c["code"] == code for c in rap["constats"]) if rap["lectures"][categorie]["etat"] in ("ok", "partiel") else None
+
+
+async def _changer(commande: str, c: dict, machine: dict, annuler: bool = False) -> bool | None:
+    if not _EN_COURS.acquire(blocking=False):
+        raise HTTPException(409, "Une analyse Sentinelle est déjà en cours.")
+    evt, qui = "sentinelle_annulation" if annuler else "sentinelle_correction", (auth_web.owner_id(), auth_web.CLIENT.get())
+    auth.audit(evt, *qui, point=c["code"], etape="demande")   # avant d'agir : la trace reste même si Seydam s'arrête
+    try:
+        present = await asyncio.to_thread(_executer, c["code"], commande, c["categorie"], machine, annuler)
+    except HTTPException as e:
+        auth.audit(evt, *qui, point=c["code"], etape="echec")
+        centre.noter("echec", c, qui[0], machine, raison=e.detail)
+        raise
+    finally:
+        _EN_COURS.release()
+    auth.audit(evt, *qui, point=c["code"], etape="fait")
+    return present
+
+
+@router.post("/api/sentinelle/corriger")
+async def corriger(req: Request):
+    _agir(req)
+    b = await req.json()
+    c, machine = _point(b)
+    cmd = remediation.commande(c["code"], machine["systeme"], c["vars"])
+    if not cmd:
+        raise HTTPException(400, "Sentinelle ne sait pas corriger ce point elle-même.")
+    if b.get("consentement") is not True or b.get("empreinte") != remediation.empreinte(c["code"], cmd):
+        raise HTTPException(400, "Relis la modification proposée, puis confirme-la.")
+    present = await _changer(cmd, c, machine)
+    confirme = None if present is None else not present
+    centre.noter("corrige", c, auth_web.owner_id(), machine, confirme=confirme)
+    return {"confirme": confirme}
+
+
+@router.post("/api/sentinelle/annuler")
+async def annuler(req: Request):
+    _agir(req)
+    b = await req.json()
+    machine = rapport.machine_courante(sentinelle.executeur())
+    e = centre.entree(str(b.get("entree")), machine)
+    if not e:
+        raise HTTPException(409, "Cette correction ne peut plus être annulée d'ici.")
+    if b.get("consentement") is not True or b.get("empreinte") != e["annulation"]["empreinte"]:
+        raise HTTPException(400, "Relis la modification proposée, puis confirme-la.")
+    await _changer(e["annulation"]["commande"], e, machine, annuler=True)
+    centre.marquer_annulee(e["id"])
+    centre.noter("annule", e, auth_web.owner_id(), machine)
+    return {"ok": True}
+
+
+@router.post("/api/sentinelle/ouvrir")
+async def ouvrir(req: Request):
+    _agir(req)
+    c, machine = _point(await req.json())
+    if sentinelle.mode_demo():
+        return {"ok": True, "demo": True}
+    if not await asyncio.to_thread(remediation.ouvrir, c["code"], machine["systeme"]):
+        raise HTTPException(400, "Impossible d'ouvrir ce réglage.")
+    return {"ok": True}
+
+
+@router.post("/api/sentinelle/risques")
+async def accepter_risque(req: Request):
+    auth_web.require("sentinelle.corriger")
+    c, machine = _point(await req.json())
+    centre.accepter(c, auth_web.owner_id(), machine)
+    auth.audit("sentinelle_risque", auth_web.owner_id(), auth_web.CLIENT.get(), point=c["code"], accepte=True)
+    return {"ok": True}
+
+
+@router.delete("/api/sentinelle/risques/{k}")
+def reprendre_risque(k: str):
+    auth_web.require("sentinelle.corriger")
+    if centre.ne_plus_accepter(k):
+        auth.audit("sentinelle_risque", auth_web.owner_id(), auth_web.CLIENT.get(), accepte=False)
+    return {"ok": True}

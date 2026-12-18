@@ -1,10 +1,11 @@
-// Seydam AI — Sentinelle : diagnostic et analyse de la machine qui fait tourner Seydam.
-// Écran d'analyse (ce qui sera lu, choix des catégories, accord), rapport (note, constats, programmes qui communiquent,
+// Seydam AI — Sentinelle : centre de sécurité de la machine qui fait tourner Seydam.
+// Centre (état, domaines, points à corriger, journal), écran d'analyse (ce qui sera lu, choix des catégories, accord), rapport (note, constats, programmes qui communiquent,
 // comparaison avec l'analyse précédente), historique, et conversation d'analyse par l'IA (modèle local, étiquette « secret »).
-// Lecture seule : Sentinelle propose, l'utilisateur agit. Les commandes affichées se copient ; Seydam ne les exécute jamais.
+// L'analyse est en lecture seule. « Corriger » envoie l'identifiant du point, jamais une commande : le serveur la prend dans sa liste
+// fermée, et le système demande lui-même l'autorisation.
 (function () {
   'use strict';
-  const SN = { plan: null, rapports: [], cur: null, busy: false, sel: null, dns: false, accord: false, view: 'home' };
+  const SN = { plan: null, centre: null, rapports: [], cur: null, busy: false, sel: null, dns: false, accord: false, view: 'home' };
   const NIVEAUX = [['critique', nt('Points critiques')], ['attention', nt('À surveiller')], ['info', nt('Informations')], ['ok', nt('Ce qui va bien')]];
   const NIV_COURT = { critique: nt('critique'), attention: nt('à surveiller'), info: nt('information'), ok: nt('OK') };
   const NOTE = { bon: nt('Bon état'), moyen: nt('À améliorer'), faible: nt('Fragile') };
@@ -51,8 +52,8 @@
     if (S.conv?.sentinelle) { detachLive(); S.conv = null; rememberConv(); renderConvs(); }
     if (!SN.plan) paint(`<div class="sn-wrap"><p class="muted"><span class="spin"></span> ${tr('Chargement…')}</p></div>`);
     try {
-      const [p, r] = await Promise.all([api('/api/sentinelle/plan'), api('/api/sentinelle/rapports')]);
-      SN.plan = p; SN.rapports = r.rapports || [];
+      const [p, r, c] = await Promise.all([api('/api/sentinelle/plan'), api('/api/sentinelle/rapports'), api('/api/sentinelle/centre')]);
+      SN.plan = p; SN.rapports = r.rapports || []; SN.centre = c;
       if (!SN.sel) SN.sel = new Set(p.categories.filter((c) => c.defaut && c.disponible).map((c) => c.id));
     } catch (e) { paint(`<div class="sn-wrap"><div class="sn-card err">${esc(e.message)}</div></div>`); return; }
     if (S.mode === 'sentinelle' && SN.view === 'home') renderHome();
@@ -64,13 +65,39 @@
     if (p?.demo) h += `<div class="sn-banner">${icon('info')}<span>${tr('Mode démonstration : données synthétiques, rien n\'est lu sur cette machine.')}</span></div>`;
     return h;
   }
+  const ETATS = {
+    inconnu: [nt('Pas encore vérifié'), 'info'], danger: [nt('En danger'), 'shield'], corriger: [nt('À corriger'), 'shield'],
+    incomplet: [nt('Rien à corriger'), 'shield'], protege: [nt('Protégé'), 'shield'],
+  };
+  const ETAT_DOM = { inconnu: nt('Non vérifié'), danger: nt('En danger'), corriger: nt('À corriger'), protege: nt('Protégé') };
+  const JOURNAL = { corrige: nt('Corrigé'), annule: nt('Correction annulée'), accepte: nt('Risque accepté'), echec: nt('Correction non faite') };
+  const titre = (c) => tr((SN.plan?.textes?.[c.code] || [c.code])[0], trv(c.vars));
+  function etatTexte(c) {
+    const crit = c.actions.filter((a) => a.niveau === 'critique').length, n = c.actions.length;
+    if (c.etat === 'inconnu') return tr('Lance une première vérification. Tu verras d\'abord exactement ce qui sera lu.');
+    if (c.etat === 'danger') return tr('{n} points critiques à traiter en premier.', { n: crit });
+    if (c.etat === 'corriger') return tr('{n} points à corriger, aucun critique.', { n });
+    if (c.perime) return tr('La dernière vérification complète a plus de 7 jours : relance-la pour en être sûr.');
+    if (c.etat === 'incomplet') return tr('Mais tout n\'a pas pu être vérifié : {noms}.', { noms: c.domaines.filter((d) => d.etat === 'inconnu').map((d) => tr(d.titre)).join(', ') });
+    return tr('Tous les domaines ont été vérifiés et aucun point n\'est à corriger.');
+  }
+  function actionHTML(a, c) {
+    const T = SN.plan?.textes?.[a.code] || [a.code, '', ''], v = trv(a.vars), m = a.remede, droit = c.peutCorriger && c.local;
+    const cmds = !m && a.commandes?.length ? `<details class="sn-preuves"><summary>${tr('Commande à copier et à vérifier avant de la lancer')}</summary>${a.commandes.map((x) => `<div class="sn-cmd"><code>${esc(x)}</code><button class="icon-btn" data-copy="${esc(x)}" title="${esc(tr('Copier'))}" aria-label="${esc(tr('Copier'))}">${icon('copy')}</button></div>`).join('')}</details>` : '';
+    const btn = m?.type === 'auto' ? `<button class="btn primary sm" data-corriger="${esc(a.cle)}" ${droit ? '' : 'disabled'}>${icon('wrench')} ${tr('Corriger')}</button>`
+      : m?.type === 'guide' ? `<button class="btn sm" data-ouvrir="${esc(a.cle)}" ${droit ? '' : 'disabled'}>${icon('settings')} ${esc(tr(m.libelle))}</button>` : '';
+    return `<article class="sn-constat n-${a.niveau}"><div class="sn-c-h"><span class="sn-badge n-${a.niveau}">${esc(tr(NIV_COURT[a.niveau]))}</span><b>${esc(tr(T[0], v))}</b></div>
+      ${T[1] ? `<p>${esc(tr(T[1], v))}</p>` : ''}${T[2] ? `<p class="sn-action">${icon('chevron-right')} ${esc(tr(T[2], v))}</p>` : ''}${cmds}
+      <div class="sn-btns">${btn}${c.peutCorriger ? `<button class="btn ghost sm" data-accepter="${esc(a.cle)}">${tr('Accepter ce risque')}</button>` : ''}</div></article>`;
+  }
+  function journalHTML(c) {
+    return c.journal.map((e) => `<li><span class="sn-j-t">${esc(when(e.t))}</span><span><b class="j-${esc(e.type)}">${esc(tr(JOURNAL[e.type] || e.type))}</b> · ${esc(titre(e))}
+        ${e.type === 'corrige' && e.confirme === false ? `<small class="warn">${tr('Le point est toujours détecté.')}</small>` : e.type === 'corrige' && e.confirme ? `<small>${tr('Vérifié après coup.')}</small>` : ''}${e.raison ? `<small>${esc(tr(e.raison))}</small>` : ''}${e.annulee ? `<small>${tr('Annulée depuis.')}</small>` : ''}</span>
+        ${e.annulation && c.peutCorriger ? `<button class="btn ghost sm" data-annuler="${esc(e.id)}" ${c.local ? '' : 'disabled'}>${icon('undo')} ${tr('Annuler')}</button>` : ''}</li>`).join('');
+  }
   function renderHome() {
-    const p = SN.plan, m = p.machine || {};
-    const cats = p.categories.map((c) => `<li class="sn-cat ${c.disponible ? '' : 'off'}">
-        <label><input type="checkbox" name="snCat" value="${esc(c.id)}" ${SN.sel.has(c.id) && c.disponible ? 'checked' : ''} ${c.disponible ? '' : 'disabled'}>
-          <span><b>${esc(tr(c.titre))}</b><small>${esc(tr(c.description))}</small></span></label>
-        <details><summary>${tr('Ce qui sera lu')}</summary><ul>${c.lit.map((x) => `<li>${esc(tr(x))}</li>`).join('') || `<li>${tr('Non pris en charge sur ce système')}</li>`}</ul>
-          ${c.commandes.length ? `<div class="sn-cmds-lbl">${tr('Commandes en lecture seule lancées')}</div><code class="sn-cmdlist">${c.commandes.map(esc).join('<br>')}</code>` : ''}</details></li>`).join('');
+    if (SN.view === 'setup') return renderSetup();
+    const p = SN.plan, c = SN.centre, [nom, ic] = ETATS[c.etat], r = c.rapport;
     const hist = SN.rapports.map((r) => `<div class="sn-hist" data-id="${esc(r.id)}" tabindex="0" role="button">
         <span class="sn-score-s n-${esc(r.niveau)}">${r.note}</span>
         <span class="sn-hist-t"><b>${esc(I18N.date(r.t, { dateStyle: 'short', timeStyle: 'short' }))}</b><small>${esc(r.machine?.nom || '')} · ${esc(SYSTEMES[r.machine?.systeme] || '')}${r.demo ? ' · ' + tr('démonstration') : ''}</small>
@@ -78,12 +105,86 @@
         ${r.conversation ? `<span class="sn-ia" title="${esc(tr('Analyse par l\'IA'))}">${icon('chat')}</span>` : ''}
         <button class="icon-btn" data-del="${esc(r.id)}" title="${esc(tr('Supprimer'))}" aria-label="${esc(tr('Supprimer'))}">${icon('trash')}</button></div>`).join('');
     paint(`<div class="sn-wrap">
-      <div class="sn-hero"><div class="logo">${icon('radar')}</div><div><h1>Sentinelle</h1>
-        <p>${tr('Diagnostic de la machine qui fait tourner Seydam : ce qui sort de ton réseau et ce qui y entre, ce qui est utile ou non, et l\'état de sa sécurité. Lecture seule : Sentinelle propose, tu agis.')}</p></div></div>
       ${bannersHTML(p)}
+      <section class="sn-etat e-${c.etat}"><div class="sn-etat-i">${icon(ic)}</div>
+        <div class="sn-etat-t"><h1>${esc(tr(nom))}</h1><p>${esc(etatTexte(c))}</p>
+          <small>${esc(c.machine.nom || '')} · ${r ? esc(tr('Dernière vérification : {date}', { date: when(r.verifie || r.t) })) : tr('Aucune vérification')}</small></div>
+        <div class="sn-etat-b"><button class="btn primary" id="snVerif" ${SN.busy ? 'disabled' : ''}>${SN.busy ? `<span class="spin"></span> ${tr('Vérification…')}` : `${icon('radar')} ${r ? tr('Vérifier maintenant') : tr('Commencer')}`}</button>
+          ${r ? `<button class="btn ghost sm" data-rapport="${esc(r.id)}">${tr('Voir le rapport complet')}</button><button class="btn ghost sm" id="snSetup">${tr('Choisir ce qui est lu')}</button>` : ''}</div></section>
+      <div class="sn-doms">${c.domaines.map((d) => `<div class="sn-dom e-${d.etat}">${icon(d.icone)}<b>${esc(tr(d.titre))}</b><span>${esc(tr(ETAT_DOM[d.etat]))}${d.n ? ` · ${d.n}` : ''}</span></div>`).join('')}</div>
+      ${c.actions.length ? `<section class="sn-sec"><h3>${tr('À traiter, du plus urgent au moins urgent')} <small>${c.actions.length}</small></h3>
+        ${c.local ? '' : `<div class="sn-banner">${icon('info')}<span>${tr('Pour corriger, ouvre Seydam sur l\'ordinateur concerné : c\'est lui qui affiche la demande d\'autorisation.')}</span></div>`}
+        ${c.actions.map((a) => actionHTML(a, c)).join('')}</section>` : ''}
+      ${c.acceptes.length ? `<details class="sn-sec sn-acc"><summary>${tr('Risques acceptés ({n})', { n: c.acceptes.length })}</summary>${c.acceptes.map((a) => `<div class="sn-acc-l"><span class="sn-badge n-${a.niveau}">${esc(tr(NIV_COURT[a.niveau]))}</span><span>${esc(titre(a))}</span>${c.peutCorriger ? `<button class="btn ghost sm" data-reprendre="${esc(a.cle)}">${tr('Remettre à traiter')}</button>` : ''}</div>`).join('')}</details>` : ''}
       <div class="sn-grid">
+        <section class="sn-card"><h2>${tr('Journal des actions')}</h2>${c.journal.length ? `<ul class="sn-journal">${journalHTML(c)}</ul>` : `<p class="muted">${tr('Aucune action pour l\'instant.')}</p>`}</section>
         <section class="sn-card">
-          <h2>${tr('Nouvelle analyse')}</h2>
+          <div class="sn-h"><h2>${tr('Historique des analyses')}</h2>${SN.rapports.length ? `<button class="btn ghost sm" id="snDelAll">${icon('trash')} ${tr('Tout supprimer')}</button>` : ''}</div>
+          ${hist || `<p class="muted">${tr('Aucune analyse pour l\'instant.')}</p>`}
+        </section>
+      </div>
+      <p class="muted small">${tr('Sentinelle complète ton antivirus, elle ne le remplace pas. Elle ne change rien sans ton accord, donné pour chaque correction.')}</p></div>`);
+  }
+
+  // ── corriger, annuler, accepter ──
+  function confirmer({ titre: t, effet, risque, commande, bouton, annulable }, agir) {
+    const avant = document.activeElement, m = document.createElement('div');
+    m.className = 'modal sn-modal';
+    m.innerHTML = `<div class="sheet sn-sheet" role="dialog" aria-modal="true" aria-labelledby="snTitre">
+      <div class="sheet-head"><h2 id="snTitre">${esc(t)}</h2></div>
+      <div class="sn-corps"><dl>${effet ? `<dt>${tr('Ce qui change')}</dt><dd>${esc(effet)}</dd>` : ''}${risque ? `<dt>${tr('Ce que tu peux remarquer')}</dt><dd>${esc(risque)}</dd>` : ''}
+        <dt>${tr('Commande exacte')}</dt><dd><code class="sn-cmdlist">${esc(commande)}</code></dd></dl>
+        <p class="muted small">${tr('Ton système va te demander l\'autorisation. Seydam ne voit jamais ton mot de passe.')} ${annulable == null ? '' : annulable ? tr('Tu pourras annuler cette correction depuis le journal.') : tr('Cette correction ne s\'annule pas depuis Seydam.')}</p>
+        <p class="sn-attente" aria-live="polite" hidden><span class="spin"></span> ${tr('Réponds à la demande d\'autorisation. Si tu ne la vois pas, regarde dans la barre des tâches.')}</p></div>
+      <div class="dos-pied"><button type="button" class="btn" data-x="non">${tr('Fermer')}</button><button type="button" class="btn primary" data-x="oui">${esc(bouton)}</button></div></div>`;
+    document.body.append(m);
+    let encours = false;
+    const fermer = () => { if (encours) return; document.removeEventListener('keydown', clavier, true); m.remove(); avant?.isConnected && avant.focus(); };
+    const clavier = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); }
+      else if (e.key === 'Tab') { const b = [...m.querySelectorAll('button:not(:disabled)')]; if (!b.length) return e.preventDefault();
+        e.preventDefault(); b[(b.indexOf(document.activeElement) + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); }
+    };
+    document.addEventListener('keydown', clavier, true);
+    m.addEventListener('click', async (e) => {
+      if (e.target === m || e.target.closest('[data-x="non"]')) return fermer();
+      if (!e.target.closest('[data-x="oui"]') || encours) return;
+      encours = true; m.querySelectorAll('button').forEach((b) => { b.disabled = true; }); m.querySelector('.sn-attente').hidden = false;
+      try { await agir(); } catch (x) { toast(x.message, { error: true }); }
+      encours = false; fermer();
+      if (S.mode === 'sentinelle') home();
+    });
+    m.querySelector('[data-x="non"]').focus();
+  }
+  function corriger(cle) {
+    const a = SN.centre.actions.find((x) => x.cle === cle), m = a?.remede; if (m?.type !== 'auto') return;
+    confirmer({ titre: titre(a), effet: tr(m.effet), risque: tr(m.risque), commande: m.commande, bouton: tr('Corriger'), annulable: m.annulable }, async () => {
+      const r = await api('/api/sentinelle/corriger', { json: { rapport: SN.centre.rapport.id, cle, empreinte: m.empreinte, consentement: true } });
+      if (r.confirme === true) toast(tr('Corrigé et vérifié.'));
+      else toast(r.confirme === false ? tr('La commande a abouti, mais le point est toujours détecté.') : tr('Correction faite, mais elle n\'a pas pu être vérifiée.'), { error: true });
+    });
+  }
+  function annuler(id) {
+    const e = SN.centre.journal.find((x) => x.id === id); if (!e?.annulation) return;
+    confirmer({ titre: tr('Annuler cette correction ?'), effet: tr('Le réglage précédent revient : « {point} » sera de nouveau à traiter.', { point: titre(e) }), commande: e.annulation.commande, bouton: tr('Annuler la correction') }, async () => {
+      await api('/api/sentinelle/annuler', { json: { entree: id, empreinte: e.annulation.empreinte, consentement: true } });
+      toast(tr('Correction annulée.'));
+    });
+  }
+  async function simple(url, opts) { try { await api(url, opts); home(); } catch (e) { toast(e.message, { error: true }); } }
+
+  // ── choix de ce qui est lu, et accord ──
+  function renderSetup() {
+    const p = SN.plan, m = p.machine || {};
+    const cats = p.categories.map((c) => `<li class="sn-cat ${c.disponible ? '' : 'off'}">
+        <label><input type="checkbox" name="snCat" value="${esc(c.id)}" ${SN.sel.has(c.id) && c.disponible ? 'checked' : ''} ${c.disponible ? '' : 'disabled'}>
+          <span><b>${esc(tr(c.titre))}</b><small>${esc(tr(c.description))}</small></span></label>
+        <details><summary>${tr('Ce qui sera lu')}</summary><ul>${c.lit.map((x) => `<li>${esc(tr(x))}</li>`).join('') || `<li>${tr('Non pris en charge sur ce système')}</li>`}</ul>
+          ${c.commandes.length ? `<div class="sn-cmds-lbl">${tr('Commandes en lecture seule lancées')}</div><code class="sn-cmdlist">${c.commandes.map(esc).join('<br>')}</code>` : ''}</details></li>`).join('');
+    paint(`<div class="sn-wrap">
+      <div class="sn-top"><button class="btn ghost sm" id="snBack">${icon('chevron-right')} ${tr('Retour')}</button></div>
+      ${bannersHTML(p)}
+      <section class="sn-card sn-setup"><h2>${tr('Nouvelle analyse')}</h2>
           <p class="muted">${tr('Machine analysée : {nom} ({systeme}).', { nom: esc(m.nom || '?'), systeme: SYSTEMES[p.systeme] || p.systeme })}
             ${p.admin ? '' : ' ' + tr('Sans droits administrateur, certaines informations seront incomplètes.')}</p>
           <p class="sn-consent-intro">${tr('Rien n\'est lu avant que tu lances l\'analyse. Choisis les catégories ; voici ce qui sera lu pour chacune :')}</p>
@@ -95,24 +196,19 @@
           <label class="sn-opt sn-accord"><input type="checkbox" id="snAccord" ${SN.accord ? 'checked' : ''}>
             <span><b>${tr('J\'ai lu ce qui sera lu et je lance l\'analyse.')}</b></span></label>
           <button class="btn big" id="snGo" ${SN.busy || !SN.accord || !SN.sel.size ? 'disabled' : ''}>${SN.busy ? `<span class="spin"></span> ${tr('Analyse en cours…')}` : icon('radar') + ' ' + tr('Lancer l\'analyse')}</button>
-        </section>
-        <section class="sn-card">
-          <div class="sn-h"><h2>${tr('Historique des analyses')}</h2>${SN.rapports.length ? `<button class="btn ghost sm" id="snDelAll">${icon('trash')} ${tr('Tout supprimer')}</button>` : ''}</div>
-          ${hist || `<p class="muted">${tr('Aucune analyse pour l\'instant.')}</p>`}
-        </section>
-      </div></div>`);
+      </section></div>`);
   }
 
-  async function lancer() {
+  async function lancer(cats) {
     if (SN.busy) return;
     SN.busy = true; renderHome();
     try {
-      const r = await api('/api/sentinelle/analyses', { json: { categories: [...SN.sel], options: { dnsInverse: SN.dns }, consentement: true } });
+      await api('/api/sentinelle/analyses', { json: { categories: cats || [...SN.sel], options: { dnsInverse: SN.dns }, consentement: true } });
       SN.accord = false;
-      SN.cur = { ...r, analyseIA: null }; SN.view = 'report';
-      renderReport();
+      if (SN.view === 'setup') SN.view = 'home';
     } catch (e) { toast(e.message, { error: true }); }
-    finally { SN.busy = false; if (SN.view === 'home' && S.mode === 'sentinelle') renderHome(); }
+    SN.busy = false;
+    if (S.mode === 'sentinelle' && SN.view === 'home') home(); else if (S.mode === 'sentinelle' && SN.view === 'setup') renderHome();
   }
 
   // ── rapport ──
@@ -132,7 +228,7 @@
     const cmds = (c.commandes || []).map((x) => `<div class="sn-cmd"><code>${esc(x)}</code><button class="icon-btn" data-copy="${esc(x)}" title="${esc(tr('Copier'))}" aria-label="${esc(tr('Copier'))}">${icon('copy')}</button></div>`).join('');
     return `<article class="sn-constat n-${c.niveau}"><div class="sn-c-h"><span class="sn-badge n-${c.niveau}">${esc(tr(NIV_COURT[c.niveau]))}</span><b>${esc(tr(T[0], v))}</b></div>
       ${T[1] ? `<p>${esc(tr(T[1], v))}</p>` : ''}${T[2] ? `<p class="sn-action">${icon('chevron-right')} ${esc(tr(T[2], v))}</p>` : ''}
-      ${cmds ? `<div class="sn-cmds"><div class="sn-cmds-lbl">${tr('Commande à copier et lancer toi-même si tu es d\'accord (Seydam ne l\'exécute pas) :')}</div>${cmds}</div>` : ''}
+      ${cmds ? `<div class="sn-cmds"><div class="sn-cmds-lbl">${tr('Commande à copier et à vérifier avant de la lancer')}</div>${cmds}</div>` : ''}
       ${c.preuves?.length ? `<details class="sn-preuves"><summary>${tr('Données lues')}</summary><ul>${c.preuves.map((x) => `<li><code>${esc(x)}</code></li>`).join('')}</ul></details>` : ''}</article>`;
   }
   function progHTML(p, nouveaux) {
@@ -165,7 +261,7 @@
       return `<li><span>${esc(tr(cat?.titre || c))}</span><span class="l-${esc(l.etat)}">${esc(tr(LECTURE[l.etat] || l.etat))}${l.raison ? ' · ' + esc(tr(SN.plan?.raisons?.[l.raison] || l.raison)) : ''}</span><small class="muted">${l.duree != null ? I18N.number(l.duree) + ' s' : ''}</small></li>`; }).join('');
     const conv = S.conv?.sentinelle === r.id;
     paint(`<div class="sn-report ${conv ? 'with-chat' : ''}"><div class="sn-scroll"><div class="sn-wrap">
-      <div class="sn-top"><button class="btn ghost sm" id="snBack">${icon('chevron-right')} ${tr('Toutes les analyses')}</button><span class="spacer"></span>
+      <div class="sn-top"><button class="btn ghost sm" id="snBack">${icon('chevron-right')} ${tr('Retour')}</button><span class="spacer"></span>
         <button class="btn ghost sm" id="snDel">${icon('trash')} ${tr('Supprimer')}</button>
         ${conv ? '' : `<button class="btn primary sm" id="snIA">${icon('sparkles')} ${r.conversation ? tr('Ouvrir l\'analyse par l\'IA') : tr('Analyser avec l\'IA')}</button>`}</div>
       ${bannersHTML(r.demo ? { demo: true } : null, r.machine)}
@@ -208,6 +304,17 @@
     if (t.dataset.copy != null) { navigator.clipboard?.writeText(t.dataset.copy).then(() => toast(tr('Commande copiée : vérifie-la avant de la lancer.'))).catch(() => {}); return; }
     if (t.dataset.del) { e.stopPropagation(); return supprimer(t.dataset.del); }
     if (t.id === 'snGo') return lancer();
+    if (t.id === 'snVerif') return SN.centre.rapport ? lancer(SN.centre.rapport.categories) : (SN.view = 'setup', renderHome());
+    if (t.id === 'snSetup') { SN.view = 'setup'; return renderHome(); }
+    if (t.dataset.rapport) return openReport(t.dataset.rapport);
+    if (t.dataset.corriger) return corriger(t.dataset.corriger);
+    if (t.dataset.annuler) return annuler(t.dataset.annuler);
+    if (t.dataset.ouvrir) return api('/api/sentinelle/ouvrir', { json: { rapport: SN.centre.rapport.id, cle: t.dataset.ouvrir } }).then(() => toast(tr('Réglage ouvert. Reviens ensuite vérifier ici.'))).catch((x) => toast(x.message, { error: true }));
+    if (t.dataset.accepter) {
+      if (!confirm(tr('Accepter ce risque ? Il ne comptera plus dans l\'état, mais restera visible dans « Risques acceptés ».'))) return;
+      return simple('/api/sentinelle/risques', { json: { rapport: SN.centre.rapport.id, cle: t.dataset.accepter } });
+    }
+    if (t.dataset.reprendre) return simple('/api/sentinelle/risques/' + t.dataset.reprendre, { method: 'DELETE' });
     if (t.id === 'snBack') return home();
     if (t.id === 'snDel') return supprimer(SN.cur.id);
     if (t.id === 'snIA') return analyserIA();

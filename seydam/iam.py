@@ -45,11 +45,12 @@ PERMISSIONS: list[tuple[str, str]] = [
     ("pilotage.read", "Pilotage : consommation, coûts et latences"),
     ("pilotage.admin", "Pilotage : prix, énergie et quotas"),
     ("sentinelle.use", "Sentinelle : analyser la machine qui fait tourner Seydam (lit des informations du système)"),
+    ("sentinelle.corriger", "Sentinelle : corriger la machine (pare-feu, partages…), avec confirmation à chaque fois"),
 ]
 ALL = frozenset(p for p, _ in PERMISSIONS)
 # permissions « d'administration » : un refus renvoie le message historique « Réservé aux administrateurs. »
 ADMIN_PERMS = frozenset({"savoirs.admin", "outils.admin", "modeles.admin", "fournisseurs.admin", "reglages.admin", "iam.admin", "audit.read",
-                         "gouvernance.admin", "pilotage.read", "pilotage.admin", "sentinelle.use"})
+                         "gouvernance.admin", "pilotage.read", "pilotage.admin", "sentinelle.use", "sentinelle.corriger"})
 HOST_PERMS = ("atelier.use", "studio.use")  # agissent sur la machine hôte
 
 OWNER, ADMIN, MEMBER, READER = "proprietaire", "administrateur", "membre", "lecteur"

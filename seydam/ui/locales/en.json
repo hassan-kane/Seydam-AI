@@ -1641,6 +1641,8 @@
  "Les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) quittent cette machine.": "Conversations that use a remote model (messages, attachments, document excerpts) leave this machine.",
  "Assistant d'intelligence artificielle : les modèles installés tournent sur ta machine, mais les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) sont envoyées à : {targets}.": "Artificial intelligence assistant: installed models run on your machine, but conversations that use a remote model (messages, attachments, document excerpts) are sent to: {targets}.",
  "Tes identifiants restent sur cette machine · les conversations peuvent être envoyées à des serveurs de modèles distants": "Your credentials stay on this machine · conversations may be sent to remote model servers",
+ "Connexion par l'annuaire de l'entreprise · les conversations peuvent être envoyées à des serveurs de modèles distants": "Sign-in through the company directory · conversations may be sent to remote model servers",
+ "Connexion par l'annuaire de l'entreprise · tes conversations restent sur ce serveur": "Sign-in through the company directory · your conversations stay on this server",
  "Lecture seule : seuls les administrateurs peuvent ajouter, régler ou retirer des outils connectés.": "Read only: only administrators can add, configure or remove connected tools.",
  "Désactivé : ses modèles ne servent que si on les choisit à la main (menu des modèles, rôles).": "Off: its models are only used when picked by hand (model menu, roles).",
  "Choix automatique : peut retenir ses modèles": "Automatic choice: may pick its models",

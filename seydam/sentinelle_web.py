@@ -14,6 +14,8 @@ l'ordinateur (le système y affiche sa demande d'autorisation), et jamais par un
 - POST   /api/sentinelle/annuler                   {entree, empreinte, consentement: true}
 - POST   /api/sentinelle/ouvrir                    {rapport, cle} : ouvre le réglage du système
 - POST   /api/sentinelle/risques                   {rapport, cle} : accepte un risque ; DELETE …/risques/{cle} : le remet à traiter
+- PUT    /api/sentinelle/surveillance              {actif, heures, consentement} : relectures régulières
+- POST   /api/sentinelle/alertes/vues              alertes lues
 - POST   /api/sentinelle/rapports/{id}/conversation  conversation d'analyse par l'IA (étiquette « secret »)
 
 En mode serveur (Seydam ouvert au réseau, ou consulté depuis un autre appareil), c'est le SERVEUR qui est analysé :
@@ -28,7 +30,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 
 from . import auth, auth_web, gouvernance, sentinelle, store
-from .sentinelle import centre, rapport, remediation
+from .sentinelle import centre, rapport, remediation, surveillance
 
 router = APIRouter()
 _EN_COURS = threading.Lock()
@@ -52,6 +54,15 @@ def plan():
             "textes": textes.CONSTATS, "raisons": textes.RAISONS}   # phrases sources, traduites par l'interface
 
 
+def _lire_machine(cats: list[str], options: dict, machine: dict, **champs) -> tuple[dict, dict | None]:
+    """Analyse enregistrée et comparée à la précédente : (rapport, rapport précédent)."""
+    rap = {**rapport.analyser(sentinelle.executeur(), cats, options, machine), "comparaison": None, **champs}
+    prec = rapport.precedent(machine, rap["t"])
+    rapport.ajouter_comparaison(rap, prec)
+    rapport.enregistrer(rap)
+    return rap, prec
+
+
 @router.post("/api/sentinelle/analyses")
 async def analyser(req: Request):
     b = await req.json()
@@ -64,13 +75,7 @@ async def analyser(req: Request):
         raise HTTPException(409, "Une analyse Sentinelle est déjà en cours.")
     me = auth_web.current()
     try:
-        ex = sentinelle.executeur()
-        machine = _machine(ex)
-        rap = await asyncio.to_thread(rapport.analyser, ex, cats, b.get("options") or {}, machine)
-        rap["auteur"] = auth_web.owner_id()
-        rap["comparaison"] = None
-        rapport.ajouter_comparaison(rap, await asyncio.to_thread(rapport.precedent, machine, rap["t"]))
-        await asyncio.to_thread(rapport.enregistrer, rap)
+        rap, _ = await asyncio.to_thread(_lire_machine, cats, b.get("options") or {}, _machine(sentinelle.executeur()), auteur=auth_web.owner_id())
     finally:
         _EN_COURS.release()
     # journal d'audit : qui a lancé quoi, jamais le contenu du rapport
@@ -163,7 +168,9 @@ ISSUES = {"refus": "Autorisation refusée : rien n'a été changé.",
 @router.get("/api/sentinelle/centre")
 def centre_etat():
     machine = _machine(sentinelle.executeur())
-    return {**centre.etat(centre.dernier(machine), machine), "machine": machine, "local": auth_web.client_local(),
+    e = centre.etat(centre.dernier(machine), machine)
+    s = surveillance.lire()
+    return {**e, "alertes": surveillance.alertes(e["journal"]), "surveillance": {k: s[k] for k in ("actif", "heures", "categories", "erreur")}, "machine": machine, "local": auth_web.client_local(),
             "peutCorriger": auth_web.can("sentinelle.corriger")}
 
 
@@ -185,7 +192,7 @@ def _point(b: dict) -> tuple[dict, dict]:
     return c, machine
 
 
-def _executer(code: str, commande: str, categorie: str, machine: dict, annuler: bool) -> bool | None:
+def _executer(code: str, vars: dict, commande: str, categorie: str, machine: dict, annuler: bool) -> bool | None:
     """Lance la commande, puis relit la catégorie : le point est-il encore là ? (None : impossible à dire)"""
     issue = sentinelle.corriger(code, commande, annuler)
     if issue != "ok":
@@ -195,16 +202,19 @@ def _executer(code: str, commande: str, categorie: str, machine: dict, annuler: 
         return None
     rapport.relire(sentinelle.executeur(), rap, categorie, rapport.precedent(machine, rap["t"]))
     rapport.enregistrer(rap)
-    return any(c["code"] == code for c in rap["constats"]) if rap["lectures"][categorie]["etat"] in ("ok", "partiel") else None
+    if rap["lectures"][categorie]["etat"] not in ("ok", "partiel"):
+        return None
+    return any(c["code"] == code and c["vars"].get("port") == vars.get("port") for c in rap["constats"])
 
 
 async def _changer(commande: str, c: dict, machine: dict, annuler: bool = False) -> bool | None:
     if not _EN_COURS.acquire(blocking=False):
         raise HTTPException(409, "Une analyse Sentinelle est déjà en cours.")
+    cat = remediation.CORRECTIFS[(c["code"], machine["systeme"])].relire or c["categorie"]
     evt, qui = "sentinelle_annulation" if annuler else "sentinelle_correction", (auth_web.owner_id(), auth_web.CLIENT.get())
     auth.audit(evt, *qui, point=c["code"], etape="demande")   # avant d'agir : la trace reste même si Seydam s'arrête
     try:
-        present = await asyncio.to_thread(_executer, c["code"], commande, c["categorie"], machine, annuler)
+        present = await asyncio.to_thread(_executer, c["code"], c["vars"], commande, cat, machine, annuler)
     except HTTPException as e:
         auth.audit(evt, *qui, point=c["code"], etape="echec")
         centre.noter("echec", c, qui[0], machine, raison=e.detail)
@@ -273,3 +283,60 @@ def reprendre_risque(k: str):
     if centre.ne_plus_accepter(k):
         auth.audit("sentinelle_risque", auth_web.owner_id(), auth_web.CLIENT.get(), accepte=False)
     return {"ok": True}
+
+
+# ── Surveillance facultative ──────────────────────────────────────────────────
+@router.put("/api/sentinelle/surveillance")
+async def regler_surveillance(req: Request):
+    auth_web.require("sentinelle.corriger")
+    b = await req.json()
+    if not b.get("actif"):
+        surveillance.modifier(actif=False)
+    else:
+        rap = centre.dernier(rapport.machine_courante(sentinelle.executeur()))
+        if not rap:
+            raise HTTPException(400, "Lance d'abord une vérification : la surveillance relira les mêmes informations.")
+        if b.get("consentement") is not True or b.get("heures") not in surveillance.HEURES:
+            raise HTTPException(400, "Confirme ce que la surveillance va relire.")
+        surveillance.activer(rap, b["heures"])
+    auth.audit("sentinelle_surveillance", auth_web.owner_id(), auth_web.CLIENT.get(), actif=bool(b.get("actif")), heures=b.get("heures"))
+    return {"ok": True}
+
+
+@router.post("/api/sentinelle/alertes/vues")
+def alertes_vues():
+    surveillance.modifier(vues=time.time())
+    return {"ok": True}
+
+
+def passage() -> bool:
+    """Une relecture automatique si elle est due. Renvoie True si l'analyse a eu lieu."""
+    if not surveillance.lire()["actif"]:
+        return False
+    machine = rapport.machine_courante(sentinelle.executeur())
+    if not surveillance.due(centre.dernier(machine)) or not _EN_COURS.acquire(blocking=False):
+        return False
+    try:
+        surveillance.modifier(essai=time.time())
+        rap, prec = _lire_machine(surveillance.lire()["categories"], {}, {**machine, "serveur": auth.exposed()}, auteur=None, auto=True)
+        surveillance.examiner(rap, prec, machine)
+        surveillance.elaguer()
+        return True
+    except Exception as e:  # noqa: BLE001 - la surveillance ne doit jamais arrêter Seydam ; l'échec s'affiche dans Sentinelle
+        surveillance.modifier(erreur=type(e).__name__)
+        return False
+    finally:
+        _EN_COURS.release()
+
+
+def demarrer(premier: float = 120, pas: float = 300) -> None:
+    """Fil de surveillance : attend que Seydam soit lancé, puis regarde toutes les cinq minutes si une relecture est due."""
+    def boucle():
+        time.sleep(premier)
+        while True:
+            try:
+                passage()
+            except Exception:  # noqa: BLE001 - disque plein… : nouvel essai au tour suivant
+                pass
+            time.sleep(pas)
+    threading.Thread(target=boucle, name="sentinelle-surveillance", daemon=True).start()

@@ -27,6 +27,7 @@ from typing import Callable
 
 WINDOWS, MACOS, LINUX = "windows", "macos", "linux"
 SYSTEMES = (WINDOWS, MACOS, LINUX)
+REGLE_PORT = "Seydam-Sentinelle-Port-"   # règles de pare-feu posées par Sentinelle (remediation.py), relues par le collecteur
 NIVEAUX = ("critique", "attention", "info", "ok")   # du plus grave au plus rassurant
 
 

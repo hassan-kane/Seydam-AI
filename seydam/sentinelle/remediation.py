@@ -20,7 +20,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable
 
-from .base import LINUX, MACOS, WINDOWS
+from .base import LINUX, MACOS, REGLE_PORT, WINDOWS
 
 DELAI = 240   # secondes, réponse à la demande d'autorisation comprise
 PROFILS = ("Domain", "Private", "Public")
@@ -32,6 +32,7 @@ class Correctif:
     risque: str                                   # ce qui peut cesser de marcher
     faire: Callable[[dict], str]
     defaire: Callable[[dict], str] | None = None  # None : pas d'annulation depuis Seydam
+    relire: str | None = None                     # catégorie à relire pour vérifier, si ce n'est pas celle du constat
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,20 @@ def _profils(v: dict) -> str:
     if not xs or any(x not in PROFILS for x in xs):
         raise ValueError("profil de pare-feu inconnu")
     return ",".join(xs)
+
+
+def _regle(v: dict) -> tuple[int, str]:
+    """Port et nom de la règle de pare-feu posée par Sentinelle (nom relu par le collecteur du pare-feu)."""
+    port = v.get("port")
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
+        raise ValueError("port inconnu")
+    return port, f"{REGLE_PORT}{port}"
+
+
+def _fermer(v: dict) -> str:
+    port, nom = _regle(v)
+    return (f"Remove-NetFirewallRule -Name {nom} -ErrorAction SilentlyContinue; New-NetFirewallRule -Name {nom} -DisplayName 'Seydam Sentinelle, port {port}' "
+            f"-Direction Inbound -Action Block -Protocol TCP -LocalPort {port} | Out-Null")
 
 
 _FW = "/usr/libexec/ApplicationFirewall/socketfilterfw"
@@ -90,6 +105,10 @@ CORRECTIFS: dict[tuple[str, str], Correctif] = {
         "Refuse les connexions Bureau à distance vers cet ordinateur.",
         "Tu ne pourras plus prendre la main sur cet ordinateur par ce moyen.",
         lambda v: _RDP + "1", lambda v: _RDP + "0"),
+    ("reseau.port", WINDOWS): Correctif(
+        "Ajoute au pare-feu Windows une règle qui bloque ce port pour les autres appareils.",
+        "Les autres appareils ne pourront plus joindre ce service. Le programme, lui, n'est pas arrêté.",
+        _fermer, lambda v: f"Remove-NetFirewallRule -Name {_regle(v)[1]}", relire="parefeu"),
     ("parefeu.inactif", MACOS): Correctif(
         "Active le coupe-feu de macOS.", _PARE_FEU,
         lambda v: f"{_FW} --setglobalstate on", lambda v: f"{_FW} --setglobalstate off"),

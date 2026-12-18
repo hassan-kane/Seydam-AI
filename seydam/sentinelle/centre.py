@@ -27,16 +27,19 @@ DOMAINES = (   # identifiant, titre, icône, catégories
     ("comptes", "Comptes", "lock", ("comptes",)),
     ("demarrage", "Démarrage et services", "sliders", ("demarrage", "services")),
 )
+PAREFEU_DABORD = "Corrige d'abord le pare-feu : Sentinelle pourra ensuite fermer ce port."
 _LOCK = threading.RLock()
 
 
 def phrases() -> list[str]:
-    return [d[1] for d in DOMAINES] + remediation.phrases()
+    return [d[1] for d in DOMAINES] + [PAREFEU_DABORD] + remediation.phrases()
 
 
 def cle(c: dict) -> str:
-    """Identifie un constat précis : le même point avec d'autres valeurs (nouveau partage…) redevient à traiter."""
-    return hashlib.sha256((c["code"] + json.dumps(c.get("vars") or {}, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()[:16]
+    """Identifie un constat précis : le même point avec d'autres valeurs (nouveau partage…) redevient à traiter. Les compteurs et
+    les durées, qui changent tous les jours, ne comptent pas."""
+    v = {k: x for k, x in (c.get("vars") or {}).items() if k not in ("jours", "n")}
+    return hashlib.sha256((c["code"] + json.dumps(v, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()[:16]
 
 
 # ── Journal et risques acceptés ───────────────────────────────────────────────
@@ -107,7 +110,7 @@ def etat(rap: dict | None, machine: dict, maintenant: float | None = None) -> di
     for c in rap["constats"]:
         if c["niveau"] in ("critique", "attention"):
             x = {**{k: c[k] for k in ("code", "niveau", "categorie", "vars", "preuves", "commandes")}, "cle": cle(c),
-                 "remede": remediation.remede(c["code"], machine["systeme"], c["vars"])}
+                 "remede": _remede(c, rap, machine)}
             (acceptes if x["cle"] in j["acceptes"] else actions).append(x)
     lus = {k for k, x in (rap.get("lectures") or {}).items() if x.get("etat") in ("ok", "partiel")}
     doms = []
@@ -119,6 +122,17 @@ def etat(rap: dict | None, machine: dict, maintenant: float | None = None) -> di
     ensemble = next((x for x in ("danger", "corriger") if x in es), "incomplet" if "inconnu" in es or perime else "protege")
     return {"etat": ensemble, "perime": perime, "rapport": {k: rap.get(k) for k in ("id", "t", "verifie", "note", "niveau", "demo", "categories", "admin")},
             "domaines": doms, "actions": actions, "acceptes": acceptes, "journal": journal}
+
+
+def _remede(c: dict, rap: dict, machine: dict) -> dict | None:
+    r = remediation.remede(c["code"], machine["systeme"], c["vars"])
+    if c["code"] == "reseau.port" and r:   # la règle n'agit que par le pare-feu de Windows
+        pf = (rap.get("donnees") or {}).get("parefeu") or {}
+        if pf.get("etat") != "ok" or pf.get("tiers"):
+            return None
+        if not pf.get("actif") or pf.get("profilsInactifs"):
+            return {"type": "attente", "texte": PAREFEU_DABORD}
+    return r
 
 
 def _annulation(e: dict, machine: dict) -> dict | None:

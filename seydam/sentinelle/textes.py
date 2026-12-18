@@ -84,6 +84,7 @@ CONSTATS: dict[str, tuple[str, str, str]] = {
     # réseau
     "reseau.port": ("Port {port} ({service}) ouvert au réseau", "{programmes} écoute sur {adresses}.",
                     "Si ce service n'a pas à être joint par d'autres appareils, arrête-le ou limite-le à cette machine (127.0.0.1)."),
+    "reseau.port_bloque": ("Port {port} ({service}) fermé par le pare-feu", "Les autres appareils ne peuvent plus joindre ce service.", ""),
     "reseau.ecoute": ("Programmes à l'écoute du réseau", "Programmes joignables depuis d'autres appareils : {noms}.", ""),
     "reseau.clair": ("Connexions non chiffrées vers Internet", "{noms} (ports {ports}).",
                      "Les échanges non chiffrés peuvent être lus en chemin ; souvent sans gravité (vérifications de certificats, mises à jour signées)."),
@@ -92,6 +93,11 @@ CONSTATS: dict[str, tuple[str, str, str]] = {
                               "Relance Seydam en administrateur pour une analyse complète."),
     "reseau.ok": ("Programmes qui communiquent avec Internet", "Programmes : {n}.", ""),
     "reseau.nouveau": ("Nouveaux programmes qui communiquent", "Depuis l'analyse précédente : {noms}.", "Vérifie que tu les connais."),
+    # alertes de la surveillance
+    "alerte.port": ("Nouveau port ouvert au réseau", "{noms}", "Vérifie quel programme l'a ouvert."),
+    "alerte.admin": ("Nouveau compte administrateur", "{noms}", "Si tu ne l'as pas créé, retire-lui ses droits tout de suite."),
+    "alerte.demarrage": ("Nouveau programme au démarrage", "{noms}", "Vérifie que tu le connais."),
+    "alerte.partage": ("Nouveau dossier partagé", "{noms}", "Vérifie que ce partage est voulu."),
     # catégorie non lue
     "lecture.indisponible": ("Information non disponible", "{categorie} : {raison}.", ""),
 }

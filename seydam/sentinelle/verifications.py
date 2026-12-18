@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from .base import MACOS, WINDOWS, Contexte, constat, verification
+from .base import MACOS, REGLE_PORT, WINDOWS, Contexte, constat, verification
 from .ipinfo import portee
 
 # ── Seuils ────────────────────────────────────────────────────────────────────
@@ -264,12 +264,18 @@ def v_reseau(d: dict, ctx: Contexte) -> list[dict]:
     for e in ouverts:
         if e["port"] in PORTS_SENSIBLES and (e["proto"] == "tcp" or e["port"] in (139,)):
             par_port.setdefault(e["port"], []).append(e)
+    # une règle de blocage ne protège que si le pare-feu de Windows est actif partout, et s'il n'est pas remplacé par un autre
+    pf = d.get("parefeu") or {}
+    bloques = set(pf.get("portsBloques") or []) if pf.get("actif") and not pf.get("profilsInactifs") and not pf.get("tiers") else set()
     for port, es in sorted(par_port.items()):
         service, niveau = PORTS_SENSIBLES[port]
         if port in (139, 445) and ctx.systeme == WINDOWS:
             niveau = "info"   # partage de fichiers Windows : ouvert par défaut, protégé par le pare-feu
         progs = _noms(e.get("programme") or "?" for e in es)
         adrs = _noms(f"{e['adresse']}:{port}" for e in es)
+        if port in bloques:
+            out.append(constat("reseau.port_bloque", "ok", "reseau", {"port": port, "service": service}, [f"parefeu : règle {REGLE_PORT}{port} = bloquer"]))
+            continue
         out.append(constat("reseau.port", niveau, "reseau", {"port": port, "service": service, "programmes": progs, "adresses": adrs},
                            [f"reseau : écoute {e['proto']} {e['adresse']}:{port} ({e.get('programme') or '?'})" for e in es[:6]]))
     autres = sorted({e.get("programme") or "?" for e in ouverts if e["proto"] == "tcp"})

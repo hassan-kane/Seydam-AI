@@ -518,6 +518,7 @@ def status():
                                                                         "remote": bool(m.get("remote")), "provider": m.get("providerName")})
     ok_ids = {x["id"] for x in allowed_models(st, me, d)}
     return {
+        "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") else 0,
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": mcard, "loaded": loaded, "instanceModel": instance_model(st),
         "myChoice": iam.model_choice(_chooser(me, d), d),
@@ -2199,6 +2200,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         pass
     threading.Thread(target=_startup_launch, args=(autopick.startup_model(st),), daemon=True).start()
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
+    sentinelle_web.demarrer()  # relectures régulières, seulement si la surveillance a été activée
     if st["docs"]["folders"] or P.library.exists():
         from . import knowledge
         threading.Thread(target=docs.reindex, args=(knowledge.index_folders(st["docs"]["folders"]),), daemon=True).start()

@@ -9,7 +9,7 @@ fait tourner Seydam :
 Elle explique ensuite le résultat avec le modèle local.
 
 **L'analyse ne modifie jamais rien.** Une correction est une action séparée, que tu confirmes à chaque fois. Sentinelle
-complète ton antivirus ; elle ne le remplace pas et ne surveille pas la machine en continu.
+complète ton antivirus ; elle ne le remplace pas.
 
 ## Le centre de sécurité
 
@@ -38,10 +38,24 @@ Pour chaque point, tu peux :
 | Activer le pare-feu | oui | oui | non : `ufw enable` peut couper un accès SSH |
 | Bloquer l'entrant par défaut | oui | | |
 | Réactiver l'antivirus en temps réel, mettre à jour ses signatures | oui, sans annulation | | |
+| Fermer un port sensible | oui | | |
 | Reprendre BitLocker | oui, sans annulation | | |
 | Désactiver le compte Invité | oui | oui | |
 | Désactiver SMB 1, refuser le Bureau à distance | oui | | |
 | Activer les mises à jour automatiques | | oui | oui (apt) |
+
+Fermer un port (Windows) : Sentinelle ajoute au pare-feu une règle nommée `Seydam-Sentinelle-Port-<port>`, que « Annuler »
+retire. Le programme n'est pas arrêté. Le bouton n'apparaît que si le pare-feu de Windows est actif sur tous les réseaux et
+n'est pas remplacé par un autre ; sinon la règle ne protégerait de rien.
+
+### Surveillance facultative
+
+Désactivée par défaut. Une fois activée, Sentinelle relit les mêmes catégories que ta dernière analyse, toutes les 6 heures,
+une fois par jour ou une fois par semaine, **seulement pendant que Seydam est ouvert**. Elle ne corrige jamais rien seule.
+
+Une pastille sur l'onglet signale du nouveau : un point à corriger, ou un port, un compte administrateur, un programme au
+démarrage ou un partage jamais vu. Un port déjà connu qui se ferme et se rouvre ne prévient pas. Les ports 49152 et plus sont
+ignorés, car le système les change à chaque démarrage. Les 30 derniers rapports automatiques sont gardés.
 
 ### Garanties (`seydam/sentinelle/remediation.py`)
 

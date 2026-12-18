@@ -10,7 +10,7 @@ import json
 import re
 import time
 
-from .base import LINUX, MACOS, WINDOWS, Contexte, categorie, collecteur, indisponible
+from .base import LINUX, MACOS, REGLE_PORT, WINDOWS, Contexte, categorie, collecteur, indisponible
 
 categorie("parefeu", "Pare-feu", "État du pare-feu du système (activé, profils, connexions entrantes).")
 categorie("antivirus", "Antivirus et protections intégrées", "Antivirus actif, protection en temps réel, fraîcheur des signatures.")
@@ -49,6 +49,7 @@ def etat_securitycenter(s: int) -> tuple[bool, bool]:
 # ── Pare-feu ──────────────────────────────────────────────────────────────────
 PS_PAREFEU = ("$r=@{};$r.p=@(Get-NetFirewallProfile|%{@{n=[string]$_.Name;e=[string]$_.Enabled;i=[string]$_.DefaultInboundAction}});"
               "$r.x=@(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct|%{@{n=[string]$_.displayName;s=[int]$_.productState}});"
+              "$r.b=@(Get-NetFirewallRule -Name '" + REGLE_PORT + "*'|?{[string]$_.Enabled -eq 'True' -and [string]$_.Action -eq 'Block'}|%{[string]$_.Name});"
               "ConvertTo-Json -Compress -Depth 4 -InputObject $r")
 SOCKETFILTER = "/usr/libexec/ApplicationFirewall/socketfilterfw"
 
@@ -67,14 +68,15 @@ def parefeu_windows(texte: str) -> dict:
     inactifs = [p["nom"] for p in profils if not p["actif"]]
     return {"etat": "ok", "outil": "Pare-feu Windows Defender", "profils": profils, "produits": produits, "profilsInactifs": inactifs,
             "actif": any(p["actif"] for p in profils) or tiers, "tiers": tiers,
+            "portsBloques": sorted(int(n[len(REGLE_PORT):]) for n in _liste(d.get("b")) if str(n).startswith(REGLE_PORT) and n[len(REGLE_PORT):].isdigit()),
             "entrantAutorise": [p["nom"] for p in profils if p["actif"] and p["entrant"] == "autoriser"]}
 
 
 @collecteur("parefeu", "parefeu",
-            lit={WINDOWS: ["Profils du pare-feu Windows (activé, action par défaut pour l'entrant)", "Pare-feu tiers déclarés au Centre de sécurité"],
+            lit={WINDOWS: ["Profils du pare-feu Windows (activé, action par défaut pour l'entrant)", "Pare-feu tiers déclarés au Centre de sécurité", "Règles de pare-feu posées par Sentinelle"],
                  MACOS: ["État du pare-feu d'applications et du mode furtif"],
                  LINUX: ["État de ufw, firewalld ou nftables"]},
-            commandes={WINDOWS: ["Get-NetFirewallProfile", "Get-CimInstance root/SecurityCenter2 FirewallProduct"],
+            commandes={WINDOWS: ["Get-NetFirewallProfile", "Get-NetFirewallRule -Name Seydam-Sentinelle-Port-*", "Get-CimInstance root/SecurityCenter2 FirewallProduct"],
                        MACOS: [SOCKETFILTER + " --getglobalstate", SOCKETFILTER + " --getstealthmode"],
                        LINUX: ["ufw status", "cat /etc/ufw/ufw.conf", "systemctl is-active ufw firewalld nftables", "firewall-cmd --state"]})
 def collecter_parefeu(ctx: Contexte) -> dict:

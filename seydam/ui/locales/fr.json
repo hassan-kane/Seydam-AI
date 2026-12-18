@@ -2701,7 +2701,6 @@
  "Régler": "Régler",
  "Mot de passe ou identifiant oublié ?": "Mot de passe ou identifiant oublié ?",
  "Mot de passe oublié": "Mot de passe oublié",
- "Seydam va afficher un code dans une fenêtre de cet ordinateur. Recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.": "Seydam va afficher un code dans une fenêtre de cet ordinateur. Recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.",
  "Afficher le code": "Afficher le code",
  "Pour ta sécurité, cela se fait sur l'ordinateur qui fait tourner Seydam :": "Pour ta sécurité, cela se fait sur l'ordinateur qui fait tourner Seydam :",
  "Sur cet ordinateur, ouvre Seydam, puis Réglages → Compte → « Mot de passe oublié ? ».": "Sur cet ordinateur, ouvre Seydam, puis Réglages → Compte → « Mot de passe oublié ? ».",
@@ -2720,5 +2719,8 @@
  "error.recover.local_only": "La récupération se fait sur l'ordinateur qui fait tourner Seydam.",
  "error.recover.expired": "Cette demande a expiré. Demande un nouveau code.",
  "error.recover.none": "Aucun compte de cet ordinateur n'a de mot de passe à récupérer.",
- "error.recover.no_screen": "Impossible d'afficher le code : cet ordinateur n'a pas d'écran disponible. Demande à l'administrateur un lien de réinitialisation."
+ "error.recover.no_screen": "Impossible d'afficher le code : cet ordinateur n'a pas d'écran disponible. Demande à l'administrateur un lien de réinitialisation.",
+ "Si Windows Hello est configuré, Windows te demande d'abord ton visage, ton empreinte ou ton code PIN. Ensuite, un code s'affiche dans une fenêtre de cet ordinateur : recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.": "Si Windows Hello est configuré, Windows te demande d'abord ton visage, ton empreinte ou ton code PIN. Ensuite, un code s'affiche dans une fenêtre de cet ordinateur : recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.",
+ "error.recover.busy": "Une demande est déjà en cours : réponds à la fenêtre affichée sur l'ordinateur.",
+ "error.recover.not_confirmed": "Identité non confirmée : aucun code n'a été affiché."
 }

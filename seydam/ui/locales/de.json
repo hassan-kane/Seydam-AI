@@ -2701,7 +2701,6 @@
  "Régler": "Einrichten",
  "Mot de passe ou identifiant oublié ?": "Passwort oder Benutzername vergessen?",
  "Mot de passe oublié": "Passwort vergessen",
- "Seydam va afficher un code dans une fenêtre de cet ordinateur. Recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.": "Seydam zeigt einen Code in einem Fenster auf diesem Computer an. Übertrage ihn hierher und wähle dann ein neues Passwort. Deine Unterhaltungen und Einstellungen bleiben erhalten.",
  "Afficher le code": "Code anzeigen",
  "Pour ta sécurité, cela se fait sur l'ordinateur qui fait tourner Seydam :": "Zu deiner Sicherheit geschieht das auf dem Computer, auf dem Seydam läuft:",
  "Sur cet ordinateur, ouvre Seydam, puis Réglages → Compte → « Mot de passe oublié ? ».": "Öffne auf diesem Computer Seydam, dann Einstellungen → Konto → „Passwort vergessen?“.",
@@ -2720,5 +2719,8 @@
  "error.recover.local_only": "Die Wiederherstellung erfolgt auf dem Computer, auf dem Seydam läuft.",
  "error.recover.expired": "Diese Anfrage ist abgelaufen. Fordere einen neuen Code an.",
  "error.recover.none": "Kein Konto auf diesem Computer hat ein Passwort zum Wiederherstellen.",
- "error.recover.no_screen": "Der Code kann nicht angezeigt werden: Dieser Computer hat keinen verfügbaren Bildschirm. Bitte den Administrator um einen Link zum Zurücksetzen."
+ "error.recover.no_screen": "Der Code kann nicht angezeigt werden: Dieser Computer hat keinen verfügbaren Bildschirm. Bitte den Administrator um einen Link zum Zurücksetzen.",
+ "Si Windows Hello est configuré, Windows te demande d'abord ton visage, ton empreinte ou ton code PIN. Ensuite, un code s'affiche dans une fenêtre de cet ordinateur : recopie-le ici, puis choisis un nouveau mot de passe. Tes conversations et tes réglages sont conservés.": "Wenn Windows Hello eingerichtet ist, fragt Windows zuerst nach Gesicht, Fingerabdruck oder PIN. Danach erscheint ein Code in einem Fenster auf diesem Computer: Übertrage ihn hierher und wähle dann ein neues Passwort. Deine Unterhaltungen und Einstellungen bleiben erhalten.",
+ "error.recover.busy": "Es läuft bereits eine Anfrage: Antworte im Fenster auf dem Computer.",
+ "error.recover.not_confirmed": "Identität nicht bestätigt: Es wurde kein Code angezeigt."
 }

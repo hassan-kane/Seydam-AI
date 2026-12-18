@@ -2,7 +2,8 @@
 
 Principe : la demande se fait dans le navigateur, devant l'ordinateur qui fait tourner Seydam. Seydam affiche un code dans une
 fenêtre de cet ordinateur ; le recopier dans la page prouve que la personne est devant l'écran, dans la session du système.
-C'est le même niveau de confiance que la commande « seydam compte » (qui a accès à l'ordinateur a accès aux données).
+Sous Windows, si Windows Hello est configuré, le visage, l'empreinte ou le code PIN est exigé avant d'afficher le code : un
+ordinateur laissé déverrouillé ne suffit donc pas. Ailleurs, c'est le même niveau de confiance que la commande « seydam compte » (qui a accès à l'ordinateur a accès aux données).
 
 Garde-fous : refusé depuis un autre appareil et derrière un proxy ; une seule demande à la fois ; code valable 5 minutes,
 5 essais ; seules des empreintes sont gardées, en mémoire ; la double authentification reste exigée ; les sessions ouvertes du
@@ -10,8 +11,10 @@ compte sont fermées ; tout est inscrit au journal d'audit. Le code n'est jamais
 from __future__ import annotations
 
 import asyncio
+import base64
 import hmac
 import json
+import os
 import queue
 import secrets
 import subprocess
@@ -27,6 +30,7 @@ DUREE, DUREE_CHOIX, ESSAIS = 300, 600, 5
 METHODE = "mot de passe oublié"
 _DEMANDE: dict = {}  # la demande en cours : empreintes du ticket et du code, expiration, essais, code vérifié ?, fenêtre
 _LOCK = threading.RLock()
+_OUVERTURE = threading.Lock()  # une seule vérification et une seule fenêtre à la fois
 router = APIRouter()
 
 TEXTES = {
@@ -75,6 +79,62 @@ r.after(d["duree"] * 1000, r.destroy)
 r.update(); print("ok", flush=True)
 r.mainloop()
 '''
+
+
+MOTIFS = {"fr": "Seydam AI : confirme que c'est toi pour réinitialiser un mot de passe.",
+          "en": "Seydam AI: confirm it is you to reset a password.",
+          "de": "Seydam AI: Bestätige deine Identität, um ein Passwort zurückzusetzen."}
+
+# Windows Hello : le système affiche sa propre fenêtre et ne renvoie que le résultat. Seydam ne voit ni visage, ni empreinte, ni code.
+HELLO = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[void][Windows.Security.Credentials.UI.UserConsentVerifier, Windows.Security.Credentials.UI, ContentType = WindowsRuntime]
+$as = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+function Attendre($op, $type, $ms) { $t = $as.MakeGenericMethod($type).Invoke($null, @($op)); if ($t.Wait($ms)) { "$($t.Result)" } else { 'Timeout' } }
+$dispo = Attendre ([Windows.Security.Credentials.UI.UserConsentVerifier]::CheckAvailabilityAsync()) ([Windows.Security.Credentials.UI.UserConsentVerifierAvailability]) 8000
+"dispo=$dispo"
+if ($dispo -eq 'Available' -or $dispo -eq 'DeviceBusy') {
+  "resultat=$(Attendre ([Windows.Security.Credentials.UI.UserConsentVerifier]::RequestVerificationAsync($env:SEYDAM_MOTIF)) ([Windows.Security.Credentials.UI.UserConsentVerificationResult]) 120000)"
+}
+"""
+
+
+def _lire_hello(sortie: str) -> str:
+    """« confirme », « refuse » ou « absent » (pas configuré sur cet ordinateur). Dès que Hello existe, tout sauf un oui est un refus."""
+    v = dict(x.strip().split("=", 1) for x in sortie.splitlines() if "=" in x)
+    if v.get("resultat") == "Verified":
+        return "confirme"
+    return "refuse" if v.get("dispo") in ("Available", "DeviceBusy") else "absent"
+
+
+def _confirmer_identite(lang: str) -> str:
+    """Visage, empreinte ou code PIN de Windows Hello, demandés par Windows. « absent » hors de Windows."""
+    if sys.platform != "win32":
+        return "absent"
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    try:
+        p = subprocess.Popen([exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode(HELLO.encode("utf-16-le")).decode()],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             env=os.environ | {"SEYDAM_MOTIF": MOTIFS.get(lang, MOTIFS["fr"])}, creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError:
+        return "absent"
+    try:
+        return _lire_hello(p.communicate(timeout=140)[0].decode("utf-8", "replace"))
+    except subprocess.TimeoutExpired:
+        p.kill()
+        return "refuse"
+
+
+def _verifier_puis_afficher(code: str, lang: str):
+    """Renvoie (identité, fenêtre). Le code n'est affiché qu'après un oui, ou si Windows Hello n'existe pas ici."""
+    if not _OUVERTURE.acquire(blocking=False):
+        return "occupe", None
+    try:
+        qui = _confirmer_identite(lang)
+        return qui, None if qui == "refuse" else _ouvrir_fenetre(code, lang)
+    finally:
+        _OUVERTURE.release()
 
 
 def _ouvrir_fenetre(code: str, lang: str):
@@ -133,15 +193,19 @@ async def demander(req: Request):
     b = await req.json()
     if not _comptes():
         raise HTTPException(400, "Aucun compte de cet ordinateur n'a de mot de passe à récupérer.")
-    _oublier()
     code, ticket = f"{secrets.randbelow(10 ** 8):08d}", secrets.token_urlsafe(24)
-    f = await asyncio.to_thread(_ouvrir_fenetre, code, str(b.get("lang") or "fr"))
+    qui, f = await asyncio.to_thread(_verifier_puis_afficher, code, str(b.get("lang") or "fr"))
+    if qui == "occupe":
+        raise HTTPException(409, "Une demande est déjà en cours : réponds à la fenêtre affichée sur l'ordinateur.")
+    if qui == "refuse":
+        auth.audit("recuperation_refusee", None, auth_web._ip(req), reason="identite")
+        raise HTTPException(403, "Identité non confirmée : aucun code n'a été affiché.")
     if not f:
         raise HTTPException(503, "Impossible d'afficher le code : cet ordinateur n'a pas d'écran disponible. Demande à l'administrateur un lien de réinitialisation.")
-    _oublier()  # une autre demande a pu arriver pendant l'ouverture : la dernière fenêtre affichée est la bonne
+    _oublier()  # la nouvelle demande remplace l'ancienne et ferme sa fenêtre
     with _LOCK:
         _DEMANDE.update(ticket=auth._h(ticket), code=auth._h(ticket + code), fin=time.time() + DUREE, essais=0, verifie=False, fenetre=f)
-    auth.audit("recuperation_demandee", None, auth_web._ip(req))
+    auth.audit("recuperation_demandee", None, auth_web._ip(req), hello=qui == "confirme")
     return {"ticket": ticket, "duree": DUREE}
 
 

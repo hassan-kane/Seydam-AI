@@ -27,6 +27,7 @@ def ecran(monkeypatch):
         vus.append((code, lang, f))
         return f
     monkeypatch.setattr(recuperation, "_ouvrir_fenetre", ouvrir)
+    monkeypatch.setattr(recuperation, "_confirmer_identite", lambda lang: "absent")   # jamais de vraie demande pendant les tests
     recuperation._DEMANDE.clear()
     yield vus
     recuperation._DEMANDE.clear()
@@ -116,6 +117,31 @@ def test_sans_ecran_message_clair(app, ecran, monkeypatch):
     monkeypatch.setattr(recuperation, "_ouvrir_fenetre", lambda code, lang: None)
     r = client(app, "127.0.0.1").post("/api/auth/oubli", json={})
     assert r.status_code == 503 and r.json()["code"] == "recover.no_screen"
+
+
+def test_windows_hello_refuse_puis_confirme(app, ecran, monkeypatch):
+    from seydam import auth, recuperation
+    auth.create_user("alice", PW, "admin")
+    pc = client(app, "127.0.0.1")
+    monkeypatch.setattr(recuperation, "_confirmer_identite", lambda lang: "refuse")
+    r = pc.post("/api/auth/oubli", json={})
+    assert r.status_code == 403 and r.json()["code"] == "recover.not_confirmed" and not ecran   # aucun code affiché
+    monkeypatch.setattr(recuperation, "_confirmer_identite", lambda lang: "confirme")
+    _ticket(pc)
+    assert len(ecran) == 1
+    with recuperation._OUVERTURE:
+        r = pc.post("/api/auth/oubli", json={})
+    assert r.status_code == 409 and r.json()["code"] == "recover.busy" and len(ecran) == 1
+    assert ecran[0][2].ouverte                                       # la demande valable n'est pas annulée par une autre refusée
+
+
+@pytest.mark.parametrize("sortie,attendu", [
+    ("dispo=Available\r\nresultat=Verified\r\n", "confirme"), ("dispo=Available\nresultat=Canceled\n", "refuse"),
+    ("dispo=Available\nresultat=RetriesExhausted", "refuse"), ("dispo=Available\nresultat=Timeout", "refuse"),
+    ("dispo=Available\n", "refuse"), ("dispo=NotConfiguredForUser\n", "absent"), ("dispo=DeviceNotPresent", "absent"), ("", "absent")])
+def test_lecture_de_windows_hello(sortie, attendu):
+    from seydam.recuperation import _lire_hello
+    assert _lire_hello(sortie) == attendu
 
 
 def test_etat_dit_si_la_recuperation_est_possible_ici(app):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 import uuid
@@ -30,10 +31,25 @@ def get(cid: str) -> dict | None:
         return None
 
 
-def save(c: dict) -> None:
+def save(c: dict, touch: bool = True) -> None:
+    """Écriture atomique (fichier temporaire puis remplacement) : une réponse enregistrée au fil de l'eau ne doit jamais
+    laisser un fichier à moitié écrit à un lecteur. `touch=False` garde la date de mise à jour."""
     P.conversations.mkdir(parents=True, exist_ok=True)
-    c["updated"] = time.time()
-    _path(c["id"]).write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+    if touch or "updated" not in c:
+        c["updated"] = time.time()
+    f = _path(c["id"])
+    tmp = f.with_name(f"{f.stem}.{os.getpid()}.{time.time_ns()}.tmp")
+    tmp.write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
+    for i in range(20):
+        try:
+            os.replace(tmp, f)
+            return
+        except PermissionError:  # Windows : fichier ouvert en lecture à cet instant, on réessaie
+            time.sleep(0.01 * (i + 1))
+    try:  # dernier recours : écriture directe
+        f.write_text(tmp.read_text(encoding="utf-8"), encoding="utf-8")
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def delete(cid: str) -> None:

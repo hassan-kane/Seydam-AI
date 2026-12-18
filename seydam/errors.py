@@ -78,6 +78,11 @@ MESSAGES: dict[str, str] = {
     "approval.expired": "demande expirée",
     "schedule.not_found": "tâche introuvable",
     "schedule.stopped": "planificateur arrêté",
+    # ── réponses en arrière-plan (taches.py) ──
+    "task.conv_busy": "Une réponse est déjà en cours dans cette conversation.",
+    "task.too_many": "Trop de réponses en cours ({n} au plus) : attends qu'une se termine ou arrête-en une.",
+    "task.model_busy": "Des réponses en cours utilisent le modèle chargé : attends qu'elles se terminent, ou arrête-les.",
+    "task.not_found": "Tâche introuvable ou terminée depuis longtemps.",
     # ── statuts et tâches longues (/api/status : noticeCode, jobs[].labelCode) ──
     "status.unified_memory": "Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
                              "Un modèle plus petit ou une quantification plus légère serait plus rapide.",

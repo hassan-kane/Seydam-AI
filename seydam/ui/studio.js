@@ -416,7 +416,7 @@
     if (t.id === 'sdOpenProj') { const path = ST.solo.project; await openProject(path); ST.tab = 'design'; renderPanel(); return; }
     if (t.dataset.open) return openPath(t.dataset.open);
     if (t.id === 'opGo') { const v = $('#opPath').value.trim(); if (v) openPath(v); return; }
-    if (t.id === 'stHome') { if (S.streaming) return; ST.cur = null; S.conv = null; const main = $('.main'); main.append($('#chat')); renderHome(); renderConvs(); ST.profile ||= await api('/api/profile').catch(() => null); renderHome(); return; }
+    if (t.id === 'stHome') { window.detachLive?.(); ST.cur = null; S.conv = null; const main = $('.main'); main.append($('#chat')); renderHome(); renderConvs(); ST.profile ||= await api('/api/profile').catch(() => null); renderHome(); return; }
     if (t.id === 'stValidate') {
       const step = ST.cur.meta.step;
       t.disabled = true;

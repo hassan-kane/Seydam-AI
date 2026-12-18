@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, profile, providers, router, scheduler, store, studio, workspace
+from . import agent, auth, auth_web, config, errors, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -128,6 +128,9 @@ class Runtime:
                     warn(f"Mesure du disque impossible : {e}")
             step(f"Chargement de {entry['name']} ({entry['quant']}) — ctx {plan['ctx']}, ngl {plan['ngl']}" + (f", experts CPU {plan['nCpuMoe']}" if plan.get("nCpuMoe") else "")
                  + (f", {loadmode.LABEL.get(plan['loadMode'], plan['loadMode'])}" if plan.get("loadMode") else ""))
+            plan["parallel"] = self._slots(state, entry, plan)  # emplacements parallèles : mesurés à chaque chargement
+            if plan["parallel"] > 1:
+                info(f"{plan['parallel']} réponses en parallèle (contexte de {plan['ctx']} par réponse)")
             log = P.logs / "engine.log"
             from .engine import can_spill, is_oom
             port = state["server"]["enginePort"]
@@ -145,6 +148,12 @@ class Runtime:
                 if r2["ok"]:
                     loadmode.refuse(plan, eng, mode, r["error"])
                 r = r2
+            if not r["ok"] and plan["parallel"] > 1 and is_oom(r["error"]):
+                # plusieurs emplacements ne tiennent pas finalement : un seul, avant tout débordement en mémoire du PC
+                warn("Mémoire graphique insuffisante pour plusieurs réponses en parallèle : nouvel essai avec une seule.")
+                stop(self.proc); plan["parallel"] = 1
+                self.proc = start_server(eng, plan, entry["path"], port, log, unified=unified)
+                r = wait_ready(self.proc, port, log)
             if not r["ok"] and not unified and can_spill(eng) and is_oom(r["error"]):
                 # filet de sécurité : le modèle ne tient pas en mémoire graphique, on le relance en débordant dans la mémoire du PC
                 warn("Mémoire graphique insuffisante : nouvel essai en débordant dans la mémoire du PC (plus lent).")
@@ -159,7 +168,7 @@ class Runtime:
             self.local = {k: self.info.get(k) for k in ("model", "plan", "loadMs", "unifiedMemory", "notice")}
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
             state["active"] = entry["id"]
-            saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan.items() if k != "mmprojPath"})
+            saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan.items() if k not in ("mmprojPath", "parallel")})
             saved["loadS"] = round(r["ms"] / 1000, 1)  # sert au choix automatique (coût d'un changement, seuil du routeur)
             for k in ("loadMode", "loadProbe", "loadModeRefused"):  # mesure du disque et replis : retenus
                 if plan.get(k) is not None:
@@ -169,6 +178,38 @@ class Runtime:
             config.save(state)
             info(green(f"Prêt en {r['ms'] / 1000:.1f} s"))
             return True
+
+    @staticmethod
+    def _slots(state: dict, entry: dict, plan: dict) -> int:
+        """Nombre de réponses que le moteur local sert en parallèle (--parallel N). Réglage forcé : « parallel » dans
+        config.json ; sinon l'optimiseur décide selon la mémoire graphique libre mesurée maintenant (modèle précédent déjà
+        déchargé) et le contexte, qui reste entier pour chaque réponse. Par défaut : 1."""
+        forced = state.get("parallel")
+        if isinstance(forced, int) and not isinstance(forced, bool) and forced >= 1:
+            return min(forced, 8)
+        if plan.get("mode") != "gpu" or state["engine"].get("backend") == "cpu" or plan.get("unifiedMemory"):
+            return 1
+        try:
+            from . import hardware
+            from .optimizer import parallel_slots
+            gpu = next((g for g in (state.get("hardware") or {}).get("gpus", []) if not g.get("integrated")), None)
+            free = None
+            if gpu and gpu.get("vendor") == "nvidia":
+                mib = hardware.free_vram_mib()
+                free = mib * 1024 * 1024 if mib else None
+            return parallel_slots(as_candidate(entry), plan, gpu, free)
+        except Exception:  # noqa: BLE001 - jamais bloquant : un seul emplacement
+            return 1
+
+    def slots(self) -> int:
+        """Emplacements du moteur local actuellement chargé."""
+        return int((((self.local or {}).get("plan")) or {}).get("parallel") or 1)
+
+    def loaded_local(self) -> str | None:
+        """Modèle chargé dans le moteur local (même quand le modèle actif est distant)."""
+        if not (self.proc and self.proc.poll() is None):
+            return None
+        return ((self.local or {}).get("model") or {}).get("id")
 
     def shutdown(self):
         stop(self.proc); self.proc = None; self.local = None
@@ -187,6 +228,7 @@ class Runtime:
 
 RT = Runtime()
 JOBS: dict[str, dict] = {}
+taches.TACHES.moteur.capacite = RT.slots  # file d'attente du moteur local : autant d'emplacements que --parallel
 
 
 def job(kind: str, label: str, fn) -> dict:
@@ -346,7 +388,7 @@ def status():
         "model": m and {"id": m["id"], "name": m["name"], "quant": m["quant"], "fileBytes": m["fileBytes"], "vision": bool(m.get("mmproj") or m.get("vision")),
                         "remote": bool(m.get("remote")), "provider": m.get("providerName")},
         "plan": p and {**{k: p.get(k) for k in ("ctx", "ngl", "nCpuMoe", "mode", "threads", "ubatch", "kvType", "tuned", "measured", "estimates",
-                                                "loadMode", "loadS")},
+                                                "loadMode", "loadS", "parallel")},
                        "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
                        "loadModeRefused": [x.get("mode") for x in p.get("loadModeRefused") or []]},
         "engine": {**{k: eng.get(k) for k in ("build", "backend", "cuda")}, "wsl": bool(eng.get("wsl"))},
@@ -373,6 +415,8 @@ async def switch_model(req: Request):
     mid = (await req.json()).get("id")
     if not any(m["id"] == mid for m in providers.all_models(config.load())):
         raise HTTPException(404, "modèle non installé")
+    if _loaded_conflict(mid):  # recharger le moteur couperait les réponses en cours
+        raise HTTPException(409, "Des réponses en cours utilisent le modèle chargé : attends qu'elles se terminent, ou arrête-les.")
     ok = await asyncio.to_thread(RT.launch, mid)
     return {"ok": ok, "error": RT.last_error or RT.info["error"]}
 
@@ -410,7 +454,7 @@ def _prewarm_role(meta: dict | None) -> None:
         role = "code" if meta.get("mode") == "libre" else next((r for i, n, r, g in studio.STEPS if i == meta.get("step")), None)
         cur = (RT.info["model"] or {}).get("id")
         to, _ = router.choose("", False, providers.auto_models(st, cur), cur, want=role, **_route_kw(st))
-        if to:
+        if to and not _loaded_conflict(to):  # jamais pendant que des réponses utilisent le modèle chargé
             threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     except Exception:  # noqa: BLE001 - le préchargement ne doit jamais gêner l'ouverture du projet
         pass
@@ -425,6 +469,8 @@ async def prewarm(req: Request):
         return {"switch": None}
     cur = (RT.info["model"] or {}).get("id")
     to, why = router.choose(b.get("text") or "", bool(b.get("image")), providers.auto_models(st, cur), cur, want=b.get("role"), **_route_kw(st))
+    if to and _loaded_conflict(to):  # des réponses utilisent le modèle chargé : pas de préchargement d'un autre
+        to, why = None, ""
     if to:
         threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
     return {"switch": to, "why": why}
@@ -899,15 +945,19 @@ def conversations(q: str = ""):
 
 
 @app.get("/api/conversations/{cid}")
-def conversation(cid: str):
+async def conversation(cid: str):
     c = auth_web.conv_access(store.get(cid), "read")
-    return {**c, "access": auth.access(c, auth_web.current())}
+    t = taches.TACHES.of_conv(cid)  # réponse en cours : l'interface s'y rattache
+    return {**c, "access": auth.access(c, auth_web.current()), "liveTask": t.public() if t else None}
 
 
 @app.delete("/api/conversations/{cid}")
-def delete_conversation(cid: str):
+async def delete_conversation(cid: str):
     if store.get(cid):
         auth_web.conv_access(store.get(cid), "owner")
+    t = taches.TACHES.of_conv(cid)
+    if t:  # conversation supprimée : sa réponse en cours s'arrête
+        taches.TACHES.arreter(t)
     store.delete(cid)
     return {"ok": True}
 
@@ -966,7 +1016,7 @@ def _fallback_sync(failed: str) -> tuple[str | None, str]:
     st = config.load()
     loaded = ((RT.local or {}).get("model") or {}).get("id")
     names = {m["id"]: m["name"] for m in providers.all_models(st)}
-    for mid in providers.fallback_order(st, failed, loaded)[:FALLBACK_TRIES]:
+    for mid in [m for m in providers.fallback_order(st, failed, loaded) if not _loaded_conflict(m)][:FALLBACK_TRIES]:
         if RT.launch(mid):
             return mid, names.get(mid, mid)
     return None, ""
@@ -1006,15 +1056,222 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
         rt.clear(); rt.update(RT.ctx())
 
 
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+SAVE_EVERY_S = 1.5  # enregistrement de la réponse en cours, au plus toutes les 1,5 s pendant l'écriture
+
+
+def _loaded_conflict(to: str | None) -> bool:
+    """Vrai si passer sur `to` rechargerait le moteur local alors que des réponses l'utilisent ou attendent leur tour."""
+    return bool(to) and not providers.is_remote(to) and to != RT.loaded_local() and taches.TACHES.moteur.occupe()
+
+
+def _persist(cid: str, msg: dict, tid: str | None, final: bool, interrupted: bool = False) -> bool:
+    """Enregistre la réponse dans la conversation relue sur le disque (un renommage, une note ou une annulation faits
+    pendant la réponse ne sont pas écrasés). La version en cours porte l'identifiant de sa tâche (`partial`) : elle est
+    remplacée à chaque enregistrement, et marquée interrompue si le serveur s'arrête avant la fin."""
+    fresh = store.get(cid)
+    if fresh is None:  # conversation supprimée pendant la réponse
+        return False
+    msgs = [m for m in fresh["messages"] if not (tid and m.get("partial") == tid)]
+    m = dict(msg)
+    if tid and not final:
+        m["partial"] = tid
+    if interrupted:
+        m["interrupted"] = True
+    if m["content"] or m["tools"] or (not final and m.get("reasoning")):
+        msgs.append(m)
+    fresh["messages"] = msgs
+    store.save(fresh)
+    return True
+
+
+def _recover_interrupted() -> int:
+    """Au démarrage : une réponse restée « en cours » (serveur arrêté brutalement) est gardée et marquée interrompue.
+    Aucune tâche fantôme : les tâches ne vivent que dans le serveur qui les a lancées."""
+    n = 0
+    if not P.conversations.exists():
+        return 0
+    for f in P.conversations.glob("*.json"):
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        hit = [m for m in c.get("messages") or [] if m.get("partial") and not m.get("interrupted")]
+        if hit:
+            for m in hit:
+                m["interrupted"] = True
+            store.save(c, touch=False)
+            n += 1
+    return n
+
+
+async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why: str, studio_ctx: tuple, first: bool, t):
+    """Une réponse complète, en événements : choix du modèle, place dans la file du moteur local, agent, enregistrement
+    au fil de l'eau, point de restauration du Studio, titre. `t` : la tâche (None : mode vocal, lié à sa connexion)."""
+    sroot, smeta, tasks_before = studio_ctx
+    mot = taches.TACHES.moteur
+    tid = t.id if t else None
+    slot = None  # "excl" pendant un changement de modèle local, "part" ensuite
+    busy = auth_web.busy_enter()
+    ACTIVE["n"] += 1
+    try:
+        yield {"type": "conversation", "id": c["id"], "title": c["title"]}
+        if t:
+            yield {"type": "task", "id": t.id}
+        if switch_to and not providers.is_remote(switch_to) and switch_to != RT.loaded_local():
+            if mot.occupe():  # d'autres réponses utilisent le modèle chargé : on le garde, sans les interrompre
+                name = next((m["name"] for m in providers.all_models(st) if m["id"] == switch_to), switch_to)
+                yield {"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}}
+                yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} : modèle actuel conservé (une autre réponse l'utilise)"}
+                switch_to = None
+            elif t:
+                await mot.prendre(t, exclusive=True); slot = "excl"
+        if switch_to:
+            name = next((m["name"] for m in providers.all_models(st) if m["id"] == switch_to), switch_to)
+            yield {"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}}
+            ok = await asyncio.to_thread(RT.launch, switch_to)
+            yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} ({why})" if ok else "échec, modèle actuel conservé"}
+            yield {"type": "model", "id": switch_to if ok else None}
+            if not ok and RT.info["status"] != "ready":
+                yield {"type": "error", "error": RT.info["error"] or "Le modèle n'a pas pu démarrer."}
+                return
+        rt = RT.ctx()
+        if t is not None and not rt.get("remote"):  # moteur local : une place parmi ses emplacements, sinon la file d'attente
+            if slot == "excl":
+                mot.degrader()
+            else:
+                await mot.prendre(t)
+                if RT.info["status"] != "ready":
+                    yield {"type": "error", "error": RT.info["error"] or "Le modèle n'est pas prêt."}
+                    return
+                rt = RT.ctx()  # le modèle a pu changer pendant l'attente
+            slot = "part"
+        elif slot == "excl":
+            mot.rendre(True); slot = None
+        msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
+        saved = 0.0  # premier enregistrement dès le premier événement, puis au plus toutes les SAVE_EVERY_S
+        try:
+            async for ev in _agent_events(c, st, rt, settings):
+                k = ev["type"]
+                if k == "skill":
+                    msg["skill"] = ev["skill"]
+                elif k == "delta":
+                    msg["content"] += ev["text"]
+                elif k == "reasoning":
+                    msg["reasoning"] += ev["text"]
+                elif k == "replace":
+                    msg["content"] = ev["text"]
+                elif k == "round":
+                    if msg["content"] and not msg["content"].endswith("\n\n"):
+                        msg["content"] += "\n\n"
+                elif k == "kits":
+                    msg["kits"] = ev["kits"]
+                elif k == "sources":
+                    msg["sources"] = ev["sources"]
+                elif k == "tool_end":
+                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
+                    if ev.get("change"):
+                        msg["changes"].append(ev["change"])
+                    if ev.get("plan"):  # mode libre : dernière version de la liste de tâches
+                        msg["plan"] = ev["plan"]
+                    msg["charts"] += ev.get("charts") or []
+                    msg["outputs"] += ev.get("outputs") or []
+                    msg["sources"] = msg["sources"] + [s for s in ev.get("sources") or [] if s["n"] not in {x["n"] for x in msg["sources"]}]
+                elif k == "done":
+                    tm = ev.get("timings") or {}
+                    msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
+                    msg["kits"], msg["sources"] = ev["kits"], ev["sources"] or msg["sources"]
+                yield ev
+                # tâche : la réponse en cours est enregistrée au fil de l'eau (rien n'est perdu si le serveur s'arrête)
+                if t and (msg["content"] or msg["tools"] or msg["reasoning"]) and (k in ("tool_end", "approval", "round") or time.time() - saved > SAVE_EVERY_S):
+                    _persist(c["id"], msg, tid, final=False); saved = time.time()
+        except (httpx.HTTPError, OSError, providers.ProviderError) as e:
+            yield {"type": "error", "error": f"Moteur injoignable : {providers.redact(e)}"}
+        finally:  # même arrêtée par l'utilisateur, la réponse partielle est gardée
+            _persist(c["id"], msg, tid, final=True, interrupted=bool(t and t.shutdown))
+        if smeta:  # une tâche du plan vient d'être cochée : point de restauration
+            done = [x for x in studio.parse_tasks(sroot) if x["done"] and x["id"] not in tasks_before]
+            if done:
+                cp = await asyncio.to_thread(studio.checkpoint, sroot, "Tâche terminée : " + " ; ".join(f"{x['id']} · {x['title']}" for x in done))
+                yield {"type": "studio_tasks", "done": [x["id"] for x in done], "checkpoint": cp}
+        if first and msg["content"]:
+            title = await agent.make_title(rt, c["messages"][0]["content"], msg["content"])
+            if title:
+                fresh = store.get(c["id"])
+                if fresh:
+                    fresh["title"] = title; store.save(fresh)
+                c["title"] = title
+                if t:
+                    t.title = title
+                yield {"type": "title", "id": c["id"], "title": title}
+    finally:
+        if slot:
+            mot.rendre(slot == "excl")
+        auth_web.busy_exit(busy)
+        ACTIVE["n"] -= 1; ACTIVE["last"] = time.time()
+
+
+async def _suivre(t, start: int = 0):
+    """Flux SSE d'une tâche depuis l'index `start` : quitter ce flux (onglet fermé) ne l'arrête pas."""
+    async for _i, ev in t.follow(start):
+        yield _sse(ev)
+
+
+def _task_view(t, me: dict) -> dict | None:
+    """Tâche visible seulement par qui a accès à sa conversation."""
+    c = store.get(t.cid)
+    if not c or not auth.access(c, me):
+        return None
+    return {**t.public(), "title": c.get("title") or t.title, "workspace": bool((c.get("workspace") or {}).get("path")), "studio": c.get("studio")}
+
+
+@app.get("/api/tasks")
+async def tasks_list():
+    """Réponses en cours, en attente ou finies depuis peu (indicateurs de la liste des conversations, notifications)."""
+    me = auth_web.current()
+    return [v for v in (_task_view(t, me) for t in taches.TACHES.listing()) if v]
+
+
+def _task_for(tid: str, need: str):
+    t = taches.TACHES.get(tid)
+    if not t:
+        raise HTTPException(404, "Tâche introuvable ou terminée depuis longtemps.")
+    auth_web.conv_access(store.get(t.cid), need)
+    return t
+
+
+@app.get("/api/tasks/{tid}/events")
+async def task_events(tid: str, req: Request):
+    """Rattachement : rejoue les événements de la tâche depuis l'index `from` (0 : depuis le début), puis la suite en direct."""
+    t = _task_for(tid, "read")
+    try:
+        start = max(0, int(req.query_params.get("from") or 0))
+    except ValueError:
+        start = 0
+    return StreamingResponse(_suivre(t, start), media_type="text/event-stream", headers={**SSE_HEADERS, "X-Task-Id": t.id})
+
+
+@app.post("/api/tasks/{tid}/stop")
+async def task_stop(tid: str):
+    """Arrêt explicite (bouton Stop) : seul moyen d'annuler une réponse ; la partie déjà écrite est gardée."""
+    t = _task_for(tid, "edit")
+    return {"ok": taches.TACHES.arreter(t), "status": t.status}
+
+
 @app.post("/api/chat")
 async def chat(req: Request):
     b = await req.json()
     if RT.info["status"] != "ready":
         raise HTTPException(503, "Le modèle n'est pas prêt.")
     me = auth_web.current()
-    if b.get("conversationId") and store.get(b["conversationId"]):
-        c = auth_web.conv_access(store.get(b["conversationId"]), "edit")
-    else:
+    voice = bool((b.get("settings") or {}).get("voice"))  # mode vocal : lié à sa connexion, hors file d'attente
+    c = auth_web.conv_access(store.get(b["conversationId"]), "edit") if b.get("conversationId") and store.get(b["conversationId"]) else None
+    if not voice:
+        try:
+            taches.TACHES.check(c and c["id"], me["id"])
+        except taches.Refus as e:
+            raise HTTPException(e.code, str(e)) from e
+    if c is None:
         c = store.new((b.get("content") or "Nouvelle conversation").strip()[:60] or "Nouvelle conversation", owner=auth_web.owner_id())
     w = (b.get("settings") or {}).get("workspace")
     if (w or {}).get("path"):  # Atelier et Studio agissent sur la machine hôte
@@ -1070,85 +1327,21 @@ async def chat(req: Request):
         if sk:
             settings.update(skill=sk, skillAuto=auto)
 
-    async def gen():
-        busy = auth_web.busy_enter()
-        try:
-            async for x in _gen():
-                yield x
-        finally:
-            auth_web.busy_exit(busy)
+    kind = "studio" if smeta else "atelier" if (c.get("workspace") or {}).get("path") else "deep" if settings.get("deep") else "chat"
 
-    async def _gen():
-        if switch_to:
-            name = next((m["name"] for m in providers.all_models(st) if m["id"] == switch_to), switch_to)
-            yield _sse({"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}})
-            ok = await asyncio.to_thread(RT.launch, switch_to)
-            yield _sse({"type": "tool_end", "name": "switch_model", "summary": f"{name} ({why})" if ok else f"échec, modèle actuel conservé"})
-            yield _sse({"type": "model", "id": switch_to if ok else None})
-            if not ok and RT.info["status"] != "ready":
-                yield _sse({"type": "error", "error": RT.info["error"] or "Le modèle n'a pas pu démarrer."})
-                return
-        rt = RT.ctx()
-        msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
-        yield _sse({"type": "conversation", "id": c["id"], "title": c["title"]})
-        try:
-            async for ev in _agent_events(c, st, rt, settings):
-                t = ev["type"]
-                if t == "skill":
-                    msg["skill"] = ev["skill"]
-                elif t == "delta":
-                    msg["content"] += ev["text"]
-                elif t == "reasoning":
-                    msg["reasoning"] += ev["text"]
-                elif t == "replace":
-                    msg["content"] = ev["text"]
-                elif t == "round":
-                    if msg["content"] and not msg["content"].endswith("\n\n"):
-                        msg["content"] += "\n\n"
-                elif t == "kits":
-                    msg["kits"] = ev["kits"]
-                elif t == "sources":
-                    msg["sources"] = ev["sources"]
-                elif t == "tool_end":
-                    msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
-                    if ev.get("change"):
-                        msg["changes"].append(ev["change"])
-                    if ev.get("plan"):  # mode libre : dernière version de la liste de tâches
-                        msg["plan"] = ev["plan"]
-                    msg["charts"] += ev.get("charts") or []
-                    msg["outputs"] += ev.get("outputs") or []
-                    msg["sources"] = msg["sources"] + [s for s in ev.get("sources") or [] if s["n"] not in {x["n"] for x in msg["sources"]}]
-                elif t == "done":
-                    tm = ev.get("timings") or {}
-                    msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
-                    msg["kits"], msg["sources"] = ev["kits"], ev["sources"] or msg["sources"]
+    def factory(t):
+        return _reponse(c, st, settings, switch_to, why, (sroot, smeta, tasks_before), first, t)
+
+    if voice:  # conversation vocale : la couper (l'utilisateur reprend la parole) arrête la réponse, comme avant
+        async def direct():
+            async for ev in factory(None):
                 yield _sse(ev)
-        except (httpx.HTTPError, OSError, providers.ProviderError) as e:
-            yield _sse({"type": "error", "error": f"Moteur injoignable : {providers.redact(e)}"})
-        finally:  # même si l'utilisateur interrompt, on garde la réponse partielle
-            if msg["content"] or msg["tools"]:
-                c["messages"].append(msg)
-                store.save(c)
-        if smeta:  # une tâche du plan vient d'être cochée : point de restauration
-            done = [t for t in studio.parse_tasks(sroot) if t["done"] and t["id"] not in tasks_before]
-            if done:
-                cp = await asyncio.to_thread(studio.checkpoint, sroot, "Tâche terminée : " + " ; ".join(f"{t['id']} · {t['title']}" for t in done))
-                yield _sse({"type": "studio_tasks", "done": [t["id"] for t in done], "checkpoint": cp})
-        if first and msg["content"]:
-            title = await agent.make_title(rt, c["messages"][0]["content"], msg["content"])
-            if title:
-                c["title"] = title; store.save(c)
-                yield _sse({"type": "title", "id": c["id"], "title": title})
-
-    async def tracked():  # les tâches programmées attendent que l'utilisateur ait fini
-        ACTIVE["n"] += 1
-        try:
-            async for x in gen():
-                yield x
-        finally:
-            ACTIVE["n"] -= 1; ACTIVE["last"] = time.time()
-
-    return StreamingResponse(tracked(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        return StreamingResponse(direct(), media_type="text/event-stream", headers=SSE_HEADERS)
+    try:
+        t = taches.TACHES.lancer(c["id"], me["id"], kind, c["title"], factory)
+    except taches.Refus as e:
+        raise HTTPException(e.code, str(e)) from e
+    return StreamingResponse(_suivre(t), media_type="text/event-stream", headers={**SSE_HEADERS, "X-Task-Id": t.id})
 
 
 # ── Apprentissage ─────────────────────────────────────────────────────────────
@@ -1409,7 +1602,19 @@ async def _sched_stop():
     await scheduler.SCHED.stop()
 
 
+async def _taches_start():
+    n = await asyncio.to_thread(_recover_interrupted)
+    if n:
+        warn(f"{n} réponse(s) interrompue(s) par l'arrêt précédent de Seydam : gardées et marquées interrompues.")
+
+
+async def _taches_stop():
+    await taches.TACHES.fermer()  # réponses en cours : enregistrées et marquées interrompues
+
+
+app.router.on_startup.append(_taches_start)
 app.router.on_startup.append(_sched_start)
+app.router.on_shutdown.append(_taches_stop)
 app.router.on_shutdown.append(_sched_stop)
 
 

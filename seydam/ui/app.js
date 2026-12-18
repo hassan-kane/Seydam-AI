@@ -234,7 +234,7 @@ function renderConvs() {
   for (const c of S.convs.filter(inMode)) {
     const g = groupOf(c.updated);
     if (g !== last) { html += `<div class="group">${g}</div>`; last = g; }
-    html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}"><span class="t">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
+    html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}">${taskBadge(c.id)}<span class="t">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
       <span class="acts"><button data-act="rename" title="${tr('Renommer')}" aria-label="${tr('Renommer')}">${icon('pencil')}</button><button data-act="del" title="${tr('Supprimer')}" aria-label="${tr('Supprimer')}">${icon('trash')}</button></span></div>`;
   }
   $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? tr('Aucun résultat') : S.mode === 'atelier' ? tr("Tes tâches d'atelier apparaîtront ici") : S.mode === 'studio' ? tr('Les conversations du projet ouvert apparaîtront ici') : tr('Tes discussions apparaîtront ici')}</div>`;
@@ -268,16 +268,18 @@ async function restoreConv() {
   if (!id || S.conv?.id === id) return;
   try { await openConv(id); } catch { S.conv = null; rememberConv(); } // conversation supprimée ou d'un autre compte
 }
-window.addEventListener('hashchange', () => { const id = convFromUrl(); if (id && id !== S.conv?.id && !S.streaming) openConv(id).catch(() => {}); });
+window.addEventListener('hashchange', () => { const id = convFromUrl(); if (id && id !== S.conv?.id) openConv(id).catch(() => {}); });
+// Changer de conversation pendant une réponse : la réponse continue dans le serveur, on cesse seulement de l'afficher.
 async function openConv(id) {
-  if (S.streaming) return;
-  S.conv = await api('/api/conversations/' + id); rememberConv();
+  const c = await api('/api/conversations/' + id);
+  detachLive();
+  S.conv = c; rememberConv();
   setMode(S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
-  if (S.conv.studio) { renderConvs(); renderMessages(true); closeOverlays(); return; }
-  if (S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
+  if (!S.conv.studio && S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
   renderConvs(); renderMessages(true); closeOverlays();
+  if (taskActive(S.conv.liveTask)) attachTask(S.conv.liveTask);  // réponse encore en cours : elle se réaffiche et continue
 }
-function newChat() { if (S.streaming) return; S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
+function newChat() { detachLive(); S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus(); }
 $('#newChat').onclick = newChat;
 $('#newChatTop').onclick = newChat;
 let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadConvs, 200); };
@@ -360,7 +362,7 @@ function assistantHTML(m, idx, live = false) {
     <button class="icon-btn" data-a="copy" title="${tr('Copier')}">${icon('copy')}</button>
     ${S.status?.kits?.voice ? `<button class="icon-btn" data-a="speak" title="${tr('Lire à voix haute')}">${icon('volume')}</button>` : ''}
     ${idx === S.conv?.messages.length - 1 ? `<button class="icon-btn" data-a="regen" title="${tr('Régénérer')}">${icon('refresh')}</button>` : ''}
-    ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}</div>`;
+    ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}${m.interrupted ? `<span class="tag" title="${tr("Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.")}">${tr('interrompue')}</span>` : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
   const plan = window.Atelier?.planHTML(m, live) || '';
   return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
@@ -530,6 +532,26 @@ function editAnswer(i) {
 }
 
 // ── Envoi et flux ─────────────────────────────────────────────────────────────
+// Une réponse est une tâche du serveur : elle continue quand on change de conversation, qu'on en ouvre une autre ou
+// qu'on ferme l'onglet. S.streaming est le flux affiché dans la conversation ouverte : abort() l'arrête vraiment
+// (bouton Stop, Échap ; coupure en mode vocal), detach() cesse seulement de l'afficher.
+const newAnswer = () => ({ role: 'assistant', content: '', reasoning: '', kits: [], sources: [], charts: [], tools: [], outputs: [], changes: [], approvals: [] });
+const queuedText = (n) => tr("En attente : le moteur répond déjà ailleurs (rang {n} dans la file)…", { n });
+function makeLive(conv, voice) {
+  const ctrl = new AbortController();
+  const live = { ctrl, conv, voice, tid: null, n: 0, replay: 0, detached: false, stopWanted: false, fetching: false,
+    abort() {
+      if (live.voice) return ctrl.abort();
+      live.stopWanted = true;
+      if (live.tid) api(`/api/tasks/${live.tid}/stop`, { method: 'POST' }).catch(() => ctrl.abort());
+      else if (!live.fetching) ctrl.abort();  // pas encore envoyée : rien ne tourne côté serveur
+    },
+    detach() { live.detached = true; ctrl.abort(); } };
+  return live;
+}
+function detachLive() { const l = S.streaming; if (!l) return; S.streaming = null; l.detach(); setSendState(); }
+window.detachLive = detachLive;
+
 async function send({ regenerate = false } = {}) {
   if (S.streaming) { S.streaming.abort(); return; }
   const content = $('#input').value.trim();
@@ -541,27 +563,56 @@ async function send({ regenerate = false } = {}) {
   if (S.mode === 'studio' && !window.Studio?.cur) return toast(tr("Ouvre ou crée d'abord un projet."), { error: true });
   const attachments = S.pending.map(({ id, name, kind }) => ({ id, name, kind }));
   if (!S.conv) S.conv = { id: null, title: content.slice(0, 60), messages: [] };
-  if (regenerate) S.conv.messages.pop();
-  else S.conv.messages.push({ role: 'user', content, attachments });
-  const m = { role: 'assistant', content: '', reasoning: '', kits: [], sources: [], charts: [], tools: [], outputs: [], changes: [], approvals: [] };
-  S.conv.messages.push(m);
+  const conv = S.conv;
+  if (regenerate) conv.messages.pop();
+  else conv.messages.push({ role: 'user', content, attachments });
+  const m = newAnswer();
+  conv.messages.push(m);
   $('#input').value = ''; S.pending = []; renderPending(); autosize();
   renderMessages();
-  const el = $('#messages .thread').lastElementChild;
-  const ctrl = new AbortController(); S.streaming = ctrl; setSendState();
-  let raf = 0;
-  const paint = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const box = $('#messages'); const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    el.innerHTML = assistantHTML(m, S.conv.messages.length - 1, true); if (stick) box.scrollTop = box.scrollHeight; }); };
-  let t0 = performance.now(), n = 0, streamed = false;
-  try {
+  const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
+  const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
+    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio',
+      workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } });
+  await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
-    if (!(await waitServer(m, paint, ctrl))) throw new Error(tr('Seydam ne répond plus. Vérifie que le serveur tourne, puis renvoie ton message.'));
-    m.waiting = ''; paint(); t0 = performance.now();
-    const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-      body: JSON.stringify({ conversationId: S.conv.id, content, attachments, regenerate,
-        settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio',
-          workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } }) });
+    if (!(await waitServer(m, paint, live.ctrl))) throw new Error(tr('Seydam ne répond plus. Vérifie que le serveur tourne, puis renvoie ton message.'));
+    m.waiting = ''; paint();
+    live.fetching = true;
+    return fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: live.ctrl.signal, body });
+  });
+}
+
+// Revenir sur une conversation dont la réponse tourne encore : on rejoue son flux depuis le début (le serveur garde tout),
+// puis la suite s'affiche en direct. Les demandes d'accord encore ouvertes réapparaissent.
+async function attachTask(task) {
+  const conv = S.conv;
+  if (!conv || S.streaming || conv.id !== task.conversationId) return;
+  const last = conv.messages.at(-1);
+  if (last?.role === 'assistant' && last.partial === task.id) conv.messages.pop();  // version enregistrée : remplacée par le rejeu
+  const m = newAnswer();
+  if (task.status === 'waiting') m.waiting = queuedText(task.position || 1);
+  conv.messages.push(m);
+  renderMessages(true);
+  const live = makeLive(conv, false); live.tid = task.id; live.replay = task.events || 0;
+  S.streaming = live; setSendState();
+  await streamInto(live, m, () => fetch(`/api/tasks/${task.id}/events?from=0`, { signal: live.ctrl.signal }));
+}
+
+async function streamInto(live, m, open) {
+  const conv = live.conv;
+  const el = $('#messages .thread').lastElementChild;
+  let raf = 0;
+  const paint = () => { if (raf || live.detached) return; raf = requestAnimationFrame(() => { raf = 0; if (live.detached) return; const box = $('#messages'); const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    el.innerHTML = assistantHTML(m, conv.messages.length - 1, true); if (stick) box.scrollTop = box.scrollHeight; }); };
+  const sp = { t0: performance.now(), n: 0 };
+  let streamed = false;
+  try {
+    const res = await open(paint);
+    sp.t0 = performance.now();
     if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d.code && I18N.err(d.msgCode || d.code, d.vars, d.detail)) || d.detail || res.statusText); }
+    const tid = res.headers.get('X-Task-Id');
+    if (tid && !live.tid) { live.tid = tid; if (live.stopWanted) live.abort(); }
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
     for (;;) {
@@ -571,65 +622,112 @@ async function send({ regenerate = false } = {}) {
       const parts = buf.split('\n\n'); buf = parts.pop();
       for (const p of parts) {
         if (!p.startsWith('data: ')) continue;
-        const ev = JSON.parse(p.slice(6));
-        switch (ev.type) {
-          case 'conversation': if (!S.conv.id) { S.conv.id = ev.id; S.conv.title = ev.title; rememberConv(); loadConvs(); } break;
-          case 'title': S.conv.title = ev.title; loadConvs(); break;
-          case 'delta': m.content += ev.text; n++; liveSpeed(n, t0); if (VM.on) vmFeed(m); break;
-          case 'tool_start': if (VM.on) vmState('thinking', TOOL_LABEL[ev.name]?.[1] ? tr(TOOL_LABEL[ev.name][1]) + '…' : tr('Je cherche…'));
-            m.tools.push({ name: ev.name, args: ev.args, running: true }); break;
-          case 'reasoning': m.reasoning += ev.text; n++; liveSpeed(n, t0); break;
-          case 'replace': m.content = ev.text; break;
-          case 'round': if (m.content && !m.content.endsWith('\n\n')) m.content += '\n\n'; break;
-          case 'kits': m.kits = ev.kits; break;
-          case 'skill': m.skill = ev.skill; break;
-          case 'model': refreshStatus(); break;
-          case 'studio_tasks': if (S.mode === 'studio') Studio.onTasks(ev); break;
-          case 'approval': m.approvals.push({ ...ev, state: 'pending' }); notifyApproval(); break;
-          case 'approval_done': { const a = m.approvals.find((x) => x.id === ev.id); if (a) a.state = ev.ok ? 'ok' : 'no'; break; }
-          case 'sources': m.sources = ev.sources; break;
-          case 'tool_end': {
-            const t = m.tools.find((x) => x.running && x.name === ev.name) || {};
-            Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change });
-            if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
-            if (ev.change) m.changes.push(ev.change);
-            if (S.mode === 'studio' && (ev.change || ev.studio)) Studio.onChange(ev.change);
-            if (ev.charts) m.charts.push(...ev.charts);
-            if (ev.outputs) m.outputs.push(...ev.outputs);
-            if (ev.sources) m.sources = [...m.sources, ...ev.sources.filter((s) => !m.sources.some((x) => x.n === s.n))];
-            break;
-          }
-          case 'done': {
-            const tm = ev.timings || {};
-            m.stats = { tps: +(tm.predicted_per_second || 0).toFixed(1), tokens: tm.predicted_n, pps: Math.round(tm.prompt_per_second || 0) };
-            m.kits = ev.kits; if (ev.sources?.length) m.sources = ev.sources;
-            if (m.stats.tps) $('#tps').textContent = m.stats.tps;
-            if (tm.prompt_n != null && S.status?.plan) setCtxBar((tm.prompt_n || 0) + (tm.predicted_n || 0) + (tm.cache_n || 0));
-            break;
-          }
-          case 'error': m.content += `\n\n**${tr('Erreur :')}** ${ev.code ? I18N.err(ev.code, ev.vars, ev.error) : ev.error}`; break;
-        }
+        applyEvent(JSON.parse(p.slice(6)), m, live, sp);
+        live.n++;
         paint();
       }
     }
   } catch (e) {
-    if (e.name !== 'AbortError') {
+    if (e.name !== 'AbortError' && !live.detached) {
       const net = /network|failed to fetch|load failed|networkerror/i.test(e.message);
-      m.content += net ? (streamed ? `\n\n*${tr('La connexion avec Seydam a été coupée (serveur redémarré ?). La réponse partielle est gardée : clique sur Régénérer pour reprendre.')}*`
+      m.content += net ? (streamed ? `\n\n*${live.voice ? tr('La connexion avec Seydam a été coupée (serveur redémarré ?). La réponse partielle est gardée : clique sur Régénérer pour reprendre.') : tr('La connexion avec Seydam a été coupée. Si le serveur tourne encore, la réponse continue : rouvre la conversation pour la retrouver.')}*`
                                    : `\n\n*${tr('Seydam est injoignable pour le moment. Ton message est gardé : renvoie-le dans un instant.')}*`)
                        : `\n\n**${tr('Erreur :')}** ${e.message}`;
     }
     m.waiting = '';
   } finally {
     cancelAnimationFrame(raf);
-    S.streaming = null; setSendState();
     m.tools.forEach((t) => (t.running = false));
-    renderMessages(false);
-    loadConvs(); refreshStatus();
-    if (S.conv.id) api('/api/conversations/' + S.conv.id).then((c) => { if (!S.streaming && S.conv?.id === c.id) { S.conv = c; renderMessages(false); } }).catch(() => {});
-    if (VM.on) vmFeed(m, true);
-    else if (S.status?.voice?.autoRead && S.status?.kits?.voice && m.content) speak(m.content);
+    if (!live.detached) {
+      if (S.streaming === live) { S.streaming = null; setSendState(); }
+      if (S.conv === conv) renderMessages(false);
+      loadConvs(); refreshStatus(); pollTasks();
+      if (conv.id) api('/api/conversations/' + conv.id).then((c) => { if (!S.streaming && S.conv?.id === c.id) { S.conv = c; renderMessages(false); } }).catch(() => {});
+      if (VM.on && live.voice) vmFeed(m, true);
+      else if (!live.voice && S.status?.voice?.autoRead && S.status?.kits?.voice && m.content) speak(m.content);
+    }
   }
+}
+
+// Un événement du flux appliqué à la réponse affichée (rejeu compris : `live.n < live.replay`)
+function applyEvent(ev, m, live, sp) {
+  const conv = live.conv, replaying = live.n < live.replay;
+  switch (ev.type) {
+    case 'conversation': if (!conv.id) { conv.id = ev.id; conv.title = ev.title; if (S.conv === conv) rememberConv(); loadConvs(); } break;
+    case 'task': if (!live.tid) live.tid = ev.id; if (live.stopWanted) live.abort(); else pollTasks(); break;
+    case 'queued': m.waiting = queuedText(ev.position); break;
+    case 'started': m.waiting = ''; break;
+    case 'title': conv.title = ev.title; loadConvs(); break;
+    case 'delta': m.waiting = ''; m.content += ev.text; sp.n++; if (!replaying) liveSpeed(sp.n, sp.t0); if (VM.on && live.voice) vmFeed(m); break;
+    case 'tool_start': m.waiting = ''; if (VM.on && live.voice) vmState('thinking', TOOL_LABEL[ev.name]?.[1] ? tr(TOOL_LABEL[ev.name][1]) + '…' : tr('Je cherche…'));
+      m.tools.push({ name: ev.name, args: ev.args, running: true }); break;
+    case 'reasoning': m.waiting = ''; m.reasoning += ev.text; sp.n++; if (!replaying) liveSpeed(sp.n, sp.t0); break;
+    case 'replace': m.content = ev.text; break;
+    case 'round': if (m.content && !m.content.endsWith('\n\n')) m.content += '\n\n'; break;
+    case 'kits': m.kits = ev.kits; break;
+    case 'skill': m.skill = ev.skill; break;
+    case 'model': refreshStatus(); break;
+    case 'studio_tasks': if (S.mode === 'studio' && !replaying) Studio.onTasks(ev); break;
+    case 'approval': m.approvals.push({ ...ev, state: 'pending' }); if (!replaying) notifyApproval(); break;
+    case 'approval_done': { const a = m.approvals.find((x) => x.id === ev.id); if (a) a.state = ev.ok ? 'ok' : 'no'; break; }
+    case 'sources': m.sources = ev.sources; break;
+    case 'tool_end': {
+      const t = m.tools.find((x) => x.running && x.name === ev.name) || {};
+      Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change });
+      if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
+      if (ev.change) m.changes.push(ev.change);
+      if (S.mode === 'studio' && !replaying && (ev.change || ev.studio)) Studio.onChange(ev.change);
+      if (ev.charts) m.charts.push(...ev.charts);
+      if (ev.outputs) m.outputs.push(...ev.outputs);
+      if (ev.sources) m.sources = [...m.sources, ...ev.sources.filter((s) => !m.sources.some((x) => x.n === s.n))];
+      break;
+    }
+    case 'done': {
+      const tm = ev.timings || {};
+      m.stats = { tps: +(tm.predicted_per_second || 0).toFixed(1), tokens: tm.predicted_n, pps: Math.round(tm.prompt_per_second || 0) };
+      m.kits = ev.kits; if (ev.sources?.length) m.sources = ev.sources;
+      if (m.stats.tps) $('#tps').textContent = m.stats.tps;
+      if (tm.prompt_n != null && S.status?.plan) setCtxBar((tm.prompt_n || 0) + (tm.predicted_n || 0) + (tm.cache_n || 0));
+      break;
+    }
+    case 'error': m.waiting = ''; m.content += `\n\n**${tr('Erreur :')}** ${ev.code ? I18N.err(ev.code, ev.vars, ev.error) : ev.error}`; break;
+    case 'end': m.waiting = ''; break;
+  }
+}
+
+// ── Réponses en arrière-plan : indicateurs de la liste et notification de fin ──
+S.tasks = new Map();  // conversation → dernière tâche connue
+const taskActive = (t) => t && (t.status === 'running' || t.status === 'waiting');
+let taskTimer = 0, taskPolling = false;
+async function pollTasks() {
+  clearTimeout(taskTimer);
+  if (taskPolling) { taskTimer = setTimeout(pollTasks, 400); return; }
+  taskPolling = true;
+  let list = null;
+  try { list = await api('/api/tasks'); } catch { /* serveur injoignable : on réessaie plus tard */ }
+  taskPolling = false;
+  if (!list) { taskTimer = setTimeout(pollTasks, 10000); return; }
+  const prev = S.tasks, next = new Map();
+  for (const t of list) { const o = next.get(t.conversationId); if (!o || t.created > o.created) next.set(t.conversationId, t); }
+  for (const [cid, t] of next) {  // une réponse vient de finir dans une conversation qui n'est pas affichée
+    const was = prev.get(cid);
+    if (taskActive(was) && !taskActive(t) && S.conv?.id !== cid && t.status !== 'stopped') {
+      const txt = t.status === 'done' ? tr('Réponse prête dans « {title} »', { title: t.title }) : tr('Réponse interrompue dans « {title} »', { title: t.title });
+      toast(txt, { error: t.status !== 'done', ms: 6000 });
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification(txt);
+    }
+  }
+  const sig = (m) => [...m.values()].map((t) => `${t.id}:${t.status}:${t.position}:${t.approval}`).join('|');
+  const changed = sig(prev) !== sig(next);
+  S.tasks = next;
+  if (changed) renderConvs();
+  taskTimer = setTimeout(pollTasks, list.some(taskActive) ? 2500 : 10000);
+}
+function taskBadge(cid) {
+  const t = S.tasks.get(cid);
+  if (!taskActive(t)) return '';
+  const [cls, label] = t.approval ? ['ask', tr('En attente de ton accord')] : t.status === 'waiting' ? ['wait', tr('En attente du moteur')] : ['run', tr('Réponse en cours')];
+  return `<span class="conv-task ${cls}" title="${esc(label)}" aria-label="${esc(label)}"></span>`;
 }
 // Attend que le serveur réponde et que le modèle soit prêt (chargement, changement de modèle, redémarrage). Max 4 min.
 async function waitServer(m, paint, ctrl) {
@@ -743,7 +841,7 @@ $('#messages').addEventListener('change', (e) => {
 // ── Modes : Discussion / Atelier ───────────────────────────────────────────────
 S.mode = ['atelier', 'studio'].includes(localStorage.getItem('seydam.mode')) ? localStorage.getItem('seydam.mode') : 'chat';
 function setMode(mode, { keep = false } = {}) {
-  if (S.streaming && !keep) return;
+  if (!keep) detachLive();  // la réponse en cours continue en arrière-plan
   S.mode = mode; localStorage.setItem('seydam.mode', mode);
   const was = $('#app').classList.contains('mode-studio');
   $('#app').classList.toggle('mode-atelier', mode === 'atelier');
@@ -1242,5 +1340,5 @@ window.addEventListener('seydam:lang', () => {
 
 // ── Démarrage ─────────────────────────────────────────────────────────────────
 hydrateIcons();
-renderMessages(); loadConvs(); refreshStatus(); restoreConv();
+renderMessages(); loadConvs(); refreshStatus(); restoreConv(); pollTasks();
 setInterval(() => { if (!S.streaming) refreshStatus(); }, 8000);

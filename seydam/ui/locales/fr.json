@@ -1667,5 +1667,18 @@
  "Afficher les latences de la voix (débogage)": "Afficher les latences de la voix (débogage)",
  "Enregistre ta version puis fait répondre Seydam de nouveau, en s'en inspirant": "Enregistre ta version puis fait répondre Seydam de nouveau, en s'en inspirant",
  "Enregistrer et relancer": "Enregistrer et relancer",
- "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation."
+ "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.",
+ "Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.": "Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.",
+ "interrompue": "interrompue",
+ "En attente : le moteur répond déjà ailleurs (rang {n} dans la file)…": "En attente : le moteur répond déjà ailleurs (rang {n} dans la file)…",
+ "La connexion avec Seydam a été coupée. Si le serveur tourne encore, la réponse continue : rouvre la conversation pour la retrouver.": "La connexion avec Seydam a été coupée. Si le serveur tourne encore, la réponse continue : rouvre la conversation pour la retrouver.",
+ "Réponse prête dans « {title} »": "Réponse prête dans « {title} »",
+ "Réponse interrompue dans « {title} »": "Réponse interrompue dans « {title} »",
+ "En attente de ton accord": "En attente de ton accord",
+ "En attente du moteur": "En attente du moteur",
+ "Réponse en cours": "Réponse en cours",
+ "error.task.conv_busy": "Une réponse est déjà en cours dans cette conversation.",
+ "error.task.too_many": "Trop de réponses en cours ({n} au plus) : attends qu'une se termine ou arrête-en une.",
+ "error.task.model_busy": "Des réponses en cours utilisent le modèle chargé : attends qu'elles se terminent, ou arrête-les.",
+ "error.task.not_found": "Tâche introuvable ou terminée depuis longtemps."
 }

@@ -1667,5 +1667,18 @@
  "Afficher les latences de la voix (débogage)": "Show voice latencies (debugging)",
  "Enregistre ta version puis fait répondre Seydam de nouveau, en s'en inspirant": "Saves your version, then has Seydam answer again, inspired by it",
  "Enregistrer et relancer": "Save and rerun",
- "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "In conversation, Seydam recognizes on its own which of the checked languages you are speaking, from the very first turn, and answers in that language. It only switches when it is sure: an isolated foreign word or a proper name does not make it switch. You can also force a language in conversation mode."
+ "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "In conversation, Seydam recognizes on its own which of the checked languages you are speaking, from the very first turn, and answers in that language. It only switches when it is sure: an isolated foreign word or a proper name does not make it switch. You can also force a language in conversation mode.",
+ "Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.": "Seydam stopped during this answer: the part already written is kept.",
+ "interrompue": "interrupted",
+ "En attente : le moteur répond déjà ailleurs (rang {n} dans la file)…": "Waiting: the engine is answering elsewhere (position {n} in the queue)…",
+ "La connexion avec Seydam a été coupée. Si le serveur tourne encore, la réponse continue : rouvre la conversation pour la retrouver.": "The connection to Seydam was lost. If the server is still running, the answer goes on: reopen the conversation to find it.",
+ "Réponse prête dans « {title} »": "Answer ready in “{title}”",
+ "Réponse interrompue dans « {title} »": "Answer interrupted in “{title}”",
+ "En attente de ton accord": "Waiting for your approval",
+ "En attente du moteur": "Waiting for the engine",
+ "Réponse en cours": "Answer in progress",
+ "error.task.conv_busy": "An answer is already in progress in this conversation.",
+ "error.task.too_many": "Too many answers in progress ({n} at most): wait for one to finish or stop one.",
+ "error.task.model_busy": "Answers in progress are using the loaded model: wait for them to finish, or stop them.",
+ "error.task.not_found": "Task not found, or finished a long time ago."
 }

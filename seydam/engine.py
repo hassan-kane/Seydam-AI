@@ -117,9 +117,12 @@ def use_engine_dir(d: Path, spec: dict | None = None) -> dict:
 
 def server_args(engine: dict, plan: dict, model_path: str, port: int) -> list[str]:
     has = lambda f: f in engine["flags"]
-    a = ["--model", model_path, "--host", "127.0.0.1", "--port", str(port), "--ctx-size", str(plan["ctx"]),
+    # N emplacements (réponses servies en parallèle) : le moteur partage --ctx-size entre eux, on le multiplie donc
+    # pour que chaque réponse garde le contexte entier du plan
+    n = max(1, int(plan.get("parallel") or 1))
+    a = ["--model", model_path, "--host", "127.0.0.1", "--port", str(port), "--ctx-size", str(int(plan["ctx"]) * n),
          "--n-gpu-layers", str(plan["ngl"]), "--threads", str(plan["threads"]), "--batch-size", str(plan["batch"]),
-         "--ubatch-size", str(plan["ubatch"]), "--parallel", "1", "--alias", plan["model"]["id"]]
+         "--ubatch-size", str(plan["ubatch"]), "--parallel", str(n), "--alias", plan["model"]["id"]]
     if has("--threads-batch"):
         # anciens plans : tous les cœurs pour la lecture du prompt, ce qui figeait le PC ; on garde des cœurs libres
         phys = os.cpu_count() or 8

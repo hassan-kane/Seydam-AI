@@ -188,7 +188,8 @@ def _equipes(uid: str | None) -> list[str]:
 def enregistrer(uid: str | None, modele: str | None, fournisseur: str, sorte: str, entree: int, sortie: int, ms: float,
                 ttft_ms: float | None = None, source: str = "discussion", gen_ms: float | None = None, state: dict | None = None) -> dict:
     """Ajoute une réponse au journal de consommation (aucun contenu). sorte : local, serveur ou externe."""
-    rec = {"t": round(time.time(), 3), "uid": uid, "equipes": _equipes(uid), "modele": modele, "fournisseur": fournisseur or "local",
+    rec = {"t": int(time.time() * 1000) / 1000,  # tronqué, jamais arrondi vers le futur : sinon un enregistrement fait au même tic d'horloge que « maintenant » sortirait de la période (Windows)
+           "uid": uid, "equipes": _equipes(uid), "modele": modele, "fournisseur": fournisseur or "local",
            "sorte": sorte if sorte in ("local", "serveur", "externe") else "local", "entree": int(max(0, entree or 0)),
            "sortie": int(max(0, sortie or 0)), "ms": int(max(0, ms or 0)), "ttft": int(ttft_ms) if ttft_ms else None, "source": source}
     if rec["sorte"] == "local":

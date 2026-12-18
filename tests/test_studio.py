@@ -78,6 +78,12 @@ def test_checkpoints_and_restore(proj):
     assert studio.checkpoints(root)[0]["message"].startswith("Retour au point")
 
 
+def test_apercu_ne_cherche_pas_le_nom_de_la_machine(monkeypatch):
+    import socket
+    monkeypatch.setattr(socket, "getfqdn", lambda *a: pytest.fail("recherche du nom de la machine : lente sur certains Mac"))
+    assert studio._serve_preview() > 0
+
+
 def test_preview_server_injects_reload(proj):
     root, meta = proj
     (root / "index.html").write_text("<html><body><h1>Salut</h1></body></html>", encoding="utf-8")

@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -184,4 +185,5 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
 
+socket.getfqdn = lambda nom="": nom   # http.server cherche le nom de la machine à l'ouverture : jusqu'à 35 s sur un Mac de CI
 ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

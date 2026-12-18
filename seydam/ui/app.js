@@ -142,12 +142,12 @@ function md(src, cites = new Set()) {
     if (/^#{1,6}\s/.test(l)) { const t = l.match(/^#+/)[0].length <= 2 ? 'h3' : 'h4'; h += `<${t}>${inline(l.replace(/^#+\s*/, ''), cites)}</${t}>`; i++; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}/.test(L[i + 1] || '')) {
       const row = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-      h += '<table><thead><tr>' + row(l).map((c) => `<th>${inline(c, cites)}</th>`).join('') + '</tr></thead><tbody>';
+      h += '<table dir="auto"><thead><tr>' + row(l).map((c) => `<th>${inline(c, cites)}</th>`).join('') + '</tr></thead><tbody>';
       i += 2;
       while (i < L.length && /^\s*\|.*\|\s*$/.test(L[i])) { h += '<tr>' + row(L[i]).map((c) => `<td>${inline(c, cites)}</td>`).join('') + '</tr>'; i++; }
       h += '</tbody></table>'; continue;
     }
-    if (/^\s*>/.test(l)) { const b = []; while (i < L.length && /^\s*>/.test(L[i])) b.push(L[i++].replace(/^\s*>\s?/, '')); h += `<blockquote>${inline(b.join(' '), cites)}</blockquote>`; continue; }
+    if (/^\s*>/.test(l)) { const b = []; while (i < L.length && /^\s*>/.test(L[i])) b.push(L[i++].replace(/^\s*>\s?/, '')); h += `<blockquote dir="auto">${inline(b.join(' '), cites)}</blockquote>`; continue; }
     if (/^\s*[-*+]\s+/.test(l) || /^\s*\d+[.)]\s+/.test(l)) {
       const ordered = /^\s*\d/.test(l), re = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/;
       const items = [];
@@ -155,7 +155,7 @@ function md(src, cites = new Set()) {
         if (re.test(L[i])) items.push(L[i].replace(re, '')); else items[items.length - 1] += ' ' + L[i].trim();
         i++;
       }
-      h += `<${ordered ? 'ol' : 'ul'}>` + items.map((t) => `<li>${inline(t, cites)}</li>`).join('') + `</${ordered ? 'ol' : 'ul'}>`; continue;
+      h += `<${ordered ? 'ol' : 'ul'} dir="auto">` + items.map((t) => `<li>${inline(t, cites)}</li>`).join('') + `</${ordered ? 'ol' : 'ul'}>`; continue;
     }
     if (!l.trim()) { i++; continue; }
     const p = [];
@@ -858,7 +858,10 @@ S.mode = ['atelier', 'studio', 'sentinelle'].includes(localStorage.getItem('seyd
 function placeModeThumb() {
   const b = $(`.mode-switch [data-mode="${S.mode}"]`), th = $('.mode-thumb');
   if (!b || !th || b.hidden || !b.offsetWidth) return;
-  th.style.width = b.offsetWidth + 'px'; th.style.transform = `translateX(${b.offsetLeft - 3}px)`;
+  th.style.width = b.offsetWidth + 'px';
+  // la pastille part du début de la barre : à gauche, ou à droite pour l'arabe
+  const dx = document.documentElement.dir === 'rtl' ? b.offsetLeft + b.offsetWidth + 3 - b.parentElement.clientWidth : b.offsetLeft - 3;
+  th.style.transform = `translateX(${dx}px)`;
 }
 window.placeModeThumb = placeModeThumb;
 window.addEventListener('resize', placeModeThumb);

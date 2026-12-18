@@ -61,6 +61,8 @@ const ICONS = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+  handoff: '<rect x="2" y="4" width="13" height="10" rx="2"/><path d="M5 18h6"/><rect x="16" y="9" width="6" height="12" rx="1.5"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
   'arrow-down': '<path d="M12 5v14M19 12l-7 7-7-7"/>',
   box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
@@ -602,7 +604,7 @@ async function attachTask(task) {
   if (task.status === 'waiting') m.waiting = queuedText(task.position || 1);
   conv.messages.push(m);
   renderMessages(true);
-  const live = makeLive(conv, false); live.tid = task.id; live.replay = task.events || 0;
+  const live = makeLive(conv, false); live.tid = task.id; live.replay = task.events || 0; live.suivie = true;
   S.streaming = live; setSendState();
   await streamInto(live, m, () => fetch(`/api/tasks/${task.id}/events?from=0`, { signal: live.ctrl.signal }));
 }
@@ -652,7 +654,8 @@ async function streamInto(live, m, open) {
       loadConvs(); refreshStatus(); pollTasks();
       if (conv.id) api('/api/conversations/' + conv.id).then((c) => { if (!S.streaming && S.conv?.id === c.id) { S.conv = c; renderMessages(false); } }).catch(() => {});
       if (VM.on && live.voice) vmFeed(m, true);
-      else if (!live.voice && S.status?.voice?.autoRead && S.status?.kits?.voice && m.content) speak(m.content);
+      // réponse suivie (lancée sur un autre appareil, ou conversation rouverte) : pas lue à voix haute une deuxième fois
+      else if (!live.voice && !live.suivie && S.status?.voice?.autoRead && S.status?.kits?.voice && m.content) speak(m.content);
     }
   }
 }
@@ -1028,6 +1031,7 @@ async function refreshStatus() {
   const hadModel = !!S.status?.model;
   S.status = s;
   window.Sentinelle?.pastille(s.sentinelleAlertes || 0);
+  window.Direct?.bouton(s.autresAppareils || 0);
   $('#dot').className = 'dot ' + s.status;
   const name = s.model?.id || 'seydam-ai';
   $('#statusTxt').textContent = { ready: tr('{name} prêt', { name }), loading: tr('chargement de {name}…', { name }), error: tr('erreur moteur'), stopped: tr('arrêté') }[s.status] || s.status;
@@ -1367,5 +1371,5 @@ window.addEventListener('seydam:lang', () => {
 
 // ── Démarrage ─────────────────────────────────────────────────────────────────
 hydrateIcons();
-renderMessages(); loadConvs(); refreshStatus(); restoreConv(); pollTasks();
+renderMessages(); loadConvs(); refreshStatus(); S.restauree = restoreConv(); pollTasks();
 setInterval(() => { if (!S.streaming) refreshStatus(); }, 8000);

@@ -11,6 +11,9 @@ from . import fichiers
 from .config import P
 
 
+ECOUTEURS: list = []  # prévenus de chaque changement : f("conv" | "suppr", conversation), voir direct.py
+
+
 def _path(cid: str):
     if not re.fullmatch(r"[a-f0-9]{8,32}", cid or ""):
         raise ValueError("identifiant invalide")
@@ -32,18 +35,26 @@ def get(cid: str) -> dict | None:
         return None
 
 
-def save(c: dict, touch: bool = True) -> None:
+def save(c: dict, touch: bool = True, annoncer: bool = True) -> None:
     """Écriture atomique (fichier temporaire puis remplacement) : une réponse enregistrée au fil de l'eau ne doit jamais
-    laisser un fichier à moitié écrit à un lecteur. `touch=False` garde la date de mise à jour."""
+    laisser un fichier à moitié écrit à un lecteur. `touch=False` garde la date de mise à jour ;
+    `annoncer=False` : enregistrement intermédiaire, sans prévenir les autres appareils."""
     P.conversations.mkdir(parents=True, exist_ok=True)
     if touch or "updated" not in c:
         c["updated"] = time.time()
     f = _path(c["id"])
     fichiers.ecrire(f, json.dumps(c, ensure_ascii=False), sauvegarde=False)  # sans copie : une conversation supprimée disparaît vraiment
+    if annoncer:
+        for f in ECOUTEURS:
+            f("conv", c)
 
 
 def delete(cid: str) -> None:
+    c = get(cid)
     _path(cid).unlink(missing_ok=True)
+    if c:
+        for f in ECOUTEURS:
+            f("suppr", c)
 
 
 def listing(query: str = "") -> list[dict]:

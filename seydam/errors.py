@@ -164,6 +164,10 @@ MESSAGES: dict[str, str] = {
     "sentinelle.no_settings": "Impossible d'ouvrir ce réglage.",
     # ── téléphone et autres appareils (telephone.py, workspace.py) ──
     "tel.expired": "Ce QR code a expiré ou a déjà servi. Affiche-en un nouveau sur l'ordinateur.",
+    "direct.need_session": "Connecte-toi dans un navigateur pour suivre tes appareils.",
+    "direct.gone": "Cet appareil n'est plus connecté à ton compte.",
+    "direct.draft_too_long": "Brouillon trop long pour être envoyé à un autre appareil.",
+    "direct.nothing": "Ouvre une conversation ou écris un message avant de continuer ailleurs.",
     "tel.need_session": "Connecte-toi dans un navigateur pour relier un téléphone.",
     "remote.folder_window": "Cette fenêtre s'ouvrirait sur l'ordinateur de Seydam. Choisis le dossier dans la liste.",
     "remote.editor": "L'éditeur s'ouvrirait sur l'ordinateur de Seydam, pas sur cet appareil.",

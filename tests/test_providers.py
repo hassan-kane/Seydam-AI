@@ -341,7 +341,7 @@ def test_moteur_local_lie_a_127():
 def test_serve_lie_127_par_defaut_et_proxy(home, monkeypatch):
     from seydam import server, voice_web
     calls = []
-    monkeypatch.setattr(server.uvicorn, "run", lambda app, **kw: calls.append(kw))
+    monkeypatch.setattr(server, "_ecouter", lambda **kw: calls.append(kw))
     monkeypatch.setattr(server.RT, "launch", lambda mid: True)
     monkeypatch.setattr(server.RT, "shutdown", lambda: None)
     monkeypatch.setattr(voice_web, "warm_import", lambda: None)

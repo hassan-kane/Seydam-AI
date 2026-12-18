@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
 import threading
 import time
 import uuid
@@ -318,6 +319,9 @@ app.include_router(hub_web.router)  # explorateur Hugging Face, veille des modè
 from . import gouvernance_web  # noqa: E402
 app.include_router(gouvernance_web.router)  # gouvernance de la donnée, pilotage (consommation, coûts, quotas), conseiller de modèles
 from . import sentinelle_web  # noqa: E402
+from . import direct  # noqa: E402
+app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
+
 app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
 
 
@@ -518,6 +522,7 @@ def status():
                                                                         "remote": bool(m.get("remote")), "provider": m.get("providerName")})
     ok_ids = {x["id"] for x in allowed_models(st, me, d)}
     return {
+        "autresAppareils": direct.nombre_autres(),
         "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") else 0,
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": mcard, "loaded": loaded, "instanceModel": instance_model(st),
@@ -1308,7 +1313,7 @@ def _persist(cid: str, msg: dict, tid: str | None, final: bool, interrupted: boo
     if m["content"] or m["tools"] or (not final and m.get("reasoning")):
         msgs.append(m)
     fresh["messages"] = msgs
-    store.save(fresh)
+    store.save(fresh, annoncer=final)  # les autres appareils suivent la réponse par son flux, pas par ses enregistrements
     return True
 
 
@@ -1474,12 +1479,12 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
             title = await agent.make_title(rt, c["messages"][0]["content"], msg["content"])
             if title:
                 fresh = store.get(c["id"])
-                if fresh:
+                if fresh and fresh["title"] == c["title"]:  # renommée à la main pendant la réponse : ce nom est gardé
                     fresh["title"] = title; store.save(fresh)
-                c["title"] = title
-                if t:
-                    t.title = title
-                yield {"type": "title", "id": c["id"], "title": title}
+                    c["title"] = title
+                    if t:
+                        t.title = title
+                    yield {"type": "title", "id": c["id"], "title": title}
     finally:
         if slot:
             mot.rendre(slot == "excl")
@@ -2165,6 +2170,23 @@ def listen_plan(st: dict, host: str | None = None, proxy: bool | None = None) ->
     return {"host": host, "proxy": proxy, "exposed": exposed, "tls": exposed and not proxy}
 
 
+class _Serveur(uvicorn.Server):
+    async def shutdown(self, sockets=None) -> None:
+        direct.fermer_tout()  # les pages ouvertes ne retiennent pas l'arrêt
+        await super().shutdown(sockets)
+
+
+def _ecouter(**reglages) -> None:
+    """Sert l'application jusqu'à l'arrêt demandé (Ctrl+C)."""
+    srv = _Serveur(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=3, **reglages))
+    try:
+        srv.run()
+    except KeyboardInterrupt:
+        pass
+    if not srv.started:  # port déjà pris, certificat illisible… : la raison est déjà affichée
+        sys.exit(3)
+
+
 def serve(port: int | None = None, open_browser: bool = True, host: str | None = None, proxy: bool | None = None) -> None:
     st = config.load()
     plan = listen_plan(st, host, proxy)  # avant tout : jamais exposé au réseau sans compte administrateur
@@ -2208,7 +2230,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         import webbrowser
         threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}" if not ssl else f"https://localhost:{port}")).start()
     try:
-        uvicorn.run(app, host=host, port=port, log_level="warning", **ssl, **extra)
+        _ecouter(host=host, port=port, **ssl, **extra)
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
         from . import terminal; terminal.close_all()

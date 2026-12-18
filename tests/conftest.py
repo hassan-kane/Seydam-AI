@@ -13,3 +13,17 @@ os.environ["SEYDAM_LANG"] = "fr"
 
 # Faux serveurs des tests : http.server cherche le nom complet de la machine à l'ouverture, jusqu'à 35 s sur un Mac de CI.
 socket.getfqdn = lambda nom="": nom
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _jamais_de_correction_reelle(monkeypatch):
+    """Aucun test ne peut demander des droits administrateur ni modifier la machine qui lance les tests."""
+    from seydam.sentinelle import demo, remediation
+
+    def interdit(*a, **k):
+        raise AssertionError("correction réelle interdite pendant les tests")
+    monkeypatch.setattr(remediation, "elever", interdit)
+    monkeypatch.setattr(remediation, "ouvrir", interdit)
+    demo._CORRIGES.clear()

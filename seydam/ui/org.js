@@ -21,6 +21,7 @@
     'pilotage.read': nt('Pilotage : consommation, coûts et latences'),
     'pilotage.admin': nt('Pilotage : prix, énergie et quotas'),
     'sentinelle.use': nt('Sentinelle : analyser la machine qui fait tourner Seydam (lit des informations du système)'),
+    'sentinelle.corriger': nt('Sentinelle : corriger la machine (pare-feu, partages…), avec confirmation à chaque fois'),
   };
   const BUILTIN = { proprietaire: nt('Propriétaire'), administrateur: nt('Administrateur'), membre: nt('Membre'), lecteur: nt('Lecteur') };
   const roleName = (r) => (BUILTIN[r?.id || r] ? tr(BUILTIN[r?.id || r]) : (r?.name || r || ''));
@@ -40,6 +41,7 @@
     gouvernance_modifiee: nt('politique de gouvernance modifiée'), etiquette_posee: nt('étiquette de sensibilité posée'),
     envoi_refuse: nt('envoi refusé par une règle de gouvernance'), retention_purge: nt('purge de rétention'),
     sentinelle_analyse: nt('analyse Sentinelle lancée'), sentinelle_suppression: nt('rapport Sentinelle supprimé'),
+    sentinelle_correction: nt('correction Sentinelle'), sentinelle_annulation: nt('correction Sentinelle annulée'), sentinelle_risque: nt('risque Sentinelle accepté ou repris'),
     journal_envois_exporte: nt('journal des envois exporté'), pilotage_modifie: nt('prix ou quotas modifiés'),
     consommation_exportee: nt('consommation exportée'), quota_bloque: nt('quota atteint (bloqué)'), quota_alerte: nt("quota : seuil d'alerte"),
   };

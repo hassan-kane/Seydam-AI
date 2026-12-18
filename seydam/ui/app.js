@@ -447,7 +447,8 @@ function renderMessages(scroll = true) {
   if (empty) {
     box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}</h2>
       <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${tr('{name} tourne en local sur ta machine', { name: esc(shortName(S.status.model.name)) })}` : `<span class="spin"></span> ${tr('Chargement du modèle…')}`}</p>
-      <div class="suggestions">${SUGGESTIONS().map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div></div>`;
+      <div class="suggestions">${SUGGESTIONS().map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div>
+      ${window.Conseiller?.cardHTML() || ''}</div>`;
     updateToBottom();
     return;
   }
@@ -572,7 +573,7 @@ async function send({ regenerate = false } = {}) {
   renderMessages();
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
-    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio',
+    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
       workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } });
   await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
@@ -691,6 +692,7 @@ function applyEvent(ev, m, live, sp) {
       break;
     }
     case 'error': m.waiting = ''; m.content += `\n\n**${tr('Erreur :')}** ${ev.code ? I18N.err(ev.code, ev.vars, ev.error) : ev.error}`; break;
+    case 'notice': toast(ev.code ? I18N.err(ev.code, ev.vars, ev.text) : ev.text, { ms: 6000 }); break;  // masquage, seuil de quota
     case 'end': m.waiting = ''; break;
   }
 }
@@ -1121,7 +1123,7 @@ async function renderTab() {
     B.onchange = (e) => window.Hub?.onChange(e, B);
     B.onsubmit = (e) => { if (e.target.id === 'hubForm') { e.preventDefault(); Hub.onChange({ target: $('#hubSort') }, B); } };
     if (window.Hub?.exploring()) { B.onclick = (e) => Hub.onClick(e, B); Hub.render(B); return; }
-    const [cat, watch] = await Promise.all([api('/api/catalog'), window.Hub ? Hub.watchHTML() : '']);
+    const [cat, watch, advice] = await Promise.all([api('/api/catalog'), window.Hub ? Hub.watchHTML() : '', window.Conseiller ? Conseiller.html() : '']);
     const installed = (s.models || []).filter((m) => !m.remote);  // modèles distants : Réglages → Fournisseurs de modèles
     const ROLE_LABEL = { general: tr('généraliste'), code: tr('code'), reasoning: tr('raisonnement'), vision: tr('vision') };
     delete B.dataset.hub;
@@ -1140,6 +1142,7 @@ async function renderTab() {
       <div class="field" style="margin-top:18px"><button class="btn primary" id="hubOpen">${icon('search')} ${tr('Explorer Hugging Face')}</button>
         <span class="sub" style="align-self:center">${tr('Tous les modèles GGUF publiés, avec le verdict pour ta machine.')}</span></div>
       ${jobBar(jobFor('model'))}
+      ${advice}
       ${watch}
       <h3 style="margin-top:22px">${tr('Catalogue')}</h3><p class="sub">${tr('Quantification, contexte et vitesse calculés pour ton matériel. Objectif :')}
         <select id="goal"><option value="speed">${tr('vitesse')}</option><option value="balanced">${tr('équilibré')}</option><option value="quality">${tr('qualité')}</option></select></p>
@@ -1152,6 +1155,7 @@ async function renderTab() {
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
       if (window.Hub && await Hub.onClick(e, B)) return;
+      if (window.Conseiller && await Conseiller.onClick(e, B)) return;
       try {
         if (t.dataset.roles) { const el = B.querySelector(`[data-roles-for="${CSS.escape(t.dataset.roles)}"]`); el.hidden = !el.hidden; return; }
         if (t.dataset.rolesSave) {

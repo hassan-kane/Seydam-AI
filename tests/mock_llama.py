@@ -74,7 +74,13 @@ class H(BaseHTTPRequestHandler):
         user = next(m for m in reversed(msgs) if m["role"] == "user")
         text = user["content"] if isinstance(user["content"], str) else user["content"][0]["text"]
         tools = {t["function"]["name"] for t in body.get("tools", [])}
-        if last["role"] == "user" and "graphique" in text and "run_python" in tools:
+        sysmsg0 = msgs[0].get("content") if msgs[0]["role"] == "system" and isinstance(msgs[0].get("content"), str) else ""
+        if last["role"] == "user" and "# Rapport Sentinelle" in sysmsg0:  # Sentinelle : rapport joint à la consigne, outils reçus
+            m = re.search(r"Note globale calculée par les règles : (\d+)/100", sysmsg0)
+            reply = f"SENTINELLE note={m.group(1) if m else '?'} outils={','.join(sorted(tools)) or 'aucun'}"
+            chunk(self.wfile, {"choices": [{"delta": {"content": reply}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and "graphique" in text and "run_python" in tools:
             code = "print('total', 3)\nchart('bar', ['a','b','c'], {'ventes': [1, 2, 3]}, title='Ventes')"
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "run_python", "arguments": json.dumps({"code": code})}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})

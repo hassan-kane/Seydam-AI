@@ -19,6 +19,7 @@
     ['chat', 'Alt+1', nt('Modes'), nt('Discussion'), () => setMode('chat'), true],
     ['atelier', 'Alt+2', nt('Modes'), nt('Atelier'), () => setMode('atelier'), true],
     ['studio', 'Alt+3', nt('Modes'), nt('Studio'), () => setMode('studio'), true],
+    ['sentinelle', 'Alt+4', nt('Modes'), nt('Sentinelle'), () => { if (!$('#modeSentinelle')?.hidden) setMode('sentinelle'); }, true],
     ['terminal', 'Mod+`', nt('Modes'), nt('Terminal (Atelier et Studio)'), () => { if (S.mode !== 'chat') window.Term?.toggle?.(); }, true],
     ['focus', 'Shift+Escape', nt('Conversation'), nt('Aller au champ de saisie'), () => $('#input').focus(), true],
     ['attach', 'Mod+U', nt('Conversation'), nt('Joindre un fichier'), click('#attachBtn'), true],

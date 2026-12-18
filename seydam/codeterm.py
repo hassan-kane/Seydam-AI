@@ -262,6 +262,13 @@ class Client:
             except Exception:  # noqa: BLE001 - fermeture depuis un autre fil : on ignore les erreurs de course
                 pass
 
+    def stop_task(self, tid: str) -> None:
+        """Arrêt explicite d'une réponse : elle tourne dans le serveur, fermer le flux ne l'arrête plus."""
+        try:
+            self.post(f"/api/tasks/{tid}/stop")
+        except (ApiError, httpx.HTTPError):
+            pass  # déjà finie
+
     def approve(self, aid: str, ok: bool, always: bool = False) -> None:
         try:
             self.post("/api/approve", {"id": aid, "ok": ok, "always": always})
@@ -309,6 +316,7 @@ class Session:
         self.model = model              # modèle imposé (sinon choix automatique du serveur)
         self.model_name = None
         self.cancelled = False
+        self.task_id: str | None = None  # réponse en cours dans le serveur (arrêt explicite)
         self.busy = False
         self.failed = False
         self.refused = 0
@@ -333,6 +341,9 @@ class Session:
 
     def cancel(self) -> None:
         self.cancelled = True
+        tid, self.task_id = self.task_id, None
+        if tid:  # la réponse est une tâche du serveur : on l'arrête explicitement
+            threading.Thread(target=self.client.stop_task, args=(tid,), daemon=True).start()
         self.client.close_stream()
 
     # entrée de l'utilisateur
@@ -545,6 +556,8 @@ class Session:
                     self.ui.delta("\n", "reasoning"); in_reason = False
                 if t == "conversation":
                     self.conv_id = ev["id"]; self.title = ev.get("title") or self.title
+                elif t == "task":
+                    self.task_id = ev.get("id")
                 elif t == "title":
                     self.title = ev.get("title") or self.title; self.ui.refresh()
                 elif t == "delta":
@@ -588,6 +601,7 @@ class Session:
                 self.say(f"✖ Connexion au serveur interrompue : {e}", "error")
         finally:
             self.busy = False
+            self.task_id = None
             if self.cancelled:
                 self.say("\n⏹ Réponse interrompue (la partie déjà écrite est gardée).", "warn")
             self.ui.refresh()

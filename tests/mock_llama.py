@@ -147,6 +147,12 @@ class H(BaseHTTPRequestHandler):
             else:
                 chunk(self.wfile, {"choices": [{"delta": {"content": "Fait : calc.py créé et vérifié."}}]})
                 chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and "réponse longue" in text.lower():
+            # réponse lente (≈ 3 s) : tâches en arrière-plan, file d'attente, arrêt, redémarrage du serveur
+            for i in range(40):
+                chunk(self.wfile, {"choices": [{"delta": {"content": f"mot{i} "}}]}); time.sleep(0.08)
+            chunk(self.wfile, {"choices": [{"delta": {"content": "FIN."}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}], "timings": {"predicted_n": 41, "predicted_per_second": 12.0}})
         elif last["role"] == "user" and msgs[0]["role"] == "system" and "Conversation orale" in msgs[0]["content"]:
             # mode vocal : réponse orale courte (et notes écrites en mode « Apprendre une langue »)
             if "partenaire de conversation" in msgs[0]["content"]:

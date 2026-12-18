@@ -102,6 +102,32 @@ def fit(m: dict, size: float, ctx: int, backend: str, b: dict, ub: int = 512, kv
             "tps": 1 / (gpu_read / gbw + max(cpu_read, 0) / cbw + HYBRID_SYNC_S)}
 
 
+MIN_CTX_SLOT = 8192   # contexte minimal d'une réponse : en dessous, pas de réponses en parallèle
+MAX_SLOTS = 4
+SLOT_MARGIN = 0.5 * GiB  # marge gardée libre en plus des emplacements
+
+
+def parallel_slots(m: dict, plan: dict, gpu: dict | None, free: float | None = None) -> int:
+    """Réponses que le moteur peut servir en parallèle (--parallel N) sans réduire le contexte de chacune : chaque
+    emplacement en plus coûte un cache KV entier. Seulement quand tout tient en mémoire graphique ; `free` est la mémoire
+    graphique libre mesurée au moment du chargement (sinon celle du profil). Petite machine ou contexte court : 1."""
+    ctx = int(plan.get("ctx") or 0)
+    if plan.get("mode") != "gpu" or ctx < MIN_CTX_SLOT or not gpu or (gpu.get("vram") or 0) < 8 * GiB:
+        return 1
+    free = free if free is not None else (gpu.get("freeVram") or gpu["vram"])
+    budget = free - max(0.4 * GiB, gpu["vram"] * 0.04)
+    mm = m.get("mmproj")
+    if plan.get("mmprojPath") and isinstance(mm, dict) and mm.get("gb"):
+        budget -= mm["gb"] * 1e9 + 0.3 * GiB
+    kvt = plan.get("kvType") or "q8_0"
+    per = kv_bytes(m, ctx, kvt)
+    need = (plan.get("fileBytes") or m.get("fileBytes") or 0) + per + _compute_buf(m, int(plan.get("ubatch") or 512))
+    spare = budget - need - SLOT_MARGIN
+    if per <= 0 or spare < per:
+        return 1
+    return int(min(MAX_SLOTS, 1 + spare // per))
+
+
 def _threads(hw: dict, mode: str) -> int:
     phys = hw["cpu"]["physicalCores"] or 4
     if mode == "gpu":

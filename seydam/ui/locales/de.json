@@ -1667,5 +1667,18 @@
  "Afficher les latences de la voix (débogage)": "Sprachlatenzen anzeigen (Debugging)",
  "Enregistre ta version puis fait répondre Seydam de nouveau, en s'en inspirant": "Speichert deine Version und lässt Seydam dann neu antworten, daran orientiert",
  "Enregistrer et relancer": "Speichern und neu antworten",
- "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "Im Gespräch erkennt Seydam selbst, welche der angehakten Sprachen du sprichst, schon ab der ersten Runde, und antwortet in dieser Sprache. Es wechselt nur, wenn es sicher ist: Ein einzelnes Fremdwort oder ein Eigenname löst keinen Wechsel aus. Du kannst im Gesprächsmodus auch eine Sprache erzwingen."
+ "En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.": "Im Gespräch erkennt Seydam selbst, welche der angehakten Sprachen du sprichst, schon ab der ersten Runde, und antwortet in dieser Sprache. Es wechselt nur, wenn es sicher ist: Ein einzelnes Fremdwort oder ein Eigenname löst keinen Wechsel aus. Du kannst im Gesprächsmodus auch eine Sprache erzwingen.",
+ "Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.": "Seydam wurde während dieser Antwort beendet: Der bereits geschriebene Teil bleibt erhalten.",
+ "interrompue": "unterbrochen",
+ "En attente : le moteur répond déjà ailleurs (rang {n} dans la file)…": "Wartet: Die Engine antwortet gerade woanders (Platz {n} in der Warteschlange)…",
+ "La connexion avec Seydam a été coupée. Si le serveur tourne encore, la réponse continue : rouvre la conversation pour la retrouver.": "Die Verbindung zu Seydam wurde unterbrochen. Läuft der Server noch, geht die Antwort weiter: Öffne die Unterhaltung erneut, um sie zu sehen.",
+ "Réponse prête dans « {title} »": "Antwort fertig in „{title}“",
+ "Réponse interrompue dans « {title} »": "Antwort unterbrochen in „{title}“",
+ "En attente de ton accord": "Wartet auf deine Zustimmung",
+ "En attente du moteur": "Wartet auf die Engine",
+ "Réponse en cours": "Antwort läuft",
+ "error.task.conv_busy": "In dieser Unterhaltung läuft bereits eine Antwort.",
+ "error.task.too_many": "Zu viele laufende Antworten (höchstens {n}): Warte, bis eine fertig ist, oder stoppe eine.",
+ "error.task.model_busy": "Laufende Antworten nutzen das geladene Modell: Warte, bis sie fertig sind, oder stoppe sie.",
+ "error.task.not_found": "Aufgabe nicht gefunden oder schon lange beendet."
 }

@@ -70,7 +70,7 @@ def listing(query: str = "") -> list[dict]:
             continue
         out.append({"id": c["id"], "title": c["title"], "updated": c["updated"], "count": len(c["messages"]),
                     "workspace": (c.get("workspace") or {}).get("path"), "studio": c.get("studio"),
-                    "owner": c.get("owner"), "shares": c.get("shares") or {}})
+                    "sentinelle": c.get("sentinelle"), "owner": c.get("owner"), "shares": c.get("shares") or {}})
     return sorted(out, key=lambda x: -x["updated"])
 
 

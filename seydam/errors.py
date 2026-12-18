@@ -144,6 +144,11 @@ MESSAGES: dict[str, str] = {
     "quota.tokens": "Quota de jetons atteint pour aujourd'hui ({used} / {limit}). Demande à un administrateur de l'augmenter.",
     "quota.budget": "Budget du mois atteint ({used} / {limit} {cur}). Demande à un administrateur de l'augmenter.",
     "pilot.bad_value": "Valeur invalide : {name}.",
+    # ── Sentinelle (sentinelle_web.py) ──
+    "sentinelle.consent": "Lance l'analyse en confirmant la liste de ce qui sera lu.",
+    "sentinelle.no_category": "Choisis au moins une catégorie.",
+    "sentinelle.busy": "Une analyse Sentinelle est déjà en cours.",
+    "sentinelle.not_found": "Rapport introuvable.",
     "server.network_needs_admin": "Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte, ou seydam compte --admin <nom>).",
     "job.installed": "{name} installé",  # en dernier : gabarit très large
 }

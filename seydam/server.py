@@ -314,6 +314,8 @@ from . import hub_web  # noqa: E402
 app.include_router(hub_web.router)  # explorateur Hugging Face, veille des modèles, désinstallation, mise à jour du moteur
 from . import gouvernance_web  # noqa: E402
 app.include_router(gouvernance_web.router)  # gouvernance de la donnée, pilotage (consommation, coûts, quotas), conseiller de modèles
+from . import sentinelle_web  # noqa: E402
+app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
 
 
 @app.get("/")
@@ -1452,7 +1454,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
             if done:
                 cp = await asyncio.to_thread(studio.checkpoint, sroot, "Tâche terminée : " + " ; ".join(f"{x['id']} · {x['title']}" for x in done))
                 yield {"type": "studio_tasks", "done": [x["id"] for x in done], "checkpoint": cp}
-        if first and msg["content"]:
+        if first and msg["content"] and not c.get("sentinelle"):  # Sentinelle : le titre daté est gardé
             title = await agent.make_title(rt, c["messages"][0]["content"], msg["content"])
             if title:
                 fresh = store.get(c["id"])
@@ -1543,6 +1545,8 @@ async def chat(req: Request):
         raise HTTPException(400, "Étiquette inconnue : public, interne, confidentiel ou secret.")
     if lab and not gouvernance.peut_poser(me, lab, c):
         raise HTTPException(403, "Étiquette plus basse que celle imposée à ton équipe : demande à un responsable de la gouvernance.")
+    if c is not None and c.get("sentinelle"):  # analyse d'un rapport Sentinelle : réservée à sentinelle.use
+        auth_web.require("sentinelle.use")
     if c is None:
         c = store.new((b.get("content") or "Nouvelle conversation").strip()[:60] or "Nouvelle conversation", owner=auth_web.owner_id())
     if lab and (not c.get("label") or gouvernance.RANK[lab] > gouvernance.RANK[c["label"]]):  # monter : toujours permis
@@ -1593,7 +1597,7 @@ async def chat(req: Request):
     # Compétence : « @nom » dans le message, sinon choix automatique si une compétence est clairement pertinente
     settings = dict(b.get("settings") or {})
     settings.pop("skill", None)  # jamais fournie par le navigateur : résolue ici, avec les droits du compte
-    if last.get("content") and not (c.get("workspace") or {}).get("path"):
+    if last.get("content") and not (c.get("workspace") or {}).get("path") and not c.get("sentinelle"):
         from . import skills
         sk, _ = await asyncio.to_thread(skills.find_mention, last["content"], me)
         auto = False

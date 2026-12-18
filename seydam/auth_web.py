@@ -54,6 +54,8 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/pilotage/moi", True, None, ()),
     ("/api/pilotage/reglages", True, WRITE, ("pilotage.admin",)),
     ("/api/pilotage", False, None, ("pilotage.read", "pilotage.admin")),
+    # Sentinelle : lit des informations du système (réseau, comptes, services…) → propriétaires et administrateurs
+    ("/api/sentinelle", False, None, ("sentinelle.use",)),
     ("/api/engine/", False, None, ("modeles.admin",)),
     ("/api/tune", False, None, ("modeles.admin",)),
     ("/api/choice", True, WRITE, ("modeles.admin",)),          # modèle par défaut de l'instance (le choix personnel : /api/me/models)

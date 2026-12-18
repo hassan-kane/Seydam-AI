@@ -1,11 +1,11 @@
 /* Atelier guidé / libre et Studio projet / libre (voir atelier.js). Couleurs : variables du thème (clair et sombre). */
 
 /* ── en-tête de l'Atelier ── */
-.at-head { position: absolute; top: 0; left: 0; right: 0; z-index: 4; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+.at-head { position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 4; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px max(20px, calc((100% - var(--col)) / 2)); background: linear-gradient(to bottom, var(--bg) 70%, transparent); }
 .at-head[hidden] { display: none; }
 .app.at-has-head .messages { padding-top: calc(var(--at-head-h, 48px) + 10px); }
-.at-folder { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 10px; border-radius: var(--r-full); border: 1px solid var(--line);
+.at-folder { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding-block: 0 0; padding-inline: 10px 12px; border-radius: var(--r-full); border: 1px solid var(--line);
   background: var(--panel); color: var(--ink-2); font-size: 13px; max-width: 260px; cursor: pointer; }
 .at-folder b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-folder svg.i { width: 15px; height: 15px; color: var(--accent-text); flex: none; }
@@ -20,7 +20,7 @@
 .at-pol { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .at-pol svg.i { width: 15px; height: 15px; }
 .at-pol select { border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); border-radius: var(--r-full); height: 30px; padding: 0 10px; font-size: 12.5px; max-width: 250px; text-overflow: ellipsis; }
-.at-tip { margin-left: auto; font-size: 12px; color: var(--faint); display: inline-flex; align-items: center; gap: 4px; }
+.at-tip { margin-inline-start: auto; font-size: 12px; color: var(--faint); display: inline-flex; align-items: center; gap: 4px; }
 .at-tip b { color: var(--muted); font-family: var(--font-mono, monospace); }
 .at-tip svg.i { width: 13px; height: 13px; }
 @media (max-width: 760px) { .at-tip { display: none; } .at-pol select { max-width: 150px; } .at-seg button span { display: inline; } }
@@ -34,9 +34,9 @@
 .at-hint { display: block; margin-top: 12px; color: var(--faint); font-size: 12px; }
 .at-tests { display: inline-flex; justify-content: center; align-items: center; gap: 6px; padding: 8px 2px 0; color: var(--muted); }
 .at-tests svg.i { width: 14px; height: 14px; color: var(--ok, #2e9d5b); }
-.at-cmds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-width: 760px; margin: 16px auto 0; text-align: left; }
+.at-cmds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-width: 760px; margin: 16px auto 0; text-align: start; }
 .at-cmd { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); color: var(--ink-2); font-size: 13px; }
-button.at-cmd { cursor: pointer; text-align: left; }
+button.at-cmd { cursor: pointer; text-align: start; }
 button.at-cmd:hover { border-color: var(--line-2); background: var(--hover); }
 .at-cmd code { flex: none; color: var(--accent-text); font-weight: 600; font-size: 12.5px; }
 .at-cmd span { color: var(--muted); }
@@ -47,9 +47,9 @@ button.at-cmd:hover { border-color: var(--line-2); background: var(--hover); }
 .at-plan-card > summary::-webkit-details-marker, .at-plan > details > summary::-webkit-details-marker { display: none; }
 .at-plan-card > summary svg.i, .at-plan > details > summary svg.i { width: 16px; height: 16px; color: var(--accent-text); flex: none; }
 .at-plan-card .t-sum, .at-plan .t-sum { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.at-plan-card .chev, .at-plan .chev { margin-left: auto; }
+.at-plan-card .chev, .at-plan .chev { margin-inline-start: auto; }
 .at-plan-card[open] .chev svg, .at-plan details[open] .chev svg { transform: rotate(180deg); }
-.at-tasks { list-style: none; margin: 2px 0 6px; padding: 0 8px 0 10px; display: flex; flex-direction: column; gap: 3px; }
+.at-tasks { list-style: none; margin: 2px 0 6px; padding-block: 0 0; padding-inline: 10px 8px; display: flex; flex-direction: column; gap: 3px; }
 .at-tasks li { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--ink-2); line-height: 1.4; }
 .at-box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--line-2); display: grid; place-items: center; flex: none; }
 .at-box svg.i { width: 12px; height: 12px; stroke-width: 3; }
@@ -63,17 +63,17 @@ button.at-cmd:hover { border-color: var(--line-2); background: var(--hover); }
 
 /* ── actions compactes (mode libre) ── */
 .steps.at-compact { gap: 0; margin-bottom: 10px; }
-.steps.at-compact > details.tool > summary { padding: 3px 8px 3px 4px; font-size: 13px; border: 0; background: none; display: flex; border-radius: var(--r-sm); }
+.steps.at-compact > details.tool > summary { padding-block: 3px 3px; padding-inline: 4px 8px; font-size: 13px; border: 0; background: none; display: flex; border-radius: var(--r-sm); }
 .steps.at-compact > details.tool:only-child > summary { border: 0; background: none; display: flex; }
 .steps.at-compact .t-ic svg.i { width: 15px; height: 15px; }
 .steps.at-compact .t-arg code { font-size: 12px; }
-.steps.at-compact .tool-body { margin: 2px 0 8px 28px; }
+.steps.at-compact .tool-body { margin-block: 2px 8px; margin-inline: 28px 0; }
 .steps.at-compact .tool-sec pre { max-height: 260px; font-size: 12px; }
 .steps.at-compact details.tool.has-err > summary .t-sum { color: var(--danger); }
 .tool-sec.diff pre { padding: 8px 0; }
 
 /* ── menu « / » et « @ » ── */
-.at-pop { position: absolute; left: max(14px, calc((100% - var(--col)) / 2 - 8px)); right: max(14px, calc((100% - var(--col)) / 2 - 8px)); bottom: calc(100% - 4px);
+.at-pop { position: absolute; inset-inline-start: max(14px, calc((100% - var(--col)) / 2 - 8px)); inset-inline-end: max(14px, calc((100% - var(--col)) / 2 - 8px)); bottom: calc(100% - 4px);
   z-index: 16; background: var(--elev, var(--panel)); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 5px; max-height: 280px; overflow: auto; }
 .at-pop[hidden] { display: none; }
 .at-opt { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: var(--r-sm); font-size: 13.5px; color: var(--ink-2); cursor: pointer; }

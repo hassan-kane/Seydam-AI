@@ -50,8 +50,8 @@ DEFAULT = {
     "version": 1,
     "defaut": "interne",
     "equipes": {},          # identifiant d'équipe → étiquette par défaut
-    "regles": {"public": {"sortie": "externe", "masquage": "non"}, "interne": {"sortie": "externe", "masquage": "non"},
-               "confidentiel": {"sortie": "serveur", "masquage": "non"}, "secret": {"sortie": "local", "masquage": "non"}},
+    "regles": {"public": {"sortie": "externe", "masquage": "non"}, "interne": {"sortie": "externe", "masquage": "externe"},
+               "confidentiel": {"sortie": "serveur", "masquage": "externe"}, "secret": {"sortie": "local", "masquage": "externe"}},
     "typesMasques": list(masquage.TYPES),
     "collections": {},      # identifiant de collection (Savoirs) → étiquette
     "espaces": {},          # dossier de projet / de travail (chemin normalisé) → étiquette

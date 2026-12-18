@@ -38,7 +38,7 @@ Pour chaque étiquette : jusqu'où ses données peuvent aller.
 | `serveur` | serveur de modèles de l'entreprise (vLLM, llama.cpp, Ollama… sur le réseau) |
 | `externe` | API externe (Réglages → Fournisseurs de modèles, sorte « API externe ») |
 
-Par défaut : public et interne → jusqu'aux API externes ; **confidentiel → jamais vers une API externe** ; **secret → ne
+Par défaut : public → jusqu'aux API externes ; **interne → jusqu'aux API externes, avec masquage** ; **confidentiel → jamais vers une API externe** ; **secret → ne
 quitte jamais la machine**. Une étiquette plus sensible ne peut pas sortir plus loin qu'une moins sensible (refusé à
 l'enregistrement).
 
@@ -62,7 +62,7 @@ Chaque refus est inscrit dans le journal d'audit (`envoi_refuse` : compte, serve
 
 ## Masquage des données sensibles
 
-Facultatif, réglable par étiquette : `non`, `externe` (vers les API externes seulement) ou `distant` (vers tout modèle
+Actif d'office vers les API externes, sauf pour « public ». Réglable par étiquette : `non`, `externe` (vers les API externes seulement) ou `distant` (vers tout modèle
 hors de la machine). Tout se fait sur la machine, sans modèle :
 
 | Type | Détection |

@@ -154,6 +154,7 @@ def test_regles_par_defaut_et_validation(home):
     assert cfg["defaut"] == "interne" and gouvernance.permis("interne", "externe", cfg)
     assert not gouvernance.permis("confidentiel", "externe", cfg) and gouvernance.permis("confidentiel", "serveur", cfg)
     assert not gouvernance.permis("secret", "serveur", cfg) and gouvernance.permis("secret", "local", cfg)
+    assert {k: r["masquage"] for k, r in cfg["regles"].items()} == {"public": "non", "interne": "externe", "confidentiel": "externe", "secret": "externe"}
     with pytest.raises(ValueError):  # une étiquette plus sensible ne peut pas sortir plus loin
         gouvernance.modifier({"regles": {"secret": {"sortie": "externe"}}})
     with pytest.raises(ValueError):
@@ -185,11 +186,10 @@ def test_refus_vers_api_externe_et_journal(home):
         assert not fake.seen
         audit = (home / "logs" / "audit.log").read_text(encoding="utf-8")
         assert "envoi_refuse" in audit and EMAIL not in audit
-        # « interne » sans masquage : part tel quel, journalisé sans contenu
-        url, hdr, sent = providers.request(tgt("interne"), body, state=config.load())
+        # « public » : jamais masqué, part tel quel, journalisé sans contenu
+        url, hdr, sent = providers.request(tgt("public"), body, state=config.load())
         assert sent["messages"][0]["content"].endswith(EMAIL) and hdr["Authorization"] == f"Bearer {KEY}"
-        # masquage vers les API externes
-        gouvernance.modifier({"regles": {"interne": {"masquage": "externe"}}})
+        # « interne » : masqué vers les API externes, sans aucun réglage
         t = tgt("interne")
         url, hdr, sent = providers.request(t, body, state=config.load())
         assert EMAIL not in json.dumps(sent) and "[EMAIL_1]" in sent["messages"][0]["content"]
@@ -198,7 +198,7 @@ def test_refus_vers_api_externe_et_journal(home):
         rows = gouvernance.lire_journal()
         assert len(rows) == 2 and rows[0]["masque"] and rows[0]["masques"] == {"EMAIL": 1}
         assert rows[0]["jetonsEntree"] == 12 and rows[0]["jetonsSortie"] == 34 and not rows[0]["estime"]
-        assert rows[1]["masque"] is False and rows[1]["etiquette"] == "interne" and rows[1]["sorte"] == "externe"
+        assert rows[1]["masque"] is False and rows[1]["etiquette"] == "public" and rows[1]["sorte"] == "externe"
         # jamais de donnée personnelle dans les journaux ni dans l'export
         for f in (home / "logs").glob("*"):
             assert EMAIL not in f.read_text(encoding="utf-8"), f
@@ -483,9 +483,7 @@ def test_discussion_confidentielle_jamais_vers_l_api_externe(stack):
 
 def test_masquage_reel_et_reinjection_dans_la_reponse(stack):
     base, echo = stack["base"], stack["echo"]
-    r = httpx.put(f"{base}/api/gouvernance", json={"regles": {"interne": {"masquage": "externe"}}}, timeout=10)
-    assert r.status_code == 200, r.text
-    _use_external(base)
+    _use_external(base)  # « interne », l'étiquette par défaut, est masquée d'office
     n0 = len(echo.seen)
     ev = chat(base, f"Réponds à {EMAIL} au {TEL}, IBAN {IBAN}")
     recu = echo.seen[n0:]

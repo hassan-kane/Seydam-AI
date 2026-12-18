@@ -88,7 +88,7 @@ Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/i
   Studio, recherche, tâches programmées, API `/v1`) : par défaut, « confidentiel » ne part jamais vers une API externe et
   « secret » ne quitte pas la machine. Un modèle non permis est remplacé par un modèle permis (local ou serveur de
   l'entreprise), sinon la demande est refusée avec un message clair.
-- **Masquage** facultatif des données sensibles avant l'envoi (e-mails, téléphones, IBAN, cartes vérifiées par Luhn,
+- **Masquage** des données sensibles avant l'envoi vers une API externe, actif d'office sauf pour « public » (e-mails, téléphones, IBAN, cartes vérifiées par Luhn,
   n° de sécurité sociale, IP, clés et jetons) en jetons réversibles « [EMAIL_1] », remplacés par les vraies valeurs dans
   la réponse affichée.
 - **Journal des envois** (qui, quand, quel serveur, quelle étiquette, combien de jetons, masquage) sans aucun contenu,

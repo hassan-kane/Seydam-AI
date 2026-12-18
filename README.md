@@ -79,6 +79,13 @@ ou à une équipe. Il reste toujours au moins un propriétaire.
 Les comptes existants passent automatiquement aux nouveaux rôles (le premier administrateur devient propriétaire).
 Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/iam.md).
 
+## Téléphone et autres appareils
+
+- **Connecter un téléphone** (Réglages → Compte) : un QR code à usage unique ouvre ton compte sur le téléphone, sans retaper
+  le mot de passe. Il faut que l'accès réseau soit activé et que les deux appareils soient sur le même réseau.
+- **Atelier et Studio à distance** : le dossier se choisit dans la page ; aucune fenêtre ne s'ouvre sur l'ordinateur.
+- **Écran d'accueil** : Seydam s'ajoute comme une application. Détails et limites : `docs/telephone.md`.
+
 ## Gouvernance de la donnée et pilotage
 
 - **Étiquettes de sensibilité** (public, interne, confidentiel, secret) sur les conversations, les collections, la

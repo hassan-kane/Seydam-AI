@@ -32,7 +32,9 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register",
-          "/api/auth/oidc/start", "/api/auth/oidc/callback"}
+          "/api/auth/oidc/start", "/api/auth/oidc/callback",
+          "/api/auth/telephone/info", "/api/auth/telephone/connexion",  # jeton du QR code à usage unique (voir telephone.py)
+          "/manifest.webmanifest", "/sw.js"}
 # /scim/v2/ : provisionnement, authentifié par son propre jeton porteur (voir scim.py), jamais par cookie
 PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/", "/scim/v2/")  # polices et traductions : page de connexion
 PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
@@ -160,6 +162,31 @@ def conv_access(c: dict | None, need: str = "read") -> dict:
     return c
 
 
+def client_local() -> bool:
+    """La personne est-elle devant l'ordinateur qui fait tourner Seydam ? (sinon : téléphone, autre poste, serveur)"""
+    if auth.LISTEN.get("proxy"):
+        return False
+    ip = CLIENT.get()
+    return not ip or auth.is_loopback(ip) or _adresse_d_ici(ip)  # sans adresse : appel interne, hors réseau
+
+
+def _adresse_d_ici(ip: str) -> bool:
+    """Adresse de cet ordinateur ? Le système n'accepte d'ouvrir un port que sur les siennes. Immédiat, rien n'est envoyé
+    (chercher le nom de la machine peut bloquer plus de 30 s sur certains Mac)."""
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_DGRAM) as x:
+            x.bind((ip, 0))
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def require_local(msg: str) -> None:
+    """Action qui ouvre une fenêtre sur l'ordinateur de Seydam : sans intérêt, et gênante, depuis un autre appareil."""
+    if not client_local():
+        raise HTTPException(400, msg)
+
+
 def owner_id() -> str | None:
     u = current()
     return None if u.get("implicit") else u["id"]
@@ -187,7 +214,7 @@ def status_extra() -> dict:
     u = current()
     with _BUSY_LOCK:
         others = sorted({b["name"] for b in _BUSY.values() if b["uid"] != u["id"]})
-    return {"user": auth.public(u) | {"hostAccess": auth.host_access(u), "prefs": auth.get_prefs(u["id"])}, "busyBy": others,
+    return {"user": auth.public(u) | {"hostAccess": auth.host_access(u), "prefs": auth.get_prefs(u["id"])}, "busyBy": others, "clientLocal": client_local(),
             "org": {"name": (auth.load().get("org") or {}).get("name")},
             "auth": {"needsSetup": auth.needs_setup()}}
 
@@ -886,6 +913,8 @@ def install(app) -> None:
     app.add_middleware(Guard)
     app.include_router(router)
     from . import iam_web
+    from . import telephone
+    app.include_router(telephone.router)  # QR code « Connecter un téléphone », application installable
     iam_web.install(app)  # organisation, équipes, rôles (/api/iam), connexion unique OIDC, provisionnement SCIM (/scim/v2)
     errors.install(app)  # erreurs HTTP connues : code stable en plus du message, traduit par l'interface
 

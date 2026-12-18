@@ -896,6 +896,7 @@ async def workspace_check(req: Request):
 @app.post("/api/workspace/pick")
 async def workspace_pick(req: Request):
     from . import workspace
+    auth_web.require_local("Cette fenêtre s'ouvrirait sur l'ordinateur de Seydam. Choisis le dossier dans la liste.")
     initial = (await req.json()).get("initial")
     path = await asyncio.to_thread(workspace.pick_folder, initial)
     if not path:
@@ -905,6 +906,17 @@ async def workspace_pick(req: Request):
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e))
     return {"path": str(p), "name": p.name}
+
+
+@app.post("/api/workspace/dossiers")
+async def workspace_folders(req: Request):
+    """Explorateur de dossiers dans le navigateur (téléphone, autre poste) : noms des sous-dossiers seulement."""
+    from . import workspace
+    path = (await req.json()).get("path")
+    try:
+        return await asyncio.to_thread(workspace.explorer, path)
+    except workspace.WorkspaceError as e:
+        raise HTTPException(400, str(e))
 
 
 # ── Profil de la machine ──────────────────────────────────────────────────────

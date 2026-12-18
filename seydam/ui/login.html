@@ -9,6 +9,7 @@
 <link rel="icon" href="/ui/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/ui/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/ui/brand/apple-touch-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <script>
   (function () { try { var t = localStorage.getItem('seydam.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {} })();
 </script>
@@ -42,6 +43,14 @@
     <label>Code<input id="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="14" placeholder="123 456"></label>
     <button class="btn primary wide" type="submit">Valider</button>
     <p class="hint"><a href="#" id="back2fa">Revenir</a></p>
+  </form>
+
+  <!-- QR code « Connecter un téléphone » -->
+  <form id="fTel" class="auth-form" hidden>
+    <h1>Connecter cet appareil</h1>
+    <p class="sub" id="telSub"></p>
+    <button class="btn primary wide" type="submit">Connecter</button>
+    <p class="hint"><a href="/login" id="telNon">Ce n'est pas mon compte</a></p>
   </form>
 
   <!-- Premier lancement / invitation / inscription / réinitialisation -->

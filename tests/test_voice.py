@@ -498,3 +498,48 @@ def test_finale_automatique_transcrit_dans_la_langue_parlee(home, monkeypatch):
     speech["v"] = 2.4
     r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
     assert r["text"] == "hello there" and r["lang"] == "fr" and r["switch"] is None
+
+
+def test_prononciation_britannique():
+    from seydam.kits import g2p
+    for a, b in (("hiː lˈɪvz nˈɪɹ ðə θˈiːəɾɚ", "hiː lˈɪvz nˈiə ðə θˈiːətə"), ("stˈɑːɹts", "stˈɑːts"), ("fˈɔːɹ", "fˈɔː"), ("təmˈɑːɹˌoʊ", "təmˈɒɹˌəʊ"),
+                 ("dɹˈɑːpt", "dɹˈɒpt"), ("stɹˈɔːŋ", "stɹˈɒŋ"), ("vˈɛɹi", "vˈɛɹi"), ("hæv", "hav")):
+        assert g2p.britannique(a) == b, a
+
+
+def test_prononciation_par_langue(monkeypatch):
+    from seydam.kits import g2p
+    vus = []
+    monkeypatch.setattr(g2p, "_moteur", lambda lang: lambda t, la: vus.append(la) or "ʧˈæt…")
+    assert g2p.phonemes("chat", "en", "en") == "tʃˈat."
+    assert g2p.phonemes("chat", "en", "en-us") == "tʃˈæt."
+    assert g2p.phonemes("ciao", "it", "it") == "tʃˈæt." and vus == ["en", "en", "it"]
+    monkeypatch.setattr(g2p, "_moteur", lambda lang: lambda t, la: t)
+    assert g2p.phonemes("1 250 euros, 12 000 000, le 12 345 et 06 12 34 56 78", "fr") == "1250 euros, 12000000, le 12345 et 06 12 34 56 78"
+    assert (g2p.DONNEES / "en.lex").stat().st_size == 2759326 and (g2p.DONNEES / "en.g2p").stat().st_size == 1780155
+
+
+def test_ancienne_installation_completee(monkeypatch, tmp_path):
+    """Installation d'avant (onnxruntime + ancien moteur GPL) : seul ce qui manque est installé, l'ancien est retiré."""
+    import types
+    from seydam.config import P
+    monkeypatch.delenv("SEYDAM_TTS_FAKE", raising=False)
+    monkeypatch.setattr(P, "home", tmp_path); monkeypatch.setattr(P, "state", tmp_path / "state.json")
+    d = tmp_path / "py"
+    monkeypatch.setattr(tts, "deps_dir", lambda: d); monkeypatch.setattr(tts, "download", lambda *a, **k: None)
+    for x in ("onnxruntime", "espeakng_loader", "espeakng_loader-0.2.4.dist-info"):
+        (d / x).mkdir(parents=True)
+    assert not tts.deps_ok()
+    cmds = []
+
+    def pip(cmd, **k):
+        cmds.append(cmd)
+        for x in ("polyg2p", f"polyg2p-{tts.g2p.VERSION}.dist-info"):
+            (d / x).mkdir()
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    monkeypatch.setattr(tts.subprocess, "run", pip)
+    tts.install(["fr"])
+    assert tts.deps_ok() and [a for a in cmds[0] if "==" in a or ">=" in a] == [f"polyg2p=={tts.g2p.VERSION}"]
+    assert not list(d.glob("espeakng*")) and (d / "onnxruntime").is_dir()
+    tts.install(["fr"])
+    assert len(cmds) == 1  # rien à réinstaller

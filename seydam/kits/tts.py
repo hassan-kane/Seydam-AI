@@ -5,18 +5,18 @@ Choix technique (voir README) :
   sont rapides sur processeur (une phrase courte se synthétise en ~0,1 à 0,3 s) et couvrent fr, en, es, de, it, pt ;
 - l'inférence passe par onnxruntime (MIT) directement dans le processus Python : aucun exécutable téléchargé à lancer,
   donc rien que Smart App Control puisse bloquer ;
-- les phonèmes viennent d'espeak-ng (GPL-3.0, chargé dynamiquement depuis le paquet espeakng-loader, MIT), comme pour Piper.
+- les phonèmes viennent de polyg2p (Apache-2.0), sans aucun composant GPL : voir g2p/.
 
 Les bibliothèques sont installées dans ~/.seydam-ai/engine/tts-py (pip --target), pas dans l'environnement de Seydam.
 Pour les tests, SEYDAM_TTS_FAKE=1 remplace la synthèse par un son factice (aucun téléchargement).
 """
 from __future__ import annotations
 
-import ctypes
 import io
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -27,9 +27,10 @@ from pathlib import Path
 
 from ..config import P, load, save
 from ..util import NO_WINDOW, download
+from . import g2p
 
 HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
-DEPS = ["onnxruntime>=1.20", "espeakng-loader>=0.2"]
+DEPS = {"onnxruntime": "onnxruntime>=1.20", "polyg2p": f"polyg2p=={g2p.VERSION}"}  # dossier installé → paquet (version testée, figée)
 # Une voix par langue : jeux de données compatibles avec un usage commercial (CC0, domaine public, CC-BY 4.0 avec mention).
 VOICES = {
     "fr": {"id": "fr_FR-siwis-medium", "path": "fr/fr_FR/siwis/medium", "name": "Siwis (français)", "license": "CC-BY 4.0 (jeu SIWIS, mention requise)", "mb": 63},
@@ -148,25 +149,34 @@ def clean_for_speech(text: str) -> str:
 
 
 # ── Installation ─────────────────────────────────────────────────────────────
-def deps_ok() -> bool:
-    if fake():
-        return True
+def _manquants() -> list[str]:
     d = deps_dir()
-    return (d / "onnxruntime").is_dir() and (d / "espeakng_loader").is_dir()
+    ok = {"onnxruntime": (d / "onnxruntime").is_dir(), "polyg2p": (d / "polyg2p").is_dir() and (d / f"polyg2p-{g2p.VERSION}.dist-info").is_dir()}
+    return [p for k, p in DEPS.items() if not ok[k]]
+
+
+def deps_ok() -> bool:
+    return fake() or not _manquants()
 
 
 def install(langs: list[str] | None = None, on_progress=None) -> dict:
-    """Installe le moteur (onnxruntime + espeak-ng, ~25 Mo) puis les voix demandées (~63 Mo chacune)."""
+    """Installe le moteur (onnxruntime et polyg2p, ~25 Mo) puis les voix demandées (~63 Mo chacune)."""
     langs = [lang for lang in (langs or ["fr", "en"]) if lang in VOICES]
-    if not deps_ok():
+    manque = [] if fake() else _manquants()
+    if manque:
         if on_progress:
-            on_progress({"done": 0, "total": 0, "speed": 0, "label": "Moteur de voix (onnxruntime, espeak-ng)"})
+            on_progress({"done": 0, "total": 0, "speed": 0, "label": "Moteur de voix (onnxruntime, polyg2p)"})
         deps_dir().mkdir(parents=True, exist_ok=True)
+        # seulement ce qui manque : remplacer onnxruntime pendant qu'il est chargé échoue sous Windows
         # --no-deps : numpy est déjà là ; les autres dépendances d'onnxruntime ne servent qu'à ses outils
-        r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-deps", "--upgrade",
-                            "--target", str(deps_dir()), *DEPS], capture_output=True, text=True, creationflags=NO_WINDOW)
+        # --only-binary : jamais de compilation ni de script d'installation
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-deps", "--upgrade", "--only-binary", ":all:",
+                            "--target", str(deps_dir()), *manque], capture_output=True, text=True, creationflags=NO_WINDOW)
         if r.returncode:
             raise RuntimeError("Installation du moteur de voix impossible : " + (r.stderr or r.stdout)[-400:])
+    if not fake() and not _manquants():
+        for x in deps_dir().glob("espeakng_loader*"):  # ancien moteur de prononciation (GPL), plus utilisé
+            shutil.rmtree(x, ignore_errors=True)
     for lang in langs:
         v = VOICES[lang]
         for ext in (".onnx.json", ".onnx"):
@@ -202,57 +212,13 @@ def status() -> dict:
             "loaded": sorted(_VOICE_CACHE)}
 
 
-# ── Phonèmes (espeak-ng) ─────────────────────────────────────────────────────
-_espeak = None
-_espeak_lock = threading.Lock()
-
-
+# ── Voix chargées (restent en mémoire tant que le mode vocal est ouvert) ────
 def _import_path() -> None:
     d = str(deps_dir())
     if d not in sys.path:
         sys.path.insert(0, d)
 
 
-def _espeak_lib():
-    global _espeak
-    if _espeak is None:
-        _import_path()
-        import espeakng_loader
-        lib = ctypes.cdll.LoadLibrary(espeakng_loader.get_library_path())
-        lib.espeak_Initialize.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-        lib.espeak_SetVoiceByName.argtypes = [ctypes.c_char_p]
-        lib.espeak_TextToPhonemes.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int, ctypes.c_int]
-        lib.espeak_TextToPhonemes.restype = ctypes.c_char_p
-        if lib.espeak_Initialize(2, 0, str(espeakng_loader.get_data_path()).encode(), 0) < 0:  # AUDIO_OUTPUT_SYNCHRONOUS
-            raise RuntimeError("espeak-ng n'a pas pu démarrer.")
-        _espeak = lib
-    return _espeak
-
-
-def phonemize(text: str, espeak_voice: str) -> str:
-    """Phonèmes IPA d'une phrase, ponctuation gardée entre les propositions (comme Piper)."""
-    lib = _espeak_lib()
-    out = []
-    with _espeak_lock:
-        if lib.espeak_SetVoiceByName(espeak_voice.encode()) != 0:
-            raise RuntimeError(f"Voix espeak-ng « {espeak_voice} » introuvable.")
-        for part, punct in re.findall(r"([^,;:.!?…]+)([,;:.!?…]*)", text):
-            if not part.strip():
-                continue
-            buf = ctypes.create_string_buffer(part.strip().encode("utf-8"))
-            ptr = ctypes.c_void_p(ctypes.addressof(buf))
-            ph = []
-            while ptr.value:
-                r = lib.espeak_TextToPhonemes(ctypes.byref(ptr), 1, 0x02)  # espeakCHARS_UTF8, espeakPHONEMES_IPA
-                if r:
-                    ph.append(r.decode("utf-8", "replace"))
-            s = re.sub(r"\([a-z-]+\)", "", " ".join(ph)).strip()  # marqueurs de changement de langue « (en) »
-            p = (punct or "")[:1].replace("…", ".").replace(";", ",").replace(":", ",")
-            out.append(s + p)
-    return " ".join(out)
-
-
-# ── Voix chargées (restent en mémoire tant que le mode vocal est ouvert) ────
 class Voice:
     def __init__(self, lang: str):
         import json
@@ -279,7 +245,7 @@ class Voice:
     def synth(self, text: str, speed: float = 1.0):
         import numpy as np
         inf = self.cfg.get("inference") or {}
-        ph = phonemize(text, (self.cfg.get("espeak") or {}).get("voice") or self.lang)
+        ph = g2p.phonemes(text, self.lang, (self.cfg.get("espeak") or {}).get("voice"))
         ids = self.ids(ph)
         feed = {"input": np.array([ids], dtype=np.int64), "input_lengths": np.array([len(ids)], dtype=np.int64),
                 "scales": np.array([inf.get("noise_scale", 0.667), inf.get("length_scale", 1.0) / max(0.5, min(2.0, speed)),
@@ -322,7 +288,7 @@ def get_voice(lang: str):
 
 
 def preload(langs: list[str] | None = None) -> list[str]:
-    """Charge les voix (et espeak-ng) à l'avance : la première phrase ne paie pas le chargement."""
+    """Charge les voix et la prononciation à l'avance : la première phrase ne paie pas le chargement."""
     done = []
     for lang in langs or installed_langs():
         if voice_for(lang):

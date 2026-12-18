@@ -41,7 +41,7 @@
     gouvernance_modifiee: nt('politique de gouvernance modifiée'), etiquette_posee: nt('étiquette de sensibilité posée'),
     envoi_refuse: nt('envoi refusé par une règle de gouvernance'), retention_purge: nt('purge de rétention'),
     sentinelle_analyse: nt('analyse Sentinelle lancée'), sentinelle_suppression: nt('rapport Sentinelle supprimé'),
-    sentinelle_correction: nt('correction Sentinelle'), sentinelle_annulation: nt('correction Sentinelle annulée'), sentinelle_risque: nt('risque Sentinelle accepté ou repris'),
+    sentinelle_correction: nt('correction Sentinelle'), sentinelle_annulation: nt('correction Sentinelle annulée'), sentinelle_risque: nt('risque Sentinelle accepté ou repris'), sentinelle_surveillance: nt('surveillance Sentinelle réglée'),
     journal_envois_exporte: nt('journal des envois exporté'), pilotage_modifie: nt('prix ou quotas modifiés'),
     consommation_exportee: nt('consommation exportée'), quota_bloque: nt('quota atteint (bloqué)'), quota_alerte: nt("quota : seuil d'alerte"),
   };

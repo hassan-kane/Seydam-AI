@@ -16,7 +16,8 @@ synthétiques (demo.py) au lieu de lire la machine.
 
 Modules : base (registre, exécuteurs), collecteurs_* (lectures), verifications (règles), ipinfo (adresses), textes
 (phrases traduites par l'interface), rapport (analyse, note, comparaison, stockage, résumé pour le modèle),
-remediation (corrections), centre (état d'ensemble, file d'actions, journal), demo.
+remediation (corrections), centre (état d'ensemble, file d'actions, journal),
+surveillance (relectures régulières facultatives), demo.
 """
 from __future__ import annotations
 
@@ -49,7 +50,7 @@ def corriger(code: str, commande: str, annuler: bool = False) -> str:
     """Lance une commande de remediation.py (simulée en démonstration). Résultat : voir remediation.elever."""
     if mode_demo():
         from . import demo
-        return demo.simuler(code, annuler)
+        return demo.simuler(code, commande, annuler)
     from . import remediation
     return remediation.elever(commande)
 

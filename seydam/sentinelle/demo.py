@@ -10,6 +10,8 @@ import datetime as dt
 import json
 import time
 
+from .base import REGLE_PORT
+
 
 def _date(maintenant: float, jours: int) -> str:
     return dt.datetime.fromtimestamp(maintenant - jours * 86400, dt.timezone.utc).strftime("%Y-%m-%d")
@@ -187,7 +189,9 @@ _EFFETS = {
 }
 
 
-def simuler(code: str, annuler: bool = False) -> str:
+def simuler(code: str, commande: str, annuler: bool = False) -> str:
+    if code == "reseau.port":
+        code = REGLE_PORT + commande.split(REGLE_PORT)[1].split()[0]
     _CORRIGES.discard(code) if annuler else _CORRIGES.add(code)
     return "ok"
 
@@ -197,4 +201,8 @@ def jeu_courant(systeme: str) -> dict:
     for (s, code), (cmd, a, b) in _EFFETS.items():
         if s == systeme and code in _CORRIGES:
             d["commandes"][cmd] = d["commandes"][cmd].replace(a, b)
+    if systeme == "windows":
+        pf = json.loads(d["commandes"]["windows.parefeu"])
+        pf["b"] = sorted(x for x in _CORRIGES if x.startswith(REGLE_PORT))
+        d["commandes"]["windows.parefeu"] = json.dumps(pf)
     return d

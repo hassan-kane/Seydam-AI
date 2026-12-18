@@ -159,6 +159,8 @@ MESSAGES: dict[str, str] = {
     "sentinelle.no_fix": "Sentinelle ne sait pas corriger ce point elle-même.",
     "sentinelle.confirm_change": "Relis la modification proposée, puis confirme-la.",
     "sentinelle.no_undo": "Cette correction ne peut plus être annulée d'ici.",
+    "sentinelle.check_first": "Lance d'abord une vérification : la surveillance relira les mêmes informations.",
+    "sentinelle.confirm_watch": "Confirme ce que la surveillance va relire.",
     "sentinelle.no_settings": "Impossible d'ouvrir ce réglage.",
     # ── téléphone et autres appareils (telephone.py, workspace.py) ──
     "tel.expired": "Ce QR code a expiré ou a déjà servi. Affiche-en un nouveau sur l'ordinateur.",

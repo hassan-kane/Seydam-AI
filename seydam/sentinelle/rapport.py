@@ -276,7 +276,7 @@ def resume(rap: dict) -> dict:
     nb = {n: sum(1 for c in rap.get("constats") or [] if c["niveau"] == n) for n in ("critique", "attention", "info", "ok")}
     return {"id": rap["id"], "t": rap["t"], "note": rap.get("note"), "niveau": rap.get("niveau"), "machine": rap.get("machine"),
             "categories": rap.get("categories"), "constats": nb, "demo": rap.get("demo"), "conversation": rap.get("conversation"),
-            "programmes": sum(1 for p in rap.get("programmes") or [] if p["publiques"]), "auteur": rap.get("auteur")}
+            "programmes": sum(1 for p in rap.get("programmes") or [] if p["publiques"]), "auteur": rap.get("auteur"), "auto": bool(rap.get("auto"))}
 
 
 def liste() -> list[dict]:

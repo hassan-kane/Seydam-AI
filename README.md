@@ -244,6 +244,7 @@ Un kit est une archive zip avec un `manifest.json` versionné (`format`, `format
   - **État d'ensemble** : « Protégé », « À corriger » ou « En danger », par domaine, avec les points à traiter du plus urgent au moins urgent.
   - **Corrections** : pare-feu, antivirus, SMB 1, Bureau à distance, compte Invité… La commande exacte est montrée, tu confirmes, le système demande l'autorisation, puis Sentinelle vérifie le résultat. La plupart s'annulent depuis le journal.
   - **Ce qu'elle regarde** : ce qui sort sur le réseau et ce qui y entre (programme par programme, avec les destinations), les ports en écoute, le pare-feu, l'antivirus (Windows Defender, Gatekeeper…), les mises à jour, le chiffrement du disque (BitLocker, FileVault, LUKS), les programmes au démarrage, les services, les comptes administrateurs et les partages. Windows, macOS et Linux.
+  - **Surveillance facultative** : relecture régulière tant que Seydam est ouvert, avec une alerte seulement pour du nouveau (port, compte administrateur, programme au démarrage, partage).
   - **Accord d'abord** : rien n'est lu avant ton accord, donné après avoir vu la liste de ce qui sera lu. L'analyse est en lecture seule, et rien n'est corrigé sans une confirmation à chaque fois.
   - **Aucun service en ligne par défaut** : base pays et organisation locale et facultative, résolution inverse en option.
   - **Analyse** : des règles fixes donnent la note et les constats. Le modèle local explique, priorise et répond aux questions sur le rapport, car les rapports sont étiquetés « secret ».

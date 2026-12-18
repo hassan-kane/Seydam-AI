@@ -55,7 +55,7 @@ def test_corrections_liste_fermee():
         assert cmd("parefeu.profils_inactifs", "windows", {"profils": mauvais}) is None
     assert cmd("inconnu", "windows", {}) is None and cmd("partages.smb1", "linux", {}) is None
     for (code, s), c in remediation.CORRECTIFS.items():
-        v = {"profils": "Public"}
+        v = {"profils": "Public", "port": 5900}
         assert code in sentinelle.textes.CONSTATS and '"' not in c.faire(v) and c.effet and c.risque
         assert c.defaire is None or c.defaire(v) != c.faire(v)
     # aucun bouton n'affaiblit l'antivirus

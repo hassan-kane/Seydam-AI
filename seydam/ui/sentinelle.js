@@ -70,7 +70,8 @@
     incomplet: [nt('Rien à corriger'), 'shield'], protege: [nt('Protégé'), 'shield'],
   };
   const ETAT_DOM = { inconnu: nt('Non vérifié'), danger: nt('En danger'), corriger: nt('À corriger'), protege: nt('Protégé') };
-  const JOURNAL = { corrige: nt('Corrigé'), annule: nt('Correction annulée'), accepte: nt('Risque accepté'), echec: nt('Correction non faite') };
+  const JOURNAL = { corrige: nt('Corrigé'), annule: nt('Correction annulée'), accepte: nt('Risque accepté'), echec: nt('Correction non faite'), alerte: nt('Alerte') };
+  const RYTHME = { 6: nt('Toutes les 6 heures'), 24: nt('Une fois par jour'), 168: nt('Une fois par semaine') };
   const titre = (c) => tr((SN.plan?.textes?.[c.code] || [c.code])[0], trv(c.vars));
   function etatTexte(c) {
     const crit = c.actions.filter((a) => a.niveau === 'critique').length, n = c.actions.length;
@@ -83,9 +84,9 @@
   }
   function actionHTML(a, c) {
     const T = SN.plan?.textes?.[a.code] || [a.code, '', ''], v = trv(a.vars), m = a.remede, droit = c.peutCorriger && c.local;
-    const cmds = !m && a.commandes?.length ? `<details class="sn-preuves"><summary>${tr('Commande à copier et à vérifier avant de la lancer')}</summary>${a.commandes.map((x) => `<div class="sn-cmd"><code>${esc(x)}</code><button class="icon-btn" data-copy="${esc(x)}" title="${esc(tr('Copier'))}" aria-label="${esc(tr('Copier'))}">${icon('copy')}</button></div>`).join('')}</details>` : '';
+    const cmds = (!m || m.type === 'attente') && a.commandes?.length ? `<details class="sn-preuves"><summary>${tr('Commande à copier et à vérifier avant de la lancer')}</summary>${a.commandes.map((x) => `<div class="sn-cmd"><code>${esc(x)}</code><button class="icon-btn" data-copy="${esc(x)}" title="${esc(tr('Copier'))}" aria-label="${esc(tr('Copier'))}">${icon('copy')}</button></div>`).join('')}</details>` : '';
     const btn = m?.type === 'auto' ? `<button class="btn primary sm" data-corriger="${esc(a.cle)}" ${droit ? '' : 'disabled'}>${icon('wrench')} ${tr('Corriger')}</button>`
-      : m?.type === 'guide' ? `<button class="btn sm" data-ouvrir="${esc(a.cle)}" ${droit ? '' : 'disabled'}>${icon('settings')} ${esc(tr(m.libelle))}</button>` : '';
+      : m?.type === 'attente' ? `<span class="muted small sn-attend">${icon('info')} ${esc(tr(m.texte))}</span>` : m?.type === 'guide' ? `<button class="btn sm" data-ouvrir="${esc(a.cle)}" ${droit ? '' : 'disabled'}>${icon('settings')} ${esc(tr(m.libelle))}</button>` : '';
     return `<article class="sn-constat n-${a.niveau}"><div class="sn-c-h"><span class="sn-badge n-${a.niveau}">${esc(tr(NIV_COURT[a.niveau]))}</span><b>${esc(tr(T[0], v))}</b></div>
       ${T[1] ? `<p>${esc(tr(T[1], v))}</p>` : ''}${T[2] ? `<p class="sn-action">${icon('chevron-right')} ${esc(tr(T[2], v))}</p>` : ''}${cmds}
       <div class="sn-btns">${btn}${c.peutCorriger ? `<button class="btn ghost sm" data-accepter="${esc(a.cle)}">${tr('Accepter ce risque')}</button>` : ''}</div></article>`;
@@ -106,6 +107,8 @@
         <button class="icon-btn" data-del="${esc(r.id)}" title="${esc(tr('Supprimer'))}" aria-label="${esc(tr('Supprimer'))}">${icon('trash')}</button></div>`).join('');
     paint(`<div class="sn-wrap">
       ${bannersHTML(p)}
+      ${c.alertes.length ? `<section class="sn-alertes" role="status"><div class="sn-h"><h2>${icon('info')} ${tr('Nouveau depuis ta dernière visite')}</h2><button class="btn sm" id="snVues">${tr('J\'ai vu')}</button></div>
+        <ul>${c.alertes.map((e) => { const T = SN.plan?.textes?.[e.code] || ['', '', ''], v = trv(e.vars); return `<li><span class="sn-badge n-${e.niveau}">${esc(tr(NIV_COURT[e.niveau]))}</span><span><b>${esc(tr(T[0], v))}</b> ${esc(tr(T[1], v))}<small>${esc(when(e.t))}${T[2] ? ' · ' + esc(tr(T[2], v)) : ''}</small></span></li>`; }).join('')}</ul></section>` : ''}
       <section class="sn-etat e-${c.etat}"><div class="sn-etat-i">${icon(ic)}</div>
         <div class="sn-etat-t"><h1>${esc(tr(nom))}</h1><p>${esc(etatTexte(c))}</p>
           <small>${esc(c.machine.nom || '')} · ${r ? esc(tr('Dernière vérification : {date}', { date: when(r.verifie || r.t) })) : tr('Aucune vérification')}</small></div>
@@ -116,6 +119,12 @@
         ${c.local ? '' : `<div class="sn-banner">${icon('info')}<span>${tr('Pour corriger, ouvre Seydam sur l\'ordinateur concerné : c\'est lui qui affiche la demande d\'autorisation.')}</span></div>`}
         ${c.actions.map((a) => actionHTML(a, c)).join('')}</section>` : ''}
       ${c.acceptes.length ? `<details class="sn-sec sn-acc"><summary>${tr('Risques acceptés ({n})', { n: c.acceptes.length })}</summary>${c.acceptes.map((a) => `<div class="sn-acc-l"><span class="sn-badge n-${a.niveau}">${esc(tr(NIV_COURT[a.niveau]))}</span><span>${esc(titre(a))}</span>${c.peutCorriger ? `<button class="btn ghost sm" data-reprendre="${esc(a.cle)}">${tr('Remettre à traiter')}</button>` : ''}</div>`).join('')}</details>` : ''}
+      ${r && c.peutCorriger ? `<section class="sn-card sn-surv"><div><h2>${tr('Surveillance')}</h2><p class="muted small">${c.surveillance.actif
+          ? esc(tr('Active. Sentinelle relit la machine tant que Seydam est ouvert et te prévient s\'il y a du nouveau. Elle ne corrige rien seule.'))
+          : esc(tr('Désactivée. Active-la pour que Sentinelle relise la machine régulièrement et te prévienne s\'il y a du nouveau.'))}</p>
+          ${c.surveillance.erreur ? `<p class="small sn-err">${tr('La dernière relecture a échoué. Nouvel essai dans une heure.')}</p>` : ''}</div>
+        <div class="sn-surv-b"><select id="snRythme" aria-label="${esc(tr('Fréquence'))}">${Object.entries(RYTHME).map(([h, l]) => `<option value="${h}" ${+h === c.surveillance.heures ? 'selected' : ''}>${esc(tr(l))}</option>`).join('')}</select>
+          <button class="btn ${c.surveillance.actif ? '' : 'primary'} sm" id="snSurv">${c.surveillance.actif ? tr('Désactiver') : tr('Activer')}</button></div></section>` : ''}
       <div class="sn-grid">
         <section class="sn-card"><h2>${tr('Journal des actions')}</h2>${c.journal.length ? `<ul class="sn-journal">${journalHTML(c)}</ul>` : `<p class="muted">${tr('Aucune action pour l\'instant.')}</p>`}</section>
         <section class="sn-card">
@@ -170,6 +179,18 @@
       await api('/api/sentinelle/annuler', { json: { entree: id, empreinte: e.annulation.empreinte, consentement: true } });
       toast(tr('Correction annulée.'));
     });
+  }
+  async function surveiller(actif) {
+    const heures = +$('#snRythme').value, noms = SN.centre.rapport.categories.map((x) => tr(SN.plan.categories.find((c) => c.id === x)?.titre || x)).join(', ');
+    if (actif && !SN.centre.surveillance.actif && !confirm(tr('Sentinelle relira sans te redemander, tant que Seydam est ouvert : {noms}. Tu peux l\'arrêter à tout moment. Activer ?', { noms }))) return;
+    await simple('/api/sentinelle/surveillance', { method: 'PUT', json: { actif, heures, consentement: true } });
+  }
+  function pastille(n) {
+    const b = $('#modeSentinelle'); if (!b) return;
+    let p = b.querySelector('.sn-pastille');
+    if (!n) return p?.remove();
+    if (!p) { p = document.createElement('i'); p.className = 'sn-pastille'; b.append(p); }
+    p.textContent = n > 9 ? '9+' : n; p.setAttribute('aria-label', tr('{n} alertes', { n }));
   }
   async function simple(url, opts) { try { await api(url, opts); home(); } catch (e) { toast(e.message, { error: true }); } }
 
@@ -305,6 +326,8 @@
     if (t.dataset.del) { e.stopPropagation(); return supprimer(t.dataset.del); }
     if (t.id === 'snGo') return lancer();
     if (t.id === 'snVerif') return SN.centre.rapport ? lancer(SN.centre.rapport.categories) : (SN.view = 'setup', renderHome());
+    if (t.id === 'snSurv') return surveiller(!SN.centre.surveillance.actif);
+    if (t.id === 'snVues') return simple('/api/sentinelle/alertes/vues', { method: 'POST' }).then(() => pastille(0));
     if (t.id === 'snSetup') { SN.view = 'setup'; return renderHome(); }
     if (t.dataset.rapport) return openReport(t.dataset.rapport);
     if (t.dataset.corriger) return corriger(t.dataset.corriger);
@@ -328,13 +351,14 @@
   document.addEventListener('change', (e) => {
     if (!box()?.contains(e.target)) return;
     if (e.target.name === 'snCat') { e.target.checked ? SN.sel.add(e.target.value) : SN.sel.delete(e.target.value); renderHome(); }
+    else if (e.target.id === 'snRythme') { if (SN.centre.surveillance.actif) surveiller(true); }
     else if (e.target.id === 'snDns') SN.dns = e.target.checked;
     else if (e.target.id === 'snAccord') { SN.accord = e.target.checked; renderHome(); }
   });
 
   // ── API pour app.js ──
   window.Sentinelle = {
-    enter, leave, home,
+    enter, leave, home, pastille,
     get cur() { return SN.cur; },
     emptyHTML() {
       return `<div class="empty sn-empty"><div class="logo">${icon('radar')}</div><h2>${tr('Analyse par l\'IA')}</h2><p class="empty-sub">${tr('Le rapport est joint à la conversation ; le modèle local l\'explique et répond à tes questions, sans rien inventer.')}</p></div>`;

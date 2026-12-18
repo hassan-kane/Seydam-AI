@@ -1027,6 +1027,7 @@ async function refreshStatus() {
   let s; try { s = await api('/api/status'); } catch { $('#dot').className = 'dot error'; $('#statusTxt').textContent = tr('serveur injoignable'); return; }
   const hadModel = !!S.status?.model;
   S.status = s;
+  window.Sentinelle?.pastille(s.sentinelleAlertes || 0);
   $('#dot').className = 'dot ' + s.status;
   const name = s.model?.id || 'seydam-ai';
   $('#statusTxt').textContent = { ready: tr('{name} prêt', { name }), loading: tr('chargement de {name}…', { name }), error: tr('erreur moteur'), stopped: tr('arrêté') }[s.status] || s.status;

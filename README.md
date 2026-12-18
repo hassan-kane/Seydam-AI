@@ -221,6 +221,9 @@ Un kit est une archive zip avec un `manifest.json` versionné (`format`, `format
 
 ## Quatre espaces
 
+Chaque espace a son **guide** (bouton « ? » ; « Guide » dans la barre latérale sur téléphone) : à quoi il sert, des exemples à
+essayer, ce qui marche sur cette machine et les limites. Il se propose une seule fois, à la première visite.
+
 - **Discussion** : la conversation habituelle (documents, web, code, mémoire, voix, recherche approfondie).
 - **Atelier** : Seydam travaille dans un dossier que tu choisis : il lit, crée et modifie des fichiers et lance des commandes, uniquement dans ce dossier. Chaque écriture ou commande attend ton accord (réglable), est sauvegardée et peut être annulée.
   - **Deux façons de travailler**, au choix dans l'en-tête de l'Atelier et modifiables à tout moment (mémorisées pour chaque dossier) :

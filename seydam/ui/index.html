@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/ui/atelier.css">
 <link rel="stylesheet" href="/ui/design.css">
 <link rel="stylesheet" href="/ui/sentinelle.css">
+<link rel="stylesheet" href="/ui/guides.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -44,6 +45,7 @@
     <nav id="convList" class="conv-list" data-i18n-skip></nav>
     <div class="side-foot">
       <button class="side-item" id="kitsSideBtn"><span data-icon="sliders"></span><span>Capacités et moteur</span></button>
+      <button class="side-item g-cote" data-ouvrir-guide><span data-icon="aide"></span><span>Guide</span></button>
       <button class="side-item" id="settingsBtn"><span data-icon="settings"></span><span>Réglages</span></button>
       <div class="local-note" id="localNote"><span data-icon="lock"></span>100 % local · rien ne quitte ta machine</div>
       <div class="group-note signature" title="Seydam AI, une société de Seydam Group">by Seydam Group</div>
@@ -69,6 +71,7 @@
       <div class="tb-right">
         <button class="tb-btn term-btn" id="termBtn" title="Terminal du système (Ctrl+`)" aria-pressed="false"><span data-icon="terminal"></span><span class="lbl">Terminal</span></button>
         <button class="icon-btn" id="suiteBtn" title="Continuer sur un autre appareil" aria-label="Continuer sur un autre appareil" data-icon="handoff" hidden></button>
+        <button class="icon-btn g-haut" data-ouvrir-guide title="Guide de cet espace" aria-label="Guide de cet espace" data-icon="aide"></button>
         <button class="icon-btn" id="themeBtn" title="Thème" aria-label="Changer de thème" data-icon="monitor"></button>
         <button class="tb-btn" id="kitsBtn" title="Capacités et moteur" aria-expanded="false"><span data-icon="sliders"></span><span class="lbl">Capacités</span><span class="count" id="kitCount"></span></button>
       </div>
@@ -166,6 +169,7 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="sheet-head">
       <h2 id="settingsTitle">Réglages</h2>
+      <span class="spacer"></span><button class="icon-btn" data-ouvrir-guide title="Guide des réglages" aria-label="Guide des réglages" data-icon="aide"></button>
       <button class="icon-btn" data-close data-icon="x" aria-label="Fermer"></button>
     </div>
     <div class="sheet-body">
@@ -191,6 +195,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite" data-i18n-skip></div>
 <!-- scripts chargés dans l'ordre une fois la langue prête (voir i18n.js) -->
-<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/telephone.js', '/ui/direct.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/conseiller.js', '/ui/sentinelle.js']);</script>
+<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/telephone.js', '/ui/direct.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/conseiller.js', '/ui/sentinelle.js', '/ui/guides.js']);</script>
 </body>
 </html>

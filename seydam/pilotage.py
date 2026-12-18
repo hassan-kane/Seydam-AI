@@ -26,6 +26,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import fichiers
 from .config import P
 
 DEFAULT = {
@@ -57,7 +58,7 @@ def journal() -> Path:
 def charger() -> dict:
     cfg = copy.deepcopy(DEFAULT)
     try:
-        data = json.loads(_file().read_text(encoding="utf-8"))
+        data = fichiers.lire_json(_file())
         if isinstance(data, dict):
             cfg.update({k: v for k, v in data.items() if k != "quotas"})
             cfg["quotas"].update(data.get("quotas") or {})
@@ -69,9 +70,7 @@ def charger() -> dict:
 def enregistrer_cfg(cfg: dict) -> None:
     with _LOCK:
         P.home.mkdir(parents=True, exist_ok=True)
-        tmp = _file().with_suffix(".tmp")
-        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, _file())
+        fichiers.ecrire(_file(), json.dumps(cfg, ensure_ascii=False, indent=1))
 
 
 def _pos(x, nom: str, entier: bool = False):

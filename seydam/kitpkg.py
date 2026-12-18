@@ -29,6 +29,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from . import fichiers
 from . import config, knowledge, skills
 from .config import P
 
@@ -60,16 +61,14 @@ def _keys() -> Path:
 
 def installed() -> list[dict]:
     try:
-        return json.loads(_installed_file().read_text(encoding="utf-8"))
+        return fichiers.lire_json(_installed_file())
     except (OSError, ValueError):
         return []
 
 
 def _save_installed(items: list[dict]) -> None:
     P.home.mkdir(parents=True, exist_ok=True)
-    tmp = _installed_file().with_suffix(".tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, _installed_file())
+    fichiers.ecrire(_installed_file(), json.dumps(items, ensure_ascii=False, indent=1))
 
 
 def sha256(b: bytes) -> str:

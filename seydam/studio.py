@@ -18,6 +18,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
+from . import fichiers
 from .util import NO_WINDOW, posix_shell
 from .workspace import WorkspaceError, validate_root
 
@@ -60,7 +61,7 @@ def meta_path(root: Path) -> Path:
 def load(root: str | Path) -> dict | None:
     p = meta_path(Path(root))
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return fichiers.lire_json(p)
     except (OSError, ValueError):
         return None
 
@@ -69,9 +70,7 @@ def save(root: Path, meta: dict) -> None:
     p = meta_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     meta["updated"] = time.time()
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+    fichiers.ecrire(p, json.dumps(meta, ensure_ascii=False, indent=2))
 
 
 def create(path: str, name: str, ptype: str, level: str, idea: str = "", mode: str = "projet") -> dict:

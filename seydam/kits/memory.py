@@ -5,6 +5,7 @@ import json
 import time
 import uuid
 
+from .. import fichiers
 from ..config import P
 from .retrieval import Index
 
@@ -21,7 +22,7 @@ def _load() -> list[dict]:
 
 def _save(items: list[dict]) -> None:
     P.home.mkdir(parents=True, exist_ok=True)
-    _FILE().write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    fichiers.ecrire(_FILE(), json.dumps(items, ensure_ascii=False, indent=1), sauvegarde=False)  # un souvenir effacé ne reste nulle part
 
 
 def _idx() -> Index:

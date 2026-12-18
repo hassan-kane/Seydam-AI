@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 
+from .. import fichiers
 from ..config import P
 from .voicechat import parse_notes
 
@@ -18,16 +19,14 @@ def path():
 
 def _load() -> list[dict]:
     try:
-        return json.loads(path().read_text(encoding="utf-8"))
+        return fichiers.lire_json(path())
     except (OSError, ValueError):
         return []
 
 
 def _save(items: list[dict]) -> None:
     P.home.mkdir(parents=True, exist_ok=True)
-    tmp = path().with_suffix(".tmp")
-    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path())
+    fichiers.ecrire(path(), json.dumps(items, ensure_ascii=False, indent=1))
 
 
 def _dedup(items: list[dict], key: str) -> list[dict]:

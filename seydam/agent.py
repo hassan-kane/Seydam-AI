@@ -15,7 +15,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import providers, router
+from . import gouvernance, masquage, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -582,6 +582,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     plan_items, plan_nudges = None, 0  # mode libre : liste de tâches tenue par le modèle (outil plan_taches)
     smeta_step = smeta["step"] if smeta and smeta.get("mode") != "libre" else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
     mcp_always: set[str] = set()  # outils connectés autorisés « pour la suite de cette réponse »
+    # pilotage : jetons et durées de toute la réponse (toutes les étapes), sans contenu
+    use = {"in": 0, "out": 0, "gen_ms": 0.0, "t0": asyncio.get_running_loop().time()}
     async with httpx.AsyncClient(timeout=providers.timeout_for(runtime)) as client:
         for _ in range(rounds):
             body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": float(settings.get("temperature", 0.7)),
@@ -590,12 +592,22 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 body["tools"] = tools
             content, reasoning, calls, finish = "", "", {}, None
             attempt = 0
+            round_tm, round_u, round_n = None, None, 0
             while True:  # fiabilité : le moteur peut être en train de (re)charger, couper la connexion ou être surchargé (3 essais)
                 try:
+                    # documents cités : leur étiquette (collection « confidentiel »…) s'applique à l'envoi
+                    gouvernance.elever_sources(runtime, ctx["sources"])
                     url, headers, sent = providers.request(runtime, body)
                 except providers.ProviderError as e:
                     yield {"type": "error", "error": str(e)}
                     return
+                # masquage : les jetons (« [EMAIL_1] ») de la réponse sont remplacés par les valeurs d'origine avant affichage
+                tbl = gouvernance.table(runtime)
+                rc, rr = masquage.Reinjecteur(tbl), masquage.Reinjecteur(tbl)
+                g = runtime.get("gouv") or {}
+                if tbl and len(tbl) and g.get("annonce") != len(tbl):
+                    g["annonce"] = len(tbl)
+                    yield {"type": "notice", "text": f"Données sensibles masquées avant l'envoi au modèle distant : {len(tbl)}."}
                 try:
                     async with client.stream("POST", url, json=sent, headers=headers) as r:
                         if r.status_code == 503 and attempt < 2 and not remote:  # modèle local en cours de chargement
@@ -629,23 +641,26 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             except ValueError:
                                 continue
                             if j.get("timings"):
-                                timings = j["timings"]
+                                timings = round_tm = j["timings"]
                             if j.get("usage"):
-                                clock["usage"] = j["usage"]
+                                clock["usage"] = round_u = j["usage"]
                             ch = (j.get("choices") or [{}])[0] or {}
                             d = ch.get("delta") or {}
                             if d.get("content") or d.get("reasoning_content") or d.get("reasoning") or d.get("tool_calls"):
                                 now = asyncio.get_running_loop().time()
                                 clock["first"] = clock["first"] or now
                                 clock["last"], clock["n"] = now, clock["n"] + 1
+                                round_n += 1
                             if d.get("reasoning") and not d.get("reasoning_content"):  # autre nom du raisonnement (certains serveurs)
                                 d["reasoning_content"] = d["reasoning"]
-                            if d.get("content"):
-                                content += d["content"]; answer += d["content"]
-                                yield {"type": "delta", "text": d["content"]}
-                            if d.get("reasoning_content"):
-                                reasoning += d["reasoning_content"]
-                                yield {"type": "reasoning", "text": d["reasoning_content"]}
+                            txt = rc(d["content"]) if d.get("content") else ""
+                            if txt:
+                                content += txt; answer += txt
+                                yield {"type": "delta", "text": txt}
+                            txt = rr(d["reasoning_content"]) if d.get("reasoning_content") else ""
+                            if txt:
+                                reasoning += txt
+                                yield {"type": "reasoning", "text": txt}
                             for tc in d.get("tool_calls") or []:
                                 c = calls.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
                                 c["id"] = tc.get("id") or c["id"]
@@ -674,6 +689,21 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         yield {"type": "error", "error": providers.error_text({"name": rname}, None, "délai dépassé")}
                         return
                     raise
+            tail, rtail = rc.fin(), rr.fin()  # fin d'un jeton retenu en bout de flux
+            if tail:
+                content += tail; answer += tail
+                yield {"type": "delta", "text": tail}
+            if rtail:
+                reasoning += rtail
+                yield {"type": "reasoning", "text": rtail}
+            if tbl and len(tbl):  # outils exécutés sur cette machine : avec les vraies valeurs
+                for c in calls.values():
+                    c["function"]["arguments"] = masquage.reinjecter(c["function"]["arguments"], tbl, json_echappe=True)
+            use["in"] += int((round_tm or {}).get("prompt_n") or (round_u or {}).get("prompt_tokens") or gouvernance.estimer_jetons(sent))
+            use["out"] += int((round_tm or {}).get("predicted_n") or (round_u or {}).get("completion_tokens") or round_n)
+            use["gen_ms"] += float((round_tm or {}).get("predicted_ms") or 0)
+            if remote:
+                gouvernance.completer(runtime, round_u)  # jetons réels de l'envoi journalisé
             tool_calls = list(calls.values()) or _parse_inline_tool_calls(content)
             if not tool_calls:
                 shown = re.search(r"```(?:html|css|js|javascript|ts|typescript|python|py|json|gd|cs|lua|md|markdown)?\s*\n.{80,}?```", content, re.S)
@@ -829,7 +859,26 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if not timings and clock["first"] and clock["last"] and clock["n"] > 1:  # serveur sans « timings » : vitesse vue d'ici
         n = int((clock["usage"] or {}).get("completion_tokens") or clock["n"])
         timings = {"predicted_per_second": round((n - 1) / max(clock["last"] - clock["first"], 1e-3), 1), "predicted_n": n}
+    await _pilotage(state, runtime, conv, settings, use, clock)
     yield {"type": "done", "timings": timings, "kits": [KIT_LABEL[k] for k in ctx["kits"]], "sources": ctx["sources"]}
+
+
+async def _pilotage(state: dict, runtime: dict, conv: dict, settings: dict, use: dict, clock: dict) -> None:
+    """Consommation de la réponse (jetons, durée, énergie du moteur local) : jamais bloquant, jamais de contenu."""
+    try:
+        if not (use["in"] or use["out"]):
+            return
+        loop = asyncio.get_running_loop()
+        g = runtime.get("gouv") or {}
+        mid = runtime.get("id") or runtime.get("model")
+        sorte = gouvernance.destination_modele(state, mid) if runtime.get("remote") else "local"
+        ms = (loop.time() - use["t0"]) * 1000
+        ttft = (clock["first"] - use["t0"]) * 1000 if clock.get("first") else None
+        gen = use["gen_ms"] or ((clock["last"] - clock["first"]) * 1000 if clock.get("first") and clock.get("last") else ms)
+        await asyncio.to_thread(pilotage.enregistrer, g.get("uid", conv.get("owner")), mid, runtime.get("remote") or "local", sorte,
+                                use["in"], use["out"], ms, ttft, g.get("source") or ("vocal" if settings.get("voice") else "discussion"), gen)
+    except Exception:  # noqa: BLE001 - le pilotage ne doit jamais empêcher une réponse
+        pass
 
 
 async def make_title(port, question: str, answer: str) -> str | None:
@@ -838,10 +887,14 @@ async def make_title(port, question: str, answer: str) -> str | None:
                                                     f"Question : {question[:500]}\nRéponse : {strip_think(answer)[:500]}"}],
             "max_tokens": 24, "temperature": 0.3, "chat_template_kwargs": {"enable_thinking": False}}
     try:
-        url, headers, body = providers.request(port, body)
+        target = gouvernance.pour(port, "titre")  # même règle de sortie et même masquage que la conversation
+        url, headers, body = providers.request(target, body)
+        t0 = asyncio.get_running_loop().time()
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.post(url, json=body, headers=headers)
-            t = strip_think(r.json()["choices"][0]["message"]["content"]).strip().strip('"«»').splitlines()[0]
+            j = r.json()
+            await asyncio.to_thread(pilotage.noter, target, j, (asyncio.get_running_loop().time() - t0) * 1000, "titre")
+            t = strip_think(gouvernance.reinjecter(j["choices"][0]["message"]["content"], target)).strip().strip('"«»').splitlines()[0]
             return t[:60] or None
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, AttributeError, providers.ProviderError):
         return None

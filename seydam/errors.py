@@ -127,6 +127,23 @@ MESSAGES: dict[str, str] = {
     "provider.http_error": "Le serveur de modèles {name} a répondu HTTP {status} : {error}",
     "provider.unreachable": "Serveur de modèles injoignable : {name} ({error})",
     "provider.no_models": "Aucun modèle annoncé par {name} (/v1/models).",
+    # ── gouvernance de la donnée (gouvernance.py, gouvernance_web.py) ──
+    "gouv.refused_external": "Règle de gouvernance : les données « {label} » ne sortent jamais vers une API externe ({name}). Choisis un modèle local ou un serveur de l'entreprise.",
+    "gouv.refused_local": "Règle de gouvernance : les données « {label} » ne quittent pas cette machine ({name}). Choisis un modèle local.",
+    "gouv.unknown_label": "Étiquette inconnue : public, interne, confidentiel ou secret.",
+    "gouv.label_below_team": "Étiquette plus basse que celle imposée à ton équipe : demande à un responsable de la gouvernance.",
+    "gouv.lower_needs_admin": "Seul un responsable de la gouvernance peut baisser une étiquette.",
+    "gouv.relay_label": "Étiquette inconnue ou plus basse que celle imposée à ton équipe.",
+    "gouv.bad_retention": "Durée de conservation invalide (nombre de jours).",
+    "gouv.bad_rule": "Règle de sortie inconnue : local, serveur ou externe.",
+    "gouv.bad_mask": "Masquage inconnu : non, externe ou distant.",
+    "gouv.incoherent": "Incohérent : « {b} » ne peut pas sortir plus loin que « {a} ».",
+    "gouv.masked": "Données sensibles masquées avant l'envoi au modèle distant : {n}.",
+    "gouv.collection_not_found": "Collection introuvable.",
+    # ── pilotage (pilotage.py) ──
+    "quota.tokens": "Quota de jetons atteint pour aujourd'hui ({used} / {limit}). Demande à un administrateur de l'augmenter.",
+    "quota.budget": "Budget du mois atteint ({used} / {limit} {cur}). Demande à un administrateur de l'augmenter.",
+    "pilot.bad_value": "Valeur invalide : {name}.",
     "server.network_needs_admin": "Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte, ou seydam compte --admin <nom>).",
     "job.installed": "{name} installé",  # en dernier : gabarit très large
 }

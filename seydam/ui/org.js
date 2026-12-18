@@ -17,6 +17,9 @@
     'fournisseurs.admin': nt('Serveurs de modèles distants et API externes : configurer'), 'api_externes.use': nt('Utiliser les modèles des API externes'),
     'reglages.admin': nt("Réglages de l'instance (capacités, voix, réseau)"), 'iam.admin': nt('Utilisateurs, équipes, rôles, connexion unique et provisionnement'),
     'audit.read': nt("Journal d'audit : consulter et exporter"),
+    'gouvernance.admin': nt('Gouvernance de la donnée : étiquettes, règles de sortie, masquage, rétention'),
+    'pilotage.read': nt('Pilotage : consommation, coûts et latences'),
+    'pilotage.admin': nt('Pilotage : prix, énergie et quotas'),
   };
   const BUILTIN = { proprietaire: nt('Propriétaire'), administrateur: nt('Administrateur'), membre: nt('Membre'), lecteur: nt('Lecteur') };
   const roleName = (r) => (BUILTIN[r?.id || r] ? tr(BUILTIN[r?.id || r]) : (r?.name || r || ''));
@@ -33,6 +36,10 @@
     scim_compte_desactive: nt('compte désactivé par provisionnement'), scim_compte_active: nt('compte réactivé par provisionnement'),
     scim_compte_supprime: nt('compte supprimé par provisionnement'), scim_groupe_cree: nt('groupe provisionné'), scim_groupe_modifie: nt('groupe mis à jour par provisionnement'),
     scim_groupe_supprime: nt('groupe supprimé par provisionnement'),
+    gouvernance_modifiee: nt('politique de gouvernance modifiée'), etiquette_posee: nt('étiquette de sensibilité posée'),
+    envoi_refuse: nt('envoi refusé par une règle de gouvernance'), retention_purge: nt('purge de rétention'),
+    journal_envois_exporte: nt('journal des envois exporté'), pilotage_modifie: nt('prix ou quotas modifiés'),
+    consommation_exportee: nt('consommation exportée'), quota_bloque: nt('quota atteint (bloqué)'), quota_alerte: nt("quota : seuil d'alerte"),
   };
   const SECTIONS = [['users', nt('Utilisateurs'), 'iam.admin'], ['teams', nt('Équipes'), 'iam.admin'], ['roles', nt('Rôles'), 'iam.admin'],
     ['invites', nt('Invitations'), 'iam.admin'], ['sso', nt('Connexion unique'), 'iam.admin'], ['scim', nt('Provisionnement'), 'iam.admin'],
@@ -41,7 +48,8 @@
 
   // ── onglets des Réglages selon les permissions ──
   const TAB_PERMS = { providers: ['fournisseurs.admin'], tools: ['outils.use', 'outils.admin'], learn: ['reglages.admin'], web: ['reglages.admin'],
-    system: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'] };
+    system: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'],
+    gouv: ['gouvernance.admin', 'audit.read'], pilot: ['pilotage.read', 'pilotage.admin'] };
   const tabHidden = (t) => (t === 'org' ? !(can('iam.admin') || can('audit.read')) : (TAB_PERMS[t] ? !TAB_PERMS[t].some(can) : false));
   function syncTabs() {
     const tabs = $('#tabs'); if (!tabs) return;

@@ -66,7 +66,9 @@
   /** Message d'erreur renvoyé par le serveur : traduit par son code stable s'il est connu, sinon le texte reçu. */
   function err(code, vars, fallback) {
     const k = 'error.' + code;
-    return code && has(k) ? t(k, vars || undefined) : (fallback || (code ? k : ''));
+    // variables qui sont elles-mêmes des mots du catalogue (« confidentiel », « secret »…) : traduites aussi
+    const vs = vars && Object.fromEntries(Object.entries(vars).map(([n, v]) => [n, typeof v === 'string' && has(v) ? t(v) : v]));
+    return code && has(k) ? t(k, vs || undefined) : (fallback || (code ? k : ''));
   }
 
   // ── formats (Intl, selon la langue) ──

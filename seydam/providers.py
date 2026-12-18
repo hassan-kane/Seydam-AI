@@ -352,10 +352,15 @@ def request(target, body: dict, path: str = "chat/completions", state: dict | No
     """(url, en-têtes, corps) pour joindre le modèle de `target` : numéro de port du moteur local, ou contexte d'exécution
     (server.Runtime.ctx()) d'un modèle local ou distant."""
     if isinstance(target, dict) and target.get("remote"):
-        srv = server(state or config.load(), target["remote"])
+        state = state or config.load()
+        srv = server(state, target["remote"])
         if not srv:
             raise ProviderError("Fournisseur introuvable.")
         b = sanitize({**body, "model": target["upstream"]}, srv)
+        # gouvernance : règle de sortie (refus clair sinon), masquage éventuel, envoi journalisé sans contenu.
+        # Point de passage unique de tous les envois vers un modèle distant (voir gouvernance.py).
+        from . import gouvernance
+        b = gouvernance.sortie(state, srv, target, b)
         return f"{srv['url']}/{path.lstrip('/')}", headers(srv), b
     port = target["port"] if isinstance(target, dict) else int(target)
     return f"http://127.0.0.1:{port}/v1/{path.lstrip('/')}", {}, body
@@ -516,7 +521,8 @@ def measure(pid: str, model: str, max_tokens: int = 96) -> dict:
     srv = server(st, pid)
     if not srv or not any(m["id"] == model for m in srv.get("models") or []):
         raise ProviderError("Fournisseur introuvable.")
-    url, hdr, body = request({"remote": pid, "upstream": model}, {
+    # texte de mesure fixe, sans aucune donnée de l'utilisateur : étiquette « public » (journalisé comme une mesure)
+    url, hdr, body = request({"remote": pid, "upstream": model, "gouv": {"label": "public", "source": "mesure", "uid": None}}, {
         "messages": [{"role": "user", "content": MEASURE_PROMPT}], "max_tokens": max_tokens, "temperature": 0.2, "stream": True,
         "chat_template_kwargs": {"enable_thinking": False}}, state=st)
     t0, first, last, n, usage = time.time(), None, None, 0, None

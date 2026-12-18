@@ -352,7 +352,8 @@ async def design_restore(req: Request):
 async def design_ai(req: Request):
     """action = generate (consigne → toile), piste (une proposition du mode projet, non appliquée) ou edit (retouche)."""
     b = await _body(req)
-    mode = _Ctx(b, write=True).mode  # même choix que le Studio (ou celui du design autonome) : « Projet » (guidé) ou « Libre »
+    dctx = _Ctx(b, write=True)
+    mode = dctx.mode  # même choix que le Studio (ou celui du design autonome) : « Projet » (guidé) ou « Libre »
     prompt = (b.get("prompt") or "").strip()[:4000]
     if not prompt:
         raise HTTPException(400, "Décris ce que tu veux.")
@@ -362,6 +363,10 @@ async def design_ai(req: Request):
         raise HTTPException(400, str(e)) from e
     server = _engine()
     port = server.RT.ctx()  # modèle actif, local ou distant (providers.request)
+    from . import gouvernance
+    uid = auth_web.owner_id()  # gouvernance : l'étiquette du projet (ou du dossier du design) s'applique à l'envoi
+    gouvernance.attacher(port, gouvernance.plus_stricte(gouvernance.defaut_utilisateur(uid), gouvernance.etiquette_espace(str(dctx.proot or dctx.droot))),
+                         uid, "design")
     action = b.get("action") if b.get("action") in ("generate", "piste", "edit") else "generate"
     sel = [s for s in (b.get("selection") or []) if isinstance(s, str)][:200]
     history = []
@@ -384,6 +389,8 @@ async def design_ai(req: Request):
         res, issues, tries = await asyncio.to_thread(design.ask, port, text, history if mode == "libre" else None)
     except design.DesignError as e:
         raise HTTPException(422, str(e)) from e
+    except gouvernance.Refus as e:  # règle de sortie : message clair et traduit
+        raise HTTPException(403, str(e)) from e
     except Exception as e:  # noqa: BLE001 — moteur injoignable, délai…
         raise HTTPException(502, f"Moteur injoignable : {e}") from e
     finally:

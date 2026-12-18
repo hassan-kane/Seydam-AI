@@ -338,10 +338,13 @@ def validate(data: dict, partial: dict | None = None) -> dict:
     catchup = d.get("catchup") or "once"
     if catchup not in ("once", "skip"):
         raise ScheduleError("rattrapage : once ou skip")
+    label = d.get("label") or None  # gouvernance : étiquette des données de la tâche (sinon défaut de l'équipe du propriétaire)
+    if label not in (None, "public", "interne", "confidentiel", "secret"):
+        raise ScheduleError("étiquette : public, interne, confidentiel ou secret")
     return {"name": name, "prompt": prompt, "schedule": normalize(d.get("schedule")), "mode": mode,
             "workspace": ws if mode == "atelier" else None, "policy": policy if mode == "atelier" else "readonly",
             "model": d.get("model") or "auto", "web": bool(d.get("web", False)), "enabled": bool(d.get("enabled", True)),
-            "catchup": catchup, "timeoutMin": timeout}
+            "catchup": catchup, "timeoutMin": timeout, **({"label": label} if label else {})}
 
 
 def create(data: dict, owner: str | None = None, now: float | None = None) -> dict:

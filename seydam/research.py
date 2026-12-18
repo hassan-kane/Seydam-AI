@@ -39,13 +39,21 @@ REPORT_RULES = (
 
 async def _ask_json(port, prompt: str, key: str, limit: int) -> list[str]:
     """`port` : port du moteur local, ou contexte d'exécution du modèle actif (local ou distant, voir providers.request)."""
+    import asyncio
+    import time
+    from . import gouvernance, pilotage
     from .providers import ProviderError, request
     body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 400, "temperature": 0.2,
             "chat_template_kwargs": {"enable_thinking": False}}
     try:
-        url, headers, body = request(port, body)
+        # même règle de sortie et même masquage que la conversation ; les requêtes proposées gardent leurs jetons
+        # (« [EMAIL_1] ») : une donnée masquée n'est jamais envoyée au moteur de recherche
+        target = gouvernance.pour(port, "recherche")
+        url, headers, body = request(target, body)
+        t0 = time.monotonic()
         async with httpx.AsyncClient(timeout=120) as c:
             r = await c.post(url, json=body, headers=headers)
+        await asyncio.to_thread(pilotage.noter, target, r.json(), (time.monotonic() - t0) * 1000, "recherche")
         txt = r.json()["choices"][0]["message"]["content"] or ""
         txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S)
         m = re.search(r"\{.*\}", txt, re.S)

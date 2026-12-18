@@ -14,7 +14,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, iam, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, auth, auth_web, config, errors, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -312,6 +312,8 @@ from . import voice_web  # noqa: E402
 app.include_router(voice_web.router)  # mode vocal : voix neuronales, tours de parole, apprentissage des langues
 from . import hub_web  # noqa: E402
 app.include_router(hub_web.router)  # explorateur Hugging Face, veille des modèles, désinstallation, mise à jour du moteur
+from . import gouvernance_web  # noqa: E402
+app.include_router(gouvernance_web.router)  # gouvernance de la donnée, pilotage (consommation, coûts, quotas), conseiller de modèles
 
 
 @app.get("/")
@@ -1189,8 +1191,8 @@ def get_upload(aid: str, name: str):
 
 
 def _sse(ev: dict) -> bytes:
-    if ev.get("type") == "error" and "code" not in ev:  # erreur connue : code stable, traduit par l'interface
-        code, vs = errors.classify(ev.get("error"))
+    if ev.get("type") in ("error", "notice") and "code" not in ev:  # message connu : code stable, traduit par l'interface
+        code, vs = errors.classify(ev.get("error") if ev["type"] == "error" else ev.get("text"))
         if code:
             ev = {**ev, "code": code, **({"vars": vs} if vs else {})}
     return f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode()
@@ -1244,7 +1246,9 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
             return
         yield {"type": "tool_start", "name": "switch_model", "args": {"id": rt.get("id")}}
         me = auth_web.current()
-        allowed = {m["id"] for m in allowed_models(config.load(), me)}
+        st_now = config.load()
+        label = (rt.get("gouv") or {}).get("label") or gouvernance.etiquette_conversation(c)
+        allowed = {m["id"] for m in allowed_models(st_now, me) if gouvernance.modele_permis(st_now, label, m["id"])}
         to, name = await asyncio.to_thread(_fallback_sync, rt.get("id") or "", allowed, False)
         if not to:
             yield {"type": "tool_end", "name": "switch_model", "summary": "aucun autre modèle disponible"}
@@ -1255,7 +1259,10 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
         if (iam.model_choice(_chooser(me, d), d)["default"] or {}).get("id") == rt.get("id"):
             _set_user_default(me, to)  # son modèle est en panne : le repli devient son choix (il peut y revenir à tout moment)
         yield {"type": "model", "id": to}
+        g = rt.get("gouv")
         rt.clear(); rt.update(RT.ctx_for(to) or RT.ctx())
+        if g:
+            rt["gouv"] = g
 
 
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
@@ -1328,7 +1335,22 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
             yield {"type": "task", "id": t.id}
         target = switch_to or base
         local_swap = lambda m: bool(m) and not providers.is_remote(m) and m != RT.loaded_local()  # noqa: E731
-        if switch_to and switch_to != base and local_swap(switch_to) and mot.occupe():
+        # gouvernance : l'étiquette de la conversation décide jusqu'où ses données peuvent aller. Modèle non permis :
+        # le routeur prend un modèle permis (local, ou serveur de l'entreprise), sinon refus clair.
+        gcfg = gouvernance.charger()
+        glabel = gouvernance.etiquette_conversation(c, gcfg)
+        forced = False
+        if not gouvernance.modele_permis(st, glabel, target, gcfg):
+            ok_ids = {m["id"] for m in allowed_models(st)}
+            alt = gouvernance.alternative(st, glabel, target, ok_ids, RT.loaded_local(), gcfg)
+            if not alt:
+                dest = gouvernance.destination_modele(st, target)
+                srv = providers.server(st, providers.split(target)[0]) if providers.is_remote(target) else None
+                yield {"type": "error", "error": gouvernance.message_refus(glabel, dest, (srv or {}).get("name") or names.get(target, target))}
+                return
+            switch_to, target, forced = alt, alt, True
+            why = f"règle de gouvernance : données « {glabel} »"
+        if switch_to and switch_to != base and local_swap(switch_to) and mot.occupe() and not forced:
             # suggestion du routeur : on n'impose ni attente ni rechargement aux autres réponses en cours
             yield {"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}}
             yield {"type": "tool_end", "name": "switch_model", "summary": f"{names.get(switch_to, switch_to)} : modèle actuel conservé (une autre réponse l'utilise)"}
@@ -1354,7 +1376,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
             label = why or ("en attente du moteur local, qui servait un autre modèle" if waited else "ton modèle")
             yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} ({label})" if ok else "échec, modèle actuel conservé"}
             if not ok:
-                if target != base and base and (providers.is_remote(base) or base == RT.loaded_local()):
+                if target != base and base and (providers.is_remote(base) or base == RT.loaded_local()) and not forced:
                     target = base
                 else:
                     yield {"type": "model", "id": None}
@@ -1381,6 +1403,9 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
         if rt is None:
             yield {"type": "error", "error": RT.info["error"] or "Le modèle n'est pas prêt."}
             return
+        src = ("tache" if c.get("task") else "vocal" if settings.get("voice") else "studio" if smeta else
+               "atelier" if (c.get("workspace") or {}).get("path") else "recherche" if settings.get("deep") else "discussion")
+        gouvernance.attacher(rt, glabel, c.get("owner"), src, c["id"])
         msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
         saved = 0.0  # premier enregistrement dès le premier événement, puis au plus toutes les SAVE_EVERY_S
         try:
@@ -1507,8 +1532,21 @@ async def chat(req: Request):
             taches.TACHES.check(c and c["id"], me["id"])
         except taches.Refus as e:
             raise HTTPException(e.code, str(e)) from e
+    # pilotage : quota de jetons ou budget atteint → refus clair (avant d'écrire quoi que ce soit)
+    try:
+        quota = pilotage.exiger(auth_web.owner_id())
+    except pilotage.QuotaDepasse as e:
+        raise HTTPException(429, str(e)) from e
+    # gouvernance : étiquette choisie à l'envoi (nouvelle conversation, ou conversation encore sans étiquette)
+    lab = (b.get("settings") or {}).get("label")
+    if lab is not None and lab not in gouvernance.LABELS:
+        raise HTTPException(400, "Étiquette inconnue : public, interne, confidentiel ou secret.")
+    if lab and not gouvernance.peut_poser(me, lab, c):
+        raise HTTPException(403, "Étiquette plus basse que celle imposée à ton équipe : demande à un responsable de la gouvernance.")
     if c is None:
         c = store.new((b.get("content") or "Nouvelle conversation").strip()[:60] or "Nouvelle conversation", owner=auth_web.owner_id())
+    if lab and (not c.get("label") or gouvernance.RANK[lab] > gouvernance.RANK[c["label"]]):  # monter : toujours permis
+        c["label"] = lab
     w = (b.get("settings") or {}).get("workspace")
     if (w or {}).get("path"):  # Atelier et Studio agissent sur la machine hôte
         auth_web.require("studio.use" if (b.get("settings") or {}).get("studio") else "atelier.use")
@@ -1568,7 +1606,15 @@ async def chat(req: Request):
     kind = "studio" if smeta else "atelier" if (c.get("workspace") or {}).get("path") else "deep" if settings.get("deep") else "chat"
 
     def factory(t):
-        return _reponse(c, st, settings, switch_to, why, (sroot, smeta, tasks_before), first, t, base)
+        gen = _reponse(c, st, settings, switch_to, why, (sroot, smeta, tasks_before), first, t, base)
+        if quota.get("etat") != "alerte":
+            return gen
+
+        async def with_notice():  # seuil d'alerte du quota franchi : prévenir, sans bloquer
+            yield {"type": "notice", "text": quota["message"], "level": "warn"}
+            async for ev in gen:
+                yield ev
+        return with_notice()
 
     if voice:  # conversation vocale : la couper (l'utilisateur reprend la parole) arrête la réponse, comme avant
         async def direct():
@@ -1732,7 +1778,25 @@ async def _run_scheduled(task: dict) -> dict:
             want, note = cur, "modèle actuel conservé (utilisateur actif)"
         elif not await asyncio.to_thread(RT.launch, want, False):  # le modèle par défaut de l'instance ne change pas
             return {"status": scheduler.STATUS_FAIL, "error": "changement de modèle impossible : " + (RT.info["error"] or "?")}
+    # pilotage : quota du propriétaire ; gouvernance : étiquette de la tâche (ou défaut de son équipe, ou du dossier)
+    try:
+        pilotage.exiger(task.get("owner"))
+    except pilotage.QuotaDepasse as e:
+        return {"status": scheduler.STATUS_FAIL, "error": str(e)}
+    glabel = gouvernance.plus_stricte(task.get("label") if task.get("label") in gouvernance.LABELS else None,
+                                      gouvernance.defaut_utilisateur(task.get("owner")),
+                                      gouvernance.etiquette_espace(task.get("workspace")) if task.get("mode") == "atelier" else None)
+    if not gouvernance.modele_permis(st, glabel, want):
+        alt = gouvernance.alternative(st, glabel, want, None, RT.loaded_local())
+        if not alt:
+            srv = providers.server(st, providers.split(want)[0]) if providers.is_remote(want) else None
+            return {"status": scheduler.STATUS_FAIL, "error": gouvernance.message_refus(glabel, gouvernance.destination_modele(st, want),
+                                                                                         (srv or {}).get("name") or want)}
+        if alt != RT.loaded_local() and not providers.is_remote(alt) and not await asyncio.to_thread(RT.launch, alt, False):
+            return {"status": scheduler.STATUS_FAIL, "error": "changement de modèle impossible : " + (RT.info["error"] or "?")}
+        want, note = alt, f"règle de gouvernance : données « {glabel} »"
     c = store.new(f"[Tâche] {task['name']} — {time.strftime('%d/%m/%Y %H:%M')}")
+    c["label"] = glabel
     c["task"], c["owner"] = task["id"], task.get("owner")
     if task.get("mode") == "atelier" and task.get("workspace"):
         c["workspace"] = {"path": task["workspace"], "policy": task.get("policy", "readonly")}
@@ -1742,8 +1806,10 @@ async def _run_scheduled(task: dict) -> dict:
     settings = {"thinking": True, "unattended": True, "workspace": c.get("workspace") or {"path": None}}
     msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
     err = None
+    rt = RT.ctx_for(want) or RT.ctx()
+    gouvernance.attacher(rt, glabel, task.get("owner"), "tache", c["id"])
     try:
-        async for ev in _agent_events(c, st2, RT.ctx(), settings):
+        async for ev in _agent_events(c, st2, rt, settings):
             if ev["type"] == "error":
                 err = ev["error"]
             _sched_apply(msg, ev)
@@ -1833,6 +1899,13 @@ def schedule_history(tid: str):
 async def _sched_start():
     from . import modelwatch
     scheduler.SCHED.add_system("model-watch", "Veille des modèles", lambda now: modelwatch.due(now), hub_web.watch_job)
+    # rétention (gouvernance) : purge quotidienne, seulement si un administrateur a réglé une durée ; jamais une
+    # conversation dont une réponse est en cours
+    scheduler.SCHED.add_system("retention", "Rétention des données", gouvernance.purge_due,
+                               lambda: gouvernance.purger(busy=lambda cid: bool(taches.TACHES.of_conv(cid))))
+    # conseiller de modèles : le matériel a-t-il changé depuis la dernière fois ? (en arrière-plan, sans rien installer)
+    from . import conseiller
+    threading.Thread(target=lambda: conseiller.detecter(config.load()), daemon=True).start()
     await scheduler.SCHED.start(_run_scheduled, _sched_busy)
 
 
@@ -1872,7 +1945,13 @@ async def openai_proxy(path: str, req: Request):
         data += [{"id": e["id"], "object": "model", "owned_by": e["providerName"], "created": 0} for e in providers.entries(st)]
         return {"object": "list", "data": data}
     url, headers, content = f"http://127.0.0.1:{port}/v1/{path}", {}, raw
+    target, mid, t0 = None, None, time.time()
     if req.method == "POST":
+        uid = auth_web.owner_id()
+        try:  # pilotage : quota du compte (clé d'API comprise)
+            pilotage.exiger(uid)
+        except pilotage.QuotaDepasse as e:
+            return JSONResponse({"error": {"message": str(e), "type": "quota_exceeded"}}, 429)
         try:
             body = json.loads(raw or b"{}")
         except ValueError:
@@ -1882,8 +1961,20 @@ async def openai_proxy(path: str, req: Request):
             srv, m = providers.lookup(st, mid)
             if not srv:
                 return JSONResponse({"error": {"message": "modèle inconnu ou fournisseur désactivé", "type": "invalid_request_error"}}, 404)
-            url, headers, body = providers.request({"remote": srv["id"], "upstream": m["id"]}, body, path, state=st)
+            # gouvernance : étiquette de l'appel (en-tête X-Seydam-Etiquette, sinon défaut de l'équipe du compte)
+            lab = (req.headers.get("x-seydam-etiquette") or "").strip().lower() or None
+            if lab and (lab not in gouvernance.LABELS or not gouvernance.peut_poser(auth_web.current(), lab)):
+                return JSONResponse({"error": {"message": "Étiquette inconnue ou plus basse que celle imposée à ton équipe.",
+                                               "type": "governance"}}, 403)
+            target = gouvernance.attacher({"remote": srv["id"], "upstream": m["id"], "id": mid}, gouvernance.plus_stricte(lab, gouvernance.defaut_utilisateur(uid)),
+                                          uid, "relais")
+            try:
+                url, headers, body = providers.request(target, body, path, state=st)
+            except gouvernance.Refus as e:
+                return JSONResponse({"error": {"message": str(e), "type": "governance"}}, 403)
             content = json.dumps(body).encode()
+        else:
+            target = {"port": port, "id": mid, "gouv": {"uid": uid, "source": "relais"}}
     client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10))
     up = client.build_request(req.method, url, content=content,
                               headers={"Content-Type": req.headers.get("content-type", "application/json"), **headers})
@@ -1893,13 +1984,146 @@ async def openai_proxy(path: str, req: Request):
         await client.aclose()
         return JSONResponse({"error": "moteur indisponible"}, 503)
 
-    async def body():
+    ctype = r.headers.get("content-type") or ""
+    if target is None or r.status_code >= 400 or not path.strip("/").endswith("completions"):
+        async def body():
+            try:
+                async for chunk in r.aiter_raw():
+                    yield chunk
+            finally:
+                await r.aclose(); await client.aclose()
+        return StreamingResponse(body(), status_code=r.status_code, media_type=ctype or None)
+    relai = _Relai(target, st, t0)
+    if "text/event-stream" not in ctype:  # réponse complète : ré-injection et consommation
         try:
-            async for chunk in r.aiter_raw():
-                yield chunk
+            data = await r.aread()
         finally:
             await r.aclose(); await client.aclose()
-    return StreamingResponse(body(), status_code=r.status_code, media_type=r.headers.get("content-type"))
+        return Response(relai.complet(data), status_code=r.status_code, media_type=ctype or None)
+
+    async def flux():
+        try:
+            async for chunk in r.aiter_bytes():
+                out = relai.morceau(chunk)
+                if out:
+                    yield out
+            out = relai.fin()
+            if out:
+                yield out
+        finally:
+            await r.aclose(); await client.aclose()
+            await asyncio.to_thread(relai.noter)
+    return StreamingResponse(flux(), status_code=r.status_code, media_type=ctype)
+
+
+class _Relai:
+    """Réponse du relais /v1 : jetons de masquage remplacés par les valeurs d'origine (même coupés entre deux événements
+    du flux), jetons consommés notés (pilotage) et complétés dans le journal des envois. Les événements SSE sont relus un
+    par un ; ceux qui ne se lisent pas en JSON passent tels quels."""
+
+    def __init__(self, target: dict, st: dict, t0: float):
+        import codecs
+        self.target, self.st, self.t0 = target, st, t0
+        self.table = gouvernance.table(target)
+        self.dec = codecs.getincrementaldecoder("utf-8")()
+        self.buf, self.rein, self.usage, self.timings, self.n, self.first = "", {}, None, None, 0, None
+
+    def _r(self, key, json_echappe=False):
+        if key not in self.rein:
+            self.rein[key] = masquage.Reinjecteur(self.table, json_echappe)
+        return self.rein[key]
+
+    def _choix(self, j: dict) -> None:
+        if j.get("usage"):
+            self.usage = j["usage"]
+        if j.get("timings"):
+            self.timings = j["timings"]
+        for ch in j.get("choices") or []:
+            i = ch.get("index", 0)
+            for part in ("delta", "message"):
+                d = ch.get(part)
+                if not isinstance(d, dict):
+                    continue
+                for f in ("content", "reasoning_content", "reasoning"):
+                    if isinstance(d.get(f), str) and d[f]:
+                        self.n += 1
+                        self.first = self.first or time.time()
+                        d[f] = self._r((i, f))(d[f]) if part == "delta" else masquage.reinjecter(d[f], self.table)
+                for tc in d.get("tool_calls") or []:
+                    fn = tc.get("function") or {}
+                    if isinstance(fn.get("arguments"), str):
+                        k = (i, "tool", tc.get("index", 0))
+                        fn["arguments"] = self._r(k, True)(fn["arguments"]) if part == "delta" else masquage.reinjecter(fn["arguments"], self.table, True)
+            if isinstance(ch.get("text"), str):  # /v1/completions
+                ch["text"] = self._r((i, "text"))(ch["text"])
+
+    def _evt(self, line: str) -> str:
+        if not line.startswith("data:"):
+            return line
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            return (self._reste() + line) if data == "[DONE]" else line
+        try:
+            j = json.loads(data)
+        except ValueError:
+            return line
+        self._choix(j)
+        if not (self.table and len(self.table)):  # rien de masqué : l'événement passe tel quel (seule la consommation est lue)
+            return line
+        return "data: " + json.dumps(j, ensure_ascii=False)
+
+    def _reste(self) -> str:
+        """Fins de jetons retenues : un dernier événement avant [DONE]."""
+        out = []
+        for k, rj in self.rein.items():
+            t = rj.fin()
+            if t and k[1] != "tool":
+                out.append("data: " + json.dumps({"object": "chat.completion.chunk", "choices": [{"index": k[0], "delta": {k[1]: t}}]},
+                                                 ensure_ascii=False) + "\n\n")
+        return "".join(out)
+
+    def morceau(self, chunk: bytes) -> bytes:
+        self.buf += self.dec.decode(chunk)
+        if "\n" not in self.buf:
+            return b""
+        lines, self.buf = self.buf.rsplit("\n", 1)
+        return ("\n".join(self._evt(x.rstrip("\r")) for x in lines.split("\n")) + "\n").encode()
+
+    def fin(self) -> bytes:
+        tail = self.buf + self.dec.decode(b"", final=True)
+        self.buf = ""
+        out = self._evt(tail) if tail else ""
+        return (out + self._reste()).encode()
+
+    def complet(self, data: bytes) -> bytes:
+        try:
+            j = json.loads(data)
+        except ValueError:
+            return data
+        if isinstance(j, dict):
+            self._choix(j)
+        self.noter()
+        return json.dumps(j, ensure_ascii=False).encode() if self.table and len(self.table) else data
+
+    def noter(self) -> None:
+        """Consommation de l'appel (jamais le contenu)."""
+        try:
+            if self.target.get("remote"):
+                gouvernance.completer(self.target, self.usage)
+            u, tm = self.usage or {}, self.timings or {}
+            ti = int(u.get("prompt_tokens") or tm.get("prompt_n") or 0)
+            to = int(u.get("completion_tokens") or tm.get("predicted_n") or self.n)
+            if not (ti or to):
+                return
+            g = self.target.get("gouv") or {}
+            mid = self.target.get("id")
+            remote = self.target.get("remote")
+            ms = (time.time() - self.t0) * 1000
+            pilotage.enregistrer(g.get("uid"), mid or "local", remote or "local",
+                                 gouvernance.destination_modele(self.st, mid) if remote else "local", ti, to, ms,
+                                 (self.first - self.t0) * 1000 if self.first else None, "relais", tm.get("predicted_ms") or ms)
+        except Exception:  # noqa: BLE001 - jamais bloquant
+            pass
 
 
 def _startup_launch(mid: str | None) -> None:

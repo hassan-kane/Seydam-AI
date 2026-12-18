@@ -1863,13 +1863,17 @@ def _chat(port, messages: list[dict], max_tokens: int, json_mode: bool = True, t
             "chat_template_kwargs": {"enable_thinking": False}}
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    url, headers, body = request(port, body)
+    import time
+    from . import gouvernance, pilotage
+    url, headers, body = request(port, body)  # règle de sortie et masquage appliqués (gouvernance)
+    t0 = time.monotonic()
     with httpx.Client(timeout=timeout) as c:
         r = c.post(url, json=body, headers=headers)
         if r.status_code == 400 and json_mode:  # moteur sans contrainte JSON : on redemande sans
             return _chat(port, messages, max_tokens, False, timeout)
         r.raise_for_status()
-        return r.json()["choices"][0]["message"].get("content") or ""
+        pilotage.noter(port, r.json(), (time.monotonic() - t0) * 1000, "design")
+        return gouvernance.reinjecter(r.json()["choices"][0]["message"].get("content") or "", port, json_echappe=json_mode)
 
 
 def ask(port: int, user: str, history: list[dict] | None = None, max_tokens: int = 6000, call=None) -> tuple[dict, list[str], int]:

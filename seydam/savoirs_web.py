@@ -268,14 +268,20 @@ def skill_learned(sid: str):
 
 
 async def _judge(port, prompt: str) -> str:
+    import asyncio
+    import time
+    from . import gouvernance, pilotage
     from .providers import request
     body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 8, "temperature": 0,
             "chat_template_kwargs": {"enable_thinking": False}}
-    url, headers, body = request(port, body)  # moteur local ou modèle distant actif
+    target = gouvernance.pour(port, "competence")
+    url, headers, body = request(target, body)  # moteur local ou modèle distant actif (règle de sortie appliquée)
+    t0 = time.monotonic()
     async with httpx.AsyncClient(timeout=120) as c:
         r = await c.post(url, json=body, headers=headers)
+        await asyncio.to_thread(pilotage.noter, target, r.json(), (time.monotonic() - t0) * 1000, "competence")
         from .agent import strip_think
-        return strip_think(r.json()["choices"][0]["message"]["content"])
+        return strip_think(gouvernance.reinjecter(r.json()["choices"][0]["message"]["content"], target))
 
 
 @router.post("/api/skills/{sid}/evaluate")

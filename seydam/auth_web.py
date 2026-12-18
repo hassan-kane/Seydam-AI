@@ -42,6 +42,18 @@ WRITE = "write"
 RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/models/", False, None, ("modeles.admin",)),
     ("/api/hub/", False, None, ("modeles.admin",)),
+    ("/api/conseiller", False, None, ("modeles.admin",)),
+    # gouvernance : étiquettes visibles par tous ; celles des collections et projets, vérifiées par les routes (propriétaire
+    # ou gouvernance.admin) ; journal des envois avec le journal d'audit ; politique réservée à gouvernance.admin
+    ("/api/gouvernance/moi", True, None, ()),
+    ("/api/gouvernance/espace", False, None, ()),
+    ("/api/gouvernance/collections/", False, None, ()),
+    ("/api/gouvernance/journal", False, None, ("audit.read",)),
+    ("/api/gouvernance", False, None, ("gouvernance.admin",)),
+    # pilotage : chacun voit l'état de ses quotas ; prix et quotas réservés à pilotage.admin
+    ("/api/pilotage/moi", True, None, ()),
+    ("/api/pilotage/reglages", True, WRITE, ("pilotage.admin",)),
+    ("/api/pilotage", False, None, ("pilotage.read", "pilotage.admin")),
     ("/api/engine/", False, None, ("modeles.admin",)),
     ("/api/tune", False, None, ("modeles.admin",)),
     ("/api/choice", True, WRITE, ("modeles.admin",)),          # modèle par défaut de l'instance (le choix personnel : /api/me/models)

@@ -41,10 +41,14 @@ PERMISSIONS: list[tuple[str, str]] = [
     ("reglages.admin", "Réglages de l'instance (capacités, voix, réseau)"),
     ("iam.admin", "Utilisateurs, équipes, rôles, connexion unique et provisionnement"),
     ("audit.read", "Journal d'audit : consulter et exporter"),
+    ("gouvernance.admin", "Gouvernance de la donnée : étiquettes, règles de sortie, masquage, rétention"),
+    ("pilotage.read", "Pilotage : consommation, coûts et latences"),
+    ("pilotage.admin", "Pilotage : prix, énergie et quotas"),
 ]
 ALL = frozenset(p for p, _ in PERMISSIONS)
 # permissions « d'administration » : un refus renvoie le message historique « Réservé aux administrateurs. »
-ADMIN_PERMS = frozenset({"savoirs.admin", "outils.admin", "modeles.admin", "fournisseurs.admin", "reglages.admin", "iam.admin", "audit.read"})
+ADMIN_PERMS = frozenset({"savoirs.admin", "outils.admin", "modeles.admin", "fournisseurs.admin", "reglages.admin", "iam.admin", "audit.read",
+                         "gouvernance.admin", "pilotage.read", "pilotage.admin"})
 HOST_PERMS = ("atelier.use", "studio.use")  # agissent sur la machine hôte
 
 OWNER, ADMIN, MEMBER, READER = "proprietaire", "administrateur", "membre", "lecteur"

@@ -218,7 +218,7 @@ def test_morceaux_sans_rejet_et_reponse_anticipee_retiree(home, monkeypatch):
     monkeypatch.setattr(config.P, "conversations", home / "conversations")
     calls = []
     monkeypatch.setattr(vad, "analyse", lambda wav: calls.append("vad") or {"ok": False, "speech": 0, "trimmed": wav})
-    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False: {"text": "bonjour", "lang": "fr", "ms": 80})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False, speech=None: {"text": "bonjour", "lang": "fr", "ms": 80})
     c = _client()
     assert c.post("/api/voice/turn?lang=auto&chunk=1", content=b"RIFF").json()["text"] == "bonjour" and not calls
     assert c.post("/api/voice/turn?lang=auto", content=b"RIFF").json()["skipped"] and calls == ["vad"]
@@ -261,7 +261,7 @@ def test_contexte_audio_final_plus_large_que_les_morceaux():
 def test_langue_verrouillee_et_changement_seulement_si_sur(home, monkeypatch):
     seen = {}
     monkeypatch.setattr(vad, "analyse", lambda wav: {"ok": True, "speech": 2.5, "trimmed": wav})
-    def fake(wav, lang, prompt=None, conv=True, final=False):
+    def fake(wav, lang, prompt=None, conv=True, final=False, speech=None):
         seen.update(lang=lang, prompt=prompt, final=final); return {"text": "salut", "lang": lang, "ms": 50}
     monkeypatch.setattr(whisper, "transcribe_turn", fake)
     c = _client()
@@ -274,3 +274,137 @@ def test_langue_verrouillee_et_changement_seulement_si_sur(home, monkeypatch):
     assert c.post("/api/voice/detect?allowed=fr,en&lang=fr", content=long).json()["switch"] is None   # pas assez sûr
     assert c.post("/api/voice/detect?allowed=fr,en&lang=fr", content=b"\0" * (44 + 32000)).json()["switch"] is None  # < 2 s
     assert c.post("/api/voice/detect?allowed=fr&lang=fr", content=long).json()["switch"] is None   # une seule langue déclarée
+
+
+# ── Dictée en direct, fin de tour adaptative, latences (voix4) ──────────────
+def test_dictee_garde_le_whisper_rapide_sans_installer_ni_verrouiller(home, monkeypatch):
+    from seydam import voice_web
+    srv, warmed = _Srv(), []
+    monkeypatch.setattr(voice_web, "_srv", lambda: srv)
+    monkeypatch.setattr(voice_web, "_warm_asr", lambda: warmed.append(1))
+    monkeypatch.setattr(voice_web, "_watch", lambda: None)
+    monkeypatch.setitem(voice_web.SESSION, "open", False)
+    monkeypatch.setitem(voice_web.SESSION, "dictBeat", 0.0)
+    monkeypatch.setitem(voice_web.SESSION, "watch", False)
+    r = _client().post("/api/voice/session", json={"open": True, "dictation": True}).json()
+    assert r["dictation"] and not srv.started            # aucune voix ni modèle téléchargé pour une dictée
+    assert voice_web.asr_wanted() and not voice_web.session_open()   # whisper gardé, mais le routeur reste libre
+    _client().post("/api/voice/session", json={"open": True, "dictation": True})
+    assert len(warmed) == 1                               # préchauffé une seule fois
+    stops = []
+    monkeypatch.setattr(whisper, "stop_conv", lambda: stops.append(1))
+    _client().post("/api/voice/session", json={"open": False})
+    assert not stops                                      # fin de conversation : la dictée récente garde whisper
+
+
+def test_journal_des_latences(home, monkeypatch):
+    from seydam import voice_web
+    monkeypatch.setattr(config.P, "logs", home / "logs")
+    c = _client()
+    for i in range(3):
+        c.post("/api/voice/latency", json={"kind": "conv", "tr": 500 + i * 100, "reply": 700, "sound": 900 + i * 100, "endSil": 500,
+                                           "text": "secret", "extra": {"x": 1}})
+    c.post("/api/voice/latency", json={"kind": "dict", "text": 420, "asr": 300, "final": True, "reason": "silence"})
+    c.post("/api/voice/latency", json={"kind": "???", "tr": -5, "sound": "abc"})
+    s = c.get("/api/voice/latency").json()
+    assert s["median"]["conv"]["n"] == 4 and s["median"]["conv"]["tr"] == 600 and s["median"]["conv"]["sound"] == 1000
+    assert s["median"]["dict"] == {"n": 1, "text": 420, "asr": 300}
+    first = s["last"][0]
+    assert "extra" not in first and "text" not in first     # texte libre écarté : jamais ce que l'utilisateur a dit
+    assert "tr" not in s["last"][-1] and "sound" not in s["last"][-1]   # valeurs invalides écartées
+    monkeypatch.setattr(voice_web, "LAT_KEEP", 5)
+    for i in range(8):
+        voice_web.lat_add({"kind": "conv", "tr": i})
+    assert len((home / "logs" / "voice-latency.jsonl").read_text(encoding="utf-8").splitlines()) == 5
+
+
+def test_contexte_whisper_enrichi_des_derniers_echanges(home, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(vad, "analyse", lambda wav: {"ok": True, "speech": 2.0, "trimmed": wav})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False, speech=None:
+                        seen.update(prompt=prompt, speech=speech) or {"text": "ok", "lang": lang, "ms": 10})
+    ctx = "Bonjour Quentin. " + "x " * 250 + "On parle du cluster Kubernetes."
+    _client().post("/api/voice/turn", params={"lang": "fr", "final": "1", "ctx": ctx}, content=b"RIFF")
+    assert "Quentin" in seen["prompt"] and "Kubernetes" in seen["prompt"] and len(seen["prompt"]) <= 220
+    assert seen["speech"] == 2.0   # la durée de voix (Silero) accompagne la transcription finale
+    # morceau en direct : noms propres et début de la phrase, mais pas la fin des échanges (whisper la recopiait)
+    _client().post("/api/voice/turn", params={"lang": "fr", "chunk": "1", "ctx": "Quentin a dit : on reprend demain.", "prev": "Alors je"},
+                   content=b"RIFF")
+    assert "Quentin" in seen["prompt"] and "Alors je" in seen["prompt"] and "reprend demain" not in seen["prompt"]
+
+
+def test_phrase_redite_gardee_si_vraie_voix():
+    c, prompt = whisper.clean_transcript, "Seydam. D'accord, et ensuite ? Il fait beau à Paris."
+    seg = {"segments": [{"text": " D'accord, et ensuite ?"}]}
+    assert c(seg, "fr", prompt)["dropped"] == "invite"          # sans mesure de voix : recopie de l'invite écartée
+    assert c(seg, "fr", prompt, speech=0.2)["text"] == ""       # trop peu de voix : écartée aussi
+    assert c(seg, "fr", prompt, speech=1.4)["text"] == "D'accord, et ensuite ?"   # vraie voix : l'utilisateur l'a redite
+
+
+def test_whisper_lance_par_une_autre_requete_est_attendu(monkeypatch):
+    class P:
+        def poll(self):
+            return None
+    p, waits = P(), []
+    monkeypatch.setattr(whisper, "_conv", p)
+    monkeypatch.setattr(whisper, "_ready", {})
+    monkeypatch.setattr(whisper, "_wait_ready", lambda proc, port: waits.append(port) or True)
+    assert whisper._launch(True) and waits == [whisper.CONV_PORT]   # pas encore prêt : on attend au lieu d'échouer
+    whisper._ready[id(p)] = True
+    assert whisper._launch(True) and len(waits) == 1                # prêt : réponse immédiate
+
+
+def test_consigne_vocale_premiere_phrase_courte():
+    custom, _ = voicechat.adapt("", {"voice": True, "voiceLang": "fr"})
+    assert "première phrase courte" in custom and "cinquantaine de mots" in custom
+
+
+NODE_TESTS = r"""
+const V = require(process.argv[2]);
+const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error('ÉCHEC', m, JSON.stringify(a), '!=', JSON.stringify(b)); process.exit(1); } };
+// phrases inachevées : conjonction, hésitation, virgule ; phrases conclues
+for (const t of ["D'accord, et", 'Je voudrais euh', 'I was thinking that', 'Ich glaube, dass', 'Alors,', 'Attends...', 'euh'])
+  eq(V.seemsUnfinished(t), true, t);
+for (const t of ['Merci beaucoup.', 'Quelle heure est-il', "C'est quoi ?", 'Bonjour', 'Oui merci', 'What time is it?', ''])
+  eq(V.seemsUnfinished(t), false, t);
+// fin de tour adaptative : 0,5 s après une phrase brève, 0,8 s après une longue, 1,3 s si inachevée
+eq(V.endSilence(0.8, 'Bonjour.'), 0.5, 'court');
+eq(V.endSilence(6, 'Une longue phrase bien finie.'), 0.8, 'long');
+eq(Math.round(V.endSilence(2.6, 'Moyenne.') * 100) / 100, 0.65, 'moyen');
+eq(V.endSilence(0.8, 'Je pense que'), 1.3, 'inachevé');
+eq(V.dictEndSilence(1.2, 'Bonjour.'), 1.2, 'dictée');
+eq(Math.round(V.dictEndSilence(1.2, 'et donc euh') * 10) / 10, 1.8, 'dictée inachevée');
+eq(V.dictEndSilence(99, ''), 4, 'borne haute');
+eq(V.dictEndSilence(0, ''), 1.2, 'défaut');
+// zone de saisie pendant la dictée
+eq(V.joinDictation('Salut', 'ça va', 'et toi'), 'Salut ça va et toi', 'join');
+eq(V.joinDictation('Salut ', 'ça va', ''), 'Salut ça va', 'join espace');
+eq(V.joinDictation('', '', ''), '', 'vide');
+eq(V.joinDictation('Texte', '', ''), 'Texte', 'rien dit');
+// contexte whisper
+eq(V.asrContext([{ text: 'a b' }, 'c'], 600), 'a b c', 'ctx');
+eq(V.asrContext(['mot '.repeat(200)], 50).length <= 50, true, 'ctx borné');
+// langues parlées par défaut
+eq(V.defaultSpoken('en', ['en-US', 'fr-FR'], { en: 1, fr: 1 }), ['en', 'fr'], 'langues');
+eq(V.defaultSpoken('fr', ['de-DE', 'zz'], { fr: 1, en: 1, de: 1 }), ['fr', 'en', 'de'], 'langues connues');
+eq(V.seemsUnfinished("Qu'est-ce qu'il y a", 'fr'), false, 'a en français');
+eq(V.seemsUnfinished('Io e', 'it'), true, 'e en italien');
+eq(V.seemsUnfinished('Je voudrais savoir euh', 'fr'), true, 'euh');
+eq(V.endSilence(0.8, 'Il y a', null, 'fr'), 0.5, 'langue connue');
+eq(V.median([3, 1, 2]), 2, 'médiane'); eq(V.median([]), null, 'médiane vide');
+console.log('ok');
+"""
+
+
+def test_logique_voix_js_sous_node(tmp_path):
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js absent")
+    lib = Path(__file__).resolve().parents[1] / "seydam" / "ui" / "voicelogic.js"
+    script = tmp_path / "t.js"
+    script.write_text(NODE_TESTS, encoding="utf-8")
+    r = subprocess.run([node, str(script), str(lib)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0 and "ok" in r.stdout, r.stderr + r.stdout

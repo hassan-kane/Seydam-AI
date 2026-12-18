@@ -220,6 +220,7 @@ def ajouter_comparaison(rap: dict, prec: dict | None) -> None:
                                constat("reseau.nouveau", "attention", "reseau", {"noms": ", ".join(nv[:10])}, [f"reseau : nouveaux programmes = {', '.join(nv)}"],
                                        elements=nv))
         rap["note"], rap["niveau"] = note(rap["constats"])
+        rap["comparaison"]["ecartNote"] = rap["note"] - (prec.get("note") or 0)   # écart recalculé avec la note définitive
 
 
 # ── Stockage local ────────────────────────────────────────────────────────────

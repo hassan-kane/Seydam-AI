@@ -18,6 +18,7 @@ proposition vue), et quand la veille trouve mieux. État : <dossier Seydam>/cons
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -121,8 +122,22 @@ def _plan(hw: dict, goal: str, m: dict) -> dict | None:
     return None if p.get("error") else p
 
 
+def capacite(hw: dict) -> dict:
+    """Matériel « au repos » : le conseil porte sur ce que la machine peut faire, pas sur la mémoire libre à l'instant
+    (un modèle déjà chargé, un jeu ou un autre programme occupent souvent la carte graphique)."""
+    hw = copy.deepcopy(hw or {})
+    for g in hw.get("gpus") or []:
+        if g.get("vram") and not g.get("unified"):
+            g["freeVram"] = max(g.get("freeVram") or 0, int(g["vram"] * 0.95))
+    r = hw.get("ram") or {}
+    if r.get("total"):
+        r["free"] = max(r.get("free") or 0, int(r["total"] * 0.6))
+    return hw
+
+
 def candidats(state: dict, hw: dict, ratio: float, watch: list[dict] | None = None) -> list[dict]:
     goal = state.get("goal") or "balanced"
+    hw = capacite(hw)
     out = []
     for m in CATALOG:
         p = _plan(hw, goal, m)

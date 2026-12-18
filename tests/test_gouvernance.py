@@ -5,7 +5,7 @@ coupé au milieu d'un jeton), règles de sortie sur chaque chemin (providers.req
 programmées), journal des envois sans aucune donnée personnelle, quotas, coûts, rétention, et conseiller de modèles sur des
 machines simulées (8, 12 et 24 Go de VRAM, Mac 16 et 64 Go, processeur seul).
 
-Un faux serveur compatible OpenAI « externe » (renvoie en écho ce qu'il reçoit, en petits morceaux) permet de vérifier
+Un faux serveur « externe » (API /v1/chat/completions) (renvoie en écho ce qu'il reçoit, en petits morceaux) permet de vérifier
 ce qui sort réellement de la machine.
 """
 import json
@@ -32,7 +32,7 @@ EMAIL, TEL, IBAN, CARTE = "alice.martin@exemple.fr", "06 12 34 56 78", "FR76 300
 
 # ── Faux serveur externe (écho) ───────────────────────────────────────────────
 class Echo:
-    """Compatible OpenAI : répond « Reçu : <dernier message> » en morceaux de 4 caractères (les jetons sont coupés)."""
+    """API /v1/chat/completions : répond « Reçu : <dernier message> » en morceaux de 4 caractères (les jetons sont coupés)."""
 
     def __init__(self):
         self.seen = []
@@ -369,6 +369,14 @@ def test_conseiller_ensemble_complet(home, nom):
     # disque trop petit : signalé, rien n'est lancé
     assert not conseiller.proposer(config.load(), hw=hw, watch=[], voice_installed=False, tts_langs=[], embedder_installed=False,
                                    free=p["telechargement"])["assezDePlace"]
+
+
+def test_conseiller_ignore_la_memoire_occupee_a_l_instant(home):
+    hw = _hw(("RTX 5070 Ti", 12, 672))
+    hw["gpus"][0]["freeVram"] = 300 * 1024 ** 2  # un autre programme occupe la carte au moment de la détection
+    hw["ram"]["free"] = 2 * G
+    p = conseiller.proposer(config.load(), hw=hw, watch=[], voice_installed=True, tts_langs=["fr", "en"], embedder_installed=True, free=500 * G)
+    assert all(e["id"] for e in p["elements"] if e["slot"] in ("general", "code", "reasoning", "vision")), p["elements"]
 
 
 def test_conseiller_garde_l_installe_et_les_raisons(home):

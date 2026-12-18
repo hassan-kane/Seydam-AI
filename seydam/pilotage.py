@@ -220,6 +220,7 @@ def noter(target, reponse: dict | None, ms: float, source: str) -> None:
         if remote:
             from . import config, gouvernance
             sorte = gouvernance.destination_modele(config.load(), mid)
+            gouvernance.completer(target, u)  # jetons réels de l'envoi journalisé
         uid = g.get("uid")
         if uid is None and "uid" not in g:
             try:

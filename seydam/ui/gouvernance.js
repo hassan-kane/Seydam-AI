@@ -27,7 +27,7 @@
   const opts = (map, sel, empty) => (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '')
     + Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(tr(v))}</option>`).join('');
   const num = (n, d = 0) => I18N.number(+n || 0, { maximumFractionDigits: d });
-  const money = (n, cur) => `${I18N.number(+n || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(cur || '€')}`;
+  const money = (n, cur) => `${I18N.number(+n || 0, { minimumFractionDigits: 2, maximumFractionDigits: +n > 0 && +n < 1 ? 4 : 2 })} ${esc(cur || '€')}`;
   const ms = (v) => (v == null ? '—' : v >= 1000 ? `${num(v / 1000, 1)} s` : `${num(v)} ms`);
 
   // ── Pastille d'étiquette dans la barre de saisie ────────────────────────────
@@ -38,7 +38,7 @@
     let b = $('#labelBtn');
     if (!b) {
       const deep = $('#deepBtn'); if (!deep) return;
-      deep.insertAdjacentHTML('afterend', `<div class="ws-pick label-pick"><button type="button" class="toggle-chip label-chip" id="labelBtn" aria-haspopup="menu" aria-expanded="false">${icon('lock')}<span class="lbl" id="labelName"></span></button>
+      deep.insertAdjacentHTML('afterend', `<div class="label-pick"><button type="button" class="toggle-chip label-chip" id="labelBtn" aria-haspopup="menu" aria-expanded="false">${icon('lock')}<span class="lbl" id="labelName"></span></button>
         <div class="model-menu label-menu" id="labelMenu" role="menu" hidden data-i18n-skip></div></div>`);
       b = $('#labelBtn');
       b.onclick = (e) => { e.stopPropagation(); toggleMenu(); };

@@ -197,7 +197,7 @@ def masquer_texte(texte: str, table: Table, types: tuple[str, ...] | None = None
 
 
 def masquer_corps(body: dict, table: Table, types: tuple[str, ...] | None = None) -> tuple[dict, Counter]:
-    """Copie masquée d'un corps de requête compatible OpenAI : contenu des messages (texte et parties texte), arguments
+    """Copie masquée d'un corps de requête /v1/chat/completions : contenu des messages (texte et parties texte), arguments
     des appels d'outils, « prompt » et « input ». Le corps d'origine n'est pas modifié."""
     b = json.loads(json.dumps(body))
     total: Counter = Counter()

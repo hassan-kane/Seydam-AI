@@ -63,7 +63,8 @@ Dans **Réglages → Fournisseurs de modèles** (administrateurs), on branche n'
 
 **Réglages → Organisation** : comptes, équipes imbriquables, rôles intégrés (propriétaire, administrateur, membre,
 lecteur) et rôles personnalisés faits de permissions fines (`chat.use`, `atelier.use`, `studio.use`, `savoirs.*`,
-`outils.*`, `modeles.*`, `fournisseurs.admin`, `api_externes.use`, `iam.admin`, `audit.read`…), attribuables à un compte
+`outils.*`, `modeles.*`, `fournisseurs.admin`, `api_externes.use`, `iam.admin`, `audit.read`, `gouvernance.admin`,
+`pilotage.read`, `pilotage.admin`…), attribuables à un compte
 ou à une équipe. Il reste toujours au moins un propriétaire.
 - **Modèle par personne** : chacun choisit son modèle sans changer celui des autres ; modèles autorisés et modèle par
   défaut réglables par rôle ou par équipe (API externes réservées à qui en a la permission). Le moteur local est partagé
@@ -77,6 +78,29 @@ ou à une équipe. Il reste toujours au moins un propriétaire.
 
 Les comptes existants passent automatiquement aux nouveaux rôles (le premier administrateur devient propriétaire).
 Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/iam.md).
+
+## Gouvernance de la donnée et pilotage
+
+- **Étiquettes de sensibilité** (public, interne, confidentiel, secret) sur les conversations, les collections, la
+  bibliothèque et les projets, avec une étiquette par défaut par équipe. Une pastille dans la barre de saisie la montre
+  et la change.
+- **Règles de sortie** appliquées avant tout envoi vers un modèle hors de la machine, partout (discussion, Atelier,
+  Studio, recherche, tâches programmées, API `/v1`) : par défaut, « confidentiel » ne part jamais vers une API externe et
+  « secret » ne quitte pas la machine. Un modèle non permis est remplacé par un modèle permis (local ou serveur de
+  l'entreprise), sinon la demande est refusée avec un message clair.
+- **Masquage** facultatif des données sensibles avant l'envoi (e-mails, téléphones, IBAN, cartes vérifiées par Luhn,
+  n° de sécurité sociale, IP, clés et jetons) en jetons réversibles « [EMAIL_1] », remplacés par les vraies valeurs dans
+  la réponse affichée.
+- **Journal des envois** (qui, quand, quel serveur, quelle étiquette, combien de jetons, masquage) sans aucun contenu,
+  exportable ; **rétention** par étiquette et par équipe, jamais de purge sans réglage explicite.
+- **Pilotage** : jetons, requêtes, latences par utilisateur, équipe, modèle, fournisseur et période ; coût des API
+  (prix saisis par l'administrateur) et énergie du moteur local (nvidia-smi, sinon estimation) ; quotas de jetons par
+  jour ou de budget par mois, avec blocage ou simple alerte.
+- **Conseiller de modèles** (Modèles → Conseiller, et une carte sur l'accueil au premier lancement, après un changement
+  de matériel ou quand la veille trouve mieux) : un ensemble complet adapté à la machine, calculé à partir de ses
+  mesures réelles, avec taille, espace disque, gain attendu et licence ; installation sur un clic, jamais de suppression.
+
+Détails : [docs/gouvernance.md](docs/gouvernance.md) et [docs/pilotage.md](docs/pilotage.md).
 
 ## Optimisation du matériel
 

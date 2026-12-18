@@ -1117,7 +1117,8 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
 .lab-dot[data-level="secret"] { background: var(--danger); }
 .label-chip[data-level="confidentiel"] { color: var(--warn); }
 .label-chip[data-level="secret"] { color: var(--danger); }
-.label-menu { left: 0; right: auto; transform-origin: bottom left; }
+.label-pick { position: relative; display: inline-flex; }
+.label-menu { left: 0; right: auto; width: 320px; max-width: 86vw; transform-origin: bottom left; }
 .label-fine { padding: 4px 10px 6px; margin: 0; }
 .gv-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 6px 0 10px; }
 .gv-table th { text-align: left; font-weight: 550; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }

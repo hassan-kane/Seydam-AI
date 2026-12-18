@@ -71,7 +71,8 @@ const ICONS = {
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   steps: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
 };
-const icon = (n) => `<svg class="i" viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`;
+const MIROIR = new Set(['chevron-right', 'undo', 'sidebar', 'handoff']);   // retournées de droite à gauche
+const icon = (n) => `<svg class="i${MIROIR.has(n) ? ' miroir' : ''}" viewBox="0 0 24 24">${ICONS[n] || ''}</svg>`;
 const hydrateIcons = (root = document) => $$('[data-icon]', root).forEach((el) => { if (!el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)); });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -524,7 +525,7 @@ function editAnswer(i) {
   const last = i === S.conv.messages.length - 1;
   card.classList.add('editing');
   card.innerHTML = `<textarea>${esc(m.feedback?.correction || splitThink(m.content).answer)}</textarea>
-    <div class="edit-acts"><small style="margin-right:auto;color:var(--muted)">${tr('Ta version sera réutilisée pour les questions proches (capacité Apprentissage).')}</small>
+    <div class="edit-acts"><small style="margin-inline-end:auto;color:var(--muted)">${tr('Ta version sera réutilisée pour les questions proches (capacité Apprentissage).')}</small>
     <button class="btn" data-x="cancel">${tr('Annuler')}</button>${last ? `<button class="btn" data-x="rerun" title="${tr('Enregistre ta version puis fait répondre Seydam de nouveau, en s\'en inspirant')}">${icon('refresh')}${tr('Enregistrer et relancer')}</button>` : ''}
     <button class="btn primary" data-x="save">${tr('Enregistrer la correction')}</button></div>`;
   card.querySelector('textarea').focus();

@@ -1,6 +1,6 @@
 /* Seydam — Tâches programmées (voir schedule.js). Reprend les variables de style.css. */
 #schedBtn { position: relative; }
-.sc-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-ink);
+.sc-badge { margin-inline-start: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-ink);
   font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 
 .sc-sheet { grid-template-rows: auto minmax(0, 1fr); }
@@ -39,7 +39,7 @@
 .sc-h { border: 1px solid var(--line); border-radius: var(--r-md, 12px); padding: 10px 14px; background: var(--panel); }
 .sc-h-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sc-h-top small { color: var(--muted); font-size: 12.5px; }
-.sc-h-top .btn { margin-left: auto; height: 30px; }
+.sc-h-top .btn { margin-inline-start: auto; height: 30px; }
 .sc-h-txt { margin-top: 8px; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; white-space: pre-wrap; }
 
 .sc-form { max-width: 720px; }
@@ -65,6 +65,6 @@
 .sc-warn { font-size: 12.5px; color: var(--warn); margin: -6px 0 14px; }
 .sc-err { color: var(--danger); font-size: 13px; margin: 8px 0; }
 .sc-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.sc-ap-prompt { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+.sc-ap-prompt { margin: 8px 0; padding: 8px 12px; border-inline-start: 3px solid var(--accent); background: var(--soft); border-start-start-radius: 0; border-start-end-radius: var(--r-sm); border-end-end-radius: var(--r-sm); border-end-start-radius: 0;
   font-size: 13.5px; color: var(--ink-2); white-space: pre-wrap; }
 @media (max-width: 720px) { .sc-grid { grid-template-columns: 1fr; } .sc-last { display: none; } .sc-row { gap: 8px; } }

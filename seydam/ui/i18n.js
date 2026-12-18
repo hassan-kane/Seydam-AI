@@ -14,6 +14,7 @@
   'use strict';
   // langues livrées, avec leur nom dans leur propre langue
   const LANGS = { fr: 'Français', en: 'English', de: 'Deutsch' };
+  const RTL = new Set(['ar', 'fa', 'he', 'ur']);   // langues écrites de droite à gauche (voir la fin de style.css)
   const SOURCE = 'fr', FALLBACK = 'en', KEY = 'seydam.lang';
   const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
   const cache = {};             // langue → catalogue (promesse puis objet)
@@ -139,6 +140,7 @@
     src = s || {}; cat = l === SOURCE ? {} : (c || {}); lang = l;
     try { plural = new Intl.PluralRules(locale()); } catch (e) { plural = new Intl.PluralRules('en'); }
     document.documentElement.lang = l;
+    document.documentElement.dir = RTL.has(l) ? 'rtl' : 'ltr';
   }
   /** Change la préférence (« auto » ou un code de langue) ; traduit la page et prévient les modules (évènement « seydam:lang »). */
   async function set(p, { save = true, silent = false } = {}) {

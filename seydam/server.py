@@ -522,6 +522,7 @@ def status():
                                                                         "remote": bool(m.get("remote")), "provider": m.get("providerName")})
     ok_ids = {x["id"] for x in allowed_models(st, me, d)}
     return {
+        "systeme": sys.platform,  # système du serveur, connu même avant la mesure du matériel
         "autresAppareils": direct.nombre_autres(),
         "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") else 0,
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,

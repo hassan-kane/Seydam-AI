@@ -561,9 +561,9 @@ def get_prefs():
 @router.put("/prefs")
 @_body_errors
 async def put_prefs(req: Request):
-    """Préférences d'interface du compte (langue) : suivent l'utilisateur d'un appareil à l'autre."""
+    """Préférences d'interface du compte (langue, guides déjà vus) : suivent l'utilisateur d'un appareil à l'autre."""
     b = await req.json()
-    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"))}
+    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"), guides=b.get("guides"))}
 
 
 @router.post("/password")

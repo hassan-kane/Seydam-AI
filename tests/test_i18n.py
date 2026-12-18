@@ -72,6 +72,17 @@ def test_regle_de_langue_du_modele():
 from test_auth import PW, PW2, app, client, home, login  # noqa: E402,F401  (fixtures réutilisées)
 
 
+def test_guides_vus_gardes_avec_le_compte(app):
+    from seydam import auth
+    auth.create_user("alice", PW, "admin")
+    pc, tel = client(app), client(app)
+    login(pc, "alice", PW); login(tel, "alice", PW)
+    assert pc.put("/api/auth/prefs", json={"guides": ["studio", "inconnu", 3]}).json()["prefs"]["guides"] == ["studio"]
+    assert tel.put("/api/auth/prefs", json={"guides": ["chat"]}).json()["prefs"]["guides"] == ["chat", "studio"]   # ajoutés, pas remplacés
+    assert pc.put("/api/auth/prefs", json={"lang": "fr"}).json()["prefs"] == {"guides": ["chat", "studio"], "lang": "fr"}
+    assert pc.put("/api/auth/prefs", json={"guides": "chat"}).json()["prefs"]["guides"] == ["chat", "studio"]
+
+
 def test_prefs_par_compte_et_codes(app):
     from seydam import auth
     local = client(app, "127.0.0.1")

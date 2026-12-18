@@ -149,6 +149,12 @@ MESSAGES: dict[str, str] = {
     "sentinelle.no_category": "Choisis au moins une catégorie.",
     "sentinelle.busy": "Une analyse Sentinelle est déjà en cours.",
     "sentinelle.not_found": "Rapport introuvable.",
+    # ── téléphone et autres appareils (telephone.py, workspace.py) ──
+    "tel.expired": "Ce QR code a expiré ou a déjà servi. Affiche-en un nouveau sur l'ordinateur.",
+    "tel.need_session": "Connecte-toi dans un navigateur pour relier un téléphone.",
+    "remote.folder_window": "Cette fenêtre s'ouvrirait sur l'ordinateur de Seydam. Choisis le dossier dans la liste.",
+    "remote.editor": "L'éditeur s'ouvrirait sur l'ordinateur de Seydam, pas sur cet appareil.",
+    "ws.no_read": "Seydam n'a pas le droit de lire ce dossier.",
     "server.network_needs_admin": "Accès réseau refusé : crée d'abord le compte administrateur (en local, Réglages → Compte, ou seydam compte --admin <nom>).",
     "job.installed": "{name} installé",  # en dernier : gabarit très large
 }

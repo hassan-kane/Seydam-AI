@@ -468,6 +468,8 @@ async def ide_editors(refresh: int = 0):
 
 @router.post("/api/ide/open")
 async def ide_open(req: Request):
+    from . import auth_web
+    auth_web.require_local("L'éditeur s'ouvrirait sur l'ordinateur de Seydam, pas sur cet appareil.")
     b = await _body(req)
     ws = _ws(b.get("path") or "")
     f = None

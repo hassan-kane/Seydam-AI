@@ -195,7 +195,7 @@
     $$('.sc-day', f).forEach((b) => (b.onclick = () => { b.classList.toggle('on'); sync(); }));
     $('#scBack').onclick = $('#scCancel').onclick = () => { SC.view = 'list'; render(); };
     $('#scPick').onclick = async () => {
-      try { const r = await api('/api/workspace/pick', { json: { initial: $('#scWs').value || null } }); if (r.path) { $('#scWs').value = r.path; sync(); } }
+      try { const p = await Telephone.choisirDossier($('#scWs').value); if (p) { $('#scWs').value = p; sync(); } }
       catch (e) { toast(e.message, { error: true }); }
     };
     f.onsubmit = async (e) => {

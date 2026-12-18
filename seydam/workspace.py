@@ -113,6 +113,68 @@ def validate_root(path: str) -> Path:
     return p
 
 
+def _interdit(p: Path) -> bool:
+    """Dossier système ou dossier interne de Seydam (ou l'un de leurs sous-dossiers)."""
+    for f in [*FORBIDDEN, str(P.home)]:
+        try:
+            fr = Path(f).resolve()
+        except OSError:
+            continue
+        if p == fr or fr in p.parents:
+            return True
+    return False
+
+
+def _cache(p: Path) -> bool:
+    """Dossier caché : nom en « . », ou attribut caché / système sous Windows."""
+    if p.name.startswith((".", "$")):
+        return True
+    try:
+        return bool(getattr(p.stat(), "st_file_attributes", 0) & 0x6)
+    except OSError:
+        return True
+
+
+def _disques() -> list[str]:
+    if os.name != "nt":
+        return ["/"]
+    if hasattr(os, "listdrives"):
+        return [d for d in os.listdrives() if os.path.isdir(d)]
+    return [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.isdir(f"{c}:\\")]
+
+
+def explorer(path: str | None, limite: int = 500) -> dict:
+    """Sous-dossiers visibles d'un dossier, pour choisir un dossier de travail depuis un autre appareil. Sans chemin : le dossier
+    personnel. Jamais de nom de fichier ; dossiers cachés, système et interne de Seydam écartés."""
+    try:
+        p = Path(path).expanduser().resolve(strict=True) if path else Path.home().resolve()
+    except (OSError, ValueError):
+        raise WorkspaceError(f"Dossier introuvable : {path}")
+    if not p.is_dir():
+        raise WorkspaceError("Ce chemin n'est pas un dossier.")
+    if _interdit(p):
+        raise WorkspaceError("Dossier système : choisis un dossier de projet ou de documents.")
+    noms = []
+    try:
+        with os.scandir(p) as it:
+            for e in it:
+                try:
+                    if e.is_dir() and not _cache(Path(e.path)) and not _interdit(Path(e.path).resolve()):
+                        noms.append({"nom": e.name, "path": e.path})
+                except OSError:
+                    continue
+    except OSError:
+        raise WorkspaceError("Seydam n'a pas le droit de lire ce dossier.")
+    try:
+        validate_root(str(p))
+        ok = True
+    except WorkspaceError:
+        ok = False
+    noms.sort(key=lambda x: x["nom"].lower())
+    return {"path": str(p), "nom": p.name or str(p), "parent": None if p.parent == p else str(p.parent), "dossiers": noms[:limite],
+            "tronque": len(noms) > limite, "choisissable": ok, "personnel": str(Path.home()), "disques": _disques()}
+
+
 class Workspace:
     def __init__(self, root: str, conv_id: str = "default"):
         self.root = validate_root(root)

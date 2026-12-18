@@ -21,9 +21,9 @@
   const roleOf = (u) => ROLE[u.role] || u.roleLabel || '';
   const when = (t) => t ? I18N.date(t, { dateStyle: 'short', timeStyle: 'short' }) : tr('jamais');
   // moyen de connexion d'une session (enregistré en français par le serveur)
-  const METHOD = [nt('mot de passe'), nt('mot de passe + code'), nt("clé d'accès"), nt('inscription')];
+  const METHOD = [nt('mot de passe'), nt('mot de passe + code'), nt("clé d'accès"), nt('inscription'), nt('téléphone (QR code)')];
   // évènements du journal de sécurité
-  const AUDIT = { connexion: nt("connexion"), connexion_echec: nt("échec de connexion"), connexion_bloquee_ip: nt("adresse bloquée (trop d'échecs)"), deconnexion: nt("déconnexion"), compte_cree: nt("compte créé"), compte_desactive: nt("compte désactivé"), compte_reactive: nt("compte réactivé"), role_change: nt("rôle changé"), mot_de_passe_change: nt("mot de passe changé"), reinitialisation_creee: nt("lien de réinitialisation créé"), sessions_fermees: nt("sessions fermées"), double_auth_activee: nt("double authentification activée"), double_auth_desactivee: nt("double authentification désactivée"), double_auth_echec: nt("code de double authentification refusé"), double_auth_reinitialisee: nt("double authentification retirée"), code_secours_utilise: nt("code de secours utilisé"), codes_secours_generes: nt("codes de secours générés"), cle_acces_ajoutee: nt("clé d'accès ajoutée"), cle_acces_supprimee: nt("clé d'accès supprimée"), cle_acces_echec: nt("échec d'enrôlement d'une clé d'accès"), cle_acces_inconnue: nt("clé d'accès inconnue"), cle_acces_refusee: nt("clé d'accès refusée"), cle_api_creee: nt("clé d'API créée"), cle_api_revoquee: nt("clé d'API révoquée"), partage: nt("partage"), politique_modifiee: nt("politique modifiée"), reseau_modifie: nt("accès réseau modifié"), csrf_refuse: nt("requête d'une autre origine refusée") };
+  const AUDIT = { connexion: nt("connexion"), connexion_echec: nt("échec de connexion"), connexion_bloquee_ip: nt("adresse bloquée (trop d'échecs)"), deconnexion: nt("déconnexion"), compte_cree: nt("compte créé"), compte_desactive: nt("compte désactivé"), compte_reactive: nt("compte réactivé"), role_change: nt("rôle changé"), mot_de_passe_change: nt("mot de passe changé"), reinitialisation_creee: nt("lien de réinitialisation créé"), sessions_fermees: nt("sessions fermées"), double_auth_activee: nt("double authentification activée"), double_auth_desactivee: nt("double authentification désactivée"), double_auth_echec: nt("code de double authentification refusé"), double_auth_reinitialisee: nt("double authentification retirée"), code_secours_utilise: nt("code de secours utilisé"), codes_secours_generes: nt("codes de secours générés"), cle_acces_ajoutee: nt("clé d'accès ajoutée"), cle_acces_supprimee: nt("clé d'accès supprimée"), cle_acces_echec: nt("échec d'enrôlement d'une clé d'accès"), cle_acces_inconnue: nt("clé d'accès inconnue"), cle_acces_refusee: nt("clé d'accès refusée"), cle_api_creee: nt("clé d'API créée"), cle_api_revoquee: nt("clé d'API révoquée"), partage: nt("partage"), politique_modifiee: nt("politique modifiée"), reseau_modifie: nt("accès réseau modifié"), telephone_lien: nt("QR code de connexion créé"), telephone_refuse: nt("QR code de connexion refusé"), csrf_refuse: nt("requête d'une autre origine refusée") };
   window.SeydamAuditLabel = (e) => (AUDIT[e] ? tr(AUDIT[e]) : null);   // pour le journal d'audit (org.js)
   const me = () => S.status?.user || {};
 
@@ -90,6 +90,10 @@
       ${pk && !ipHost ? `<div class="field"><input id="pkName" placeholder="${tr("Nom de l'appareil (ex. PC portable, téléphone)")}"><button class="btn primary" id="pkAdd">${tr('Enrôler cet appareil')}</button></div>`
         : `<p class="sub">${ipHost ? tr("Ouvre Seydam avec un nom d'hôte ({link}) pour enrôler une clé d'accès.", { link: `<a href="http://localhost:${location.port}">localhost</a>` }) : tr("Ce navigateur ou cette connexion (HTTP hors de localhost) ne permet pas les clés d'accès.")}</p>`}
 
+      <h3 style="margin-top:18px">${tr('Connecter un téléphone')}</h3>
+      <p class="sub">${tr("Ouvre ton compte sur un téléphone ou une tablette sans retaper ton mot de passe. L'appareil apparaît ensuite dans les sessions ouvertes, où tu peux le déconnecter.")}</p>
+      <div id="telBox"></div>
+
       <h3 style="margin-top:18px">${tr("Application d'authentification")}</h3>
       ${u.twofa ? `<div class="row"><div class="grow"><b>${tr('Activée')}</b><small>${tr('{n} codes de secours restants', { n: u.recoveryLeft })}</small></div>
           <button class="btn" id="recNew">${tr('Nouveaux codes de secours')}</button><button class="btn danger" id="totpOff">${tr('Désactiver')}</button></div>`
@@ -110,6 +114,7 @@
       <h3 style="margin-top:18px">${tr('Travail de groupe')}</h3><div id="shareBox"><p class="sub">${tr('Chargement…')}</p></div>`;
 
     const act = async (fn, okMsg) => { try { await fn(); if (okMsg) toast(okMsg); renderTab(); } catch (e) { toast(e.message, { error: true }); } };
+    window.Telephone?.bouton($('#telBox'));
     $('#pwSave').onclick = () => act(() => api('/api/auth/password', { json: { old: $('#pwOld').value, new: $('#pwNew').value } }), tr('Mot de passe changé (les autres sessions sont fermées).'));
     if ($('#pkAdd')) $('#pkAdd').onclick = () => act(() => window.SeydamPasskey.register($('#pkName').value || tr("Clé d'accès")), tr('Appareil enrôlé.'));
     if ($('#totpOn')) $('#totpOn').onclick = async () => {

@@ -807,6 +807,7 @@
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function openInMenu(anchor, { root = null } = {}) {
+    if (window.Telephone?.distant()) return toast(tr("Les éditeurs s'ouvrent sur l'ordinateur de Seydam : utilise cette action depuis l'ordinateur."));
     const pop = anchorPop(anchor);
     const R = root || I.root; if (!R) return;
     pop.innerHTML = '<div class="mm-title">Recherche des éditeurs installés…</div>';

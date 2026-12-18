@@ -3,8 +3,8 @@
 // Langue : celle choisie dans ce navigateur, sinon celle du navigateur (i18n.js) ; erreurs du serveur traduites par leur code.
 (function () {
   const $ = (s) => document.querySelector(s);
-  const forms = ['#fLogin', '#f2fa', '#fSetup'];
-  let pending = null, invite = null, state = null;
+  const forms = ['#fLogin', '#f2fa', '#fSetup', '#fTel'];
+  let jeton = null, pending = null, invite = null, state = null;
   const show = (id) => { forms.forEach((f) => ($(f).hidden = f !== id)); err(''); const a = $(id).querySelector('input:not([hidden])'); if (a) setTimeout(() => a.focus(), 30); };
   const err = (m) => { $('#err').textContent = m || ''; $('#err').hidden = !m; };
   const next = () => { const n = new URLSearchParams(location.search).get('next'); location.replace(n && n.startsWith('/') && !n.startsWith('//') ? n : '/'); };
@@ -70,6 +70,13 @@
   });
   $('#sBack').querySelector('a').onclick = (e) => { e.preventDefault(); history.replaceState(null, '', '/login'); show('#fLogin'); };
 
+  $('#fTel').addEventListener('submit', async (e) => {
+    e.preventDefault(); busy(e.target, true);
+    try { await post('/api/auth/telephone/connexion', { jeton }); next(); }
+    catch (x) { show('#fLogin'); err(x.message); } finally { busy(e.target, false); }
+  });
+  $('#telNon').onclick = (e) => { e.preventDefault(); jeton = null; show('#fLogin'); };
+
   async function init() {
     state = await fetch('/api/auth/state').then((r) => r.json());
     // des conversations peuvent partir vers des serveurs de modèles distants : mention générique (aucun nom ni adresse ici)
@@ -95,10 +102,15 @@
       // obligatoire : le formulaire local ne reste qu'en secours (propriétaires)
       if (state.sso.enforce) $('#bSso').parentElement.insertBefore($('#bSso'), $('#fLogin h1').nextElementSibling.nextElementSibling);
     }
+    const tel = location.hash.match(/tel=([\w-]+)/);
     const se = location.hash.match(/sso_error=([\w-]+)/);
     const m = location.hash.match(/invite=([\w-]+)/);
     if (state.needsSetup) {
       show('#fSetup');
+    } else if (tel) {
+      jeton = tel[1]; history.replaceState(null, '', '/login');   // le jeton ne reste pas dans l'historique
+      try { const i = await post('/api/auth/telephone/info', { jeton }); $('#telSub').textContent = tr('Cet appareil aura accès au compte « {name} ».', { name: i.nom }); show('#fTel'); }
+      catch (x) { show('#fLogin'); err(x.message); }
     } else if (m) {
       invite = m[1];
       const r = await fetch('/api/auth/invite/' + invite);

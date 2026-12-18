@@ -202,8 +202,7 @@
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function pickInto(input) {
-    toast(tr("Choisis le dossier dans la fenêtre qui vient de s'ouvrir…"), { ms: 4000 });
-    try { const r = await api('/api/workspace/pick', { json: { initial: input.value || null } }); if (r.path) input.value = r.path; } catch (e) { toast(e.message, { error: true }); }
+    try { const p = await Telephone.choisirDossier(input.value); if (p) input.value = p; } catch (e) { toast(e.message, { error: true }); }
   }
   async function create() {
     const path = $('#npPath').value.trim(), idea = $('#npIdea').value.trim();

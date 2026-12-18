@@ -840,8 +840,8 @@ $('#wsMenu').addEventListener('click', async (e) => {
   if (b.dataset.ws === 'pick') pickFolder(b);
 });
 async function pickFolder(b) {
-  b.disabled = true; toast(tr("Choisis le dossier dans la fenêtre qui vient de s'ouvrir…"), { ms: 4000 });
-  try { const r = await api('/api/workspace/pick', { method: 'POST', body: JSON.stringify({ initial: S.ws?.path || null }) }); if (r.path) await useFolder(r.path); }
+  b.disabled = true;
+  try { const p = await Telephone.choisirDossier(S.ws?.path); if (p) await useFolder(p); }
   catch (err) { toast(err.message, { error: true }); } finally { b.disabled = false; }
 }
 $('#messages').addEventListener('change', (e) => {

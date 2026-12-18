@@ -1,5 +1,6 @@
 """Réglages communs des tests."""
 import os
+import socket
 import tempfile
 
 # Jamais les données réelles : sans SEYDAM_HOME, seydam.config prendrait ~/.seydam-ai (comptes, état, journaux).
@@ -9,6 +10,9 @@ if not os.environ.get("SEYDAM_HOME"):
 
 # Les tests vérifient les textes français du terminal : la langue du système (LANG=en_US sur les machines de CI) ne doit pas jouer.
 os.environ["SEYDAM_LANG"] = "fr"
+
+# Faux serveurs des tests : http.server cherche le nom complet de la machine à l'ouverture, jusqu'à 35 s sur un Mac de CI.
+socket.getfqdn = lambda nom="": nom
 
 import pytest  # noqa: E402
 

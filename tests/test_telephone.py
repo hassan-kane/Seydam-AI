@@ -112,7 +112,8 @@ def test_application_installable(app):
 def test_devant_l_ordinateur_ou_non(home, monkeypatch):
     from fastapi import HTTPException
     from seydam import auth, auth_web
-    monkeypatch.setattr(auth_web, "local_addresses", lambda: ["192.168.1.20"])
+    assert auth_web._adresse_d_ici("127.0.0.1") and not auth_web._adresse_d_ici("192.0.2.7") and not auth_web._adresse_d_ici("x")
+    monkeypatch.setattr(auth_web, "_adresse_d_ici", lambda ip: ip == "192.168.1.20")
     t = auth_web.CLIENT.set("127.0.0.1")
     try:
         assert auth_web.client_local()

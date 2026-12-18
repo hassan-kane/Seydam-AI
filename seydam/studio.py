@@ -505,6 +505,11 @@ def _serve_preview() -> int:
         daemon_threads = True
         allow_reuse_address = True
 
+        def server_bind(self):
+            # sans HTTPServer.server_bind : il cherche le nom complet de la machine, ce qui peut bloquer 35 s sur un Mac
+            socketserver.TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address[:2]
+
     srv = S(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv.server_address[1]

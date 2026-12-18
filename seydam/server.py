@@ -168,10 +168,6 @@ class Runtime:
                 r = wait_ready(self.proc, port, log)
             if not r["ok"]:
                 self.info.update(status="error", error=r["error"]); warn(r["error"]); return False
-            self.info.update(status="ready", loadMs=r["ms"], unifiedMemory=unified,
-                             notice="Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
-                                    "Un modèle plus petit ou une quantification plus légère serait plus rapide." if unified else None)
-            self.local = {k: self.info.get(k) for k in ("model", "plan", "loadMs", "unifiedMemory", "notice")}
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
             if remember:
                 state["active"] = entry["id"]
@@ -182,7 +178,14 @@ class Runtime:
                     saved[k] = plan[k]
             if unified:
                 saved["unifiedMemory"] = True  # retenu : les prochains chargements ne retentent pas l'échec
-            config.save(state)
+            try:
+                config.save(state)  # avant d'annoncer « prêt » : ce qui vient d'être appris ne se perd pas si Seydam s'arrête juste après
+            except OSError as e:
+                warn(f"Réglages du modèle non enregistrés : {e}")
+            self.info.update(status="ready", loadMs=r["ms"], unifiedMemory=unified,
+                             notice="Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
+                                    "Un modèle plus petit ou une quantification plus légère serait plus rapide." if unified else None)
+            self.local = {k: self.info.get(k) for k in ("model", "plan", "loadMs", "unifiedMemory", "notice")}
             info(green(f"Prêt en {r['ms'] / 1000:.1f} s"))
             return True
 

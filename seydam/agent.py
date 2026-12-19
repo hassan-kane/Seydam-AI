@@ -348,7 +348,7 @@ def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | No
     """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un PowerPoint ou un Markdown joint au dernier message s'ouvre de lui-même."""
     for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
         p = _attachment_path(a)
-        if p.suffix.lower() in (".docx", ".xlsx", ".pptx", ".md", ".markdown") and p.exists():
+        if p.suffix.lower() in (".docx", ".xlsx", ".pptx", ".pdf", ".md", ".markdown") and p.exists():
             try:
                 return documents.depuis_envoi(conv["id"], a["id"], a["name"], p.read_bytes()), a["id"]
             except (documents.DocumentError, OSError):
@@ -406,7 +406,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Document non créé : {e}. Corrige la description et rappelle create_document.", {"summary": f"erreur : {e}"}
         outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
         ctx["files"][outputs[0]["name"]] = data
-        if ctx.get("docConv") and fname.endswith((".docx", ".xlsx", ".pptx", ".md")):  # ouvert à côté de la conversation
+        if ctx.get("docConv") and fname.endswith((".docx", ".xlsx", ".pptx", ".pdf", ".md")):  # ouvert à côté de la conversation
             from . import tableur
             f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
             return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "

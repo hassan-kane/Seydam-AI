@@ -25,7 +25,7 @@ N = NameObject
 
 
 def obj(x):
-    return x.get_object() if x is not None else None
+    return x.get_object() if hasattr(x, "get_object") else x
 
 
 def mult(a, b):

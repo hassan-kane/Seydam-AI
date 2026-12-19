@@ -73,10 +73,13 @@ def _lang_rule(lang: str | None) -> str:
     return base + (f" ; si elle n'est pas claire (message très court, code seul), réponds en {name}." if name else ".")
 
 
-def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None) -> str:
+def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None,
+            runtime: dict | None = None) -> str:
+    from . import identite
+    rt = runtime or {}
     now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
     parts = [
-        "Tu es Seydam AI, un assistant qui fonctionne entièrement en local sur l'ordinateur de l'utilisateur. "
+        identite.texte(rt.get("name") or rt.get("upstream") or rt.get("model"), (rt.get("providerName") or str(rt["remote"])) if rt.get("remote") else None),
         f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
@@ -96,6 +99,8 @@ def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, 
                      f"cette réponse ; inspire-t'en :\n{c['answer'][:1500]}")
     if custom:
         parts.append("Instructions de l'utilisateur : " + custom)
+    # rappelée en dernier : sans cela, une courte question en anglais sur Seydam recevait une réponse en français
+    parts.append(_lang_rule(lang) + " Question in English → answer in English; pregunta en español → respuesta en español; سؤال بالعربية ← جواب بالعربية.")
     return "\n\n".join(parts)
 
 
@@ -137,7 +142,7 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
 
 
 def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
-                   skill: dict | None = None, lang: str | None = None) -> tuple[list[dict], dict]:
+                   skill: dict | None = None, lang: str | None = None, runtime: dict | None = None) -> tuple[list[dict], dict]:
     """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
     from . import knowledge
     user = conv["messages"][-1]
@@ -204,7 +209,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
     text = preface + q + extra
     last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
 
-    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang)}
+    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang, runtime)}
     budget = int(ctx_tokens * 3.0) - max_tokens * 3 - len(system["content"]) - len(text) - 1500 * len(parts)
     hist = []
     for m in reversed(conv["messages"][:-1]):
@@ -529,7 +534,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             last_msg = conv["messages"][-1]
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "attachments": [
                 {**a, "kind": "ouvert"} if a["id"] == joint else a for a in last_msg["attachments"]]}]}
-    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"))
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime)
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge

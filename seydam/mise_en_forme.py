@@ -235,6 +235,8 @@ def du_modele(ops: list[dict], diapos: bool = False) -> tuple[list[dict], str]:
             o = {k: v for k, v in o.items() if k != "line"}
         if diapos and op == "format" and len(reel) > 1 and str(o.get("fill", "")).lower() in ("#ffffff", "#fff") and o.get("row") is None and o.get("col") is None:
             o = {k: v for k, v in o.items() if k != "fill"}      # un fond blanc jamais demandé cacherait la diapositive
+        if op == "replace" and isinstance(o.get("text"), str) and "\\n" in o["text"] and "\n" not in o["text"]:
+            o = {**o, "text": o["text"].replace("\\n", "\n").replace("\\t", "\t")}      # retours à la ligne écrits en toutes lettres
         if diapos and op == "replace" and isinstance(o.get("text"), str) and "\t" not in o["text"]:
             o = {**o, "niveaux": True}                           # sous-puces oubliées : celles d'avant sont gardées
         if reel:

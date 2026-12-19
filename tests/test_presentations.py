@@ -166,6 +166,7 @@ def test_travers_du_modele_rattrapes(data):
     from seydam import mise_en_forme as M
     ops, dit = M.du_modele([{"op": "format", "type": "title", "color": "#00FF00", "fill": "#FFFFFF", "bold": False, "italic": False, "line": 0}], True)
     assert ops == [{"op": "format", "type": "title", "color": "#00FF00"}] and "fill" not in dit
+    assert M.du_modele([{"op": "replace", "id": 1, "text": "A\\nB"}], True)[0][0]["text"] == "A\nB"
     i, t = _id(P.Pptx(data), "Ventes en hausse"), next(b["id"] for b in P.Pptx(data).blocs() if b["type"] == "table")
     ops, _ = M.du_modele([{"op": "replace", "id": i, "text": "Sales up\nNorth\nSouth\nStable margin"}], True)
     w = _m(data, [*ops, {"op": "add_rows", "id": t, "rows": [["Mars", "15"]]}])

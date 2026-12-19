@@ -305,8 +305,8 @@ class Pptx:
         t = o["text"]
         if o.get("niveaux"):
             av, l = [_niveau(p) for p in paras(sh.text_frame._txBody)], t.split("\n")
-            if len(av) == len(l):
-                t = "\n".join("\t" * n + x for n, x in zip(av, l))
+            if len(l) >= len(av):
+                t = "\n".join("\t" * n + x for n, x in zip(av + [0] * (len(l) - len(av)), l))
         ecrire_texte(sh.text_frame._txBody, t)
         return 1
 

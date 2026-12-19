@@ -1255,17 +1255,21 @@ TOOL_EDIT = {"type": "function", "function": {
                    "{op:\"replace\", id, text} nouveau texte complet du bloc ; {op:\"replace\", id, rows} pour un tableau ; "
                    "{op:\"insert\", after, blocks:[{type, text, level?, rows?}]} (after = 0 : au début) ; {op:\"delete\", id} ; "
                    "{op:\"style\", id, type, level?} ; {op:\"find_replace\", find, replace} partout. "
-                   "Mise en forme (Word seulement) : {op:\"format\", cible, réglages}. Cible : ids:[…], avec text pour un passage précis, ou row et col (à partir de 0) pour un tableau ; "
-                   "ou type et level (tous les titres 1 : type \"heading\", level 1) ; ou all:true (tout le document). "
-                   "Réglages : font, size (points), color (#RRGGBB), highlight (yellow, green, cyan, pink, gray, none), bold, italic, underline, strike (true ou false), "
-                   "align (left, center, right, justify), line (interligne), before et after (points), indent (cm), fill (fond de cellule #RRGGBB), clear:true (tout enlever). "
-                   "{op:\"page\", size (A4, A3, A5, Letter, Legal), orientation (portrait, landscape), top, bottom, left, right (marges en cm)}. "
+                   "Mise en forme (Word seulement), tout au même niveau, sans sous-objet. Exemples : "
+                   "{\"op\":\"format\",\"type\":\"heading\",\"level\":1,\"color\":\"#1F3864\",\"font\":\"Arial\"} tous les titres 1 ; "
+                   "{\"op\":\"format\",\"ids\":[4],\"text\":\"ventes\",\"color\":\"#C00000\"} un mot du bloc 4 ; "
+                   "{\"op\":\"format\",\"ids\":[7],\"row\":0,\"fill\":\"#1F3864\",\"color\":\"#FFFFFF\"} la première ligne du tableau 7 ; "
+                   "{\"op\":\"format\",\"all\":true,\"font\":\"Georgia\",\"size\":12} tout le document ; "
+                   "{\"op\":\"page\",\"size\":\"A4\",\"orientation\":\"landscape\",\"margin\":1.5} la page (margin : les quatre marges en cm ; ou top, bottom, left, right). "
+                   "N'écris que les réglages demandés. Réglages : font, size (points), color, fill (fond de cellule), highlight (yellow, green, cyan, pink, gray, none), bold, italic, underline, strike, "
+                   "align (left, center, right, justify), line (interligne), before, after (points), indent (cm), clear. "
                    "Types : heading (level 1-6), paragraph, bullet, numbered, quote, code, table, page_break. Texte : **gras**, *italique*.",
     "parameters": {"type": "object", "properties": {
         "document": {"type": "string", "description": "nom du document, s'il y en a plusieurs"},
         "ops": {"type": "array", "items": {"type": "object", "properties": {
             "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace", "format", "page"]},
-            "id": {"type": "integer"}, "after": {"type": "integer"}, "text": {"type": "string"},
+            "id": {"type": "integer"}, "after": {"type": "integer"},
+            "text": {"type": "string", "description": "replace : le nouveau texte ; format : le mot ou le passage précis à mettre en forme (sans text, tout le bloc change)"},
             "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
             "blocks": {"type": "array", "items": {"type": "object"}},
             "type": {"type": "string"}, "level": {"type": "integer"}, "find": {"type": "string"}, "replace": {"type": "string"},
@@ -1273,7 +1277,7 @@ TOOL_EDIT = {"type": "function", "function": {
             "font": {"type": "string"}, "size": {"type": ["number", "string"]}, "color": {"type": "string"}, "highlight": {"type": "string"}, "fill": {"type": "string"},
             "bold": {"type": "boolean"}, "italic": {"type": "boolean"}, "underline": {"type": "boolean"}, "strike": {"type": "boolean"}, "clear": {"type": "boolean"},
             "align": {"type": "string"}, "line": {"type": "number"}, "before": {"type": "number"}, "after": {"type": "number"}, "indent": {"type": "number"},
-            "orientation": {"type": "string"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}}, "required": ["op"]}}},
+            "orientation": {"type": "string"}, "margin": {"type": "number"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}}, "required": ["op"]}}},
         "required": ["ops"]}}}
 TOOL_READ = {"type": "function", "function": {
     "name": "read_document",

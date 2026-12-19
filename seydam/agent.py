@@ -15,7 +15,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import documents, gouvernance, masquage, pilotage, providers, router
+from . import documents, mise_en_forme, gouvernance, masquage, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -418,6 +418,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             ops = args.get("ops") if isinstance(args.get("ops"), list) else [args] if args.get("op") else []
             # les numéros viennent de la version montrée au modèle : si la personne a modifié depuis, on relit d'abord
             vu = ctx["docRevs"].get(f["id"])
+            ops, dit = mise_en_forme.du_modele(ops)
             f, n = await asyncio.to_thread(documents.modifier, ctx["docConv"], f["id"], ops, "seydam", vu)
             ctx["docRevs"][f["id"]] = None
         except documents.Perime:
@@ -429,6 +430,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Aucune modification appliquée : {e}.", {"summary": f"erreur : {e}"}
         ctx["docRevs"][f["id"]] = f["rev"]
         return (f"{n} modification(s) appliquée(s) à « {f['name']} » (version {f['cur']}). L'utilisateur voit le résultat. "
+                + (f"Mise en forme appliquée, rien de plus : {dit}. Si ce n'est pas exactement la demande, corrige-la avant de répondre. " if dit else "") +
                 "Les numéros de bloc ont pu changer : appelle read_document avant d'autres modifications."), \
             {"summary": f"{f['name']} · v{f['cur']}", "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
     if name == "make_chart":

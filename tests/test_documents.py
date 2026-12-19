@@ -306,6 +306,25 @@ def test_forme_des_titres_par_le_style():
     assert [p.style.name for p in w.doc.paragraphs[:2]] == ["Heading 1"] * 2
 
 
+def test_forme_reglages_imbriques():
+    w = _w([{"op": "format", "cible": {"type": "heading 1"}, "réglages": {"color": "#1F5C8B"}}, {"op": "page", "margins": {"left": 1, "right": 1}}])
+    assert str(w.doc.styles["Heading 1"].font.color.rgb) == "1F5C8B" and round(w.doc.sections[0].left_margin.cm, 1) == 1.0
+
+
+def test_demandes_du_modele_remises_d_aplomb():
+    from seydam import mise_en_forme as M
+    vide = {"bold": False, "italic": False, "underline": False, "before": 0, "indent": 0}
+    ops, dit = M.du_modele([{"op": "format", "ids": [4], "color": "#FF0000", **vide}, {"op": "style", "id": 1, "type": "heading", "level": 1, "font": "Arial"},
+                            {"op": "style", "id": 2, "font": "Arial"}, {"op": "replace", "id": 3, "text": "x"}])
+    assert ops == [{"op": "format", "ids": [4], "color": "#FF0000"}, {"op": "style", "id": 1, "type": "heading", "level": 1}, {"op": "format", "id": 1, "font": "Arial"},
+                   {"op": "format", "id": 2, "font": "Arial"}, {"op": "replace", "id": 3, "text": "x"}]
+    assert "blocs [4] en entier : color=#FF0000" in dit
+    assert M.du_modele([{"op": "format", "id": 1, "bold": False}])[0] == [{"op": "format", "id": 1, "bold": False}]     # « enlève le gras »
+    w = _w([{"op": "format", "id": 4, "row": 0, "fill": "#1F3864"}, {"op": "page", "margin": 1.5}])
+    assert str(w.doc.tables[0].cell(0, 0).paragraphs[0].runs[0].font.color.rgb) == "FFFFFF"
+    assert {round(getattr(w.doc.sections[0], k + "_margin").cm, 1) for k in ("top", "bottom", "left", "right")} == {1.5}
+
+
 def test_forme_tableau_page_et_document():
     w = _w([{"op": "format", "id": 4, "row": 0, "col": 1, "fill": "#ffeecc", "align": "right"}, {"op": "format", "all": True, "font": "Verdana", "line": 1.5},
             {"op": "page", "size": "A4", "orientation": "landscape", "left": 1.5}])

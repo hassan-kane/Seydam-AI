@@ -20,3 +20,14 @@ def test_styles_sans_gauche_ni_droite():
 def test_sens_pose_avec_la_langue():
     js = (UI / "i18n.js").read_text(encoding="utf-8")
     assert "documentElement.dir = RTL.has(l)" in js and "'ar'" in js
+
+
+def test_catalogue_arabe_complet_et_propre():
+    """Les six formes du pluriel arabe, des chiffres 0-9, et ni voyelles inutiles ni autre alphabet."""
+    import json
+    cat = json.loads((UI / "locales" / "ar.json").read_text(encoding="utf-8"))
+    for k, v in cat.items():
+        if isinstance(v, dict):
+            assert set(v) == {"zero", "one", "two", "few", "many", "other"}, k
+        for t in v.values() if isinstance(v, dict) else [v]:
+            assert not re.search("[\u064c-\u0650\u0660-\u0669\u0400-\u04ff\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", t), (k, t)

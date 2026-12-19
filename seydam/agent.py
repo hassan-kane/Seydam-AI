@@ -62,7 +62,7 @@ def _attachment_path(a: dict) -> Path:
 
 
 # Langue de l'interface (envoyée par le client) : sert quand la langue du message n'est pas claire.
-UI_LANG_NAMES = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "pt": "portugais"}
+UI_LANG_NAMES = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "pt": "portugais", "ar": "arabe"}
 
 
 def _lang_rule(lang: str | None) -> str:

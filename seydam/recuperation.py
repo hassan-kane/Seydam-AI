@@ -40,6 +40,8 @@ TEXTES = {
            "You did not ask for this? Close this window and do not give this code to anyone.", "Close"),
     "de": ("Wiederherstellungscode", "Übertrage diesen Code auf die Anmeldeseite von Seydam AI. Er ist 5 Minuten gültig.",
            "Du hast nichts angefordert? Schließe dieses Fenster und gib den Code niemandem.", "Schließen"),
+    "ar": ("رمز الاسترداد", "انسخ هذا الرمز في صفحة تسجيل الدخول إلى Seydam AI. وهو صالح لمدة 5 دقائق.",
+           "لم تطلب شيئًا؟ أغلق هذه النافذة ولا تعطِ هذا الرمز لأحد.", "إغلاق"),
 }
 
 # Programme de la fenêtre. Le code arrive par l'entrée standard : en argument, il serait visible dans la liste des processus.
@@ -83,7 +85,8 @@ r.mainloop()
 
 MOTIFS = {"fr": "Seydam AI : confirme que c'est toi pour réinitialiser un mot de passe.",
           "en": "Seydam AI: confirm it is you to reset a password.",
-          "de": "Seydam AI: Bestätige deine Identität, um ein Passwort zurückzusetzen."}
+          "de": "Seydam AI: Bestätige deine Identität, um ein Passwort zurückzusetzen.",
+          "ar": "Seydam AI: أكّد هويتك لإعادة تعيين كلمة المرور."}
 
 # Windows Hello : le système affiche sa propre fenêtre et ne renvoie que le résultat. Seydam ne voit ni visage, ni empreinte, ni code.
 HELLO = r"""

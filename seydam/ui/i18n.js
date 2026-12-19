@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   // langues livrées, avec leur nom dans leur propre langue
-  const LANGS = { fr: 'Français', en: 'English', de: 'Deutsch' };
+  const LANGS = { fr: 'Français', en: 'English', de: 'Deutsch', ar: 'العربية' };
   const RTL = new Set(['ar', 'fa', 'he', 'ur']);   // langues écrites de droite à gauche (voir la fin de style.css)
   const SOURCE = 'fr', FALLBACK = 'en', KEY = 'seydam.lang';
   const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
@@ -73,7 +73,7 @@
   }
 
   // ── formats (Intl, selon la langue) ──
-  const locale = () => (lang === 'pt' ? 'pt-PT' : lang);
+  const locale = () => ({ pt: 'pt-PT', ar: 'ar-u-nu-latn' }[lang] || lang);   // arabe : chiffres 0-9, comme dans les textes traduits
   const number = (n, o) => { try { return new Intl.NumberFormat(locale(), o).format(n); } catch (e) { return String(n); } };
   function date(ts, o = { dateStyle: 'medium', timeStyle: 'short' }) {
     if (ts == null || ts === '') return '';

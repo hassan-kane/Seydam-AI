@@ -31,7 +31,7 @@ def test_pluriels_francais():
 
 
 def test_langues_livrees():
-    assert {"fr", "en", "de"} <= set(T.languages())
+    assert {"fr", "en", "de", "ar"} <= set(T.languages())
     js = (T.UI / "i18n.js").read_text(encoding="utf-8")
     for l in T.languages():   # toute langue livrée est proposée dans le réglage
         assert f"{l}:" in js, l

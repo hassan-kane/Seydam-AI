@@ -278,3 +278,56 @@ def test_rendu_exact(maison, monkeypatch):
     monkeypatch.setattr(rendu, "moteur", lambda: None)
     with pytest.raises(rendu.RenduError):
         rendu.pdf(b"")
+
+
+def _w(ops, data=None):
+    w = D.Word(data or _riche())
+    w.appliquer(ops)
+    return D.Word(w.octets())
+
+
+def test_forme_d_un_passage():
+    b = io.BytesIO(); d = docx.Document(); p = d.add_paragraph("Un mot "); p.add_run("important").bold = True; p.add_run(" ici."); d.save(b)
+    w = _w([{"op": "format", "id": 1, "from": 3, "to": 9, "color": "#c80000", "size": 14, "font": "Arial"}], b.getvalue())
+    runs = w.doc.paragraphs[0].runs
+    assert "".join(r.text for r in runs) == "Un mot important ici."
+    rouges = [r for r in runs if r.font.color.rgb == RGBColor(0xC8, 0, 0)]
+    assert "".join(r.text for r in rouges) == "mot im" and all(r.font.size == Pt(14) and r.font.name == "Arial" for r in rouges)
+    assert [r.text for r in runs if r.bold] == ["im", "portant"]
+    w = _w([{"op": "format", "ids": [1], "text": "ici", "highlight": "yellow", "underline": True}], b.getvalue())
+    assert [r.text for r in w.doc.paragraphs[0].runs if r.underline] == ["ici"]
+
+
+def test_forme_des_titres_par_le_style():
+    w = _w([{"op": "format", "type": "heading", "level": 1, "color": "1F5C8B", "font": "Georgia", "align": "center"},
+            {"op": "insert", "after": 1, "blocks": [{"type": "heading", "level": 1, "text": "Suivant"}]}])
+    st = w.doc.styles["Heading 1"]
+    assert str(st.font.color.rgb) == "1F5C8B" and st.font.name == "Georgia" and st.paragraph_format.alignment == 1
+    assert [p.style.name for p in w.doc.paragraphs[:2]] == ["Heading 1"] * 2
+
+
+def test_forme_tableau_page_et_document():
+    w = _w([{"op": "format", "id": 4, "row": 0, "col": 1, "fill": "#ffeecc", "align": "right"}, {"op": "format", "all": True, "font": "Verdana", "line": 1.5},
+            {"op": "page", "size": "A4", "orientation": "landscape", "left": 1.5}])
+    xml = w.corps.xml
+    assert xml.count('w:fill="FFEECC"') == 1 and w.doc.tables[0].cell(0, 1).paragraphs[0].alignment == 2
+    assert all(r.font.name == "Verdana" for p in w.doc.paragraphs for r in p.runs)
+    from seydam import mise_en_forme as M
+    assert M.page(w) == {**M.page(w), "size": "A4", "orientation": "landscape", "left": 1.5}
+    w = _w([{"op": "format", "all": True, "clear": True}], w.octets())
+    assert all(r.font.name is None for p in w.doc.paragraphs for r in p.runs)
+
+
+@pytest.mark.parametrize("op", [{"op": "format", "id": 1}, {"op": "format", "id": 1, "color": "rouge"}, {"op": "format", "id": 1, "size": 999},
+                                {"op": "format", "bold": True}, {"op": "format", "id": 1, "text": "absent", "bold": True}, {"op": "page"},
+                                {"op": "page", "size": "B9"}, {"op": "page", "left": 10, "right": 10}, {"op": "format", "id": 1, "highlight": "x"}])
+def test_forme_refusee(op):
+    with pytest.raises(D.DocumentError):
+        _w([op])
+
+
+def test_forme_visible_dans_les_changements(maison):
+    f = D.creer("c1", "r.docx", _riche())
+    f, _ = D.modifier("c1", f["id"], [{"op": "format", "id": 2, "color": "#1F5C8B"}], "seydam")
+    assert [b["id"] for b in D.comparer(f) if b.get("etat") == "forme"] == [2]
+    assert D.public(f)["page"]["orientation"] == "portrait"

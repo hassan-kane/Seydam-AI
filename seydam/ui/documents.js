@@ -93,11 +93,11 @@
       const ed = modifiable(), ce = (el) => { el.contentEditable = 'true'; el.spellcheck = true; el.setAttribute('role', 'textbox'); el.setAttribute('aria-label', tr('Bloc de texte')); };
       orig = new WeakMap();
       for (const s of [...tmp.querySelectorAll('[id^="sdm-"]')]) {
-        const [, i, l] = s.id.split('-'), b = d.blocs.find((x) => x.id === +i), cell = l != null, el = s.closest(cell ? 'td,th' : 'p');
+        const [, i, l, co] = s.id.split('-'), b = d.blocs.find((x) => x.id === +i), cell = l != null, el = s.closest(cell ? 'td,th' : 'p');
         s.remove();
         if (!b || !el) continue;
         const h = cell ? el.closest('table') : el;
-        h.dataset.b = i; h.dataset.t = b.type; h.classList.add('dv');
+        h.dataset.b = i; h.dataset.t = b.type; h.classList.add('dv'); if (cell) { el.dataset.l = l; el.dataset.c = co; }
         if (b.etat) h.classList.add('e-' + b.etat);
         if (b.fixe) { h.classList.add('fixe'); h.title = tr('Protégé : {quoi}. Ce passage se modifie dans Word.', { quoi: tr(FIXE[b.fixe] || 'objet') }); } else if (ed) { ce(el); orig.set(el, texte(el)); }
       }
@@ -201,14 +201,16 @@
     p.innerHTML = `<header class="dp-tete"><span class="ft ft-${word ? 'word' : 'file'}">${icon(word ? 'word' : 'file')}</span>
         <button type="button" class="dp-nom" id="dpNom" title="${tr('Renommer')}">${esc(d.name)}</button><span class="spacer"></span><select id="dpDl" aria-label="${tr('Télécharger')}"><option value="">${tr('Télécharger')}</option><option value=".docx">Word (.docx)</option><option value=".md">Markdown (.md)</option>${d.pdf ? '<option value="pdf">PDF</option>' : ''}</select>${word && !D.pages ? `<button type="button" class="icon-btn${D.reel ? ' on' : ''}" id="dpZoom" aria-pressed="${D.reel}" title="${tr('Taille réelle')}" aria-label="${tr('Taille réelle')}">${icon('search')}</button>` : ''}${d.pdf ? `<button type="button" class="toggle-chip${D.pages ? ' on' : ''}" id="dpPages" aria-pressed="${D.pages}" title="${tr('Pages exactes, produites par Word ou LibreOffice (lecture seule)')}">${icon('book')}<span>${tr('Pages exactes')}</span></button>` : ''}${bt('dpFermer', tr('Fermer le document'), icon('x'))}</header>
       <div class="dp-barre">${ed ? `<select id="dpType" aria-label="${tr('Type de texte')}" disabled>${NOMS.map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('')}</select>
-        ${bt('dpGras', tr('Gras'), '<b>B</b>')}${bt('dpItal', tr('Italique'), '<i>I</i>')}${bt('dpPlus', tr('Ajouter un paragraphe'), icon('plus'))}${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : ''}
+        ${word ? '' : bt('dpGras', tr('Gras'), '<b>B</b>') + bt('dpItal', tr('Italique'), '<i>I</i>')}${bt('dpPlus', tr('Ajouter un paragraphe'), icon('plus'))}${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : ''}
         <span class="spacer"></span>
         ${d.versions.length > 1 ? `<button type="button" class="toggle-chip${D.compare ? ' on' : ''}" id="dpDiff" aria-pressed="${D.compare}" title="${tr('Montrer ce qui a changé depuis la version précédente')}">${icon('eye')}<span>${tr('Changements')}</span></button>
         <select id="dpVers" aria-label="${tr('Versions')}">${[...d.versions].reverse().map((v) => `<option value="${v.n}" ${v.n === D.n ? 'selected' : ''}>${esc(nomV(v))}</option>`).join('')}</select>` : ''}</div>
+      ${ed && word ? Forme.barre(d) : ''}
       ${D.n !== d.cur ? `<div class="dp-info">${tr('Ancienne version, en lecture seule.')} <button type="button" class="btn" id="dpRest">${tr('Revenir à cette version')}</button> <button type="button" class="btn ghost" id="dpCur">${tr('Voir la version actuelle')}</button></div>` : ''}
       ${D.compare && D.n === d.cur ? `<div class="dp-info">${tr('Changements surlignés.')} <button type="button" class="btn" id="dpCur">${tr('Reprendre la modification')}</button></div>` : ''}
       ${al.length ? `<div class="dp-info">${tr('Ce fichier contient {quoi}. C\'est conservé, mais ces passages se modifient dans Word.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) })}</div>` : ''}
       <div class="dp-corps${word ? ' vrai' : ''}" data-doc="${d.id}"></div>`;
+    Forme.remettre();
     const corps = p.querySelector('.dp-corps');
     const simple = () => { corps.classList.remove('vrai'); corps.innerHTML = `<article class="dp-page">${bl.map(bloc).join('') || `<p class="muted">${tr('Document vide.')}</p>`}</article>`; };
     if (D.pages && d.pdf) { await exact(corps); return; }
@@ -264,10 +266,10 @@
         const d = await api(url(`/${id}/ops`), { json: { ops: liste, rev: D.doc.rev } });
         if (D.doc?.id !== id) return;
         const actif = document.activeElement?.closest?.('#docPan [data-b]')?.dataset.b;
-        const structure = liste.some((o) => o.op !== 'replace' || o.rows);
+        const structure = liste.some((o) => o.op !== 'replace' || o.rows), forme = liste.some((o) => o.op === 'format');
         D.doc = d; D.n = d.cur;
         if (structure || !actif) await rendre();                 // simple retouche : la page n'est pas redessinée sous le curseur
-        if (focus != null) viser(focus); else if (structure && actif) viser(+actif);
+        if (forme) Forme.replacer(); else if (focus != null) viser(focus); else if (structure && actif) viser(+actif);
       } catch (e) { pas(e); if (D.doc) await charger(D.doc.id, null, false).catch(() => {}); }
     });
     return D.file;
@@ -365,6 +367,124 @@
     $('#messages').addEventListener('click', (e) => { const b = e.target.closest('[data-ouvrir-doc]'); if (b) { e.preventDefault(); ouvrirEnvoi(b.dataset.ouvrirDoc); } });
   }
 
+  // ── Mise en forme (Word) : police, taille, couleurs, alignement, page ──
+  const Forme = (() => {
+    let s = null;                       // dernière sélection dans la feuille : { id, l, c, de, a }
+    const POLICES = ['Aptos', 'Arial', 'Calibri', 'Cambria', 'Candara', 'Century Gothic', 'Consolas', 'Courier New', 'Franklin Gothic', 'Garamond', 'Georgia', 'Helvetica', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
+    const SUR = [['none', nt('Aucun surlignage')], ['yellow', nt('Jaune')], ['green', nt('Vert')], ['cyan', nt('Bleu clair')], ['pink', nt('Rose')], ['gray', nt('Gris')]];
+    const ALI = [['left', nt('Aligner à gauche'), 'M3 6h18M3 12h10M3 18h14'], ['center', nt('Centrer'), 'M3 6h18M7 12h10M5 18h14'], ['right', nt('Aligner à droite'), 'M3 6h18M11 12h10M7 18h14'], ['justify', nt('Justifier'), 'M3 6h18M3 12h18M3 18h18']];
+    const etat = { cible: 'ici', ouvert: false };
+    const svg = (d) => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    const b = (id, t, c, x = '') => `<button type="button" class="icon-btn" id="${id}" title="${t}" aria-label="${t}" ${x}>${c}</button>`;
+    const nb = (id, t, v, min, max, pas2) => `<label>${t}<input type="number" id="${id}" value="${v ?? ''}" min="${min}" max="${max}" step="${pas2}"></label>`;
+    const num = (v) => Math.round(v * 100) / 100;
+
+    function barre(d) {
+      const pg = d.page || {};
+      return `<div class="dp-forme" role="toolbar" aria-label="${tr('Mise en forme')}">
+        <select id="fmPol" aria-label="${tr('Police')}" title="${tr('Police')}"><option value="" hidden>${tr('Police')}</option>${POLICES.map((p) => `<option style="font-family:'${p}'">${p}</option>`).join('')}</select>
+        <input type="number" id="fmTaille" min="4" max="200" step="0.5" aria-label="${tr('Taille')}" title="${tr('Taille')}">
+        ${b('fmB', tr('Gras'), '<b>B</b>')}${b('fmI', tr('Italique'), '<i>I</i>')}${b('fmU', tr('Souligné'), '<u>U</u>')}${b('fmS', tr('Barré'), '<s>S</s>')}
+        <label class="fm-coul" title="${tr('Couleur du texte')}"><span>A</span><input type="color" id="fmCoul" aria-label="${tr('Couleur du texte')}"></label>
+        <select id="fmSur" aria-label="${tr('Surlignage')}" title="${tr('Surlignage')}"><option value="" hidden>${tr('Surlignage')}</option>${SUR.map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('')}</select>
+        ${ALI.map(([v, n, t]) => `<button type="button" class="icon-btn" data-al="${v}" title="${tr(n)}" aria-label="${tr(n)}">${svg(t)}</button>`).join('')}
+        <select id="fmLigne" aria-label="${tr('Interligne')}" title="${tr('Interligne')}"><option value="" hidden>${tr('Interligne')}</option>${[1, 1.15, 1.5, 2, 2.5].map((v) => `<option value="${v}">${I18N.num ? I18N.num(v) : v}</option>`).join('')}</select>
+        <button type="button" class="toggle-chip${etat.ouvert ? ' on' : ''}" id="fmPlus" aria-expanded="${etat.ouvert}" title="${tr('Paramètres')}" aria-label="${tr('Paramètres')}">${icon('sliders')}<span>${tr('Paramètres')}</span></button>
+      </div>
+      <div class="dp-regl" id="fmRegl" ${etat.ouvert ? '' : 'hidden'}>
+        <fieldset><legend>${tr('Appliquer la mise en forme à')}</legend><select id="fmCible" aria-label="${tr('Appliquer la mise en forme à')}">
+          <option value="ici">${tr('La sélection ou le paragraphe')}</option><option value="type">${tr('Tous les blocs du même type')}</option><option value="tout">${tr('Tout le document')}</option></select>
+          <button type="button" class="btn ghost" id="fmVide">${tr('Effacer la mise en forme')}</button></fieldset>
+        <fieldset><legend>${tr('Paragraphe')}</legend>${nb('fmAvant', tr('Espace avant (pt)'), '', 0, 200, 1)}${nb('fmApres', tr('Espace après (pt)'), '', 0, 200, 1)}${nb('fmRetrait', tr('Retrait (cm)'), '', 0, 15, 0.25)}
+          <label id="fmFondL" hidden>${tr('Fond de la cellule')}<input type="color" id="fmFond" value="#ffffff"></label></fieldset>
+        <fieldset><legend>${tr('Page')}</legend><label>${tr('Format')}<select id="pgSize">${pg.size ? '' : `<option value="">${tr('Personnalisé')}</option>`}${['A4', 'A3', 'A5', 'Letter', 'Legal'].map((v) => `<option ${v === pg.size ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+          <label>${tr('Orientation')}<select id="pgOrient"><option value="portrait">${tr('Portrait')}</option><option value="landscape" ${pg.orientation === 'landscape' ? 'selected' : ''}>${tr('Paysage')}</option></select></label>
+          ${nb('pgTop', tr('Marge haut (cm)'), pg.top, 0, 10, 0.1)}${nb('pgBottom', tr('Marge bas (cm)'), pg.bottom, 0, 10, 0.1)}${nb('pgLeft', tr('Marge gauche (cm)'), pg.left, 0, 10, 0.1)}${nb('pgRight', tr('Marge droite (cm)'), pg.right, 0, 10, 0.1)}</fieldset>
+      </div>`;
+    }
+
+    const zone = (n) => (n?.nodeType === 1 ? n : n?.parentElement)?.closest?.('#docPan .dv[contenteditable], #docPan .dv [contenteditable]');
+    function place(el, n, o) {          // position dans le texte du bloc, comme documents.py la compte
+      const r = document.createRange(); r.setStart(el, 0); r.setEnd(n, o);
+      let k = 0; const va = (x) => { if (x.nodeType === 3) k += x.data.length; else if (x.tagName === 'BR') k++; else x.childNodes.forEach(va); }; va(r.cloneContents()); return k;
+    }
+    function point(el, k) {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n, fin = [el, el.childNodes.length];
+      while ((n = w.nextNode())) {
+        if (n.nodeType === 3) { if (k <= n.data.length) return [n, k]; k -= n.data.length; fin = [n, n.data.length]; } else if (n.tagName === 'BR') { if (!k) return [n.parentNode, [...n.parentNode.childNodes].indexOf(n)]; k--; }
+      }
+      return fin;
+    }
+    function lire(e) {                   // la barre montre la mise en forme de l'endroit où l'on est
+      if (e?.target?.nodeType === 1) return;       // curseur d'un champ de la barre, pas de la feuille
+      const g = getSelection(); if (!g.rangeCount || !D.doc || D.doc.ext !== '.docx') return;
+      const r = g.getRangeAt(0), el = zone(r.startContainer);
+      if (!el || zone(r.endContainer) !== el) return;
+      pan().querySelectorAll('.choisi').forEach((x) => x.classList.remove('choisi'));
+      s = { id: +el.closest('[data-b]').dataset.b, l: el.dataset.l, c: el.dataset.c, de: place(el, r.startContainer, r.startOffset), a: place(el, r.endContainer, r.endOffset) };
+      const n = r.startContainer.nodeType === 3 ? r.startContainer : point(el, s.de)[0]; montre(n.nodeType === 3 ? n.parentElement : n, el);
+    }
+    function montre(x, el) {
+      if (!$('#fmPol')) return;
+      const c = getComputedStyle(x), p = getComputedStyle(x.closest('p') || el), pol = c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), sel = $('#fmPol');
+      if (pol && ![...sel.options].some((o) => o.value === pol)) sel.add(new Option(pol, pol));
+      sel.value = pol; $('#fmTaille').value = Math.round(parseFloat(c.fontSize) * 1.5) / 2;
+      const rgb = (c.color.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join('');
+      $('#fmCoul').value = '#' + rgb; $('#fmCoul').previousElementSibling.style.borderColor = '#' + rgb;
+      const on = (id, v) => { $(id).classList.toggle('on', v); $(id).setAttribute('aria-pressed', v); };
+      on('#fmB', +c.fontWeight >= 600); on('#fmI', c.fontStyle === 'italic'); on('#fmU', /underline/.test(c.textDecorationLine)); on('#fmS', /line-through/.test(c.textDecorationLine));
+      const al = { start: 'left', end: 'right' }[p.textAlign] || p.textAlign;
+      pan().querySelectorAll('[data-al]').forEach((y) => { y.classList.toggle('on', y.dataset.al === al); y.setAttribute('aria-pressed', y.dataset.al === al); });
+      const pt = (v) => num(parseFloat(v) * 0.75) || 0;
+      $('#fmAvant').value = pt(p.marginTop); $('#fmApres').value = pt(p.marginBottom); $('#fmRetrait').value = num((parseFloat(p.marginInlineStart) || 0) / 96 * 2.54);
+      $('#fmFondL').hidden = !el.matches('td,th'); $('#fmSur').value = ''; $('#fmLigne').value = '';
+    }
+    const PASSAGE = ['font', 'size', 'color', 'highlight', 'bold', 'italic', 'underline', 'strike'];
+    function mettre(pr) {
+      const c = etat.cible, bl = s && parId(s.id); let o;
+      if (c === 'tout') o = { op: 'format', all: true, ...pr };
+      else if (!bl) { toast(tr('Clique d\'abord dans le texte à mettre en forme.')); return; } else if (c === 'type' && bl.type !== 'table') o = { op: 'format', type: bl.type, ...(bl.level ? { level: bl.level } : {}), ...pr };
+      else o = { op: 'format', id: bl.id, ...(bl.type === 'table' && c === 'ici' ? { row: +s.l, col: +s.c } : {}), ...(c === 'ici' && s.a > s.de && Object.keys(pr).every((k) => PASSAGE.includes(k)) ? { from: s.de, to: s.a } : {}), ...pr };
+      const el = bl && pan().querySelector(`[data-b="${bl.id}"]`), t = el && el.matches('.dv') && !bl.fixe ? valider(el) : null;
+      ops([...(t ? [t] : []), o]);
+    }
+    function replacer() {               // la feuille vient d'être refaite : on retrouve la sélection
+      if (!s) return;
+      const h = [...pan().querySelectorAll(`[data-b="${s.id}"]`)], el = s.l != null ? h.map((x) => x.querySelector(`[data-l="${s.l}"][data-c="${s.c}"]`)).find(Boolean) : h[0];
+      if (!el) return;
+      if (!el.isContentEditable) { choisir(el); return; }
+      el.focus({ preventScroll: true }); const g = getSelection(), r = document.createRange(); r.setStart(...point(el, s.de)); r.setEnd(...point(el, s.a)); g.removeAllRanges(); g.addRange(r);
+    }
+    function choisir(el) {              // image ou passage protégé : on ne l'écrit pas, mais on peut l'aligner
+      pan().querySelectorAll('.choisi').forEach((x) => x.classList.remove('choisi')); el.classList.add('choisi');
+      s = { id: +el.dataset.b, de: 0, a: 0 }; dernier = s.id; montre(el.querySelector('span') || el, el);
+    }
+    function brancherForme() {
+      document.addEventListener('selectionchange', lire);
+      const p = pan(), on = (x) => x.classList.contains('on');
+      p.addEventListener('mousedown', (e) => { if (e.target.closest('.dp-forme button')) e.preventDefault(); });
+      p.addEventListener('click', (e) => {
+        const f = e.target.closest('.dv.fixe'); if (f && modifiable() && f.tagName === 'P') choisir(f);
+        const t = e.target.closest('button'); if (!t) return;
+        const k = { fmB: 'bold', fmI: 'italic', fmU: 'underline', fmS: 'strike' }[t.id];
+        if (k) mettre({ [k]: !on(t) }); else if (t.dataset.al) mettre({ align: t.dataset.al }); else if (t.id === 'fmVide') mettre({ clear: true });
+        else if (t.id === 'fmPlus') { etat.ouvert = !etat.ouvert; $('#fmRegl').hidden = !etat.ouvert; t.classList.toggle('on', etat.ouvert); t.setAttribute('aria-expanded', etat.ouvert); }
+      });
+      p.addEventListener('keydown', (e) => {
+        const k = { b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()];
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && k && zone(e.target)) { e.preventDefault(); lire(); mettre({ [k]: !on($({ bold: '#fmB', italic: '#fmI', underline: '#fmU' }[k])) }); }
+        if (e.key === 'Enter' && e.target.matches('.dp-forme input, .dp-regl input')) e.target.blur();
+      });
+      p.addEventListener('change', (e) => {
+        const t = e.target, v = t.value; if (!t.matches('.dp-forme *, .dp-regl *')) return;
+        const pg = { pgSize: 'size', pgOrient: 'orientation', pgTop: 'top', pgBottom: 'bottom', pgLeft: 'left', pgRight: 'right' }[t.id];
+        const k = { fmPol: 'font', fmCoul: 'color', fmSur: 'highlight', fmFond: 'fill' }[t.id], n = { fmTaille: 'size', fmLigne: 'line', fmAvant: 'before', fmApres: 'after', fmRetrait: 'indent' }[t.id];
+        if (t.id === 'fmCible') etat.cible = v; else if (v === '') return; else if (pg) ops([{ op: 'page', [pg]: t.type === 'number' ? +v : v }]); else if (k) mettre({ [k]: v }); else if (n) mettre({ [n]: +v });
+      });
+    }
+    return { barre, replacer, brancher: brancherForme, remettre: () => { const c = $('#fmCible'); if (c) c.value = etat.cible; } };
+  })();
+
   window.Documents = {
     bouton: (a) => (OUVRABLE.test(a.name || '') && a.id ? `<button type="button" class="doc-ouvrir" data-ouvrir-doc="${esc(a.id)}">${icon('pencil')} ${tr('Ouvrir à côté')}</button>` : ''),
     courant: () => (D.doc && S.conv && D.conv === S.conv.id ? D.doc.id : null),
@@ -379,7 +499,7 @@
     quitter: (conv) => { if (D.conv && D.conv !== conv?.id) fermer(); },
     html, texte,
   };
-  brancher();
+  brancher(); Forme.brancher();
   if (S.conv && !S.streaming) renderMessages();      // conversation rouverte avant ce script : ses boutons « Ouvrir à côté »
   window.addEventListener('seydam:lang', () => { if (D.doc) rendre(); });
   new ResizeObserver(ajuster).observe(pan());

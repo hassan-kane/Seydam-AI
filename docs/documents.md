@@ -13,9 +13,17 @@ Seydam crée et modifie des documents **Word (.docx)** et **Markdown (.md)**. Le
 
 Le fichier d'origine n'est jamais modifié : Seydam travaille sur une copie, supprimée avec la conversation.
 
-## Mise en forme
+## Ce qui est conservé
 Une modification ne touche que les passages visés. Les styles, en-têtes, sections, images et liens du reste du fichier sont conservés ;
 dans un paragraphe modifié, les mots conservés gardent leur police, leur taille et leur couleur.
+
+## Mise en forme (Word)
+- **Barre** : police, taille, gras, italique, souligné, barré, couleur, surlignage, alignement, interligne. Elle agit sur la sélection, sinon sur le paragraphe.
+- **Paramètres** : espaces, retrait, fond de cellule, format, orientation et marges de la page.
+- **Appliquer à** : la sélection, tous les blocs du même type (tous les titres 1, par exemple : leur style change, les prochains suivront) ou tout le document.
+- **Image** : clique dessus, puis choisis l'alignement.
+- **En le demandant** : « mets tous les titres en bleu », « passe la page en paysage avec des marges de 1,5 cm ».
+- Dans **Changements**, un passage dont seul l'aspect a changé est en orange.
 
 ## Affichage
 - **Dans le panneau** : le document Word apparaît avec ses polices, couleurs, images, marges, en-têtes, pieds de page et pages. On modifie directement dedans.

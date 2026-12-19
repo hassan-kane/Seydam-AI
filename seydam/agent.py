@@ -406,9 +406,11 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
         outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
         ctx["files"][outputs[0]["name"]] = data
         if ctx.get("docConv") and fname.endswith((".docx", ".xlsx", ".pptx", ".md")):  # ouvert à côté de la conversation
+            from . import tableur
             f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
             return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "
-                    "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."), \
+                    "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."
+                    + (tableur.A_VERIFIER + await asyncio.to_thread(documents.pour_modele, f, 1, None, min(6000, ctx["docLimite"])) if f["ext"] == ".xlsx" else "")), \
                 {"summary": f["name"], "outputs": outputs, "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
         return (f"Fichier « {outputs[0]['name']} » créé ({len(data) // 1024 + 1} Ko) et proposé au téléchargement à l'utilisateur. "
                 "Ne recopie pas son contenu en entier : résume-le en une ou deux phrases."), {"summary": outputs[0]["name"], "outputs": outputs}

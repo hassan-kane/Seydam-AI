@@ -241,3 +241,22 @@ def test_dans_la_conversation(tmp_path, monkeypatch):
     md = documents.convertir(".xlsx", documents.octets(f), ".md").decode()
     assert "# B" in md and "| Total |" in md and "16,00 €" in md
     assert "Total;16,00 €" in tableur.csv(Xlsx(documents.octets(f))).decode("utf-8-sig")
+
+
+@pytest.mark.parametrize("formats", [["text", "currency"], {"Coût": "currency"}, {"B": "currency"}, {"2": "currency"}, "n'importe quoi"])
+def test_formats_donnes_par_le_modele(formats):
+    _, d = office.create({"filename": "b.xlsx", "sheets": [{"name": "B", "headers": ["Poste", "Coût"], "rows": [["x", 5]], "formats": formats, "widths": {"A": 30}}]})
+    ws = openpyxl.load_workbook(io.BytesIO(d))["B"]
+    assert ws.column_dimensions["A"].width == 30 and ws.page_setup.fitToHeight == 0
+    assert ws["B2"].number_format == ('#,##0.00 "€"' if not isinstance(formats, str) else "General")
+
+
+def test_habitudes_du_modele():
+    _, d = office.create({"filename": "b.xlsx", "sheets": [{"name": "B", "headers": ["Mois", "CA", "Frais", "Net"], "rows": [["Jan", "=10", 4, "=B2-C2"], ["Fév", "=30", 5, "=B3-C3"], ["Total", "=SUM(B2:B3)", "=SUM(C2:C3)", "=SUM(D2:D3)"]],
+                                                            "charts": [{"range": "D2:D3", "type": "column", "title": "Net"}]}]})
+    w = Xlsx(d)
+    g, = w.feuilles()[0]["graphes"]
+    assert w.wb["B"]["B2"].value == 10 and g["series"][0]["x"] == ["Jan", "Fév"] and g["series"][0]["nom"] == "Net" and g["series"][0]["y"] == [6, 25]
+    ops, _ = tableur.du_modele([{"op": "sort", "range": "A2:C3", "by": "Net", "desc": True}])       # sans les en-têtes ni la dernière colonne
+    w.appliquer(ops)
+    assert [w.wb["B"][f"A{r}"].value for r in (1, 2, 3, 4)] == ["Mois", "Fév", "Jan", "Total"] and val(w, "D2") == 25 and val(w, "D4") == 31

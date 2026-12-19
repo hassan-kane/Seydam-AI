@@ -259,7 +259,7 @@ TOOL = {"type": "function", "function": {
     "name": "create_document",
     "description": "Crée un fichier Word (.docx), PowerPoint (.pptx), Markdown (.md) ou Excel (.xlsx). Il s'ouvre à côté de la conversation. "
                    "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. "
-                   + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, formats? (un par colonne : text, integer, number, currency, percent, date), charts? ([{range, type: column|bar|line|pie|doughnut|area|scatter, title, cell}])} ; les en-têtes occupent la ligne 1, les données commencent ligne 2 ; une cellule qui commence par « = » est une formule en anglais (=SUM(B2:B10)) : calcule ainsi totaux et pourcentages, jamais à la main.",
+                   + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, formats? (un par colonne : text, integer, number, currency, percent, date), charts? ([{range, type: column|bar|line|pie|doughnut|area|scatter, title, cell}])} ; les en-têtes occupent la ligne 1, les données commencent ligne 2 ; une cellule qui commence par « = » est une formule en anglais (=SUM(B2:B10)) : calcule ainsi totaux et pourcentages, jamais à la main ; une différence se soustrait (recettes en B, charges en C à E : =B2-SUM(C2:E2)) ; la plage d'un graphique comprend la colonne des noms et les en-têtes.",
     "parameters": {"type": "object", "properties": {
         "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .pptx, .md ou .xlsx"},
         "title": {"type": "string", "description": "titre du document (facultatif)"},
@@ -267,6 +267,23 @@ TOOL = {"type": "function", "function": {
         "slides": {"type": "array", "items": {"type": "object"}, "description": "PowerPoint : les diapositives"},
         "sheets": {"type": "array", "items": {"type": "object"}}},
         "required": ["filename"]}}}
+
+
+def _par_colonne(x, headers: list) -> list:
+    """Réglages par colonne : une liste dans l'ordre, ou {nom d'en-tête, lettre ou numéro de colonne: valeur} comme l'écrivent certains modèles."""
+    if not isinstance(x, dict):
+        return x if isinstance(x, list) else []
+    from openpyxl.utils import column_index_from_string
+    noms, out = {str(h).strip().casefold(): j for j, h in reversed(list(enumerate(headers, 1)))}, {}
+    for k, v in x.items():
+        k = str(k).strip()
+        if k.casefold() in noms:
+            out[noms[k.casefold()]] = v
+        elif re.fullmatch(r"[A-Za-z]{1,2}", k):
+            out[column_index_from_string(k.upper())] = v
+        elif re.fullmatch(r"[1-9]\d{0,2}", k):
+            out[int(k)] = v
+    return [out.get(j) for j in range(1, max(out, default=0) + 1)]
 
 
 def remplir(ws, sh: dict, ch: dict | None = None) -> None:
@@ -277,7 +294,8 @@ def remplir(ws, sh: dict, ch: dict | None = None) -> None:
     from .charte import texte_sur
     from .tableur import FORMATS_NOM, valeur_saisie
     fond, police = (ch["couleurs"]["accent1"], ch["textes"]) if ch else ("1F5C8B", None)
-    headers, formats = sh.get("headers") or [], sh.get("formats") or []
+    headers = sh.get("headers") if isinstance(sh.get("headers"), list) else []
+    formats = _par_colonne(sh.get("formats"), headers)
     for j, h in enumerate(headers, 1):
         c = ws.cell(1, j, str(h))
         c.font = Font(bold=True, color=texte_sur(fond), **({"name": police} if police else {})); c.fill = PatternFill("solid", fgColor=fond)
@@ -288,6 +306,8 @@ def remplir(ws, sh: dict, ch: dict | None = None) -> None:
     for i, r in enumerate(sh.get("rows") or [], 2 if headers else 1):
         r = [r.get(h) for h in headers] if isinstance(r, dict) else r if isinstance(r, list) else [r]
         for j, v in enumerate(r, 1):
+            if isinstance(v, str) and re.fullmatch(r"=\s*-?\d+(?:\.\d+)?", v.strip()):
+                v = v.strip()[1:]                          # « =5000 » : un simple nombre
             v, f = valeur_saisie(v if v is None or isinstance(v, (str, int, float)) else str(v))
             c = ws.cell(i, j, v)
             fj = formats[j - 1] if j - 1 < len(formats) else None
@@ -298,7 +318,7 @@ def remplir(ws, sh: dict, ch: dict | None = None) -> None:
             if police:
                 c.font = Font(name=police)
             larg[j] = max(larg.get(j, 0), (12 if str(v or "").startswith("=") else len(str(v if v is not None else "").split(" 00:00:00")[0])) + 2)
-    widths = sh.get("widths") or []
+    widths = _par_colonne(sh.get("widths"), headers)
     for j, l in larg.items():
         w = widths[j - 1] if j - 1 < len(widths) and isinstance(widths[j - 1], (int, float)) else min(60, max(10, l))
         ws.column_dimensions[get_column_letter(j)].width = w

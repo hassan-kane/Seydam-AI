@@ -1308,12 +1308,20 @@ class Xlsx:
     def _op_sort(self, o: dict) -> int:
         ws, r1, c1, r2, c2 = self._zone(o)
         by = str(o.get("by") or "").strip()
+        if o.get("entier"):                                # demandé par le modèle : une ligne du tableau se déplace en entier
+            plein = lambda c: any(self.calc.valeur(ws.title, r, c) is not None for r in range(r1, r2 + 1))
+            while c1 > 1 and plein(c1 - 1):
+                c1 -= 1
+            while c2 < ws.max_column and plein(c2 + 1):
+                c2 += 1
         tete = o.get("header")
         if tete is None:                                    # en-têtes : une première ligne de textes au-dessus d'autre chose
             t = [self.calc.valeur(ws.title, r1, c) for c in range(c1, c2 + 1)]
             s = [self.calc.valeur(ws.title, r1 + 1, c) for c in range(c1, c2 + 1)]
             tete = r2 > r1 and all(isinstance(x, str) for x in t) and (any(not isinstance(x, str) for x in s) or ws.cell(r1, c1).font.b and not ws.cell(r1 + 1, c1).font.b)
         col = next((c for c in range(c1, c2 + 1) if str(self.calc.valeur(ws.title, r1, c) or "").casefold() == by.casefold()), None) if by else c1
+        if col is None and by and r1 > 1:                  # plage donnée sans sa ligne d'en-têtes
+            col = next((c for c in range(c1, c2 + 1) if str(self.calc.valeur(ws.title, r1 - 1, c) or "").casefold() == by.casefold()), None)
         if col is None and re.fullmatch(r"[A-Za-z]{1,3}", by):
             col = column_index_from_string(by)
         if col is None or not c1 <= col <= c2:
@@ -1467,13 +1475,22 @@ def ajouter_graphe(cible, ws, zone, t: str, titre: str, cellule: str, couleurs: 
     v = lambda r, c: calc.valeur(ws.title, r, c)
     num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
     tete = r2 > r1 and any(isinstance(v(r1, c), str) for c in range(c1 + (c2 > c1), c2 + 1))
+    if not tete and r1 > 1 and all(isinstance(v(r1 - 1, c), str) for c in range(c1 + (c2 > c1), c2 + 1)):
+        r1, tete = r1 - 1, True                            # les en-têtes sont juste au-dessus de la plage donnée
     cat = c2 > c1 and (t == "scatter" or not all(num(v(r, c1)) for r in range(r1 + tete, r2 + 1)) or ws.cell(r1 + tete, c1).is_date or not (tete and num(v(r1 + 1, c1 + 1)) and str(v(r1, c1) or "") and t not in ("pie", "doughnut")))
     ch = cl()
     if t in ("column", "bar"):
         ch.type = "col" if t == "column" else "bar"
         ch.gapWidth = 80
     debut = r1 + tete
-    x = Reference(ws, min_col=c1, min_row=debut, max_row=r2) if cat else None
+    noms = c1 if cat else None
+    if not cat and t != "scatter":                         # une colonne de nombres seule : les noms viennent du début du tableau
+        g = c1
+        while g > 1 and any(v(r, g - 1) is not None for r in range(debut, r2 + 1)):
+            g -= 1
+        if g < c1 and not any(num(v(r, g)) and not ws.cell(r, g).is_date for r in range(debut, r2 + 1)):
+            noms = g
+    x = Reference(ws, min_col=noms, min_row=debut, max_row=r2) if noms else None
     cols = [c for c in range(c1 + bool(cat), c2 + 1) if any(num(v(r, c)) for r in range(debut, r2 + 1))]
     if not cols:
         raise DocumentError("cette plage ne contient aucun nombre à tracer")
@@ -1647,6 +1664,10 @@ OUTIL_OPS = {"type": "object", "properties": {
     "align": {"type": "string"}, "valign": {"type": "string"}, "wrap": {"type": "boolean"}, "number": {"type": "string"}, "border": {"type": "string"}, "clear": {"type": "boolean"}}, "required": ["op"]}
 
 
+A_VERIFIER = (" Avant de répondre, relis les valeurs calculées ci-dessous : chaque formule vise-t-elle les bonnes cellules, et le résultat est-il logique "
+              "(un bénéfice ne dépasse pas les recettes, un total égale la somme de ses lignes) ? Si une formule est fausse, corrige-la tout de suite avec edit_document.\n\n")
+
+
 def du_modele(ops: list[dict]) -> tuple[list[dict], str]:
     """Demandes d'un modèle remises d'aplomb ; renvoie aussi les mises en forme vraiment appliquées."""
     out, dit = [], []
@@ -1661,7 +1682,7 @@ def du_modele(ops: list[dict]) -> tuple[list[dict], str]:
         if o.get("op") == "set" and "values" in o and o.get("value") is None:
             o.pop("value", None)
         if o.get("op") not in ("format", "set"):
-            out.append(o)
+            out.append({**o, "entier": True} if o.get("op") == "sort" else o)
             continue
         faux = [k for k in ("bold", "italic", "underline", "strike", "wrap", "clear") if o.get(k) is False]
         if len(faux) > 1 or faux and any(o.get(k) for k in cles):

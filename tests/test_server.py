@@ -331,6 +331,48 @@ def test_create_document_tool_gives_download(srv):
     assert r.status_code == 200 and r.content[:2] == b"PK"
 
 
+def test_document_ouvert_a_cote_de_la_conversation(srv):
+    """Création, modification par Seydam puis à la main, versions, conversion, suppression avec la conversation."""
+    ev = chat(srv["base"], "Fais-moi un document Word")
+    cid = of(ev, "meta")[0]["conversationId"] if of(ev, "meta") and "conversationId" in of(ev, "meta")[0] else httpx.get(f"{srv['base']}/api/conversations").json()[0]["id"]
+    doc = next(e for e in of(ev, "tool_end") if e["name"] == "create_document")["document"]
+    u = f"{srv['base']}/api/documents/{cid}"
+    assert [d["id"] for d in httpx.get(u).json()] == [doc["id"]]
+    assert [b["text"] for b in httpx.get(f"{u}/{doc['id']}").json()["blocs"]] == ["Note", "Contenu de test."]
+
+    with httpx.stream("POST", f"{srv['base']}/api/chat", timeout=60, json={"conversationId": cid, "content": "Modifie le document", "attachments": [],
+                                                                            "settings": {"document": doc["id"]}}) as r:
+        evs = [json.loads(x[6:]) for x in r.iter_lines() if x.startswith("data: ")]
+    end = next(e for e in evs if e["type"] == "tool_end" and e["name"] == "edit_document")
+    assert end["document"] == {"id": doc["id"], "name": "note.docx", "n": 2}, end
+    d = httpx.get(f"{u}/{doc['id']}?compare=true").json()
+    assert [(b["text"], b.get("etat")) for b in d["blocs"]] == [("Titre revu", "modifie"), ("Ajout de **Seydam**.", "ajoute"), ("Contenu de test.", None)]
+
+    assert httpx.post(f"{u}/{doc['id']}/ops", json={"rev": 1, "ops": [{"op": "delete", "id": 1}]}).status_code == 409
+    assert httpx.post(f"{u}/{doc['id']}/ops", json={"ops": [{"op": "replace", "id": 99, "text": "x"}]}).status_code == 422
+    d = httpx.post(f"{u}/{doc['id']}/ops", json={"rev": d["rev"], "ops": [{"op": "replace", "id": 3, "text": "Retouche"}]}).json()
+    assert d["cur"] == 3 and d["blocs"][2]["text"] == "Retouche"
+    r = httpx.get(f"{u}/{doc['id']}/file?vers=.md")
+    assert r.text == "# Titre revu\n\nAjout de **Seydam**.\n\nRetouche\n" and "note.md" in r.headers["content-disposition"]
+    assert httpx.post(f"{u}/{doc['id']}/restore", json={"n": 1}).json()["blocs"][0]["text"] == "Note"
+    assert httpx.post(f"{u}/{doc['id']}/rename", json={"name": "../Compte rendu.docx"}).json()["name"] == "_Compte rendu.docx"
+
+    # un fichier d'une autre conversation ne s'ouvre pas ici ; un document est propre à sa conversation
+    up = httpx.post(f"{srv['base']}/api/upload", files={"file": ("a.md", b"# Secret")}).json()
+    assert httpx.post(f"{u}/open", json={"file": up["id"]}).status_code == 404
+    assert httpx.get(f"{srv['base']}/api/documents/inconnue/{doc['id']}").status_code == 404
+    httpx.delete(f"{srv['base']}/api/conversations/{cid}")
+    assert httpx.get(u).status_code == 404
+
+
+def test_word_joint_puis_ouvert(srv):
+    """Le Word joint s'ouvre de lui-même : le modèle en reçoit le texte numéroté, une seule fois."""
+    up = httpx.post(f"{srv['base']}/api/upload", files={"file": ("plan.md", "# Plan\n\nÉtape une.\n".encode())}).json()
+    ev = chat(srv["base"], "Explique", attachments=[up])
+    t = "".join(e["text"] for e in of(ev, "delta"))
+    assert "[1] (titre 1) Plan" in t and t.count("Étape une.") == 1, t
+
+
 
 def test_no_orphan_engine_after_hard_kill(srv):
     """Le moteur ne doit pas survivre à Seydam (sinon il bloque la VRAM jusqu'au redémarrage du PC)."""

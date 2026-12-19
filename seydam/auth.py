@@ -247,7 +247,7 @@ def public(u: dict, d: dict | None = None) -> dict:
 
 
 # ── préférences d'interface, par compte (langue…) ; « Cet ordinateur » sans compte : localPrefs ──
-UI_LANGS = ("auto", "fr", "en", "es", "de", "it", "pt")
+UI_LANGS = ("auto", "fr", "en", "es", "de", "it", "pt", "ar", "nl", "tr", "pl", "ru", "zh", "ja")
 
 
 def get_prefs(uid: str, d: dict | None = None) -> dict:

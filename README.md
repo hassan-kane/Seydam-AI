@@ -326,7 +326,7 @@ schtasks /Create /TN "Seydam AI" /SC ONLOGON /RL LIMITED /TR "\"C:\chemin\vers\s
 
 ## Langue de l'interface
 
-Réglages → Général → **Langue** : *Automatique (langue du système)* par défaut, ou français, anglais, allemand.
+Réglages → Général → **Langue** : *Automatique (langue du système)* par défaut, ou français, anglais, allemand, espagnol, italien, néerlandais, polonais, portugais (Brésil), turc, russe, arabe (affichage de droite à gauche), chinois simplifié, japonais. Les dix dernières sont traduites avec un modèle local puis contrôlées automatiquement (phrases, variables, vocabulaire) : une relecture par une personne dont c'est la langue reste conseillée, surtout pour l'arabe.
 En automatique, la première langue du navigateur disponible est prise, sinon l'anglais. Le choix est enregistré
 dans le navigateur et avec le compte (`/api/auth/prefs`), et s'applique tout de suite, sans recharger la page.
 Les pages de connexion et d'invitation suivent la langue du navigateur (ou le dernier choix fait dans ce navigateur).

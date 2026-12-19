@@ -347,7 +347,7 @@ def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | No
     """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un PowerPoint ou un Markdown joint au dernier message s'ouvre de lui-même."""
     for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
         p = _attachment_path(a)
-        if p.suffix.lower() in (".docx", ".pptx", ".md", ".markdown") and p.exists():
+        if p.suffix.lower() in (".docx", ".xlsx", ".pptx", ".md", ".markdown") and p.exists():
             try:
                 return documents.depuis_envoi(conv["id"], a["id"], a["name"], p.read_bytes()), a["id"]
             except (documents.DocumentError, OSError):
@@ -405,7 +405,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Document non créé : {e}. Corrige la description et rappelle create_document.", {"summary": f"erreur : {e}"}
         outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
         ctx["files"][outputs[0]["name"]] = data
-        if ctx.get("docConv") and fname.endswith((".docx", ".pptx", ".md")):  # ouvert à côté de la conversation
+        if ctx.get("docConv") and fname.endswith((".docx", ".xlsx", ".pptx", ".md")):  # ouvert à côté de la conversation
             f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
             return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "
                     "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."), \
@@ -423,7 +423,11 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             ops = args.get("ops") if isinstance(args.get("ops"), list) else [args] if args.get("op") else []
             # les numéros viennent de la version montrée au modèle : si la personne a modifié depuis, on relit d'abord
             vu = ctx["docRevs"].get(f["id"])
-            ops, dit = mise_en_forme.du_modele(ops, f["ext"] == ".pptx")
+            if f["ext"] == ".xlsx":
+                from . import tableur
+                ops, dit = tableur.du_modele(ops)
+            else:
+                ops, dit = mise_en_forme.du_modele(ops, f["ext"] == ".pptx")
             f, n = await asyncio.to_thread(documents.modifier, ctx["docConv"], f["id"], ops, "seydam", vu)
             ctx["docRevs"][f["id"]] = None
         except documents.Perime:
@@ -436,7 +440,8 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
         ctx["docRevs"][f["id"]] = f["rev"]
         return (f"{n} modification(s) appliquée(s) à « {f['name']} » (version {f['cur']}). L'utilisateur voit le résultat. "
                 + (f"Mise en forme appliquée, rien de plus : {dit}. Si ce n'est pas exactement la demande, corrige-la avant de répondre. " if dit else "") +
-                "Les numéros de bloc ont pu changer : appelle read_document avant d'autres modifications."), \
+                + (await asyncio.to_thread(documents.pour_modele, f, 1, None, min(6000, ctx["docLimite"])) if f["ext"] == ".xlsx" else
+                   "Les numéros de bloc ont pu changer : appelle read_document avant d'autres modifications.")), \
             {"summary": f"{f['name']} · v{f['cur']}", "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
     if name == "make_chart":
         spec = datakit.validate_chart(args)

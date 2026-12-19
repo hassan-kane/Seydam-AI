@@ -1,0 +1,68 @@
+/* Classeurs Excel dans le panneau de document (tableur.js). La feuille reste blanche en thème sombre : ce sont les couleurs du fichier. */
+.dp-corps.classeur { padding: 0; overflow: hidden; display: flex; }
+.tb { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tb-fx { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tb-fx span { font-style: italic; opacity: .6; }
+.tb-fx input { font: inherit; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); min-width: 0; }
+#tbNom { width: 92px; flex: none; text-align: center; }
+#tbFx { flex: 1; font-family: ui-monospace, Consolas, monospace; }
+.tb-vue { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; background: #fff; color: #000; color-scheme: light; overscroll-behavior: contain; }
+.tb-fond { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
+.tb-scene { position: sticky; inset: 0 auto auto 0; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: cell; }
+.tb-p, .tb-tc, .tb-tl { position: absolute; overflow: hidden; box-sizing: border-box; }
+.tb-p > div, .tb-tc > div, .tb-tl > div { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; will-change: transform; }
+.tb-p { background: #fff; }
+.tb-p.bord-b::after, .tb-p.bord-d::before { content: ''; position: absolute; background: #8a94a3; z-index: 4; }
+.tb-p.bord-b::after { inset: auto 0 0 0; height: 1px; }
+.tb-p.bord-d::before { inset: 0 0 0 auto; width: 1px; }
+.tb-grille { position: absolute; overflow: visible; }
+.tb-grille path { stroke: #e1e4e9; stroke-width: 1; fill: none; shape-rendering: crispEdges; }
+.tb-c { position: absolute; box-sizing: border-box; display: flex; padding: 0 3px; overflow: hidden; white-space: pre; }
+.tb-c.vide { background: #fff; }
+.tb-c:has(> span[style*=absolute]) { overflow: visible; }
+.tb-c > span { flex: 1; min-width: 0; padding-inline: inherit; position: relative; }
+.tb-c > span[style*=absolute] { padding: 0 3px; box-sizing: border-box; }
+.tb-c.r > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tb-c .lien { color: #0563c1; text-decoration: underline; }
+.tb-c.note::after { content: ''; position: absolute; top: 0; right: 0; border: 4px solid; border-color: #d33 #d33 transparent transparent; }
+.tb-c.inconnu > span { opacity: .6; }
+.tb-c.tb-chg { box-shadow: inset 0 0 0 2px #e0a100; background-image: linear-gradient(rgb(255 205 60 / .32), rgb(255 205 60 / .32)); }
+.tb-barre { position: absolute; inset: 2px auto 2px 1px; opacity: .7; }
+:is(.tb-tc, .tb-tl) div[data-tc], .tb-tl div[data-tl] { position: absolute; box-sizing: border-box; display: grid; place-items: center; font: 12px/1 system-ui, sans-serif; color: #4a5260; background: #f3f4f6; border: 0 solid #cfd4db; overflow: hidden; }
+.tb-tc, .tb-tl { background: #f3f4f6; z-index: 3; }
+.tb-tc div[data-tc] { height: 24px; border-width: 0 1px 1px 0; }
+.tb-tl div[data-tl] { width: 100%; border-width: 0 1px 1px 0; }
+.tb-tl > div { width: 100% !important; }
+:is(.tb-tc, .tb-tl) .on { background: #fbe6bd; color: #6b4300; font-weight: 600; }
+.tb-tc i, .tb-tl i { position: absolute; }
+.tb-tc i { inset: 0 0 0 auto; width: 7px; cursor: col-resize; }
+.tb-tl i { inset: auto 0 0 0; height: 5px; cursor: row-resize; }
+.tb-tout { position: absolute; inset: 0 auto auto 0; z-index: 4; border: 0 solid #cfd4db; border-width: 0 1px 1px 0; background: #f3f4f6; padding: 0; cursor: pointer; }
+.tb-sel { position: absolute; box-sizing: border-box; border: 2px solid #c77700; background: rgb(217 138 20 / .13); pointer-events: none; z-index: 3; }
+.tb-sel.une { background: none; }
+.tb-sel b { position: absolute; outline: 1px solid #c77700; }
+.tb-sel.une b { display: none; }
+.tb-poignee { position: absolute; right: -5px; bottom: -5px; width: 8px; height: 8px; background: #c77700; border: 1px solid #fff; cursor: crosshair; pointer-events: auto; }
+.tb-ecrit { position: absolute; z-index: 6; box-sizing: border-box; resize: none; overflow: hidden; border: 2px solid #c77700; border-radius: 0; padding: 0 3px; margin: 0; background: #fff; color: #000; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .2); white-space: pre; cursor: text; }
+.tb-image { position: absolute; pointer-events: none; }
+.tb-graphe { position: absolute; margin: 0; background: #fff; border: 1px solid #d5d9df; box-sizing: border-box; z-index: 2; cursor: move; }
+.tb-graphe.choisi { outline: 2px solid #c77700; }
+.tb-graphe svg { width: 100%; height: 100%; display: block; font: 11px system-ui, sans-serif; }
+.tb-graphe text { fill: #4a5260; } .tb-graphe text.t { font-size: 15px; fill: #222; }
+.tb-graphe .l { stroke: #e3e6eb; fill: none; } .tb-graphe .a { stroke: #8a94a3; fill: none; }
+.tb-coin { display: none; position: absolute; right: -7px; bottom: -7px; width: 13px; height: 13px; background: #c77700; border: 2px solid #fff; border-radius: 50%; cursor: nwse-resize; }
+.tb-graphe.choisi .tb-coin { display: block; }
+.tb-bas { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); min-height: 36px; padding-inline-end: 10px; font-size: 12.5px; }
+.tb-onglets { display: flex; overflow-x: auto; flex: 1; min-width: 0; align-items: stretch; scrollbar-width: thin; }
+.tb-onglets [role=tab] { border: 0; border-bottom: 3px solid var(--onglet, transparent); background: none; color: var(--ink); font: inherit; padding: 8px 14px 6px; cursor: pointer; white-space: nowrap; opacity: .72; }
+.tb-onglets [role=tab]:hover { background: var(--hover); }
+.tb-onglets [role=tab].on { opacity: 1; font-weight: 600; background: var(--bg); border-bottom-color: var(--accent); }
+.tb-onglets [role=tab].chg::after { content: '●'; color: #e0a100; margin-inline-start: 6px; font-size: 9px; vertical-align: middle; }
+.tb-etat { white-space: nowrap; opacity: .8; font-variant-numeric: tabular-nums; }
+.tb-seau { position: relative; display: grid; place-items: center; }
+.dp-forme small { font-size: 10px; font-weight: 700; }
+@media (max-width: 700px) {
+  .tb-bas { flex-wrap: wrap; gap: 0; } .tb-etat { width: 100%; padding: 2px 10px 6px; order: -1; }
+  .tb-etat:empty { display: none; } .tb-tc i { width: 14px; } .tb-poignee { width: 14px; height: 14px; right: -8px; bottom: -8px; } .tb-coin { width: 20px; height: 20px; }
+  .tb-ecrit { font-size: 16px !important; }
+}

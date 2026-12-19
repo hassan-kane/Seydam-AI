@@ -24,7 +24,7 @@ class RenduError(RuntimeError):
 
 def moteur(ext: str = ".docx") -> tuple[str, str] | None:
     """(nom, chemin) du programme qui peut produire le PDF de ce type de fichier, ou None."""
-    exe, nom = ("POWERPNT.EXE", "powerpoint") if ext == ".pptx" else ("WINWORD.EXE", "word")
+    exe, nom = {".pptx": ("POWERPNT.EXE", "powerpoint"), ".xlsx": ("EXCEL.EXE", "excel")}.get(ext, ("WINWORD.EXE", "word"))
     if sys.platform == "win32":
         for v in ("ProgramFiles", "ProgramFiles(x86)"):
             base = os.environ.get(v)
@@ -75,6 +75,21 @@ try {
 """
 
 
+# Excel : instance neuve et invisible, macros interdites, liens non mis à jour, aucune question.
+_EXCEL = r"""
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+$avant = @(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+$x = New-Object -ComObject Excel.Application
+try {
+  @(Get-Process EXCEL).Id | Where-Object { $avant -notcontains $_ } | Set-Content -Encoding ascii $env:SEYDAM_PID
+  $x.Visible = $false; $x.DisplayAlerts = $false; $x.AutomationSecurity = 3; $x.AskToUpdateLinks = $false; $x.EnableEvents = $false
+  $c = $x.Workbooks.Open($env:SEYDAM_DOC, 0, $true, [Type]::Missing, 'x', 'x', $true)
+  $c.ExportAsFixedFormat(0, $env:SEYDAM_PDF)
+  $c.Close($false)
+} finally { $x.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($x) }
+"""
+
+
 def _fermer(pid: Path) -> None:
     """Programme bloqué : on ferme seulement l'instance invisible que l'on a lancée, jamais celle de l'utilisateur."""
     n = pid.read_text("ascii").split() if pid.is_file() else []
@@ -85,12 +100,12 @@ def _fermer(pid: Path) -> None:
 def pdf(data: bytes, ext: str = ".docx") -> bytes:
     m = moteur(ext)
     if not m:
-        raise RenduError("Ni PowerPoint ni LibreOffice n'est installé sur la machine de Seydam." if ext == ".pptx" else "Ni Word ni LibreOffice n'est installé sur la machine de Seydam.")
+        raise RenduError("Ni PowerPoint ni LibreOffice n'est installé sur la machine de Seydam." if ext == ".pptx" else "Ni Excel ni LibreOffice n'est installé sur la machine de Seydam." if ext == ".xlsx" else "Ni Word ni LibreOffice n'est installé sur la machine de Seydam.")
     with _UN, tempfile.TemporaryDirectory(prefix="seydam-rendu-", ignore_cleanup_errors=True) as t:
         src, out = Path(t) / f"document{ext}", Path(t) / "document.pdf"
         src.write_bytes(data)
         if m[0] != "libreoffice":
-            cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode((_WORD if m[0] == "word" else _POWERPOINT).encode("utf-16-le")).decode()]
+            cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.b64encode({"word": _WORD, "excel": _EXCEL, "powerpoint": _POWERPOINT}[m[0]].encode("utf-16-le")).decode()]
             env = {**os.environ, "SEYDAM_DOC": str(src), "SEYDAM_PDF": str(out), "SEYDAM_PID": str(Path(t) / "pid")}
         else:
             cmd = [m[1], "--headless", "--norestore", "--nolockcheck", f"-env:UserInstallation={(Path(t) / 'profil').as_uri()}",

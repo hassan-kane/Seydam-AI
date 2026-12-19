@@ -12,7 +12,8 @@ from . import auth_web, charte, documents, rendu, store
 
 router = APIRouter()
 MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8",
-        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".csv": "text/csv; charset=utf-8"}
 
 
 def _conv(cid: str, need: str = "read") -> str:
@@ -103,6 +104,9 @@ async def nouveau(cid: str, req: Request):
     if ext == ".pptx":
         from . import presentations_modele
         data = await _faire(presentations_modele.nouveau, [], str(b.get("name") or ""), charte.active())
+    elif ext == ".xlsx":
+        from . import tableur
+        data = await _faire(tableur.Xlsx.nouveau)
     elif ext == ".docx" and charte.active():
         data = await _faire(charte.word, [{"type": "paragraph", "text": ""}], "", charte.active())
     else:
@@ -118,7 +122,10 @@ async def lire(cid: str, did: str, n: int | None = None, compare: bool = False):
         f = documents.fiche(cid, did)
         out = documents.public(f, n)
         if compare:
-            out["blocs"] = documents.comparer(f, n)
+            if f["ext"] == ".xlsx":
+                out["changes"] = documents.changements(f, n)
+            else:
+                out["blocs"] = documents.comparer(f, n)
         return out
     return await _faire(faire)
 
@@ -172,12 +179,15 @@ async def en_pdf(cid: str, did: str, n: int | None = None, dl: bool = False):
 
 
 @router.get("/api/documents/{cid}/{did}/file")
-async def telecharger(cid: str, did: str, vers: str = "", n: int | None = None):
+async def telecharger(cid: str, did: str, vers: str = "", n: int | None = None, feuille: str = ""):
     """Télécharge le document, dans son format ou dans l'autre."""
     _conv(cid)
 
     def faire():
         f = documents.fiche(cid, did)
+        if vers == ".csv" and f["ext"] == ".xlsx":
+            from . import tableur
+            return documents.nom_sur(f["name"], ".csv"), ".csv", tableur.csv(tableur.Xlsx(documents.octets(f, n)), feuille)
         ext = vers if vers in documents.EXTS else f["ext"]
         return documents.nom_sur(f["name"], ext), ext, documents.convertir(f["ext"], documents.octets(f, n), ext)
     nom, ext, data = await _faire(faire)

@@ -31,10 +31,13 @@ def test_pluriels_francais():
 
 
 def test_langues_livrees():
-    assert {"fr", "en", "de", "ar"} <= set(T.languages())
+    assert {"fr", "en", "de", "es", "it", "nl", "pl", "pt", "tr", "ru", "ar", "zh", "ja"} == set(T.languages())
     js = (T.UI / "i18n.js").read_text(encoding="utf-8")
     for l in T.languages():   # toute langue livrée est proposée dans le réglage
         assert f"{l}:" in js, l
+        from seydam import agent, auth, recuperation
+        assert l in auth.UI_LANGS and l in agent.UI_LANG_NAMES and l in recuperation.TEXTES and l in recuperation.MOTIFS, l
+        assert f"\n  {l}: [" in (T.UI / "sw.js").read_text(encoding="utf-8"), l
 
 
 @pytest.mark.parametrize("lang", LANGS)

@@ -42,6 +42,24 @@ TEXTES = {
            "Du hast nichts angefordert? Schließe dieses Fenster und gib den Code niemandem.", "Schließen"),
     "ar": ("رمز الاسترداد", "انسخ هذا الرمز في صفحة تسجيل الدخول إلى Seydam AI. وهو صالح لمدة 5 دقائق.",
            "لم تطلب شيئًا؟ أغلق هذه النافذة ولا تعطِ هذا الرمز لأحد.", "إغلاق"),
+    "es": ("Código de recuperación", "Copia este código en la página de inicio de sesión de Seydam AI. Es válido durante 5 minutos.",
+           "¿No has pedido nada? Cierra esta ventana y no des este código a nadie.", "Cerrar"),
+    "it": ("Codice di recupero", "Copia questo codice nella pagina di accesso di Seydam AI. È valido per 5 minuti.",
+           "Non hai richiesto nulla? Chiudi questa finestra e non dare il codice a nessuno.", "Chiudi"),
+    "nl": ("Herstelcode", "Neem deze code over op de aanmeldpagina van Seydam AI. Hij is 5 minuten geldig.",
+           "Niets aangevraagd? Sluit dit venster en geef deze code aan niemand.", "Sluiten"),
+    "pl": ("Kod odzyskiwania", "Przepisz ten kod na stronie logowania Seydam AI. Jest ważny przez 5 minut.",
+           "To nie Ty? Zamknij to okno i nie podawaj nikomu tego kodu.", "Zamknij"),
+    "pt": ("Código de recuperação", "Copie este código na página de login do Seydam AI. Ele é válido por 5 minutos.",
+           "Não pediu nada? Feche esta janela e não passe este código a ninguém.", "Fechar"),
+    "tr": ("Kurtarma kodu", "Bu kodu Seydam AI oturum açma sayfasına girin. Kod 5 dakika geçerlidir.",
+           "Bunu siz istemediniz mi? Bu pencereyi kapatın ve kodu kimseyle paylaşmayın.", "Kapat"),
+    "ru": ("Код восстановления", "Введите этот код на странице входа в Seydam AI. Он действует 5 минут.",
+           "Вы ничего не запрашивали? Закройте это окно и никому не сообщайте код.", "Закрыть"),
+    "zh": ("恢复代码", "请在 Seydam AI 的登录页面输入此代码。有效期为 5 分钟。",
+           "不是你本人的请求？请关闭此窗口，不要把代码告诉任何人。", "关闭"),
+    "ja": ("復旧コード", "このコードを Seydam AI のログインページに入力してください。有効期限は 5 分です。",
+           "心当たりがない場合は、このウィンドウを閉じ、コードを誰にも教えないでください。", "閉じる"),
 }
 
 # Programme de la fenêtre. Le code arrive par l'entrée standard : en argument, il serait visible dans la liste des processus.
@@ -86,7 +104,16 @@ r.mainloop()
 MOTIFS = {"fr": "Seydam AI : confirme que c'est toi pour réinitialiser un mot de passe.",
           "en": "Seydam AI: confirm it is you to reset a password.",
           "de": "Seydam AI: Bestätige deine Identität, um ein Passwort zurückzusetzen.",
-          "ar": "Seydam AI: أكّد هويتك لإعادة تعيين كلمة المرور."}
+          "ar": "Seydam AI: أكّد هويتك لإعادة تعيين كلمة المرور.",
+          "es": "Seydam AI: confirma que eres tú para restablecer una contraseña.",
+          "it": "Seydam AI: conferma la tua identità per reimpostare una password.",
+          "nl": "Seydam AI: bevestig dat jij het bent om een wachtwoord opnieuw in te stellen.",
+          "pl": "Seydam AI: potwierdź swoją tożsamość, aby zresetować hasło.",
+          "pt": "Seydam AI: confirme sua identidade para redefinir uma senha.",
+          "tr": "Seydam AI: parolayı sıfırlamak için kimliğinizi doğrulayın.",
+          "ru": "Seydam AI: подтвердите свою личность, чтобы сбросить пароль.",
+          "zh": "Seydam AI：请确认是你本人在重置密码。",
+          "ja": "Seydam AI：パスワードをリセットするには、ご本人であることを確認してください。"}
 
 # Windows Hello : le système affiche sa propre fenêtre et ne renvoie que le résultat. Seydam ne voit ni visage, ni empreinte, ni code.
 HELLO = r"""

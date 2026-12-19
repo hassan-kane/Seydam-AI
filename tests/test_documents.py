@@ -1,5 +1,6 @@
 """Documents ouverts à côté de la conversation : lecture par blocs, modifications ciblées, versions."""
 import io
+import zipfile
 
 import docx
 import pytest
@@ -228,3 +229,52 @@ def test_chemins_refuses(maison, cid, did):
     for nom, data in (("x.docm", b""), ("x.docx", b"pas un zip"), ("x.exe", b"")):
         with pytest.raises(D.DocumentError):
             D.creer("c1", nom, data)
+
+
+def _riche() -> bytes:
+    from docx import Document
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    d = Document()
+    d.add_heading("Titre", 1)
+    for t in ("a", "b"):
+        d.add_paragraph(t, style="List Bullet")
+    t = d.add_table(rows=1, cols=2)
+    t.cell(0, 0).text, t.cell(0, 1).text = "x", "y"
+    p = d.sections[0].footer.paragraphs[0]
+    for typ, txt in (("begin", None), (None, "PAGE"), ("separate", None), ("res", "1"), ("end", None)):
+        r = p.add_run(txt if typ == "res" else "")
+        if typ in ("begin", "separate", "end"):
+            e = OxmlElement("w:fldChar"); e.set(qn("w:fldCharType"), typ); r._r.append(e)
+        elif typ is None:
+            e = OxmlElement("w:instrText"); e.text = txt; r._r.append(e)
+    b = io.BytesIO(); d.save(b)
+    return b.getvalue()
+
+
+def test_copie_d_affichage(maison):
+    """Repères vers les blocs et règles de Word explicites ; le document gardé, lui, n'est pas touché."""
+    f = D.creer("c1", "r.docx", _riche())
+    avant = D.octets(f)
+    with zipfile.ZipFile(io.BytesIO(D.Word(avant).affichage())) as z:
+        corps = z.read("word/document.xml").decode()
+        pied = "".join(z.read(n).decode() for n in z.namelist() if n.startswith("word/footer"))
+    for nom in ("sdm-1", "sdm-2", "sdm-3", "sdm-4-0-0", "sdm-4-0-1"):
+        assert f'w:name="{nom}"' in corps
+    assert 'w:after="0"' in corps                       # puces voisines sans espace
+    assert pied.count('w:name="sdmp-PAGE"') == 1
+    assert D.octets(f) == avant and b"sdm-" not in zipfile.ZipFile(io.BytesIO(avant)).read("word/document.xml")
+
+
+def test_rendu_exact(maison, monkeypatch):
+    from seydam import rendu
+    f, vus = D.creer("c1", "r.docx", _riche()), []
+    monkeypatch.setattr(rendu, "pdf", lambda b, ext=".docx": vus.append(1) or b"%PDF-essai")
+    assert D.pdf(f) == D.pdf(f) == b"%PDF-essai" and len(vus) == 1          # gardé
+    f, _ = D.modifier("c1", f["id"], [{"op": "replace", "id": 1, "text": "Autre"}], "toi")
+    D.pdf(f)
+    assert len(vus) == 2
+    monkeypatch.undo()
+    monkeypatch.setattr(rendu, "moteur", lambda: None)
+    with pytest.raises(rendu.RenduError):
+        rendu.pdf(b"")

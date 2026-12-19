@@ -17,8 +17,16 @@ Le fichier d'origine n'est jamais modifié : Seydam travaille sur une copie, sup
 Une modification ne touche que les passages visés. Les styles, en-têtes, sections, images et liens du reste du fichier sont conservés ;
 dans un paragraphe modifié, les mots conservés gardent leur police, leur taille et leur couleur.
 
+## Affichage
+- **Dans le panneau** : le document Word apparaît avec ses polices, couleurs, images, marges, en-têtes, pieds de page et pages. On modifie directement dedans.
+- **Pages exactes** : les pages telles que Word (Windows) ou LibreOffice les produit, en lecture seule, et le téléchargement en PDF.
+  Ce bouton apparaît si l'un des deux est installé sur la machine de Seydam. Seydam ouvre une copie temporaire, sans fenêtre et macros désactivées.
+- **Taille réelle** : la loupe agrandit la feuille, utile sur un téléphone.
+- Un document ne peut pas charger d'image ou de police depuis Internet.
+
 ## Limites
-- L'aperçu montre le contenu et sa structure, pas la mise en page exacte (polices, couleurs, marges, pages).
+- Dans le panneau, un paragraphe n'est jamais coupé entre deux pages : le bas d'une page peut différer un peu de Word. « Pages exactes » fait foi.
+- Une police absente de l'appareil est remplacée, comme dans Word. Formes complexes et effets de texte peuvent manquer dans le panneau.
 - Certains passages sont affichés mais protégés : images, champs calculés, notes de bas de page, commentaires, suivi des modifications,
   tableaux à cellules fusionnées. Ils se modifient dans Word.
 - Les fichiers avec macros (.docm), protégés par un mot de passe ou de plus de 50 Mo ne s'ouvrent pas.

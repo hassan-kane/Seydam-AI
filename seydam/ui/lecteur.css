@@ -1,0 +1,34 @@
+/* PDF dans le panneau de document : voir lecteur.js */
+.dp-corps.lecteur { padding: 12px; background: color-mix(in srgb, var(--ink) 9%, var(--side)); }
+.lp-liste { direction: ltr; display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: min-content; margin-inline: auto; }
+.lp-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .22); }
+.lp-page canvas { display: block; width: 100%; height: 100%; }
+.lp-dessus { position: absolute; inset: 0; overflow: hidden; }
+.lp-page canvas + .lp-dessus { z-index: 1; }
+.lp-dessus > * { position: absolute; box-sizing: border-box; }
+.lp-bloc { margin: 0; padding: 0; border: 0; border-radius: 2px; background: none; cursor: text; }
+.lp-bloc:hover, .lp-bloc:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 2px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.lp-bloc.fixe { cursor: not-allowed; }
+.lp-note { border-radius: 2px; }
+.lp-note.bouge { cursor: move; touch-action: none; }
+.lp-note:hover, .lp-note:focus-visible { outline: 1px dashed var(--accent); outline-offset: 1px; }
+.lp-note.choisi { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lp-coin { display: none; position: absolute; inset-inline-end: -6px; bottom: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; cursor: nwse-resize; }
+.lp-note.choisi { overflow: visible; } .lp-note.choisi .lp-coin { display: block; inset-inline-end: 0; bottom: 0; }
+[data-outil="surligner"] .lp-dessus, [data-outil="dessin"] .lp-dessus, [data-outil="forme"] .lp-dessus, [data-outil="cacher"] .lp-dessus { cursor: crosshair; touch-action: none; }
+[data-outil="note"] .lp-dessus, [data-outil="texte"] .lp-dessus { cursor: copy; }
+.lp-liste:not([data-outil="choisir"]) :is(.lp-bloc, .lp-note, .lp-champ) { pointer-events: none; }
+.lp-trace { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lp-zone { margin: 0; padding: 0 2px; border: 0; outline: 2px solid var(--accent); outline-offset: 2px; background: #fff; resize: none; overflow: hidden; border-radius: 0; z-index: 3; min-height: 0; }
+.lp-champ { margin: 0; padding: 0 3px; border: 1px solid transparent; border-radius: 2px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: transparent; font-family: Arial, sans-serif; resize: none; min-height: 0; min-width: 0; }
+.lp-champ:focus { background: #fff; color: #111; border-color: var(--accent); }
+.lp-champ.coche { opacity: 0; cursor: pointer; } .lp-champ.coche:focus-visible { opacity: .6; }
+.lp-champ.sign { color: #5a3d00; cursor: pointer; font-size: 12px; overflow: hidden; }
+.lp-chg { border-radius: 2px; background: rgb(40 160 80 / .22); } .lp-chg.e-modifie { background: rgb(240 170 20 / .28); }
+.lp-ecrit { display: inline-flex; align-items: center; gap: 4px; } .lp-ecrit[hidden] { display: none; }
+.lp-signature { width: min(560px, 94vw); border: 1px solid var(--line); border-radius: 16px; padding: 20px; background: var(--paper, var(--bg)); color: var(--ink); }
+.lp-signature::backdrop { background: rgb(0 0 0 / .4); }
+.lp-signature h3 { margin: 0 0 6px; } .lp-signature p { margin: 0 0 12px; font-size: 13px; }
+.lp-signature canvas { width: 100%; aspect-ratio: 3; background: #fff; border: 1px dashed var(--line); border-radius: 10px; touch-action: none; cursor: crosshair; }
+.lp-signature label { display: grid; gap: 4px; margin: 10px 0 14px; font-size: 13px; } .lp-pied { display: flex; gap: 8px; } .lp-pied .spacer { flex: 1; }
+@media (max-width: 700px) { .lp-outils { flex-wrap: nowrap; overflow-x: auto; } .dp-corps.lecteur { padding: 8px 12px; } }

@@ -2,7 +2,7 @@
 // Seydam modifie les mêmes blocs quand on le lui demande. Le serveur (documents.py) garde le fichier et toutes ses versions.
 (function () {
   'use strict';
-  const OUVRABLE = /\.(docx|xlsx|pptx|md|markdown)$/i;
+  const OUVRABLE = /\.(docx|xlsx|pptx|pdf|md|markdown)$/i;
   const D = { doc: null, conv: null, compare: false, n: null, file: Promise.resolve(), pages: false, reel: false, tour: 0 };
   let orig = new WeakMap();      // texte de chaque passage affiché, pour savoir s'il a été retouché
   const pan = () => $('#docPan');
@@ -14,6 +14,8 @@
   const estDiapos = () => D.doc?.ext === '.pptx';
   let classeur = null;           // classeur ouvert : tableur.js
   const estClasseur = () => D.doc?.ext === '.xlsx';
+  let lecteur = null;            // PDF ouvert : lecteur.js
+  const estPdf = () => D.doc?.ext === '.pdf';
   const QUOI = { cree: nt('Création'), ouvert: nt('Original'), modifie: nt('Modification'), restaure: nt('Retour à une version') };
   const NOMS = [['paragraph', nt('Texte')], ['heading:1', nt('Titre 1')], ['heading:2', nt('Titre 2')], ['heading:3', nt('Titre 3')],
     ['bullet', nt('Liste à puces')], ['numbered', nt('Liste numérotée')], ['quote', nt('Citation')]];
@@ -196,30 +198,31 @@
   async function rendre() {
     const d = D.doc, p = pan();
     if (!d) return;
-    const avant = p.querySelector('.dp-corps'), haut = avant?.scrollTop || 0, garde = avant?.dataset.doc === d.id && avant.querySelector('.dw-wrapper, .ds-liste') ? [...avant.childNodes] : null, word = d.ext === '.docx', pp = d.ext === '.pptx', xl = d.ext === '.xlsx', ed = modifiable();
+    const avant = p.querySelector('.dp-corps'), haut = avant?.scrollTop || 0, garde = avant?.dataset.doc === d.id && avant.querySelector('.dw-wrapper, .ds-liste') ? [...avant.childNodes] : null, word = d.ext === '.docx', pp = d.ext === '.pptx', xl = d.ext === '.xlsx', pf = d.ext === '.pdf', ed = modifiable();
     let num = 0;
     const bl = d.blocs.map((b) => { num = b.type !== 'numbered' ? 0 : b.etat === 'retire' ? num : num + 1; return { ...b, num }; });
     const nomV = (v) => `${tr('Version {n}', { n: v.n })} · ${tr(QUOI[v.quoi] || 'Modification')}${v.quoi === 'modifie' ? ` · ${v.par === 'seydam' ? 'Seydam' : tr('toi')}` : ''} · ${I18N.date(v.ts, { timeStyle: 'short' })}`;
     const bt = (id, t, c, x = '') => `<button type="button" class="icon-btn" id="${id}" title="${t}" aria-label="${t}" ${x}>${c}</button>`;
     const al = d.alertes.filter((a) => a !== 'images');
     p.innerHTML = `<header class="dp-tete"><span class="ft ft-${word ? 'word' : pp ? 'slides' : xl ? 'sheet' : 'file'}">${icon(word ? 'word' : pp ? 'slides' : xl ? 'sheet' : 'file')}</span>
-        <button type="button" class="dp-nom" id="dpNom" title="${tr('Renommer')}">${esc(d.name)}</button><span class="spacer"></span><select id="dpDl" aria-label="${tr('Télécharger')}"><option value="">${tr('Télécharger')}</option>${pp ? '<option value=".pptx">PowerPoint (.pptx)</option>' : xl ? `<option value=".xlsx">Excel (.xlsx)</option><option value=".csv">${tr('Feuille affichée (.csv)')}</option>` : ''}<option value=".docx">Word (.docx)</option><option value=".md">Markdown (.md)</option>${d.pdf ? '<option value="pdf">PDF</option>' : ''}</select>${word && !D.pages ? `<button type="button" class="icon-btn${D.reel ? ' on' : ''}" id="dpZoom" aria-pressed="${D.reel}" title="${tr('Taille réelle')}" aria-label="${tr('Taille réelle')}">${icon('search')}</button>` : ''}${d.pdf ? `<button type="button" class="toggle-chip${D.pages ? ' on' : ''}" id="dpPages" aria-pressed="${D.pages}" title="${tr('Pages exactes, produites par Word, PowerPoint ou LibreOffice (lecture seule)')}">${icon('book')}<span>${tr('Pages exactes')}</span></button>` : ''}${bt('dpFermer', tr('Fermer le document'), icon('x'))}</header>
-      <div class="dp-barre">${ed && pp ? `<span class="muted">${d.page.diapos.length > 1 ? tr('{n} diapositives', { n: d.page.diapos.length }) : tr('{n} diapositive', { n: 1 })}</span>${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : xl ? '' : ed ? `<select id="dpType" aria-label="${tr('Type de texte')}" disabled>${NOMS.map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('')}</select>
+        <button type="button" class="dp-nom" id="dpNom" title="${tr('Renommer')}">${esc(d.name)}</button><span class="spacer"></span><select id="dpDl" aria-label="${tr('Télécharger')}"><option value="">${tr('Télécharger')}</option>${pp ? '<option value=".pptx">PowerPoint (.pptx)</option>' : xl ? `<option value=".xlsx">Excel (.xlsx)</option><option value=".csv">${tr('Feuille affichée (.csv)')}</option>` : ''}<option value=".docx">Word (.docx)</option><option value=".md">Markdown (.md)</option>${d.pdf ? '<option value="pdf">PDF</option>' : ''}</select>${word && !D.pages ? `<button type="button" class="icon-btn${D.reel ? ' on' : ''}" id="dpZoom" aria-pressed="${D.reel}" title="${tr('Taille réelle')}" aria-label="${tr('Taille réelle')}">${icon('search')}</button>` : ''}${d.pdf && !pf ? `<button type="button" class="toggle-chip${D.pages ? ' on' : ''}" id="dpPages" aria-pressed="${D.pages}" title="${tr('Pages exactes, produites par Word, PowerPoint ou LibreOffice (lecture seule)')}">${icon('book')}<span>${tr('Pages exactes')}</span></button>` : ''}${bt('dpFermer', tr('Fermer le document'), icon('x'))}</header>
+      <div class="dp-barre">${ed && pp ? `<span class="muted">${d.page.diapos.length > 1 ? tr('{n} diapositives', { n: d.page.diapos.length }) : tr('{n} diapositive', { n: 1 })}</span>${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : xl || pf ? '' : ed ? `<select id="dpType" aria-label="${tr('Type de texte')}" disabled>${NOMS.map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('')}</select>
         ${word ? '' : bt('dpGras', tr('Gras'), '<b>B</b>') + bt('dpItal', tr('Italique'), '<i>I</i>')}${bt('dpPlus', tr('Ajouter un paragraphe'), icon('plus'))}${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : ''}
         ${ed && (word || pp || xl) && window.Charte?.existe() ? `<button type="button" class="toggle-chip" id="dpCharte" title="${tr('Mettre ce document aux couleurs, polices et logo de la charte')}">${icon('palette')}<span>${tr('Charte')}</span></button>` : ''}
         <span class="spacer"></span>
         ${d.versions.length > 1 ? `<button type="button" class="toggle-chip${D.compare ? ' on' : ''}" id="dpDiff" aria-pressed="${D.compare}" title="${tr('Montrer ce qui a changé depuis la version précédente')}">${icon('eye')}<span>${tr('Changements')}</span></button>
         <select id="dpVers" aria-label="${tr('Versions')}">${[...d.versions].reverse().map((v) => `<option value="${v.n}" ${v.n === D.n ? 'selected' : ''}>${esc(nomV(v))}</option>`).join('')}</select>` : ''}</div>
-      ${ed && (word || pp || xl) ? Forme.barre(d) : ''}
+      ${pf ? lecteur.barre() : ed && (word || pp || xl) ? Forme.barre(d) : ''}
       ${D.n !== d.cur ? `<div class="dp-info">${tr('Ancienne version, en lecture seule.')} <button type="button" class="btn" id="dpRest">${tr('Revenir à cette version')}</button> <button type="button" class="btn ghost" id="dpCur">${tr('Voir la version actuelle')}</button></div>` : ''}
       ${D.compare && D.n === d.cur ? `<div class="dp-info">${tr('Changements surlignés.')} <button type="button" class="btn" id="dpCur">${tr('Reprendre la modification')}</button></div>` : ''}
-      ${al.length ? `<div class="dp-info">${xl ? tr('Ce classeur contient {quoi}, que Seydam ne saurait pas garder : il s\'affiche ici, mais se modifie dans Excel.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) }) : pp ? tr('Ce fichier contient {quoi}. C\'est conservé, mais cela se modifie dans PowerPoint.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) }) : tr('Ce fichier contient {quoi}. C\'est conservé, mais ces passages se modifient dans Word.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) })}</div>` : ''}
-      <div class="dp-corps${word ? ' vrai' : pp ? ' diapos' : xl && !(D.pages && d.pdf) ? ' classeur' : ''}" data-doc="${d.id}"></div>`;
+      ${al.length ? `<div class="dp-info">${pf ? (al.includes('signe') ? tr('Ce PDF est signé électroniquement : le modifier casserait la signature. Il s\'affiche en lecture seule.') : tr('L\'auteur de ce PDF a interdit les modifications : il s\'affiche en lecture seule.')) : xl ? tr('Ce classeur contient {quoi}, que Seydam ne saurait pas garder : il s\'affiche ici, mais se modifie dans Excel.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) }) : pp ? tr('Ce fichier contient {quoi}. C\'est conservé, mais cela se modifie dans PowerPoint.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) }) : tr('Ce fichier contient {quoi}. C\'est conservé, mais ces passages se modifient dans Word.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) })}</div>` : ''}
+      <div class="dp-corps${word ? ' vrai' : pp ? ' diapos' : xl && !(D.pages && d.pdf) ? ' classeur' : pf ? ' lecteur' : ''}" data-doc="${d.id}"></div>`;
     Forme.remettre();
     const corps = p.querySelector('.dp-corps');
     const simple = () => { corps.classList.remove('vrai'); corps.innerHTML = `<article class="dp-page">${bl.map(bloc).join('') || `<p class="muted">${tr('Document vide.')}</p>`}</article>`; };
     if (D.pages && d.pdf) { await exact(corps); return; }
     if (xl) { classeur.montrer(corps); return; }
+    if (pf) { await lecteur.montrer(corps, haut); return; }
     if (word || pp) {
       if (garde) corps.replaceChildren(...garde); else corps.innerHTML = `<p class="muted dp-attente">${tr('Mise en page…')}</p>`;
       corps.scrollTop = haut;
@@ -249,7 +252,7 @@
     if (D.compare) pan().querySelector('.e-ajoute, .e-modifie, .e-retire')?.scrollIntoView({ block: 'center' });
   }
   function fermer() {
-    diapos?.quitter(); classeur?.quitter();
+    diapos?.quitter(); classeur?.quitter(); lecteur?.quitter();
     Object.assign(D, { doc: null, conv: null, compare: false, pages: false });
     pan().hidden = true; pan().innerHTML = ''; $('.main').classList.remove('doc-open');
   }
@@ -507,7 +510,7 @@
     bouton: (a) => (OUVRABLE.test(a.name || '') && a.id ? `<button type="button" class="doc-ouvrir" data-ouvrir-doc="${esc(a.id)}">${icon('pencil')} ${tr('Ouvrir à côté')}</button>` : ''),
     courant: () => (D.doc && S.conv && D.conv === S.conv.id ? D.doc.id : null),
     // avant l'envoi d'un message : la retouche en cours est enregistrée, Seydam travaille sur ce que la personne voit
-    async pret() { if (estClasseur()) classeur.pret(); if (pan().contains(document.activeElement)) document.activeElement.blur(); await D.file; },
+    async pret() { if (estClasseur()) classeur.pret(); if (estPdf()) lecteur.pret(); if (pan().contains(document.activeElement)) document.activeElement.blur(); await D.file; },
     // Seydam vient de créer ou de modifier un document : on montre le résultat et ce qui a changé
     async maj(conv, ev) {
       if (!conv?.id || S.conv !== conv) return;
@@ -519,8 +522,9 @@
   };
   diapos = window.Diapos({ D, pan, url, ops, parId, html, tableau, modifiable, texte, orig: () => orig, cible: Forme.cible });
   classeur = window.Tableur({ D, pan, ops, modifiable });
-  brancher(); Forme.brancher(); diapos.brancher(); classeur.brancher();
+  lecteur = window.LecteurPdf({ D, pan, url, ops, modifiable });
+  brancher(); Forme.brancher(); diapos.brancher(); classeur.brancher(); lecteur.brancher();
   if (S.conv && !S.streaming) renderMessages();      // conversation rouverte avant ce script : ses boutons « Ouvrir à côté »
   window.addEventListener('seydam:lang', () => { if (D.doc) rendre(); });
-  new ResizeObserver(() => { ajuster(); diapos.ajuster(); classeur.ajuster(); }).observe(pan());
+  new ResizeObserver(() => { ajuster(); diapos.ajuster(); classeur.ajuster(); lecteur.ajuster(); }).observe(pan());
 })();

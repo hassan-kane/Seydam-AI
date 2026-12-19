@@ -279,8 +279,10 @@ def _cell_value(v):
     return v
 
 
-def _xlsx_build(spec: dict) -> bytes:
+def _xlsx_build(spec: dict, ch: dict | None = None) -> bytes:
     import openpyxl
+    from .charte import texte_sur
+    fond, police = (ch["couleurs"]["accent1"], ch["textes"]) if ch else ("1F5C8B", None)
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
     wb = openpyxl.Workbook()
@@ -291,10 +293,13 @@ def _xlsx_build(spec: dict) -> bytes:
         if headers:
             ws.append([str(h) for h in headers])
             for c in ws[1]:
-                c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="0F766E")
+                c.font = Font(bold=True, color=texte_sur(fond), **({"name": police} if police else {})); c.fill = PatternFill("solid", fgColor=fond)
             ws.freeze_panes = "A2"
         for r in sh.get("rows") or []:
             ws.append([_cell_value(v) for v in (r if isinstance(r, list) else [r])])
+        for r in ws.iter_rows(min_row=2 if headers else 1) if police else ():
+            for c in r:
+                c.font = Font(name=police)
         widths = sh.get("widths") or []
         for j in range(1, ws.max_column + 1):
             col = get_column_letter(j)
@@ -303,8 +308,23 @@ def _xlsx_build(spec: dict) -> bytes:
     buf = io.BytesIO(); wb.save(buf); return buf.getvalue()
 
 
+def outil() -> dict:
+    """Outil de création, avec ce que le modèle doit savoir de la charte graphique quand il y en a une."""
+    import json
+    from . import charte
+    c = charte.active()
+    if not c:
+        return TOOL
+    t = json.loads(json.dumps(TOOL))
+    t["function"]["description"] += charte.pour_outil(c)
+    t["function"]["parameters"]["properties"]["charte"] = {"type": "boolean", "description": "false seulement si l'utilisateur demande un document sans la charte"}
+    return t
+
+
 def create(spec: dict) -> tuple[str, bytes]:
     """(nom, contenu) du fichier décrit par spec. Lève ValueError si la description est inutilisable."""
+    from . import charte
+    ch = charte.active() if spec.get("charte") is not False else None
     name = re.sub(r'[<>:"|?*\\/]', "_", str(spec.get("filename") or "").strip()) or "document.docx"
     ext = Path(name).suffix.lower()
     if ext not in (".docx", ".xlsx", ".md", ".pptx"):
@@ -314,12 +334,15 @@ def create(spec: dict) -> tuple[str, bytes]:
         if not spec.get("slides"):
             raise ValueError("slides est vide : décris chaque diapositive (layout, title, bullets…).")
         from . import presentations_modele
-        return name, presentations_modele.nouveau(spec["slides"], str(spec.get("title") or ""))
+        return name, presentations_modele.nouveau(spec["slides"], str(spec.get("title") or ""), ch)
     if ext in (".docx", ".md"):
         if not (spec.get("blocks") or spec.get("title")):
             raise ValueError("blocks est vide : décris le contenu du document.")
         from . import documents
-        return name, documents.FORMATS[ext].nouveau(documents._blocs_propres(spec["blocks"]) if spec.get("blocks") else [], str(spec.get("title") or ""))
+        blocs = documents._blocs_propres(spec["blocks"]) if spec.get("blocks") else []
+        if ch and ext == ".docx":
+            return name, charte.word(blocs, str(spec.get("title") or ""), ch)
+        return name, documents.FORMATS[ext].nouveau(blocs, str(spec.get("title") or ""))
     if not spec.get("sheets"):
         raise ValueError("sheets est vide : décris au moins une feuille (name, headers, rows).")
-    return name, _xlsx_build(spec)
+    return name, _xlsx_build(spec, ch)

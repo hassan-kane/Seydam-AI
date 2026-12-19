@@ -204,6 +204,7 @@
         <button type="button" class="dp-nom" id="dpNom" title="${tr('Renommer')}">${esc(d.name)}</button><span class="spacer"></span><select id="dpDl" aria-label="${tr('Télécharger')}"><option value="">${tr('Télécharger')}</option>${pp ? '<option value=".pptx">PowerPoint (.pptx)</option>' : ''}<option value=".docx">Word (.docx)</option><option value=".md">Markdown (.md)</option>${d.pdf ? '<option value="pdf">PDF</option>' : ''}</select>${word && !D.pages ? `<button type="button" class="icon-btn${D.reel ? ' on' : ''}" id="dpZoom" aria-pressed="${D.reel}" title="${tr('Taille réelle')}" aria-label="${tr('Taille réelle')}">${icon('search')}</button>` : ''}${d.pdf ? `<button type="button" class="toggle-chip${D.pages ? ' on' : ''}" id="dpPages" aria-pressed="${D.pages}" title="${tr('Pages exactes, produites par Word, PowerPoint ou LibreOffice (lecture seule)')}">${icon('book')}<span>${tr('Pages exactes')}</span></button>` : ''}${bt('dpFermer', tr('Fermer le document'), icon('x'))}</header>
       <div class="dp-barre">${ed && pp ? `<span class="muted">${d.page.diapos.length > 1 ? tr('{n} diapositives', { n: d.page.diapos.length }) : tr('{n} diapositive', { n: 1 })}</span>${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : ed ? `<select id="dpType" aria-label="${tr('Type de texte')}" disabled>${NOMS.map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('')}</select>
         ${word ? '' : bt('dpGras', tr('Gras'), '<b>B</b>') + bt('dpItal', tr('Italique'), '<i>I</i>')}${bt('dpPlus', tr('Ajouter un paragraphe'), icon('plus'))}${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : ''}
+        ${ed && (word || pp) && window.Charte?.existe() ? `<button type="button" class="toggle-chip" id="dpCharte" title="${tr('Mettre ce document aux couleurs, polices et logo de la charte')}">${icon('palette')}<span>${tr('Charte')}</span></button>` : ''}
         <span class="spacer"></span>
         ${d.versions.length > 1 ? `<button type="button" class="toggle-chip${D.compare ? ' on' : ''}" id="dpDiff" aria-pressed="${D.compare}" title="${tr('Montrer ce qui a changé depuis la version précédente')}">${icon('eye')}<span>${tr('Changements')}</span></button>
         <select id="dpVers" aria-label="${tr('Versions')}">${[...d.versions].reverse().map((v) => `<option value="${v.n}" ${v.n === D.n ? 'selected' : ''}>${esc(nomV(v))}</option>`).join('')}</select>` : ''}</div>
@@ -237,6 +238,7 @@
   async function montrer(doc) {
     const autre = D.doc?.id !== doc.id;
     D.doc = doc; D.n = doc.n;
+    if (doc.ext !== '.md') await window.Charte?.charger();
     pan().hidden = false; $('.main').classList.add('doc-open');
     await rendre();
     if (!D.doc) return;
@@ -347,7 +349,7 @@
           const i = dernier, el = p.querySelector(`[data-b="${i}"]`), o = el && valider(el); dernier = null;
           if (o) Object.assign(parId(i), o.rows ? { rows: o.rows } : { text: o.text });
           ops([{ op: 'delete', id: i }], { focus: Math.max(1, i - 1) });
-        } else if (t.id === 'dpZoom') { D.reel = !D.reel; t.classList.toggle('on', D.reel); t.setAttribute('aria-pressed', D.reel); ajuster(); } else if (t.id === 'dpPages') { document.activeElement?.blur?.(); await D.file; D.pages = !D.pages; D.compare = false; await charger(D.doc.id, D.n, false); } else if (t.id === 'dpDiff') await charger(D.doc.id, D.n, !D.compare);
+        } else if (t.id === 'dpZoom') { D.reel = !D.reel; t.classList.toggle('on', D.reel); t.setAttribute('aria-pressed', D.reel); ajuster(); } else if (t.id === 'dpCharte') { if (estDiapos()) diapos.fermer(); ops([{ op: 'charte' }]); } else if (t.id === 'dpPages') { document.activeElement?.blur?.(); await D.file; D.pages = !D.pages; D.compare = false; await charger(D.doc.id, D.n, false); } else if (t.id === 'dpDiff') await charger(D.doc.id, D.n, !D.compare);
         else if (t.id === 'dpCur') await charger(D.doc.id, null, false);
         else if (t.id === 'dpRest') { const d = await api(url(`/${D.doc.id}/restore`), { json: { n: D.n } }); D.compare = false; await montrer(d); toast(tr('Version restaurée.')); } else if (t.id === 'dpNom') {
           const n = prompt(tr('Nom du document'), D.doc.name); if (!n?.trim()) return;

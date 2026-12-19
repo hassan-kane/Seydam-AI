@@ -35,6 +35,14 @@ dans un paragraphe modifié, les mots conservés gardent leur police, leur taill
 - **Protégé** : images, graphiques, objets et formes d'un groupe. Ils sont affichés et conservés ; leur contenu se modifie dans PowerPoint.
   Les animations sont conservées, pas jouées. Une diapositive avec un graphique ne se duplique pas encore.
 
+## Charte graphique
+Réglages → Charte graphique (administrateurs). Importe un modèle PowerPoint ou Word, un logo, ou la charte en PDF : Seydam y lit les couleurs, les polices et le logo, puis tu ajustes.
+- Les nouveaux documents Word, PowerPoint et Excel suivent la charte. « Fais-le sans la charte » la met de côté pour un document.
+- S'il y a un modèle, le document est créé dedans : en-têtes, marges, masques et styles de l'entreprise sont gardés, le contenu d'exemple part.
+- Document déjà ouvert : bouton « Charte », ou « applique la charte ». C'est une version de plus, donc on peut revenir en arrière.
+- Dans un PDF, seules les couleurs écrites (#1F5C8B, RVB 31 92 139) sont lues, pas les aplats dessinés.
+- Couleurs écrites en dur dans une présentation existante : elles ne changent pas, seules celles du thème suivent.
+
 ## Affichage
 - **Dans le panneau** : le document Word apparaît avec ses polices, couleurs, images, marges, en-têtes, pieds de page et pages. On modifie directement dedans.
 - **Pages exactes** : les pages telles que Word, PowerPoint (Windows) ou LibreOffice les produit, en lecture seule, et le téléchargement en PDF.

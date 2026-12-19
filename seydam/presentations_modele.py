@@ -74,8 +74,8 @@ def _style(sh, taille: int, gras: bool, ancre: str) -> None:
     tx.find(_q("a:bodyPr")).set("anchor", ancre)
 
 
-def modele():
-    """Présentation vide, 16:9."""
+def modele(clair: bool = False):
+    """Présentation vide, 16:9. clair : la couleur principale est trop claire pour porter du texte blanc."""
     from pptx import Presentation
     prs = Presentation()
     prs.slide_width, prs.slide_height = L169, H169
@@ -111,7 +111,7 @@ def modele():
                 sh._element.spPr.remove(xf)
             elif xf is not None:
                 sh.left, sh.width = int(sh.left * L169 / 9144000), int(sh.width * L169 / 9144000)
-    for i, fond, taille in ((0, "tx2", 44), (2, "accent1", 38)):        # ouverture et intercalaire : pleine couleur, texte clair
+    for i, fond, taille in ((0, "tx2", 44), (2, "tx2" if clair else "accent1", 38)):        # ouverture et intercalaire : pleine couleur, texte clair
         l = prs.slide_layouts[i]
         p = {_zone(x): x for x in l.placeholders}
         l._element.set("showMasterSp", "0")
@@ -131,10 +131,14 @@ def modele():
     return prs
 
 
-def nouveau(diapos: list[dict], titre: str = "") -> bytes:
+def nouveau(diapos: list[dict], titre: str = "", charte: dict | None = None) -> bytes:
     if diapos is not None and not isinstance(diapos, list):
         raise DocumentError("slides est une liste de diapositives")
-    prs = modele()
+    if charte:
+        from .charte import presentation
+        prs = presentation(charte)
+    else:
+        prs = modele()
     for d in diapos or [{"layout": "title", "title": titre or "Présentation"}]:
         ajouter(prs, d)
     b = io.BytesIO()
@@ -174,6 +178,21 @@ def _remplir(z, texte: str, prs) -> None:
         z.text_frame._txBody.find(_q("a:bodyPr")).find(_q("a:normAutofit")).set("fontScale", str(max(50000, int(100000 * (9 / haut) ** 0.55))))
 
 
+def _disposition(l, nom: str, rang: int, noms: tuple):
+    """Disposition voulue : par son nom, sinon par ses zones (les modèles d'entreprise ont leurs propres noms), sinon par son rang."""
+    x = next((x for x in l if x.name.lower() in noms), None)
+    if x is not None:
+        return x
+    veut = {"title": ("ctrTitle", 0), "section": ("title", 1), "content": ("title", 1), "two": ("title", 2), "title_only": ("title", 0), "blank": (None, 0)}[nom]
+    for x in l:
+        z = [str(p._element.xpath(".//p:nvPr/p:ph/@type")[:1] or "obj") for p in x.placeholders]
+        titre = next((t for t in ("ctrTitle", "title") if any(t in y for y in z)), None)
+        corps = sum(any(t in y for t in ("obj", "body")) for y in z)
+        if titre == veut[0] and (corps == veut[1] or nom == "title"):
+            return x
+    return l[min(rang, len(l) - 1)]
+
+
 def ajouter(prs, d: dict):
     """Ajoute une diapositive à la fin et la renvoie."""
     if not isinstance(d, dict):
@@ -196,7 +215,7 @@ def ajouter(prs, d: dict):
         nom = "content" if txt else "section" if d.get("title") else "blank"
     rang, noms = DISPO[nom]
     l = prs.slide_layouts
-    s = prs.slides.add_slide(next((x for x in l if x.name.lower() in noms), l[min(rang, len(l) - 1)]))
+    s = prs.slides.add_slide(_disposition(l, nom, rang, noms))
     zones = sorted((p for p in s.placeholders if _zone(p) not in ("DATE", "FOOTER", "SLIDE_NUMBER") and p.has_text_frame), key=lambda p: p.placeholder_format.idx)
     titre = next((p for p in zones if _zone(p) in ("TITLE", "CENTER_TITLE")), None)
     corps = [p for p in zones if p is not titre]
@@ -249,12 +268,20 @@ def contenu(s, o: dict, boite: list[int]) -> None:
         raise DocumentError("zone possible : text, table ou chart")
 
 
+def _accent1(s) -> str:
+    """Valeur de la couleur principale du thème (pour choisir un texte lisible dessus)."""
+    part = next((r.target_part for r in s.slide_layout.slide_master.part.rels.values() if r.reltype.endswith("/theme")), None)
+    m = re.search(rb"<a:accent1>\s*<a:srgbClr val=\"([0-9A-Fa-f]{6})\"", part.blob) if part is not None else None
+    return m[1].decode() if m else THEME["accent1"]
+
+
 def _tableau(s, rows, boite) -> None:
     from pptx.enum.dml import MSO_THEME_COLOR as C
     from pptx.util import Pt
     if not isinstance(rows, list) or not rows or not all(isinstance(r, list) and r for r in rows) or len(rows) > 60 or max(map(len, rows)) > 20:
         raise DocumentError("rows : 1 à 60 lignes de 1 à 20 cellules, la première contient les en-têtes")
-    larg = max(map(len, rows))
+    from .charte import texte_sur
+    larg, sur = max(map(len, rows)), C.BACKGROUND_1 if texte_sur(_accent1(s)) == "FFFFFF" else C.TEXT_1
     t = s.shapes.add_table(len(rows), larg, boite[0], boite[1], boite[2], min(boite[3], int(1.1 * EMU) * len(rows))).table
     taille = Pt(16 if len(rows) <= 8 and larg <= 5 else 13 if len(rows) <= 14 else 10)
     for i, r in enumerate(rows):
@@ -263,7 +290,7 @@ def _tableau(s, rows, boite) -> None:
             ecrire_texte(c._tc.get_or_add_txBody(), str(r[j]) if j < len(r) and r[j] is not None else "")
             c.fill.solid(); c.fill.fore_color.theme_color = C.ACCENT_1 if i == 0 else C.BACKGROUND_1 if i % 2 else C.BACKGROUND_2
             for x in (x for p in c.text_frame.paragraphs for x in p.runs):
-                x.font.size, x.font.color.theme_color = taille, C.BACKGROUND_1 if i == 0 else C.TEXT_1
+                x.font.size, x.font.color.theme_color = taille, sur if i == 0 else C.TEXT_1
                 if i == 0:
                     x.font.bold = True
 

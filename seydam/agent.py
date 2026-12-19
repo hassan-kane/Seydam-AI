@@ -553,7 +553,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                           "icon": skill.get("icon") or "sparkles"}}
     if not settings.get("voice"):
         from . import office
-        tools.append(office.TOOL)  # créer un document Word, Markdown ou Excel
+        tools.append(office.outil())  # créer un document Word, Markdown ou Excel
         if docs_ok:
             ctx.update(docConv=conv["id"], docId=doc["id"] if doc else None, docRevs={doc["id"]: doc["rev"]} if doc else {}, docLimite=limite)
             if doc:

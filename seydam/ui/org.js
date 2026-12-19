@@ -52,7 +52,7 @@
 
   // ── onglets des Réglages selon les permissions ──
   const TAB_PERMS = { providers: ['fournisseurs.admin'], tools: ['outils.use', 'outils.admin'], learn: ['reglages.admin'], web: ['reglages.admin'],
-    system: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'],
+    system: ['reglages.admin'], charte: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'],
     gouv: ['gouvernance.admin', 'audit.read'], pilot: ['pilotage.read', 'pilotage.admin'] };
   const tabHidden = (t) => (t === 'org' ? !(can('iam.admin') || can('audit.read')) : (TAB_PERMS[t] ? !TAB_PERMS[t].some(can) : false));
   function syncTabs() {

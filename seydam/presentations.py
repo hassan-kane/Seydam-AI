@@ -280,7 +280,7 @@ class Pptx:
         """Modifications dans l'ordre ; les numéros désignent ce qui existait avant la première."""
         table = {"replace": self._replace, "find_replace": self._find_replace, "delete": self._delete, "insert_slide": self._insert_slide, "delete_slide": self._delete_slide,
                  "move_slide": self._move_slide, "duplicate_slide": self._duplicate_slide, "notes": self._notes, "background": self._background, "add": self._add, "add_rows": self._add_rows,
-                 "move": self._move, "format": self._format}
+                 "move": self._move, "format": self._format, "charte": self._charte}
         n = 0
         for o in ops:
             f = table.get(str(o.get("op")))
@@ -288,6 +288,10 @@ class Pptx:
                 raise DocumentError(f"opération inconnue pour une présentation : {o.get('op')} ; possibles : {', '.join(table)}")
             n += f(o)
         return n
+
+    def _charte(self, o: dict) -> int:
+        from . import charte
+        return charte.recolorer_pptx(self, charte.exiger())
 
     def _replace(self, o: dict) -> int:
         sh = self._bloc(o.get("id"))
@@ -627,7 +631,7 @@ def plan(w: Pptx) -> list[dict]:
 
 _N, _T = {"type": "number"}, {"type": "string"}
 OUTIL_OPS = {"type": "object", "required": ["op"], "properties": {
-    "op": {"type": "string", "enum": ["replace", "find_replace", "insert_slide", "delete_slide", "move_slide", "duplicate_slide", "notes", "background", "add", "add_rows", "move", "delete", "format"]},
+    "op": {"type": "string", "enum": ["replace", "find_replace", "insert_slide", "delete_slide", "move_slide", "duplicate_slide", "notes", "background", "add", "add_rows", "move", "delete", "format", "charte"]},
     # champs écrits dans cet ordre par le moteur : celui des exemples d'AIDE
     "id": {"type": "integer"}, "ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}, "slide": {"type": "integer"}, "after": {"type": "integer"},
     "kind": _T, "type": _T, "text": _T, "rows": {"type": "array", "items": {"type": "array", "items": _T}}, "slides": {"type": "array", "items": {"type": "object"}}, "find": _T, "replace": _T,
@@ -643,6 +647,7 @@ AIDE = (
     "Mise en forme : {\"op\":\"format\",\"type\":\"title\",\"color\":\"#1F3864\",\"font\":\"Arial\"} tous les titres ; {\"op\":\"format\",\"ids\":[4],\"text\":\"ventes\",\"color\":\"#C00000\"} un mot du bloc 4 ; "
     "{\"op\":\"format\",\"slide\":2,\"size\":20} une diapositive ; all pour toutes ; row et col pour un tableau. "
     "N'écris que les réglages demandés : font, size (points), color, fill (fond), bold, italic, underline, align (left, center, right, justify), line. "
+    "{\"op\":\"charte\"} applique la charte graphique de l'entreprise (couleurs, polices, logo) à toute la présentation. "
     "Une seule opération insert_slide peut ajouter plusieurs diapositives.")
 
 

@@ -727,6 +727,10 @@ class Word:
             if op == "find_replace":
                 n += self._remplacer(str(o.get("find") or ""), str(o.get("replace") or ""))
                 continue
+            if op in ("format", "page"):
+                from . import mise_en_forme as mef
+                n += mef.appliquer(self, o) if op == "format" else mef.regler_page(self, o)
+                continue
             e = self._bloc(o.get("id"))
             if op == "delete":
                 if e.find(".//" + q("w:sectPr")) is not None:
@@ -946,6 +950,8 @@ class Markdown:
                     self._rendre(it); self.items.insert(k, it); k += 1; n += 1
                     suite[a] = it
                 continue
+            if op in ("format", "page"):
+                raise DocumentError("un fichier Markdown n'a ni police, ni couleur, ni marges : télécharge-le en Word pour le mettre en forme")
             if op == "find_replace":
                 c, r = str(o.get("find") or ""), str(o.get("replace") or "")
                 if not c:
@@ -1107,7 +1113,11 @@ def octets(f: dict, n: int | None = None) -> bytes:
 def public(f: dict, n: int | None = None) -> dict:
     from . import rendu
     d = ouvrir_octets(f["ext"], octets(f, n))
-    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "pdf": rendu.moteur() is not None}
+    page = None
+    if f["ext"] == ".docx":
+        from .mise_en_forme import page as lire_page
+        page = lire_page(d)
+    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "page": page, "pdf": rendu.moteur() is not None}
 
 
 def modifier(cid: str, did: str, ops: list[dict], par: str = "toi", rev: int | None = None) -> tuple[dict, int]:
@@ -1187,15 +1197,21 @@ def comparer(f: dict, n: int | None = None) -> list[dict]:
     ns = [v["n"] for v in f["versions"]]
     if n not in ns:
         raise DocumentError("Cette version n'existe plus.")
-    b = ouvrir_octets(f["ext"], octets(f, n)).blocs()
+    db = ouvrir_octets(f["ext"], octets(f, n))
+    b = db.blocs()
     if n == ns[0]:
         return b
-    a = ouvrir_octets(f["ext"], octets(f, ns[ns.index(n) - 1])).blocs()
+    da = ouvrir_octets(f["ext"], octets(f, ns[ns.index(n) - 1]))
+    a = da.blocs()
+    ea = eb = {}
+    if f["ext"] == ".docx":
+        from .mise_en_forme import empreintes
+        ea, eb = empreintes(da), empreintes(db)
     cle = lambda x: json.dumps([x["type"], x.get("level"), x.get("text"), x.get("rows")], ensure_ascii=False)
     out = []
     for op, a1, a2, b1, b2 in SequenceMatcher(None, [cle(x) for x in a], [cle(x) for x in b], autojunk=False).get_opcodes():
         if op == "equal":
-            out += b[b1:b2]
+            out += [{**y, "etat": "forme"} if ea.get(x["id"]) != eb.get(y["id"]) else y for x, y in zip(a[a1:a2], b[b1:b2])]
             continue
         av, ap = a[a1:a2], b[b1:b2]
         place = len(av) == len(ap) and all(x["type"] == y["type"] for x, y in zip(av, ap))   # tout réécrit au même endroit
@@ -1239,15 +1255,29 @@ TOOL_EDIT = {"type": "function", "function": {
                    "{op:\"replace\", id, text} nouveau texte complet du bloc ; {op:\"replace\", id, rows} pour un tableau ; "
                    "{op:\"insert\", after, blocks:[{type, text, level?, rows?}]} (after = 0 : au début) ; {op:\"delete\", id} ; "
                    "{op:\"style\", id, type, level?} ; {op:\"find_replace\", find, replace} partout. "
+                   "Mise en forme (Word seulement), tout au même niveau, sans sous-objet. Exemples : "
+                   "{\"op\":\"format\",\"type\":\"heading\",\"level\":1,\"color\":\"#1F3864\",\"font\":\"Arial\"} tous les titres 1 ; "
+                   "{\"op\":\"format\",\"ids\":[4],\"text\":\"ventes\",\"color\":\"#C00000\"} un mot du bloc 4 ; "
+                   "{\"op\":\"format\",\"ids\":[7],\"row\":0,\"fill\":\"#1F3864\",\"color\":\"#FFFFFF\"} la première ligne du tableau 7 ; "
+                   "{\"op\":\"format\",\"all\":true,\"font\":\"Georgia\",\"size\":12} tout le document ; "
+                   "{\"op\":\"page\",\"size\":\"A4\",\"orientation\":\"landscape\",\"margin\":1.5} la page (margin : les quatre marges en cm ; ou top, bottom, left, right). "
+                   "N'écris que les réglages demandés. Réglages : font, size (points), color, fill (fond de cellule), highlight (yellow, green, cyan, pink, gray, none), bold, italic, underline, strike, "
+                   "align (left, center, right, justify), line (interligne), before, after (points), indent (cm), clear. "
                    "Types : heading (level 1-6), paragraph, bullet, numbered, quote, code, table, page_break. Texte : **gras**, *italique*.",
     "parameters": {"type": "object", "properties": {
         "document": {"type": "string", "description": "nom du document, s'il y en a plusieurs"},
         "ops": {"type": "array", "items": {"type": "object", "properties": {
-            "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace"]},
-            "id": {"type": "integer"}, "after": {"type": "integer"}, "text": {"type": "string"},
+            "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace", "format", "page"]},
+            "id": {"type": "integer"}, "after": {"type": "integer"},
+            "text": {"type": "string", "description": "replace : le nouveau texte ; format : le mot ou le passage précis à mettre en forme (sans text, tout le bloc change)"},
             "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
             "blocks": {"type": "array", "items": {"type": "object"}},
-            "type": {"type": "string"}, "level": {"type": "integer"}, "find": {"type": "string"}, "replace": {"type": "string"}}, "required": ["op"]}}},
+            "type": {"type": "string"}, "level": {"type": "integer"}, "find": {"type": "string"}, "replace": {"type": "string"},
+            "ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}, "row": {"type": "integer"}, "col": {"type": "integer"},
+            "font": {"type": "string"}, "size": {"type": ["number", "string"]}, "color": {"type": "string"}, "highlight": {"type": "string"}, "fill": {"type": "string"},
+            "bold": {"type": "boolean"}, "italic": {"type": "boolean"}, "underline": {"type": "boolean"}, "strike": {"type": "boolean"}, "clear": {"type": "boolean"},
+            "align": {"type": "string"}, "line": {"type": "number"}, "before": {"type": "number"}, "after": {"type": "number"}, "indent": {"type": "number"},
+            "orientation": {"type": "string"}, "margin": {"type": "number"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}}, "required": ["op"]}}},
         "required": ["ops"]}}}
 TOOL_READ = {"type": "function", "function": {
     "name": "read_document",

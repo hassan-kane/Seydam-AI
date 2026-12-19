@@ -80,6 +80,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/kits", True, WRITE, ("reglages.admin",)),
     ("/api/capabilities", True, WRITE, ("reglages.admin",)),
     ("/api/settings", True, WRITE, ("reglages.admin",)),
+    ("/api/charte", False, WRITE, ("reglages.admin",)),        # charte graphique : lue par tous, changée par un administrateur
     # outils connectés (MCP, OpenAPI) : lecture pour l'usage, toute modification (ajout, import, retrait, activation,
     # secrets, accords, test qui lance la commande d'un serveur MCP) réservée à outils.admin
     ("/api/mcp", False, WRITE, ("outils.admin",)),

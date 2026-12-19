@@ -15,7 +15,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import documents, gouvernance, masquage, pilotage, providers, router
+from . import documents, mise_en_forme, gouvernance, masquage, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -73,10 +73,13 @@ def _lang_rule(lang: str | None) -> str:
     return base + (f" ; si elle n'est pas claire (message très court, code seul), réponds en {name}." if name else ".")
 
 
-def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None) -> str:
+def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None,
+            runtime: dict | None = None) -> str:
+    from . import identite
+    rt = runtime or {}
     now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
     parts = [
-        "Tu es Seydam AI, un assistant qui fonctionne entièrement en local sur l'ordinateur de l'utilisateur. "
+        identite.texte(rt.get("name") or rt.get("upstream") or rt.get("model"), (rt.get("providerName") or str(rt["remote"])) if rt.get("remote") else None),
         f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
@@ -96,6 +99,8 @@ def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, 
                      f"cette réponse ; inspire-t'en :\n{c['answer'][:1500]}")
     if custom:
         parts.append("Instructions de l'utilisateur : " + custom)
+    # rappelée en dernier : sans cela, une courte question en anglais sur Seydam recevait une réponse en français
+    parts.append(_lang_rule(lang) + " Question in English → answer in English; pregunta en español → respuesta en español; سؤال بالعربية ← جواب بالعربية.")
     return "\n\n".join(parts)
 
 
@@ -137,7 +142,7 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
 
 
 def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
-                   skill: dict | None = None, lang: str | None = None) -> tuple[list[dict], dict]:
+                   skill: dict | None = None, lang: str | None = None, runtime: dict | None = None) -> tuple[list[dict], dict]:
     """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
     from . import knowledge
     user = conv["messages"][-1]
@@ -204,7 +209,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
     text = preface + q + extra
     last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
 
-    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang)}
+    system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang, runtime)}
     budget = int(ctx_tokens * 3.0) - max_tokens * 3 - len(system["content"]) - len(text) - 1500 * len(parts)
     hist = []
     for m in reversed(conv["messages"][:-1]):
@@ -339,10 +344,10 @@ def _save_outputs(outputs: list[dict]) -> list[dict]:
 
 
 def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | None]:
-    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word ou un Markdown joint au dernier message s'ouvre de lui-même."""
+    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un PowerPoint ou un Markdown joint au dernier message s'ouvre de lui-même."""
     for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
         p = _attachment_path(a)
-        if p.suffix.lower() in (".docx", ".md", ".markdown") and p.exists():
+        if p.suffix.lower() in (".docx", ".xlsx", ".pptx", ".md", ".markdown") and p.exists():
             try:
                 return documents.depuis_envoi(conv["id"], a["id"], a["name"], p.read_bytes()), a["id"]
             except (documents.DocumentError, OSError):
@@ -400,10 +405,12 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Document non créé : {e}. Corrige la description et rappelle create_document.", {"summary": f"erreur : {e}"}
         outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
         ctx["files"][outputs[0]["name"]] = data
-        if ctx.get("docConv") and fname.endswith((".docx", ".md")):  # ouvert à côté de la conversation
+        if ctx.get("docConv") and fname.endswith((".docx", ".xlsx", ".pptx", ".md")):  # ouvert à côté de la conversation
+            from . import tableur
             f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
             return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "
-                    "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."), \
+                    "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."
+                    + (tableur.A_VERIFIER + await asyncio.to_thread(documents.pour_modele, f, 1, None, min(6000, ctx["docLimite"])) if f["ext"] == ".xlsx" else "")), \
                 {"summary": f["name"], "outputs": outputs, "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
         return (f"Fichier « {outputs[0]['name']} » créé ({len(data) // 1024 + 1} Ko) et proposé au téléchargement à l'utilisateur. "
                 "Ne recopie pas son contenu en entier : résume-le en une ou deux phrases."), {"summary": outputs[0]["name"], "outputs": outputs}
@@ -418,6 +425,11 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             ops = args.get("ops") if isinstance(args.get("ops"), list) else [args] if args.get("op") else []
             # les numéros viennent de la version montrée au modèle : si la personne a modifié depuis, on relit d'abord
             vu = ctx["docRevs"].get(f["id"])
+            if f["ext"] == ".xlsx":
+                from . import tableur
+                ops, dit = tableur.du_modele(ops)
+            else:
+                ops, dit = mise_en_forme.du_modele(ops, f["ext"] == ".pptx")
             f, n = await asyncio.to_thread(documents.modifier, ctx["docConv"], f["id"], ops, "seydam", vu)
             ctx["docRevs"][f["id"]] = None
         except documents.Perime:
@@ -429,7 +441,9 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Aucune modification appliquée : {e}.", {"summary": f"erreur : {e}"}
         ctx["docRevs"][f["id"]] = f["rev"]
         return (f"{n} modification(s) appliquée(s) à « {f['name']} » (version {f['cur']}). L'utilisateur voit le résultat. "
-                "Les numéros de bloc ont pu changer : appelle read_document avant d'autres modifications."), \
+                + (f"Mise en forme appliquée, rien de plus : {dit}. Si ce n'est pas exactement la demande, corrige-la avant de répondre. " if dit else "")
+                + (await asyncio.to_thread(documents.pour_modele, f, 1, None, min(6000, ctx["docLimite"])) if f["ext"] == ".xlsx" else
+                   "Les numéros de bloc ont pu changer : appelle read_document avant d'autres modifications.")), \
             {"summary": f"{f['name']} · v{f['cur']}", "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
     if name == "make_chart":
         spec = datakit.validate_chart(args)
@@ -527,7 +541,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             last_msg = conv["messages"][-1]
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "attachments": [
                 {**a, "kind": "ouvert"} if a["id"] == joint else a for a in last_msg["attachments"]]}]}
-    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"))
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime)
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge
@@ -546,11 +560,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                           "icon": skill.get("icon") or "sparkles"}}
     if not settings.get("voice"):
         from . import office
-        tools.append(office.TOOL)  # créer un document Word, Markdown ou Excel
+        tools.append(office.outil())  # créer un document Word, Markdown ou Excel
         if docs_ok:
             ctx.update(docConv=conv["id"], docId=doc["id"] if doc else None, docRevs={doc["id"]: doc["rev"]} if doc else {}, docLimite=limite)
             if doc:
-                tools += [documents.TOOL_EDIT, documents.TOOL_READ]
+                tools += documents.outils(doc["ext"])
     if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools") and _may_use_tools():
         from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
         extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))

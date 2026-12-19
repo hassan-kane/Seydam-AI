@@ -5,13 +5,15 @@ import asyncio
 import re
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
-from . import auth_web, documents, rendu, store
+from . import auth_web, charte, documents, rendu, store
 
 router = APIRouter()
-MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8"}
+MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".csv": "text/csv; charset=utf-8"}
 
 
 def _conv(cid: str, need: str = "read") -> str:
@@ -41,6 +43,36 @@ def _resume(f: dict) -> dict:
     return {k: f[k] for k in ("id", "name", "ext", "rev", "cur", "ts", "source")}
 
 
+# ── Charte graphique (Réglages → Charte graphique) : lue par tous, changée avec reglages.admin (auth_web.RULES) ──
+@router.get("/api/charte")
+async def charte_lire():
+    return {"charte": await _faire(charte.lire)}
+
+
+@router.put("/api/charte")
+async def charte_regler(req: Request):
+    return {"charte": await _faire(charte.regler, await _corps(req))}
+
+
+@router.post("/api/charte/import")
+async def charte_importer(file: UploadFile):
+    data = await file.read(charte.MAX + 1)
+    return {"charte": await _faire(charte.importer, file.filename or "", data)}
+
+
+@router.delete("/api/charte/{quoi}")
+async def charte_retirer(quoi: str):
+    return {"charte": await _faire(charte.retirer, quoi)}
+
+
+@router.get("/api/charte/logo.png")
+async def charte_logo():
+    d = await _faire(charte.octets_logo)
+    if not d:
+        raise HTTPException(404, "Document introuvable.")
+    return Response(d, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/documents/{cid}")
 async def lister(cid: str):
     return [_resume(f) for f in await _faire(documents.liste, _conv(cid))]
@@ -68,8 +100,17 @@ async def ouvrir(cid: str, req: Request):
 async def nouveau(cid: str, req: Request):
     b = await _corps(req)
     _conv(cid, "edit")
-    ext = ".md" if b.get("ext") == ".md" else ".docx"
-    data = await _faire(documents.FORMATS[ext].nouveau, [{"type": "paragraph", "text": ""}] if ext == ".docx" else [])
+    ext = b["ext"] if b.get("ext") in documents.EXTS else ".docx"
+    if ext == ".pptx":
+        from . import presentations_modele
+        data = await _faire(presentations_modele.nouveau, [], str(b.get("name") or ""), charte.active())
+    elif ext == ".xlsx":
+        from . import tableur
+        data = await _faire(tableur.Xlsx.nouveau)
+    elif ext == ".docx" and charte.active():
+        data = await _faire(charte.word, [{"type": "paragraph", "text": ""}], "", charte.active())
+    else:
+        data = await _faire(documents.FORMATS[ext].nouveau, [{"type": "paragraph", "text": ""}] if ext == ".docx" else [])
     return await _faire(lambda: documents.public(documents.creer(cid, documents.nom_sur(b.get("name") or "document", ext), data, par="toi")))
 
 
@@ -81,7 +122,10 @@ async def lire(cid: str, did: str, n: int | None = None, compare: bool = False):
         f = documents.fiche(cid, did)
         out = documents.public(f, n)
         if compare:
-            out["blocs"] = documents.comparer(f, n)
+            if f["ext"] == ".xlsx":
+                out["changes"] = documents.changements(f, n)
+            else:
+                out["blocs"] = documents.comparer(f, n)
         return out
     return await _faire(faire)
 
@@ -117,10 +161,12 @@ async def vue(cid: str, did: str, n: int | None = None):
 
     def faire():
         f = documents.fiche(cid, did)
-        if f["ext"] != ".docx":
+        if f["ext"] not in (".docx", ".pptx"):
             raise documents.DocumentError("Document introuvable.")
-        return documents.Word(documents.octets(f, n)).affichage()
-    return Response(await _faire(faire), media_type=MIME[".docx"], headers={"Cache-Control": "no-store"})
+        data = documents.octets(f, n)
+        return f["ext"], data if f["ext"] == ".pptx" else documents.Word(data).affichage()
+    ext, data = await _faire(faire)
+    return Response(data, media_type=MIME[ext], headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/documents/{cid}/{did}/pdf")
@@ -133,13 +179,16 @@ async def en_pdf(cid: str, did: str, n: int | None = None, dl: bool = False):
 
 
 @router.get("/api/documents/{cid}/{did}/file")
-async def telecharger(cid: str, did: str, vers: str = "", n: int | None = None):
+async def telecharger(cid: str, did: str, vers: str = "", n: int | None = None, feuille: str = ""):
     """Télécharge le document, dans son format ou dans l'autre."""
     _conv(cid)
 
     def faire():
         f = documents.fiche(cid, did)
-        ext = vers if vers in documents.FORMATS else f["ext"]
+        if vers == ".csv" and f["ext"] == ".xlsx":
+            from . import tableur
+            return documents.nom_sur(f["name"], ".csv"), ".csv", tableur.csv(tableur.Xlsx(documents.octets(f, n)), feuille)
+        ext = vers if vers in documents.EXTS else f["ext"]
         return documents.nom_sur(f["name"], ext), ext, documents.convertir(f["ext"], documents.octets(f, n), ext)
     nom, ext, data = await _faire(faire)
     ascii_ = re.sub(r"[^A-Za-z0-9._ -]", "_", nom)

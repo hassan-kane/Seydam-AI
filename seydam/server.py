@@ -406,8 +406,8 @@ def favicon():
 @app.get("/ui/{folder}/{name}")
 def ui_asset(folder: str, name: str):
     """Ressources de l'interface rangées dans un sous-dossier : charte (brand), polices locales (fonts), traductions (locales),
-    affichage des documents Word (docx)."""
-    if folder not in ("brand", "fonts", "locales", "docx"):
+    affichage des documents Word (docx) et des présentations (pptx)."""
+    if folder not in ("brand", "fonts", "locales", "docx", "pptx"):
         raise HTTPException(404)
     f = (UI / folder / name).resolve()
     if f.parent != (UI / folder).resolve() or not f.is_file():

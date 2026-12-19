@@ -609,7 +609,8 @@ class Word:
             br.set(q("w:type"), "page"); r.append(br); p.append(r)
             return p
         pareil = lambda e: (e.tag == q("w:p") and not self._obstacle(e) and self._type(e) == {k: b[k] for k in ("type", "level") if k in b} and self._texte(e).strip()
-                            and e.find(".//" + q("w:sectPr")) is None)
+                            and e.find(".//" + q("w:sectPr")) is None
+                            and not (b["type"] == "heading" and self._style(e)[1].lower() in ("title", "titre")))      # le titre du document n'est pas un titre 1
         modele = next((e for e in voisins if pareil(e)), None) if b["type"] != "code" else None
         texte = b["text"]
         if modele is not None:
@@ -726,6 +727,14 @@ class Word:
                 continue
             if op == "find_replace":
                 n += self._remplacer(str(o.get("find") or ""), str(o.get("replace") or ""))
+                continue
+            if op == "charte":
+                from . import charte
+                n += charte.habiller_word(self, charte.exiger())
+                continue
+            if op in ("format", "page"):
+                from . import mise_en_forme as mef
+                n += mef.appliquer(self, o) if op == "format" else mef.regler_page(self, o)
                 continue
             e = self._bloc(o.get("id"))
             if op == "delete":
@@ -946,6 +955,8 @@ class Markdown:
                     self._rendre(it); self.items.insert(k, it); k += 1; n += 1
                     suite[a] = it
                 continue
+            if op in ("format", "page"):
+                raise DocumentError("un fichier Markdown n'a ni police, ni couleur, ni marges : télécharge-le en Word pour le mettre en forme")
             if op == "find_replace":
                 c, r = str(o.get("find") or ""), str(o.get("replace") or "")
                 if not c:
@@ -995,9 +1006,18 @@ class Markdown:
 FORMATS = {".docx": Word, ".md": Markdown}
 
 
+EXTS = (*FORMATS, ".pptx", ".xlsx")          # ce qui s'ouvre à côté de la conversation
+
+
 def ouvrir_octets(ext: str, data: bytes):
+    if ext == ".pptx":
+        from .presentations import Pptx
+        return Pptx(data)
+    if ext == ".xlsx":
+        from .tableur import Xlsx
+        return Xlsx(data)
     if ext not in FORMATS:
-        raise DocumentError("Seuls les documents Word (.docx) et Markdown (.md) s'ouvrent ici pour l'instant.")
+        raise DocumentError("Seuls les documents Word (.docx), Excel (.xlsx), PowerPoint (.pptx) et Markdown (.md) s'ouvrent ici pour l'instant.")
     return FORMATS[ext](data)
 
 
@@ -1005,6 +1025,14 @@ def convertir(ext: str, data: bytes, vers: str) -> bytes:
     """Même contenu dans l'autre format (mise en forme simple : titres, listes, tableaux, gras, italique)."""
     if ext == vers:
         return data
+    if vers not in FORMATS:
+        raise DocumentError("Cette conversion n'existe pas : demande plutôt à Seydam de créer ce document.")
+    if ext in (".pptx", ".xlsx"):
+        if ext == ".pptx":
+            from .presentations import plan
+        else:
+            from .tableur import plan
+        return FORMATS[vers].nouveau(plan(ouvrir_octets(ext, data)))
     bl = []
     for b in ouvrir_octets(ext, data).blocs():
         if b.get("vide") or b.get("fixe") == "entete":
@@ -1057,7 +1085,7 @@ def _garder(f: dict) -> None:
 
 def nom_sur(nom: str, ext: str) -> str:
     n = re.sub(r'[<>:"|?*\\/\x00-\x1f]', "_", str(nom or "").strip()).strip(". ")
-    tige = n[:-len(Path(n).suffix)] if Path(n).suffix.lower() in (".docx", ".md", ".markdown", ".xlsx") else n
+    tige = n[:-len(Path(n).suffix)] if Path(n).suffix.lower() in (".docx", ".md", ".markdown", ".xlsx", ".pptx") else n
     return (tige[:100] or "document") + ext
 
 
@@ -1107,7 +1135,17 @@ def octets(f: dict, n: int | None = None) -> bytes:
 def public(f: dict, n: int | None = None) -> dict:
     from . import rendu
     d = ouvrir_octets(f["ext"], octets(f, n))
-    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "pdf": rendu.moteur() is not None}
+    page = None
+    if f["ext"] == ".docx":
+        from .mise_en_forme import page as lire_page
+        page = lire_page(d)
+    elif f["ext"] == ".pptx":
+        from .presentations import EMU
+        page = {"w": round(d.prs.slide_width / EMU, 3), "h": round(d.prs.slide_height / EMU, 3), "diapos": d.diapositives()}
+    elif f["ext"] == ".xlsx":
+        page = {"feuilles": d.feuilles()}
+    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "page": page,
+            "pdf": rendu.moteur(f["ext"]) is not None}
 
 
 def modifier(cid: str, did: str, ops: list[dict], par: str = "toi", rev: int | None = None) -> tuple[dict, int]:
@@ -1158,7 +1196,7 @@ def pdf(f: dict, n: int | None = None) -> bytes:
     p = _dossier(f["conv"], f["id"])
     cle = p / f"v{n}.{hashlib.sha256(data).hexdigest()[:12]}.pdf"
     if not cle.is_file():
-        out = rendu.pdf(data if f["ext"] == ".docx" else convertir(f["ext"], data, ".docx"))
+        out = rendu.pdf(data, f["ext"]) if f["ext"] != ".md" else rendu.pdf(convertir(".md", data, ".docx"))
         for vieux in p.glob("*.pdf"):
             vieux.unlink(missing_ok=True)
         _ecrire(cle, out)
@@ -1181,21 +1219,40 @@ def renommer(cid: str, did: str, nom: str) -> dict:
         return f
 
 
+def changements(f: dict, n: int | None = None) -> dict:
+    """Classeur : cellules changées depuis la version précédente (voir tableur.comparer)."""
+    from .tableur import comparer as cases
+    n = n or f["cur"]
+    ns = [v["n"] for v in f["versions"]]
+    if n not in ns:
+        raise DocumentError("Cette version n'existe plus.")
+    return cases(*(ouvrir_octets(f["ext"], octets(f, x)) for x in (ns[ns.index(n) - 1], n))) if n != ns[0] else {}
+
+
 def comparer(f: dict, n: int | None = None) -> list[dict]:
     """Blocs de la version n avec ce qui a changé depuis la précédente : etat = ajoute | modifie (avant) | retire."""
     n = n or f["cur"]
     ns = [v["n"] for v in f["versions"]]
     if n not in ns:
         raise DocumentError("Cette version n'existe plus.")
-    b = ouvrir_octets(f["ext"], octets(f, n)).blocs()
+    db = ouvrir_octets(f["ext"], octets(f, n))
+    b = db.blocs()
     if n == ns[0]:
         return b
-    a = ouvrir_octets(f["ext"], octets(f, ns[ns.index(n) - 1])).blocs()
+    da = ouvrir_octets(f["ext"], octets(f, ns[ns.index(n) - 1]))
+    a = da.blocs()
+    ea = eb = {}
+    if f["ext"] == ".docx":
+        from .mise_en_forme import empreintes
+        ea, eb = empreintes(da), empreintes(db)
+    elif f["ext"] == ".pptx":
+        from .presentations import empreintes
+        ea, eb = empreintes(da), empreintes(db)
     cle = lambda x: json.dumps([x["type"], x.get("level"), x.get("text"), x.get("rows")], ensure_ascii=False)
     out = []
     for op, a1, a2, b1, b2 in SequenceMatcher(None, [cle(x) for x in a], [cle(x) for x in b], autojunk=False).get_opcodes():
         if op == "equal":
-            out += b[b1:b2]
+            out += [{**y, "etat": "forme"} if ea.get(x["id"]) != eb.get(y["id"]) else y for x, y in zip(a[a1:a2], b[b1:b2])]
             continue
         av, ap = a[a1:a2], b[b1:b2]
         place = len(av) == len(ap) and all(x["type"] == y["type"] for x, y in zip(av, ap))   # tout réécrit au même endroit
@@ -1239,20 +1296,54 @@ TOOL_EDIT = {"type": "function", "function": {
                    "{op:\"replace\", id, text} nouveau texte complet du bloc ; {op:\"replace\", id, rows} pour un tableau ; "
                    "{op:\"insert\", after, blocks:[{type, text, level?, rows?}]} (after = 0 : au début) ; {op:\"delete\", id} ; "
                    "{op:\"style\", id, type, level?} ; {op:\"find_replace\", find, replace} partout. "
+                   "Mise en forme (Word seulement), tout au même niveau, sans sous-objet. Exemples : "
+                   "{\"op\":\"format\",\"type\":\"heading\",\"level\":1,\"color\":\"#1F3864\",\"font\":\"Arial\"} tous les titres 1 ; "
+                   "{\"op\":\"format\",\"ids\":[4],\"text\":\"ventes\",\"color\":\"#C00000\"} un mot du bloc 4 ; "
+                   "{\"op\":\"format\",\"ids\":[7],\"row\":0,\"fill\":\"#1F3864\",\"color\":\"#FFFFFF\"} la première ligne du tableau 7 ; "
+                   "{\"op\":\"format\",\"all\":true,\"font\":\"Georgia\",\"size\":12} tout le document ; "
+                   "{\"op\":\"page\",\"size\":\"A4\",\"orientation\":\"landscape\",\"margin\":1.5} la page (margin : les quatre marges en cm ; ou top, bottom, left, right). "
+                   "{\"op\":\"charte\"} applique la charte graphique de l'entreprise (couleurs, polices, logo) à tout le document. "
+                   "N'écris que les réglages demandés. Réglages : font, size (points), color, fill (fond de cellule), highlight (yellow, green, cyan, pink, gray, none), bold, italic, underline, strike, "
+                   "align (left, center, right, justify), line (interligne), before, after (points), indent (cm), clear. "
                    "Types : heading (level 1-6), paragraph, bullet, numbered, quote, code, table, page_break. Texte : **gras**, *italique*.",
     "parameters": {"type": "object", "properties": {
         "document": {"type": "string", "description": "nom du document, s'il y en a plusieurs"},
         "ops": {"type": "array", "items": {"type": "object", "properties": {
-            "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace"]},
-            "id": {"type": "integer"}, "after": {"type": "integer"}, "text": {"type": "string"},
+            # Le moteur fait écrire ces champs dans cet ordre, sans retour en arrière : il suit celui des exemples ci-dessus.
+            "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace", "format", "page", "charte"]},
+            "id": {"type": "integer"}, "ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}, "after": {"type": "number"},
+            "type": {"type": "string"}, "level": {"type": "integer"},
+            "text": {"type": "string", "description": "replace : le nouveau texte ; format : le mot ou le passage précis à mettre en forme (sans text, tout le bloc change)"},
             "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
             "blocks": {"type": "array", "items": {"type": "object"}},
-            "type": {"type": "string"}, "level": {"type": "integer"}, "find": {"type": "string"}, "replace": {"type": "string"}}, "required": ["op"]}}},
+            "find": {"type": "string"}, "replace": {"type": "string"}, "row": {"type": "integer"}, "col": {"type": "integer"},
+            "fill": {"type": "string"}, "color": {"type": "string"}, "highlight": {"type": "string"}, "font": {"type": "string"}, "size": {"type": ["number", "string"]},
+            "bold": {"type": "boolean"}, "italic": {"type": "boolean"}, "underline": {"type": "boolean"}, "strike": {"type": "boolean"}, "clear": {"type": "boolean"},
+            "align": {"type": "string"}, "line": {"type": "number"}, "before": {"type": "number"}, "indent": {"type": "number"},
+            "orientation": {"type": "string"}, "margin": {"type": "number"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}}, "required": ["op"]}}},
         "required": ["ops"]}}}
 TOOL_READ = {"type": "function", "function": {
     "name": "read_document",
     "description": "Relit le document ouvert, avec les numéros de bloc à jour (from et to : blocs voulus, si le document est long).",
     "parameters": {"type": "object", "properties": {"document": {"type": "string"}, "from": {"type": "integer"}, "to": {"type": "integer"}}}}}
+
+
+def outils(ext: str | None) -> list[dict]:
+    """Outils du document ouvert. Une présentation a ses propres opérations."""
+    if ext not in (".pptx", ".xlsx"):
+        return [TOOL_EDIT, TOOL_READ]
+    if ext == ".pptx":
+        from .presentations import AIDE, OUTIL_OPS
+    else:
+        from .tableur import AIDE, OUTIL_OPS
+    t, r = json.loads(json.dumps(TOOL_EDIT)), json.loads(json.dumps(TOOL_READ))
+    t["function"]["description"] = AIDE
+    t["function"]["parameters"]["properties"]["ops"]["items"] = OUTIL_OPS
+    r["function"]["description"] = ("Relit la présentation ouverte, avec les numéros de bloc à jour (from et to : diapositives voulues, si elle est longue)." if ext == ".pptx" else
+                                    "Relit le classeur ouvert, valeurs et formules à jour (from et to : lignes voulues, s'il est long).")
+    return [t, r]
+
+
 CONSIGNE = ("Un document est ouvert à côté de la conversation et l'utilisateur le voit. S'il demande de le changer, appelle edit_document "
             "(une seule fois si possible, avec toutes les modifications) au lieu de recopier le texte dans ta réponse ; puis résume en une ou deux phrases. "
             "Écris un contenu réel, tiré du document ou de la demande, jamais un texte d'attente comme « Point 1 ». "
@@ -1261,7 +1352,14 @@ CONSIGNE = ("Un document est ouvert à côté de la conversation et l'utilisateu
 
 def pour_modele(f: dict, debut: int = 1, fin: int | None = None, limite: int = 24000) -> str:
     """Le document numéroté « [12] (titre 2) Texte », coupé proprement s'il est trop long."""
-    bl = ouvrir_octets(f["ext"], octets(f)).blocs()
+    d = ouvrir_octets(f["ext"], octets(f))
+    if f["ext"] == ".pptx":
+        from .presentations import pour_modele as diapos
+        return diapos(d, f["name"], f["cur"], debut, fin, limite)
+    if f["ext"] == ".xlsx":
+        from .tableur import pour_modele as classeur
+        return classeur(d, f["name"], f["cur"], debut, fin, limite)
+    bl = d.blocs()
     noms = {"heading": "titre", "bullet": "puce", "numbered": "numéroté", "quote": "citation", "code": "code", "page_break": "saut de page"}
     out, taille = [f"Document ouvert « {f['name']} » ({len(bl)} blocs, version {f['cur']}) :"], 0
     for b in bl:

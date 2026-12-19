@@ -2809,5 +2809,6 @@
  "Marge bas (cm)": "Rand unten (cm)",
  "Marge gauche (cm)": "Rand links (cm)",
  "Marge droite (cm)": "Rand rechts (cm)",
- "Clique d'abord dans le texte à mettre en forme.": "Klicke zuerst in den Text, den du formatieren möchtest."
+ "Clique d'abord dans le texte à mettre en forme.": "Klicke zuerst in den Text, den du formatieren möchtest.",
+ "Conçu par {name}.": "Entwickelt von {name}."
 }

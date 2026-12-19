@@ -249,11 +249,12 @@ class Pdf:
         pages = [o for o in ops if o.get("op") in ("delete_pages", "move_page", "insert_page", "append")]
         textes = [o for o in ops if o not in pages]
         self._vus: dict[int, T.Page] = {}
+        self._caches: dict[int, list] = {}
         for o in [*textes, *pages]:
             f = getattr(self, "_op_" + re.sub(r"[^a-z_]", "", str(o.get("op") or "")), None)
             if f is None:
                 raise DocumentError(f"opération inconnue : {o.get('op')}")
-            if o in pages and self._vus:
+            if o in pages and (self._vus or self._caches):
                 self._ranger()
             n += f(o)
         self._ranger()
@@ -271,6 +272,7 @@ class Pdf:
         return out
 
     def _ranger(self):
+        self._caviarder()
         for i, p in self._vus.items():
             p.ranger()
             self._vives.pop(i, None)
@@ -738,14 +740,20 @@ class Pdf:
 
     # Caviarder
     def _op_redact(self, o):
-        n, zones = 0, []
         if o.get("rect") is not None:
             i = self._page(o)
-            zones.append((i, [self._cadre(o, i)]))
+            zones = [(i, [self._cadre(o, i)])]
         else:
             zones = self._passages(o)
+        c = couleur(o.get("color"), "000000") or "FFFFFF"
         for i, rs in zones:
-            p = self._vive(i)
+            self._caches.setdefault(i, []).extend((r, c) for r in rs)
+        return sum(len(rs) for _, rs in zones)
+
+    def _caviarder(self):
+        """Tous les caches d'une page en une fois : les lettres couvertes quittent le fichier."""
+        for i, zs in self._caches.items():
+            rs, p = [r for r, _ in zs], self._vive(i)
             if any(getattr(b, "fini", False) for b in p.blocs):
                 raise DocumentError("caviarde cette page dans une demande séparée des autres modifications de texte")
             dans = lambda r, x, y: r[0] - 0.5 <= x <= r[2] + 0.5 and r[1] - 0.5 <= y <= r[3] + 0.5
@@ -763,8 +771,7 @@ class Pdf:
                 if op in (b"BDC", b"DP") and isinstance(o2, list) and len(o2) > 1 and isinstance(o2[1], DictionaryObject):
                     for c in ("/ActualText", "/Alt", "/E"):
                         o2[1].pop(c, None)
-            c = couleur(o.get("color"), "000000") or "FFFFFF"
-            p.inserer(None, [(rvb(c), b"rg"), *[(nombres((r[0], r[1], r[2] - r[0], r[3] - r[1])), b"re") for r in rs], ([], b"f")])
+            p.inserer(None, [x for r, c in zs for x in ((rvb(c), b"rg"), (nombres((r[0], r[1], r[2] - r[0], r[3] - r[1])), b"re"), ([], b"f"))])
             for b in p.blocs:
                 b.fini = True
             self._vus[i] = p
@@ -773,10 +780,9 @@ class Pdf:
                 ar = [float(obj(v)) for v in obj(a.get("/Rect")) or (0, 0, 0, 0)]
                 if a.get("/Subtype") not in ("/Widget", "/Popup") and any(dans(r, (ar[0] + ar[2]) / 2, (ar[1] + ar[3]) / 2) for r in rs):
                     self._op_delete_note({"page": i + 1, "n": k})
-            n += max(1, len(ote))
-        racine = self.w._root_object                   # structure lue par les lecteurs d'écran : elle peut recopier le texte
-        racine.pop("/StructTreeRoot", None)
-        return n
+        if self._caches:                              # structure lue par les lecteurs d'écran : elle peut recopier le texte
+            self.w._root_object.pop("/StructTreeRoot", None)
+        self._caches = {}
 
     # Formulaire
     def _op_fill(self, o):

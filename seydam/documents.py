@@ -609,7 +609,8 @@ class Word:
             br.set(q("w:type"), "page"); r.append(br); p.append(r)
             return p
         pareil = lambda e: (e.tag == q("w:p") and not self._obstacle(e) and self._type(e) == {k: b[k] for k in ("type", "level") if k in b} and self._texte(e).strip()
-                            and e.find(".//" + q("w:sectPr")) is None)
+                            and e.find(".//" + q("w:sectPr")) is None
+                            and not (b["type"] == "heading" and self._style(e)[1].lower() in ("title", "titre")))      # le titre du document n'est pas un titre 1
         modele = next((e for e in voisins if pareil(e)), None) if b["type"] != "code" else None
         texte = b["text"]
         if modele is not None:
@@ -726,6 +727,10 @@ class Word:
                 continue
             if op == "find_replace":
                 n += self._remplacer(str(o.get("find") or ""), str(o.get("replace") or ""))
+                continue
+            if op == "charte":
+                from . import charte
+                n += charte.habiller_word(self, charte.exiger())
                 continue
             if op in ("format", "page"):
                 from . import mise_en_forme as mef
@@ -1279,6 +1284,7 @@ TOOL_EDIT = {"type": "function", "function": {
                    "{\"op\":\"format\",\"ids\":[7],\"row\":0,\"fill\":\"#1F3864\",\"color\":\"#FFFFFF\"} la première ligne du tableau 7 ; "
                    "{\"op\":\"format\",\"all\":true,\"font\":\"Georgia\",\"size\":12} tout le document ; "
                    "{\"op\":\"page\",\"size\":\"A4\",\"orientation\":\"landscape\",\"margin\":1.5} la page (margin : les quatre marges en cm ; ou top, bottom, left, right). "
+                   "{\"op\":\"charte\"} applique la charte graphique de l'entreprise (couleurs, polices, logo) à tout le document. "
                    "N'écris que les réglages demandés. Réglages : font, size (points), color, fill (fond de cellule), highlight (yellow, green, cyan, pink, gray, none), bold, italic, underline, strike, "
                    "align (left, center, right, justify), line (interligne), before, after (points), indent (cm), clear. "
                    "Types : heading (level 1-6), paragraph, bullet, numbered, quote, code, table, page_break. Texte : **gras**, *italique*.",
@@ -1286,7 +1292,7 @@ TOOL_EDIT = {"type": "function", "function": {
         "document": {"type": "string", "description": "nom du document, s'il y en a plusieurs"},
         "ops": {"type": "array", "items": {"type": "object", "properties": {
             # Le moteur fait écrire ces champs dans cet ordre, sans retour en arrière : il suit celui des exemples ci-dessus.
-            "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace", "format", "page"]},
+            "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace", "format", "page", "charte"]},
             "id": {"type": "integer"}, "ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}, "after": {"type": "number"},
             "type": {"type": "string"}, "level": {"type": "integer"},
             "text": {"type": "string", "description": "replace : le nouveau texte ; format : le mot ou le passage précis à mettre en forme (sans text, tout le bloc change)"},

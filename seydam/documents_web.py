@@ -5,10 +5,10 @@ import asyncio
 import re
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
-from . import auth_web, documents, rendu, store
+from . import auth_web, charte, documents, rendu, store
 
 router = APIRouter()
 MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8",
@@ -42,6 +42,36 @@ def _resume(f: dict) -> dict:
     return {k: f[k] for k in ("id", "name", "ext", "rev", "cur", "ts", "source")}
 
 
+# ── Charte graphique (Réglages → Charte graphique) : lue par tous, changée avec reglages.admin (auth_web.RULES) ──
+@router.get("/api/charte")
+async def charte_lire():
+    return {"charte": await _faire(charte.lire)}
+
+
+@router.put("/api/charte")
+async def charte_regler(req: Request):
+    return {"charte": await _faire(charte.regler, await _corps(req))}
+
+
+@router.post("/api/charte/import")
+async def charte_importer(file: UploadFile):
+    data = await file.read(charte.MAX + 1)
+    return {"charte": await _faire(charte.importer, file.filename or "", data)}
+
+
+@router.delete("/api/charte/{quoi}")
+async def charte_retirer(quoi: str):
+    return {"charte": await _faire(charte.retirer, quoi)}
+
+
+@router.get("/api/charte/logo.png")
+async def charte_logo():
+    d = await _faire(charte.octets_logo)
+    if not d:
+        raise HTTPException(404, "Document introuvable.")
+    return Response(d, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/documents/{cid}")
 async def lister(cid: str):
     return [_resume(f) for f in await _faire(documents.liste, _conv(cid))]
@@ -72,7 +102,9 @@ async def nouveau(cid: str, req: Request):
     ext = b["ext"] if b.get("ext") in documents.EXTS else ".docx"
     if ext == ".pptx":
         from . import presentations_modele
-        data = await _faire(presentations_modele.nouveau, [], str(b.get("name") or ""))
+        data = await _faire(presentations_modele.nouveau, [], str(b.get("name") or ""), charte.active())
+    elif ext == ".docx" and charte.active():
+        data = await _faire(charte.word, [{"type": "paragraph", "text": ""}], "", charte.active())
     else:
         data = await _faire(documents.FORMATS[ext].nouveau, [{"type": "paragraph", "text": ""}] if ext == ".docx" else [])
     return await _faire(lambda: documents.public(documents.creer(cid, documents.nom_sur(b.get("name") or "document", ext), data, par="toi")))

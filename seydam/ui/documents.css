@@ -9,7 +9,7 @@
 .main.doc-open #talkBtn { display: none; }
 .main.doc-open #modelBtnName { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-pan .spacer { flex: 1; }
-.doc-pan { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--side); }
+.doc-pan { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--side); }
 .doc-pan[hidden], .main:not(.doc-open) > .doc-pan, .chat[hidden] ~ .doc-pan { display: none; }
 .dp-tete, .dp-barre { display: flex; align-items: center; gap: 6px; padding: 8px 12px; }
 .dp-tete { padding-bottom: 2px; }
@@ -46,6 +46,23 @@ h1.db, h2.db, h3.db, h4.db, h5.db, h6.db { margin-top: .9em; font-weight: 650; }
 .db.fixe { cursor: not-allowed; }
 .db.fixe:hover { background: var(--side); }
 .db-im { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; border: 1px dashed var(--line); border-radius: 6px; padding: 6px 10px; margin-inline-end: 6px; }
+/* Word : vrai rendu ; la feuille garde ses couleurs, même avec le thème sombre */
+.dp-mesure { position: absolute; inset: 0 auto auto -20000px; visibility: hidden; width: 1400px; }
+.dp-corps.vrai { padding: 12px; background: color-mix(in srgb, var(--ink) 9%, var(--side)); }
+.dp-corps.vrai .dw-wrapper { background: none; padding: 0; }
+.dp-corps.vrai .dw-wrapper > section.dw { color: #000; box-shadow: 0 1px 8px rgb(0 0 0 / .22); margin-bottom: 18px; overflow: hidden; flex: none; }
+.vrai .dw, .dp-mesure .dw { hyphens: manual; }
+.vrai p[class*="dw-num-"]::before, .dp-mesure p[class*="dw-num-"]::before { display: inline-block; min-width: var(--retrait, 0); text-indent: 0; white-space: nowrap; }
+.dv[contenteditable]:hover, .dv :is(td, th)[contenteditable]:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+.dv[contenteditable]:focus, .dv :is(td, th)[contenteditable]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vrai .dw-wrapper { width: max-content; min-width: 100%; }
+#dpZoom.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+@container (max-width: 460px) { #dpPages span { display: none; } }
+.dv :is(td, th).e-modifie, .dv.e-modifie :is(td, th).e-modifie { background: color-mix(in srgb, #2e9e5b 18%, #fff) !important; }
+.dv.fixe { cursor: not-allowed; }
+.dp-attente { padding: 40px 16px; text-align: center; }
+.dp-corps:has(.dp-pdf) { padding: 0; }
+.dp-pdf { width: 100%; height: 100%; border: 0; display: block; }
 /* ce qui a changé depuis la version précédente */
 .e-ajoute, .e-modifie { background: color-mix(in srgb, #16a34a 14%, transparent); }
 .e-retire, .db-avant { background: color-mix(in srgb, #dc2626 10%, transparent); color: var(--ink-2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, #dc2626 60%, transparent); }

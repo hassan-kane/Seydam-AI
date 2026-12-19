@@ -13,6 +13,7 @@ d'origine n'est jamais touché. Les droits sont ceux de la conversation (voir do
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import json
 import os
@@ -177,6 +178,136 @@ class Word:
     def octets(self) -> bytes:
         b = io.BytesIO(); self.doc.save(b)
         return b.getvalue()
+
+    def affichage(self) -> bytes:
+        """Copie destinée à l'écran : un signet « sdm-<bloc> » (ou « sdm-<bloc>-<ligne>-<colonne> ») relie ce que l'on voit au bloc à modifier."""
+        from docx.oxml import OxmlElement
+        q, k = self.qn, 900000
+
+        def signet(p, nom):
+            nonlocal k
+            k += 1
+            pos = 1 if p.find(q("w:pPr")) is not None else 0
+            for t in ("w:bookmarkEnd", "w:bookmarkStart"):
+                e = OxmlElement(t); e.set(q("w:id"), str(k))
+                if t == "w:bookmarkStart":
+                    e.set(q("w:name"), nom)
+                p.insert(pos, e)
+        for i, e in self.num.items():
+            if e.tag == q("w:p"):
+                signet(e, f"sdm-{i}")
+            elif e.tag == q("w:tbl"):
+                for r, cs in enumerate(self._cellules(e)):
+                    for c, tc in enumerate(cs):
+                        p = tc.find(q("w:p"))
+                        if p is not None:
+                            signet(p, f"sdm-{i}-{r}-{c}")
+        self._regles_de_word(OxmlElement)
+        return self.octets()
+
+    def _regles_de_word(self, elem) -> None:
+        """Rend explicites, dans la copie d'affichage seulement, des règles que Word applique et que l'afficheur ignore."""
+        q = self.qn
+        styles = {s.get(q("w:styleId")): s for s in self.doc.styles.element.findall(q("w:style"))}
+        defaut = next((i for i, s in styles.items() if s.get(q("w:type")) == "paragraph" and s.get(q("w:default")) in ("1", "true", "on")), None)
+        # police du thème et police nommée ensemble : c'est le thème qui l'emporte
+        for r in [*self.doc.styles.element.iter(q("w:rFonts")), *self.doc.element.body.iter(q("w:rFonts"))]:
+            if r.get(q("w:asciiTheme")):
+                r.attrib.pop(q("w:ascii"), None)
+        # style de caractère lié : même aspect que son style de paragraphe
+        for s in styles.values():
+            lien = s.find(q("w:link"))
+            autre = styles.get(lien.get(q("w:val"))) if lien is not None and s.get(q("w:type")) == "paragraph" else None
+            if autre is not None and autre.get(q("w:type")) == "character":
+                for r in autre.findall(q("w:rPr")):
+                    autre.remove(r)
+                if (r := s.find(q("w:rPr"))) is not None:
+                    autre.append(copy.deepcopy(r))
+
+        def vrai(e):
+            return e.get(q("w:val")) not in ("0", "false", "off")
+
+        def contextuel(p, style):
+            ppr, vus = p.find(q("w:pPr")), set()
+            while True:
+                e = ppr.find(q("w:contextualSpacing")) if ppr is not None else None
+                if e is not None:
+                    return vrai(e)
+                if not style or style in vus or style not in styles:
+                    return False
+                vus.add(style)
+                ppr, b = styles[style].find(q("w:pPr")), styles[style].find(q("w:basedOn"))
+                style = b.get(q("w:val")) if b is not None else None
+
+        pieces, vues = [self.doc.element.body], set()
+        for s in self.doc.sections:
+            for h in (s.header, s.footer, s.first_page_header, s.first_page_footer, s.even_page_header, s.even_page_footer):
+                if not h.is_linked_to_previous and id(h._element) not in vues:
+                    vues.add(id(h._element))
+                    pieces.append(h._element)
+        k = 800000
+        for racine in pieces:
+            for p in racine.iter(q("w:p")):
+                ppr = p.get_or_add_pPr()
+                if ppr.find(q("w:pStyle")) is None and defaut:
+                    e = elem("w:pStyle"); e.set(q("w:val"), defaut)
+                    ppr.insert(0, e)
+            style = lambda p: p.pPr.find(q("w:pStyle")).get(q("w:val")) if p.pPr is not None and p.pPr.find(q("w:pStyle")) is not None else None
+            for p in list(racine.iter(q("w:p"))):           # « pas d'espace entre paragraphes du même style »
+                st = style(p)
+                if not contextuel(p, st):
+                    continue
+                for voisin, cote in ((p.getprevious(), "before"), (p.getnext(), "after")):
+                    if voisin is not None and voisin.tag == q("w:p") and style(voisin) == st:
+                        sp = p.pPr.get_or_add_spacing()
+                        sp.set(q(f"w:{cote}"), "0")
+                        sp.attrib.pop(q(f"w:{cote}Autospacing"), None)
+            if racine is self.doc.element.body:
+                continue
+            for p in racine.iter(q("w:p")):                 # numéros de page : repère devant le résultat du champ
+                code, etat = "", 0
+                for r in list(p.iter(q("w:r"), q("w:fldSimple"))):
+                    if r.tag == q("w:fldSimple"):
+                        cible, code = r, r.get(q("w:instr")) or ""
+                    else:
+                        fc = r.find(q("w:fldChar"))
+                        t = fc.get(q("w:fldCharType")) if fc is not None else None
+                        if t:
+                            etat, code = {"begin": 1, "separate": 2}.get(t, 0), "" if t == "begin" else code
+                            continue
+                        if etat == 1:
+                            code += "".join(x.text or "" for x in r.findall(q("w:instrText")))
+                        if etat != 2:
+                            continue
+                        cible = r
+                    nom = (code.split() or [""])[0].upper()
+                    if nom in ("PAGE", "NUMPAGES"):
+                        k += 1
+                        for t in ("w:bookmarkStart", "w:bookmarkEnd"):
+                            e = elem(t); e.set(q("w:id"), str(k))
+                            if t == "w:bookmarkStart":
+                                e.set(q("w:name"), f"sdmp-{nom}")
+                            cible.addprevious(e)
+                    etat = 0
+        # anciens modes de compatibilité : le bord du tableau déborde de la marge intérieure des cellules
+        reg = self.doc.settings.element
+        mode = next((c.get(q("w:val")) for c in reg.iter(q("w:compatSetting")) if c.get(q("w:name")) == "compatibilityMode"), "12")
+        if mode.isdigit() and int(mode) < 15:
+            for t in self.doc.element.body.findall(q("w:tbl")):
+                pr = t.tblPr
+                if pr.find(q("w:jc")) is not None or pr.find(q("w:tblpPr")) is not None:
+                    continue
+                ind = pr.find(q("w:tblInd"))
+                if ind is None:
+                    ind = elem("w:tblInd"); ind.set(q("w:w"), "0"); ind.set(q("w:type"), "dxa")
+                    apres = [pr.find(q(x)) for x in ("w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook")]
+                    suivant = next((x for x in apres if x is not None), None)
+                    suivant.addprevious(ind) if suivant is not None else pr.append(ind)
+                if ind.get(q("w:type")) == "dxa" and re.fullmatch(r"-?\d+", ind.get(q("w:w")) or ""):
+                    ind.set(q("w:w"), str(int(ind.get(q("w:w"))) - 108))
+        for ind in self.doc.element.body.iter(q("w:tblInd")):       # l'afficheur lit « left » au lieu de « w »
+            if ind.get(q("w:type")) == "dxa":
+                ind.set(q("w:left"), ind.get(q("w:w")) or "0")
 
     # lecture
     def _obstacle(self, p) -> str | None:
@@ -974,8 +1105,9 @@ def octets(f: dict, n: int | None = None) -> bytes:
 
 
 def public(f: dict, n: int | None = None) -> dict:
+    from . import rendu
     d = ouvrir_octets(f["ext"], octets(f, n))
-    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs()}
+    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "pdf": rendu.moteur() is not None}
 
 
 def modifier(cid: str, did: str, ops: list[dict], par: str = "toi", rev: int | None = None) -> tuple[dict, int]:
@@ -1016,6 +1148,21 @@ def _ranger(f: dict, data: bytes, par: str, quoi: str) -> None:
     f["rev"] += 1
     f["ts"] = now
     _garder(f)
+
+
+def pdf(f: dict, n: int | None = None) -> bytes:
+    """Rendu exact (Word ou LibreOffice), gardé tant que la version ne change pas."""
+    from . import rendu
+    n = n or f["cur"]
+    data = octets(f, n)
+    p = _dossier(f["conv"], f["id"])
+    cle = p / f"v{n}.{hashlib.sha256(data).hexdigest()[:12]}.pdf"
+    if not cle.is_file():
+        out = rendu.pdf(data if f["ext"] == ".docx" else convertir(f["ext"], data, ".docx"))
+        for vieux in p.glob("*.pdf"):
+            vieux.unlink(missing_ok=True)
+        _ecrire(cle, out)
+    return cle.read_bytes()
 
 
 def restaurer(cid: str, did: str, n: int) -> dict:

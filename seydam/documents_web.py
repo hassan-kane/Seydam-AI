@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from . import auth_web, documents, store
+from . import auth_web, documents, rendu, store
 
 router = APIRouter()
 MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8"}
@@ -23,6 +23,8 @@ async def _faire(fn, *a, **k):
         return await asyncio.to_thread(fn, *a, **k)
     except documents.Perime as e:
         raise HTTPException(409, str(e)) from e
+    except rendu.RenduError as e:
+        raise HTTPException(503, str(e)) from e
     except documents.DocumentError as e:
         raise HTTPException(404 if "introuvable" in str(e) else 422, str(e)) from e
 
@@ -106,6 +108,28 @@ async def renommer(cid: str, did: str, req: Request):
     b = await _corps(req)
     _conv(cid, "edit")
     return _resume(await _faire(documents.renommer, cid, did, str(b.get("name") or "")))
+
+
+@router.get("/api/documents/{cid}/{did}/view")
+async def vue(cid: str, did: str, n: int | None = None):
+    """Copie à afficher : le document tel quel, avec des repères vers ses blocs."""
+    _conv(cid)
+
+    def faire():
+        f = documents.fiche(cid, did)
+        if f["ext"] != ".docx":
+            raise documents.DocumentError("Document introuvable.")
+        return documents.Word(documents.octets(f, n)).affichage()
+    return Response(await _faire(faire), media_type=MIME[".docx"], headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/documents/{cid}/{did}/pdf")
+async def en_pdf(cid: str, did: str, n: int | None = None, dl: bool = False):
+    _conv(cid)
+    f = await _faire(documents.fiche, cid, did)
+    data = await _faire(documents.pdf, f, n)
+    nom = quote(f["name"].rsplit(".", 1)[0] + ".pdf")
+    return Response(data, media_type="application/pdf", headers={"Cache-Control": "no-store", "Content-Disposition": f"{'attachment' if dl else 'inline'}; filename*=UTF-8''{nom}"})
 
 
 @router.get("/api/documents/{cid}/{did}/file")

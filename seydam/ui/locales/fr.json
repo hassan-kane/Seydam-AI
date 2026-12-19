@@ -2772,5 +2772,11 @@
  "Ouvrir à côté": "Ouvrir à côté",
  "Écrire un document": "Écrire un document",
  "Word ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.",
- "Rédige un document Word sur ": "Rédige un document Word sur "
+ "Rédige un document Word sur ": "Rédige un document Word sur ",
+ "Taille réelle": "Taille réelle",
+ "Pages exactes, produites par Word ou LibreOffice (lecture seule)": "Pages exactes, produites par Word ou LibreOffice (lecture seule)",
+ "Pages exactes": "Pages exactes",
+ "Mise en page…": "Mise en page…",
+ "Rendu des pages exactes…": "Rendu des pages exactes…",
+ "Ouvrir le PDF": "Ouvrir le PDF"
 }

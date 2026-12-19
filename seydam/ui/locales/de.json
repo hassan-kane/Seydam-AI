@@ -2772,5 +2772,11 @@
  "Ouvrir à côté": "Daneben öffnen",
  "Écrire un document": "Ein Dokument schreiben",
  "Word ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word oder Markdown: Es öffnet sich daneben; ändere es per Klick in den Text oder bitte einfach darum.",
- "Rédige un document Word sur ": "Schreibe ein Word-Dokument über "
+ "Rédige un document Word sur ": "Schreibe ein Word-Dokument über ",
+ "Taille réelle": "Originalgröße",
+ "Pages exactes, produites par Word ou LibreOffice (lecture seule)": "Exakte Seiten, erzeugt von Word oder LibreOffice (schreibgeschützt)",
+ "Pages exactes": "Exakte Seiten",
+ "Mise en page…": "Layout wird erstellt…",
+ "Rendu des pages exactes…": "Exakte Seiten werden erzeugt…",
+ "Ouvrir le PDF": "PDF öffnen"
 }

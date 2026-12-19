@@ -2772,5 +2772,11 @@
  "Ouvrir à côté": "Open alongside",
  "Écrire un document": "Write a document",
  "Word ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word or Markdown: it opens alongside; click in the text or just ask to change it.",
- "Rédige un document Word sur ": "Write a Word document about "
+ "Rédige un document Word sur ": "Write a Word document about ",
+ "Taille réelle": "Actual size",
+ "Pages exactes, produites par Word ou LibreOffice (lecture seule)": "Exact pages, produced by Word or LibreOffice (read-only)",
+ "Pages exactes": "Exact pages",
+ "Mise en page…": "Laying out…",
+ "Rendu des pages exactes…": "Rendering exact pages…",
+ "Ouvrir le PDF": "Open the PDF"
 }

@@ -257,9 +257,9 @@ PRESENTATION = ("PowerPoint : slides = liste de {layout (title pour l'ouverture,
                 "Six puces courtes au plus par diapositive, les détails dans notes ; tout est dans la langue de la demande. N'invente pas de chiffres : sans source, présente-les comme des exemples à remplacer.")
 TOOL = {"type": "function", "function": {
     "name": "create_document",
-    "description": "Crée un fichier Word (.docx), PowerPoint (.pptx), Markdown (.md) ou Excel (.xlsx). Word, PowerPoint et Markdown s'ouvrent à côté de la conversation, Excel se télécharge. "
+    "description": "Crée un fichier Word (.docx), PowerPoint (.pptx), Markdown (.md) ou Excel (.xlsx). Il s'ouvre à côté de la conversation. "
                    "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. "
-                   + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, widths?} ; une cellule qui commence par « = » est une formule (ex. =SUM(B2:B10)).",
+                   + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, formats? (un par colonne : text, integer, number, currency, percent, date), charts? ([{range, type: column|bar|line|pie|doughnut|area|scatter, title, cell}])} ; les en-têtes occupent la ligne 1, les données commencent ligne 2 ; une cellule qui commence par « = » est une formule en anglais (=SUM(B2:B10)) : calcule ainsi totaux et pourcentages, jamais à la main ; une différence se soustrait (recettes en B, charges en C à E : =B2-SUM(C2:E2)) ; la plage d'un graphique comprend la colonne des noms et les en-têtes.",
     "parameters": {"type": "object", "properties": {
         "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .pptx, .md ou .xlsx"},
         "title": {"type": "string", "description": "titre du document (facultatif)"},
@@ -269,43 +269,83 @@ TOOL = {"type": "function", "function": {
         "required": ["filename"]}}}
 
 
-def _cell_value(v):
-    if isinstance(v, str):
-        s = v.strip()
-        if s.startswith("="):
-            return s
-        if re.fullmatch(r"-?\d+(?:[.,]\d+)?", s):
-            return float(s.replace(",", ".")) if re.search(r"[.,]", s) else int(s)
-    return v
+def _par_colonne(x, headers: list) -> list:
+    """Réglages par colonne : une liste dans l'ordre, ou {nom d'en-tête, lettre ou numéro de colonne: valeur} comme l'écrivent certains modèles."""
+    if not isinstance(x, dict):
+        return x if isinstance(x, list) else []
+    from openpyxl.utils import column_index_from_string
+    noms, out = {str(h).strip().casefold(): j for j, h in reversed(list(enumerate(headers, 1)))}, {}
+    for k, v in x.items():
+        k = str(k).strip()
+        if k.casefold() in noms:
+            out[noms[k.casefold()]] = v
+        elif re.fullmatch(r"[A-Za-z]{1,2}", k):
+            out[column_index_from_string(k.upper())] = v
+        elif re.fullmatch(r"[1-9]\d{0,2}", k):
+            out[int(k)] = v
+    return [out.get(j) for j in range(1, max(out, default=0) + 1)]
+
+
+def remplir(ws, sh: dict, ch: dict | None = None) -> None:
+    """Une feuille décrite par {headers, rows, formats?, widths?} : en-têtes colorés et figés, nombres et dates reconnus, colonnes à la bonne largeur."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.properties import PageSetupProperties
+    from .charte import texte_sur
+    from .tableur import FORMATS_NOM, valeur_saisie
+    fond, police = (ch["couleurs"]["accent1"], ch["textes"]) if ch else ("1F5C8B", None)
+    headers = sh.get("headers") if isinstance(sh.get("headers"), list) else []
+    formats = _par_colonne(sh.get("formats"), headers)
+    for j, h in enumerate(headers, 1):
+        c = ws.cell(1, j, str(h))
+        c.font = Font(bold=True, color=texte_sur(fond), **({"name": police} if police else {})); c.fill = PatternFill("solid", fgColor=fond)
+        c.alignment = Alignment(vertical="center")
+    if headers:
+        ws.freeze_panes = "A2"
+    larg: dict[int, int] = {j: len(str(h)) + 2 for j, h in enumerate(headers, 1)}
+    for i, r in enumerate(sh.get("rows") or [], 2 if headers else 1):
+        r = [r.get(h) for h in headers] if isinstance(r, dict) else r if isinstance(r, list) else [r]
+        for j, v in enumerate(r, 1):
+            if isinstance(v, str) and re.fullmatch(r"=\s*-?\d+(?:\.\d+)?", v.strip()):
+                v = v.strip()[1:]                          # « =5000 » : un simple nombre
+            v, f = valeur_saisie(v if v is None or isinstance(v, (str, int, float)) else str(v))
+            c = ws.cell(i, j, v)
+            fj = formats[j - 1] if j - 1 < len(formats) else None
+            if fj and not isinstance(v, str) or fj and str(v).startswith("="):
+                c.number_format = FORMATS_NOM.get(str(fj).lower(), str(fj))
+            elif f:
+                c.number_format = f
+            if police:
+                c.font = Font(name=police)
+            larg[j] = max(larg.get(j, 0), (12 if str(v or "").startswith("=") else len(str(v if v is not None else "").split(" 00:00:00")[0])) + 2)
+    widths = _par_colonne(sh.get("widths"), headers)
+    for j, l in larg.items():
+        w = widths[j - 1] if j - 1 < len(widths) and isinstance(widths[j - 1], (int, float)) else min(60, max(10, l))
+        ws.column_dimensions[get_column_letter(j)].width = w
+    # impression et PDF : toute la largeur sur une page, en paysage si le tableau est large
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight, ws.page_setup.paperSize = 1, 0, 9
+    if sum(ws.column_dimensions[get_column_letter(j)].width for j in larg) > 95:
+        ws.page_setup.orientation = "landscape"
 
 
 def _xlsx_build(spec: dict, ch: dict | None = None) -> bytes:
     import openpyxl
-    from .charte import texte_sur
-    fond, police = (ch["couleurs"]["accent1"], ch["textes"]) if ch else ("1F5C8B", None)
-    from openpyxl.styles import Font, PatternFill
-    from openpyxl.utils import get_column_letter
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
+    pris: set[str] = set()
     for i, sh in enumerate(spec.get("sheets") or [{"name": "Feuille1"}]):
-        ws = wb.create_sheet(re.sub(r"[\[\]:*?/\\]", "_", str(sh.get("name") or f"Feuille{i + 1}"))[:31])
-        headers = sh.get("headers") or []
-        if headers:
-            ws.append([str(h) for h in headers])
-            for c in ws[1]:
-                c.font = Font(bold=True, color=texte_sur(fond), **({"name": police} if police else {})); c.fill = PatternFill("solid", fgColor=fond)
-            ws.freeze_panes = "A2"
-        for r in sh.get("rows") or []:
-            ws.append([_cell_value(v) for v in (r if isinstance(r, list) else [r])])
-        for r in ws.iter_rows(min_row=2 if headers else 1) if police else ():
-            for c in r:
-                c.font = Font(name=police)
-        widths = sh.get("widths") or []
-        for j in range(1, ws.max_column + 1):
-            col = get_column_letter(j)
-            w = widths[j - 1] if j - 1 < len(widths) else min(60, max(8, *(len(str(c.value or "")) + 2 for c in ws[col])))
-            ws.column_dimensions[col].width = w
-    buf = io.BytesIO(); wb.save(buf); return buf.getvalue()
+        n = re.sub(r"[\[\]:*?/\\]", "_", str(sh.get("name") or f"Feuille{i + 1}"))[:31]
+        n = n if n.casefold() not in pris else f"{n[:27]} ({i + 1})"
+        pris.add(n.casefold())
+        remplir(wb.create_sheet(n), sh, ch)
+    buf = io.BytesIO(); wb.save(buf)
+    charts = [{"op": "chart", "sheet": wb.worksheets[i].title, **g} for i, sh in enumerate(spec.get("sheets") or []) for g in (sh.get("charts") or []) if isinstance(g, dict) and g.get("range")]
+    from .tableur import Xlsx
+    w = Xlsx(buf.getvalue())
+    if charts:
+        w.appliquer(charts)
+    return w.octets()                # avec les valeurs calculées : un aperçu ne montre pas des cases vides
 
 
 def outil() -> dict:

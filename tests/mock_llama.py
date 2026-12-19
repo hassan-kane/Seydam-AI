@@ -112,7 +112,7 @@ class H(BaseHTTPRequestHandler):
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "d2", "function": {"name": "edit_document", "arguments": json.dumps({"ops": ops})}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
         elif last["role"] == "user" and "ouvert à côté de la conversation" in text:  # document ouvert : son texte est dans la consigne
-            chunk(self.wfile, {"choices": [{"delta": {"content": "J'ai lu : " + " ".join(re.split("Document ouvert «|Présentation ouverte «", sysmsg0, maxsplit=1)[-1].split())[:300]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {"content": "J'ai lu : " + " ".join(re.split("Document ouvert «|Présentation ouverte «|Classeur Excel ouvert «", sysmsg0, maxsplit=1)[-1].split())[:300]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and ("[Document joint" in text or "Classeur «" in text):
             # renvoie ce que le moteur a reçu du document, pour vérifier le chemin des pièces jointes

@@ -1006,15 +1006,18 @@ class Markdown:
 FORMATS = {".docx": Word, ".md": Markdown}
 
 
-EXTS = (*FORMATS, ".pptx")          # ce qui s'ouvre à côté de la conversation
+EXTS = (*FORMATS, ".pptx", ".xlsx")          # ce qui s'ouvre à côté de la conversation
 
 
 def ouvrir_octets(ext: str, data: bytes):
     if ext == ".pptx":
         from .presentations import Pptx
         return Pptx(data)
+    if ext == ".xlsx":
+        from .tableur import Xlsx
+        return Xlsx(data)
     if ext not in FORMATS:
-        raise DocumentError("Seuls les documents Word (.docx), PowerPoint (.pptx) et Markdown (.md) s'ouvrent ici pour l'instant.")
+        raise DocumentError("Seuls les documents Word (.docx), Excel (.xlsx), PowerPoint (.pptx) et Markdown (.md) s'ouvrent ici pour l'instant.")
     return FORMATS[ext](data)
 
 
@@ -1023,9 +1026,12 @@ def convertir(ext: str, data: bytes, vers: str) -> bytes:
     if ext == vers:
         return data
     if vers not in FORMATS:
-        raise DocumentError("Cette conversion n'existe pas : demande plutôt à Seydam d'en faire une présentation.")
-    if ext == ".pptx":
-        from .presentations import plan
+        raise DocumentError("Cette conversion n'existe pas : demande plutôt à Seydam de créer ce document.")
+    if ext in (".pptx", ".xlsx"):
+        if ext == ".pptx":
+            from .presentations import plan
+        else:
+            from .tableur import plan
         return FORMATS[vers].nouveau(plan(ouvrir_octets(ext, data)))
     bl = []
     for b in ouvrir_octets(ext, data).blocs():
@@ -1136,6 +1142,8 @@ def public(f: dict, n: int | None = None) -> dict:
     elif f["ext"] == ".pptx":
         from .presentations import EMU
         page = {"w": round(d.prs.slide_width / EMU, 3), "h": round(d.prs.slide_height / EMU, 3), "diapos": d.diapositives()}
+    elif f["ext"] == ".xlsx":
+        page = {"feuilles": d.feuilles()}
     return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "page": page,
             "pdf": rendu.moteur(f["ext"]) is not None}
 
@@ -1209,6 +1217,16 @@ def renommer(cid: str, did: str, nom: str) -> dict:
         f["name"] = nom_sur(nom, f["ext"])
         _garder(f)
         return f
+
+
+def changements(f: dict, n: int | None = None) -> dict:
+    """Classeur : cellules changées depuis la version précédente (voir tableur.comparer)."""
+    from .tableur import comparer as cases
+    n = n or f["cur"]
+    ns = [v["n"] for v in f["versions"]]
+    if n not in ns:
+        raise DocumentError("Cette version n'existe plus.")
+    return cases(*(ouvrir_octets(f["ext"], octets(f, x)) for x in (ns[ns.index(n) - 1], n))) if n != ns[0] else {}
 
 
 def comparer(f: dict, n: int | None = None) -> list[dict]:
@@ -1312,13 +1330,17 @@ TOOL_READ = {"type": "function", "function": {
 
 def outils(ext: str | None) -> list[dict]:
     """Outils du document ouvert. Une présentation a ses propres opérations."""
-    if ext != ".pptx":
+    if ext not in (".pptx", ".xlsx"):
         return [TOOL_EDIT, TOOL_READ]
-    from .presentations import AIDE, OUTIL_OPS
+    if ext == ".pptx":
+        from .presentations import AIDE, OUTIL_OPS
+    else:
+        from .tableur import AIDE, OUTIL_OPS
     t, r = json.loads(json.dumps(TOOL_EDIT)), json.loads(json.dumps(TOOL_READ))
     t["function"]["description"] = AIDE
     t["function"]["parameters"]["properties"]["ops"]["items"] = OUTIL_OPS
-    r["function"]["description"] = "Relit la présentation ouverte, avec les numéros de bloc à jour (from et to : diapositives voulues, si elle est longue)."
+    r["function"]["description"] = ("Relit la présentation ouverte, avec les numéros de bloc à jour (from et to : diapositives voulues, si elle est longue)." if ext == ".pptx" else
+                                    "Relit le classeur ouvert, valeurs et formules à jour (from et to : lignes voulues, s'il est long).")
     return [t, r]
 
 
@@ -1334,6 +1356,9 @@ def pour_modele(f: dict, debut: int = 1, fin: int | None = None, limite: int = 2
     if f["ext"] == ".pptx":
         from .presentations import pour_modele as diapos
         return diapos(d, f["name"], f["cur"], debut, fin, limite)
+    if f["ext"] == ".xlsx":
+        from .tableur import pour_modele as classeur
+        return classeur(d, f["name"], f["cur"], debut, fin, limite)
     bl = d.blocs()
     noms = {"heading": "titre", "bullet": "puce", "numbered": "numéroté", "quote": "citation", "code": "code", "page_break": "saut de page"}
     out, taille = [f"Document ouvert « {f['name']} » ({len(bl)} blocs, version {f['cur']}) :"], 0

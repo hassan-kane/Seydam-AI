@@ -1,10 +1,10 @@
 # Documents à côté de la conversation
 
-Seydam crée et modifie des documents **Word (.docx)**, **PowerPoint (.pptx)** et **Markdown (.md)**. Le document s'affiche à côté de la conversation.
+Seydam crée et modifie des documents **Word (.docx)**, **Excel (.xlsx)**, **PowerPoint (.pptx)** et **Markdown (.md)**. Le document s'affiche à côté de la conversation.
 
 ## Utilisation
 - **Créer** : « Rédige un document Word sur… ». Le document s'ouvre à droite (en plein écran sur un téléphone).
-- **Ouvrir** : joins un fichier .docx, .pptx ou .md, puis demande une modification, ou clique sur « Ouvrir à côté ».
+- **Ouvrir** : joins un fichier .docx, .xlsx, .pptx ou .md, puis demande une modification, ou clique sur « Ouvrir à côté ».
 - **Modifier en le demandant** : « raccourcis l'introduction », « ajoute une colonne marge », « traduis en anglais ».
 - **Modifier à la main** : clique dans un passage et tape. Entrée ajoute un paragraphe, Échap quitte le passage.
 - **Changements** : ce qui a été ajouté est en vert, ce qui a été remplacé ou retiré est barré.
@@ -24,6 +24,19 @@ dans un paragraphe modifié, les mots conservés gardent leur police, leur taill
 - **Image** : clique dessus, puis choisis l'alignement.
 - **En le demandant** : « mets tous les titres en bleu », « passe la page en paysage avec des marges de 1,5 cm ».
 - Dans **Changements**, un passage dont seul l'aspect a changé est en orange.
+
+## Excel
+- **Créer** : « Fais un tableau Excel du budget avec un total et un graphique ». Les formules sont de vraies formules Excel, déjà calculées.
+- **Écrire** : clique dans une cellule et tape, ou double-clique pour la reprendre. Sur un téléphone, touche deux fois la cellule.
+  Les formules s'écrivent en français (`=SOMME(A1;B2)`) ou en anglais (`=SUM(A1,B2)`).
+- **Sélection** : glisse, Maj+flèches, ou clique sur un en-tête. La somme et la moyenne s'affichent en bas. Copier, couper et coller marchent aussi avec Excel.
+- **Recopier** : tire le petit carré en bas à droite de la sélection (suites de nombres, dates, formules).
+- **Barre** : lignes et colonnes, feuilles, somme, tri, graphiques, police, couleurs, formats de nombre, bordures, fusion. Les largeurs se règlent en tirant les en-têtes.
+- **Graphiques** : colonnes, barres, courbes, aires, secteurs, anneaux, nuages de points. Fais-les glisser, Suppr les efface.
+- **En le demandant** : « ajoute une colonne TVA à 20 % », « trie par montant », « fais un graphique par mois ».
+- Insérer ou supprimer des lignes adapte les formules, les fusions, les mises en forme conditionnelles, les filtres et les graphiques.
+- **Lecture seule** : un classeur avec des macros, des segments, des formes dessinées ou des graphiques récents (cascade, carte…) s'affiche, mais se modifie dans Excel : Seydam ne saurait pas garder ces éléments.
+- Une formule que Seydam ne sait pas calculer garde sa dernière valeur connue, en plus clair ; Excel la recalcule à l'ouverture.
 
 ## PowerPoint
 - **Créer** : « Fais une présentation de 8 diapositives sur… ». Dessin 16:9 sobre : ouverture, intercalaires, puces, colonnes, tableaux, graphiques et notes.
@@ -57,7 +70,7 @@ Réglages → Charte graphique (administrateurs). Importe un modèle PowerPoint 
   tableaux à cellules fusionnées. Ils se modifient dans Word.
 - Les fichiers avec macros (.docm), protégés par un mot de passe ou de plus de 50 Mo ne s'ouvrent pas.
 - La conversion entre Word et Markdown garde les titres, listes, tableaux, gras et italique ; les images ne sont pas converties.
-- Excel se crée et se télécharge, mais ne se modifie pas encore dans ce panneau.
+- Excel : au-delà de plusieurs milliers de lignes, le panneau ne montre que le début de la feuille ; le fichier reste entier.
 
 ## Confidentialité
 Le texte du document est envoyé au modèle actif. Avec un modèle distant, les règles de gouvernance de la conversation s'appliquent

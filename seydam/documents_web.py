@@ -1,0 +1,122 @@
+"""Routes des documents ouverts à côté de la conversation (voir documents.py). Droits : ceux de la conversation."""
+from __future__ import annotations
+
+import asyncio
+import re
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+from . import auth_web, documents, store
+
+router = APIRouter()
+MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8"}
+
+
+def _conv(cid: str, need: str = "read") -> str:
+    return auth_web.conv_access(store.get(cid), need)["id"]
+
+
+async def _faire(fn, *a, **k):
+    try:
+        return await asyncio.to_thread(fn, *a, **k)
+    except documents.Perime as e:
+        raise HTTPException(409, str(e)) from e
+    except documents.DocumentError as e:
+        raise HTTPException(404 if "introuvable" in str(e) else 422, str(e)) from e
+
+
+async def _corps(req: Request) -> dict:
+    try:
+        b = await req.json()
+    except ValueError as e:
+        raise HTTPException(400, "JSON invalide") from e
+    return b if isinstance(b, dict) else {}
+
+
+def _resume(f: dict) -> dict:
+    return {k: f[k] for k in ("id", "name", "ext", "rev", "cur", "ts", "source")}
+
+
+@router.get("/api/documents/{cid}")
+async def lister(cid: str):
+    return [_resume(f) for f in await _faire(documents.liste, _conv(cid))]
+
+
+def _fichiers(c: dict) -> dict:
+    """Fichiers joints ou produits dans cette conversation : les seuls qu'elle permet d'ouvrir."""
+    return {a["id"]: a for m in c["messages"] for a in (m.get("attachments") or []) + (m.get("outputs") or []) if a.get("id")}
+
+
+@router.post("/api/documents/{cid}/open")
+async def ouvrir(cid: str, req: Request):
+    """Ouvre un fichier de la conversation (file = identifiant de l'envoi)."""
+    from . import agent
+    _conv(cid, "edit")
+    a = _fichiers(store.get(cid)).get(str((await _corps(req)).get("file") or ""))
+    p = agent._attachment_path(a) if a else None
+    if not p or not p.exists():
+        raise HTTPException(404, "Document introuvable.")
+    f = await _faire(lambda: documents.depuis_envoi(cid, a["id"], a["name"], p.read_bytes()))
+    return await _faire(documents.public, f)
+
+
+@router.post("/api/documents/{cid}/new")
+async def nouveau(cid: str, req: Request):
+    b = await _corps(req)
+    _conv(cid, "edit")
+    ext = ".md" if b.get("ext") == ".md" else ".docx"
+    data = await _faire(documents.FORMATS[ext].nouveau, [{"type": "paragraph", "text": ""}] if ext == ".docx" else [])
+    return await _faire(lambda: documents.public(documents.creer(cid, documents.nom_sur(b.get("name") or "document", ext), data, par="toi")))
+
+
+@router.get("/api/documents/{cid}/{did}")
+async def lire(cid: str, did: str, n: int | None = None, compare: bool = False):
+    _conv(cid)
+
+    def faire():
+        f = documents.fiche(cid, did)
+        out = documents.public(f, n)
+        if compare:
+            out["blocs"] = documents.comparer(f, n)
+        return out
+    return await _faire(faire)
+
+
+@router.post("/api/documents/{cid}/{did}/ops")
+async def modifier(cid: str, did: str, req: Request):
+    b = await _corps(req)
+    _conv(cid, "edit")
+    f, _ = await _faire(documents.modifier, cid, did, b.get("ops"), "toi", b.get("rev"))
+    return await _faire(documents.public, f)
+
+
+@router.post("/api/documents/{cid}/{did}/restore")
+async def restaurer(cid: str, did: str, req: Request):
+    b = await _corps(req)
+    _conv(cid, "edit")
+    if not isinstance(b.get("n"), int):
+        raise HTTPException(400, "JSON invalide")
+    return await _faire(lambda: documents.public(documents.restaurer(cid, did, b["n"])))
+
+
+@router.post("/api/documents/{cid}/{did}/rename")
+async def renommer(cid: str, did: str, req: Request):
+    b = await _corps(req)
+    _conv(cid, "edit")
+    return _resume(await _faire(documents.renommer, cid, did, str(b.get("name") or "")))
+
+
+@router.get("/api/documents/{cid}/{did}/file")
+async def telecharger(cid: str, did: str, vers: str = "", n: int | None = None):
+    """Télécharge le document, dans son format ou dans l'autre."""
+    _conv(cid)
+
+    def faire():
+        f = documents.fiche(cid, did)
+        ext = vers if vers in documents.FORMATS else f["ext"]
+        return documents.nom_sur(f["name"], ext), ext, documents.convertir(f["ext"], documents.octets(f, n), ext)
+    nom, ext, data = await _faire(faire)
+    ascii_ = re.sub(r"[^A-Za-z0-9._ -]", "_", nom)
+    return Response(data, media_type=MIME[ext], headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(nom)}"})

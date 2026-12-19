@@ -52,6 +52,8 @@ def save(c: dict, touch: bool = True, annoncer: bool = True) -> None:
 def delete(cid: str) -> None:
     c = get(cid)
     _path(cid).unlink(missing_ok=True)
+    from . import documents
+    documents.supprimer_conv(cid)  # ses documents ouverts partent avec elle
     if c:
         for f in ECOUTEURS:
             f("suppr", c)

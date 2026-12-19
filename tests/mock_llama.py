@@ -107,6 +107,13 @@ class H(BaseHTTPRequestHandler):
             args = {"filename": "note.docx", "title": "Note", "blocks": [{"type": "paragraph", "text": "Contenu de test."}]}
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "d1", "function": {"name": "create_document", "arguments": json.dumps(args)}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "modifie le document" in text.lower() and "edit_document" in tools:
+            ops = [{"op": "replace", "id": 1, "text": "Titre revu"}, {"op": "insert", "after": 1, "blocks": [{"type": "paragraph", "text": "Ajout de **Seydam**."}]}]
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "d2", "function": {"name": "edit_document", "arguments": json.dumps({"ops": ops})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "ouvert à côté de la conversation" in text:  # document ouvert : son texte est dans la consigne
+            chunk(self.wfile, {"choices": [{"delta": {"content": "J'ai lu : " + " ".join(sysmsg0.split("Document ouvert «", 1)[-1].split())[:300]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and ("[Document joint" in text or "Classeur «" in text):
             # renvoie ce que le moteur a reçu du document, pour vérifier le chemin des pièces jointes
             seen = text.split("[Document joint", 1)[1] if "[Document joint" in text else text.split("Classeur «", 1)[1]

@@ -15,7 +15,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import gouvernance, masquage, pilotage, providers, router
+from . import documents, gouvernance, masquage, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -177,7 +177,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
     # Pièces jointes du dernier message (et fichiers de toute la conversation pour le bac à sable)
     for m in conv["messages"]:
         for a in (m.get("attachments") or []) + [o for o in (m.get("outputs") or []) if o["kind"] != "image"]:
-            if a["kind"] in ("data", "doc", "file") and _attachment_path(a).exists():
+            if a["kind"] in ("data", "doc", "file", "ouvert") and _attachment_path(a).exists():
                 ctx["files"][a["name"]] = _attachment_path(a).read_bytes()
     parts, extra = [], ""
     for a in user.get("attachments") or []:
@@ -191,6 +191,8 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
                 ctx["kits"].add("vision")
             else:
                 extra += f"\n\n[Image jointe « {a['name']} » : le modèle actuel ne peut pas la voir ou la capacité Vision est désactivée.]"
+        elif a["kind"] == "ouvert":
+            extra += f"\n\n[Document joint : « {a['name']} », ouvert à côté de la conversation.]"
         elif a["kind"] == "data":
             from . import office
             raw = p.read_bytes()
@@ -336,6 +338,18 @@ def _save_outputs(outputs: list[dict]) -> list[dict]:
     return saved
 
 
+def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | None]:
+    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word ou un Markdown joint au dernier message s'ouvre de lui-même."""
+    for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
+        p = _attachment_path(a)
+        if p.suffix.lower() in (".docx", ".md", ".markdown") and p.exists():
+            try:
+                return documents.depuis_envoi(conv["id"], a["id"], a["name"], p.read_bytes()), a["id"]
+            except (documents.DocumentError, OSError):
+                continue
+    return (documents.choisir(conv["id"], did=did) if did else None), None
+
+
 async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str, dict]:
     """Exécute un outil ; renvoie (texte pour le modèle, événement pour l'interface)."""
     n0 = len(ctx["sources"]) + 1
@@ -386,8 +400,37 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Document non créé : {e}. Corrige la description et rappelle create_document.", {"summary": f"erreur : {e}"}
         outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
         ctx["files"][outputs[0]["name"]] = data
+        if ctx.get("docConv") and fname.endswith((".docx", ".md")):  # ouvert à côté de la conversation
+            f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
+            return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "
+                    "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."), \
+                {"summary": f["name"], "outputs": outputs, "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
         return (f"Fichier « {outputs[0]['name']} » créé ({len(data) // 1024 + 1} Ko) et proposé au téléchargement à l'utilisateur. "
                 "Ne recopie pas son contenu en entier : résume-le en une ou deux phrases."), {"summary": outputs[0]["name"], "outputs": outputs}
+    if name in ("edit_document", "read_document") and ctx.get("docConv"):
+        f = await asyncio.to_thread(documents.choisir, ctx["docConv"], args.get("document"), ctx.get("docId"))
+        if not f:
+            return "Aucun document ouvert.", {"summary": "aucun document"}
+        try:
+            if name == "read_document":
+                num = lambda k: int(args[k]) if str(args.get(k) or "").isdigit() else None
+                return await asyncio.to_thread(documents.pour_modele, f, num("from") or 1, num("to"), ctx["docLimite"]), {"summary": f["name"]}
+            ops = args.get("ops") if isinstance(args.get("ops"), list) else [args] if args.get("op") else []
+            # les numéros viennent de la version montrée au modèle : si la personne a modifié depuis, on relit d'abord
+            vu = ctx["docRevs"].get(f["id"])
+            f, n = await asyncio.to_thread(documents.modifier, ctx["docConv"], f["id"], ops, "seydam", vu)
+            ctx["docRevs"][f["id"]] = None
+        except documents.Perime:
+            f = await asyncio.to_thread(documents.fiche, ctx["docConv"], f["id"])
+            ctx["docRevs"][f["id"]] = f["rev"]
+            return ("L'utilisateur a modifié le document entre-temps : rien n'a été appliqué. Voici sa version actuelle, refais tes modifications.\n"
+                    + await asyncio.to_thread(documents.pour_modele, f, 1, None, ctx["docLimite"])), {"summary": "document relu"}
+        except documents.DocumentError as e:
+            return f"Aucune modification appliquée : {e}.", {"summary": f"erreur : {e}"}
+        ctx["docRevs"][f["id"]] = f["rev"]
+        return (f"{n} modification(s) appliquée(s) à « {f['name']} » (version {f['cur']}). L'utilisateur voit le résultat. "
+                "Les numéros de bloc ont pu changer : appelle read_document avant d'autres modifications."), \
+            {"summary": f"{f['name']} · v{f['cur']}", "document": {"id": f["id"], "name": f["name"], "n": f["cur"]}}
     if name == "make_chart":
         spec = datakit.validate_chart(args)
         ctx["kits"].add("data")
@@ -473,6 +516,17 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             text2 = last_msg.get("content") or ""
         if text2 != last_msg.get("content"):
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "content": text2}]}
+    # document ouvert à côté de la conversation : son texte numéroté est joint à la consigne
+    docs_ok = bool(conv.get("id")) and not (conv.get("sentinelle") or settings.get("studio") or settings.get("unattended") or settings.get("voice"))
+    doc, limite = None, int(min(runtime["ctx"] * 1.2, 60000))
+    if docs_ok:
+        doc, joint = await asyncio.to_thread(_document_ouvert, conv, settings.get("document"))
+        if doc:
+            custom += ("\n\n" if custom else "") + documents.CONSIGNE + "\n\n" + await asyncio.to_thread(documents.pour_modele, doc, 1, None, limite)
+        if joint:  # son texte est déjà dans la consigne : pas une seconde fois dans le message
+            last_msg = conv["messages"][-1]
+            conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "attachments": [
+                {**a, "kind": "ouvert"} if a["id"] == joint else a for a in last_msg["attachments"]]}]}
     messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"))
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
@@ -492,7 +546,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                           "icon": skill.get("icon") or "sparkles"}}
     if not settings.get("voice"):
         from . import office
-        tools.append(office.TOOL)  # créer un .docx ou un .xlsx à télécharger
+        tools.append(office.TOOL)  # créer un document Word, Markdown ou Excel
+        if docs_ok:
+            ctx.update(docConv=conv["id"], docId=doc["id"] if doc else None, docRevs={doc["id"]: doc["rev"]} if doc else {}, docLimite=limite)
+            if doc:
+                tools += [documents.TOOL_EDIT, documents.TOOL_READ]
     if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools") and _may_use_tools():
         from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
         extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))

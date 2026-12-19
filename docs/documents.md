@@ -1,15 +1,15 @@
 # Documents à côté de la conversation
 
-Seydam crée et modifie des documents **Word (.docx)** et **Markdown (.md)**. Le document s'affiche à côté de la conversation.
+Seydam crée et modifie des documents **Word (.docx)**, **PowerPoint (.pptx)** et **Markdown (.md)**. Le document s'affiche à côté de la conversation.
 
 ## Utilisation
 - **Créer** : « Rédige un document Word sur… ». Le document s'ouvre à droite (en plein écran sur un téléphone).
-- **Ouvrir** : joins un fichier .docx ou .md, puis demande une modification, ou clique sur « Ouvrir à côté ».
+- **Ouvrir** : joins un fichier .docx, .pptx ou .md, puis demande une modification, ou clique sur « Ouvrir à côté ».
 - **Modifier en le demandant** : « raccourcis l'introduction », « ajoute une colonne marge », « traduis en anglais ».
 - **Modifier à la main** : clique dans un passage et tape. Entrée ajoute un paragraphe, Échap quitte le passage.
 - **Changements** : ce qui a été ajouté est en vert, ce qui a été remplacé ou retiré est barré.
 - **Versions** : chaque modification est gardée (60 au plus, l'original toujours). « Revenir à cette version » crée une nouvelle version.
-- **Télécharger** : en Word ou en Markdown.
+- **Télécharger** : dans son format, en Word, en Markdown ou en PDF.
 
 Le fichier d'origine n'est jamais modifié : Seydam travaille sur une copie, supprimée avec la conversation.
 
@@ -25,9 +25,19 @@ dans un paragraphe modifié, les mots conservés gardent leur police, leur taill
 - **En le demandant** : « mets tous les titres en bleu », « passe la page en paysage avec des marges de 1,5 cm ».
 - Dans **Changements**, un passage dont seul l'aspect a changé est en orange.
 
+## PowerPoint
+- **Créer** : « Fais une présentation de 8 diapositives sur… ». Dessin 16:9 sobre : ouverture, intercalaires, puces, colonnes, tableaux, graphiques et notes.
+  Tout le dessin suit le thème du fichier (couleurs et polices).
+- **Écrire** : clique dans un texte ou un tableau. Tabulation crée une sous-puce, Maj+Tabulation la remonte, Échap termine.
+- **Placer** : fais glisser un bloc, ou choisis-le puis utilise les flèches (Maj : 1 cm). Le rond en bas à droite change sa taille. Suppr l'efface.
+- **Diapositives** : ajouter, dupliquer, monter, descendre, supprimer, couleur du fond, notes de l'orateur.
+- **En le demandant** : « ajoute une diapositive sur les risques après la 2 », « mets tous les titres en Georgia », « traduis la diapositive 3 ».
+- **Protégé** : images, graphiques, objets et formes d'un groupe. Ils sont affichés et conservés ; leur contenu se modifie dans PowerPoint.
+  Les animations sont conservées, pas jouées. Une diapositive avec un graphique ne se duplique pas encore.
+
 ## Affichage
 - **Dans le panneau** : le document Word apparaît avec ses polices, couleurs, images, marges, en-têtes, pieds de page et pages. On modifie directement dedans.
-- **Pages exactes** : les pages telles que Word (Windows) ou LibreOffice les produit, en lecture seule, et le téléchargement en PDF.
+- **Pages exactes** : les pages telles que Word, PowerPoint (Windows) ou LibreOffice les produit, en lecture seule, et le téléchargement en PDF.
   Ce bouton apparaît si l'un des deux est installé sur la machine de Seydam. Seydam ouvre une copie temporaire, sans fenêtre et macros désactivées.
 - **Taille réelle** : la loupe agrandit la feuille, utile sur un téléphone.
 - Un document ne peut pas charger d'image ou de police depuis Internet.
@@ -39,7 +49,7 @@ dans un paragraphe modifié, les mots conservés gardent leur police, leur taill
   tableaux à cellules fusionnées. Ils se modifient dans Word.
 - Les fichiers avec macros (.docm), protégés par un mot de passe ou de plus de 50 Mo ne s'ouvrent pas.
 - La conversion entre Word et Markdown garde les titres, listes, tableaux, gras et italique ; les images ne sont pas converties.
-- Excel se crée et se télécharge, mais ne se modifie pas encore dans ce panneau. PowerPoint se lit seulement.
+- Excel se crée et se télécharge, mais ne se modifie pas encore dans ce panneau.
 
 ## Confidentialité
 Le texte du document est envoyé au modèle actif. Avec un modèle distant, les règles de gouvernance de la conversation s'appliquent

@@ -208,7 +208,7 @@ def aplatir(o: dict) -> dict:
     return out
 
 
-def du_modele(ops: list[dict]) -> tuple[list[dict], str]:
+def du_modele(ops: list[dict], diapos: bool = False) -> tuple[list[dict], str]:
     """Demandes d'un modèle remises d'aplomb : réglages rangés au mauvais endroit, valeurs « vides » ajoutées sans raison.
     Renvoie aussi ce qui sera vraiment appliqué, pour que sa réponse dise vrai."""
     out, dit = [], []
@@ -231,6 +231,14 @@ def du_modele(ops: list[dict]) -> tuple[list[dict], str]:
         reel = [k for k in (*CAR, *PAR, "fill") if o.get(k) not in (None, False, 0, 0.0, "", "none")]
         if len(faux) > 1 or (faux and reel):
             o = {k: v for k, v in o.items() if k not in faux}
+        if isinstance(o.get("line"), (int, float)) and o["line"] < 0.5:
+            o = {k: v for k, v in o.items() if k != "line"}
+        if diapos and op == "format" and len(reel) > 1 and str(o.get("fill", "")).lower() in ("#ffffff", "#fff") and o.get("row") is None and o.get("col") is None:
+            o = {k: v for k, v in o.items() if k != "fill"}      # un fond blanc jamais demandé cacherait la diapositive
+        if op == "replace" and isinstance(o.get("text"), str) and "\\n" in o["text"] and "\n" not in o["text"]:
+            o = {**o, "text": o["text"].replace("\\n", "\n").replace("\\t", "\t")}      # retours à la ligne écrits en toutes lettres
+        if diapos and op == "replace" and isinstance(o.get("text"), str) and "\t" not in o["text"]:
+            o = {**o, "niveaux": True}                           # sous-puces oubliées : celles d'avant sont gardées
         if reel:
             o = {k: v for k, v in o.items() if not (k in ("before", "after", "indent") and v in (0, 0.0)) and v != ""}
         regl = {k: o[k] for k in (*CAR, *PAR, "fill", "clear") if k in o}
@@ -242,7 +250,7 @@ def du_modele(ops: list[dict]) -> tuple[list[dict], str]:
             if op == "style" and not out[-1].get("type"):
                 out.pop()
         out.append(o)
-        ou = "tout le document" if o.get("all") else f"blocs {o.get('ids') or [o['id']]}" if o.get("ids") or o.get("id") is not None else f"tous les « {o.get('type')} {o.get('level') or ''} »"
+        ou = "tout le document" if o.get("all") else f"blocs {o.get('ids') or [o['id']]}" if o.get("ids") or o.get("id") is not None else f"diapositive {o['slide']}" if o.get("slide") is not None else f"tous les « {o.get('type')} {o.get('level') or ''} »"
         ou += f", seulement « {o['text']} »" if o.get("text") else f", ligne {o['row']}" if o.get("row") is not None else " en entier" if not o.get("all") else ""
         dit.append(f"{ou} : " + ", ".join(f"{k}={v}" for k, v in regl.items()))
     return out, " ; ".join(dit)[:900]

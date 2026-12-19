@@ -1,5 +1,6 @@
 """Documents ouverts à côté de la conversation : lecture par blocs, modifications ciblées, versions."""
 import io
+import re
 import zipfile
 
 import docx
@@ -275,7 +276,7 @@ def test_rendu_exact(maison, monkeypatch):
     D.pdf(f)
     assert len(vus) == 2
     monkeypatch.undo()
-    monkeypatch.setattr(rendu, "moteur", lambda: None)
+    monkeypatch.setattr(rendu, "moteur", lambda ext=".docx": None)
     with pytest.raises(rendu.RenduError):
         rendu.pdf(b"")
 
@@ -350,3 +351,15 @@ def test_forme_visible_dans_les_changements(maison):
     f, _ = D.modifier("c1", f["id"], [{"op": "format", "id": 2, "color": "#1F5C8B"}], "seydam")
     assert [b["id"] for b in D.comparer(f) if b.get("etat") == "forme"] == [2]
     assert D.public(f)["page"]["orientation"] == "portrait"
+
+
+def test_ordre_des_champs_comme_dans_les_exemples():
+    """Le moteur écrit les champs dans l'ordre du schéma : un exemple dans un autre ordre fait oublier des réglages."""
+    for ext in (".docx", ".pptx"):
+        f = D.outils(ext)[0]["function"]
+        ordre, vus = list(f["parameters"]["properties"]["ops"]["items"]["properties"]), 0
+        for m in re.finditer(r'\{"op":[^{}]*\}', f["description"]):
+            cles = [k for k in re.findall(r'"(\w+)":', m[0])]
+            assert all(k in ordre for k in cles) and cles == sorted(cles, key=ordre.index), m[0]
+            vus += 1
+        assert vus >= 5

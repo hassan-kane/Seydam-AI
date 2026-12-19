@@ -1001,9 +1001,15 @@ class Markdown:
 FORMATS = {".docx": Word, ".md": Markdown}
 
 
+EXTS = (*FORMATS, ".pptx")          # ce qui s'ouvre à côté de la conversation
+
+
 def ouvrir_octets(ext: str, data: bytes):
+    if ext == ".pptx":
+        from .presentations import Pptx
+        return Pptx(data)
     if ext not in FORMATS:
-        raise DocumentError("Seuls les documents Word (.docx) et Markdown (.md) s'ouvrent ici pour l'instant.")
+        raise DocumentError("Seuls les documents Word (.docx), PowerPoint (.pptx) et Markdown (.md) s'ouvrent ici pour l'instant.")
     return FORMATS[ext](data)
 
 
@@ -1011,6 +1017,11 @@ def convertir(ext: str, data: bytes, vers: str) -> bytes:
     """Même contenu dans l'autre format (mise en forme simple : titres, listes, tableaux, gras, italique)."""
     if ext == vers:
         return data
+    if vers not in FORMATS:
+        raise DocumentError("Cette conversion n'existe pas : demande plutôt à Seydam d'en faire une présentation.")
+    if ext == ".pptx":
+        from .presentations import plan
+        return FORMATS[vers].nouveau(plan(ouvrir_octets(ext, data)))
     bl = []
     for b in ouvrir_octets(ext, data).blocs():
         if b.get("vide") or b.get("fixe") == "entete":
@@ -1063,7 +1074,7 @@ def _garder(f: dict) -> None:
 
 def nom_sur(nom: str, ext: str) -> str:
     n = re.sub(r'[<>:"|?*\\/\x00-\x1f]', "_", str(nom or "").strip()).strip(". ")
-    tige = n[:-len(Path(n).suffix)] if Path(n).suffix.lower() in (".docx", ".md", ".markdown", ".xlsx") else n
+    tige = n[:-len(Path(n).suffix)] if Path(n).suffix.lower() in (".docx", ".md", ".markdown", ".xlsx", ".pptx") else n
     return (tige[:100] or "document") + ext
 
 
@@ -1117,7 +1128,11 @@ def public(f: dict, n: int | None = None) -> dict:
     if f["ext"] == ".docx":
         from .mise_en_forme import page as lire_page
         page = lire_page(d)
-    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "page": page, "pdf": rendu.moteur() is not None}
+    elif f["ext"] == ".pptx":
+        from .presentations import EMU
+        page = {"w": round(d.prs.slide_width / EMU, 3), "h": round(d.prs.slide_height / EMU, 3), "diapos": d.diapositives()}
+    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "page": page,
+            "pdf": rendu.moteur(f["ext"]) is not None}
 
 
 def modifier(cid: str, did: str, ops: list[dict], par: str = "toi", rev: int | None = None) -> tuple[dict, int]:
@@ -1168,7 +1183,7 @@ def pdf(f: dict, n: int | None = None) -> bytes:
     p = _dossier(f["conv"], f["id"])
     cle = p / f"v{n}.{hashlib.sha256(data).hexdigest()[:12]}.pdf"
     if not cle.is_file():
-        out = rendu.pdf(data if f["ext"] == ".docx" else convertir(f["ext"], data, ".docx"))
+        out = rendu.pdf(data, f["ext"]) if f["ext"] != ".md" else rendu.pdf(convertir(".md", data, ".docx"))
         for vieux in p.glob("*.pdf"):
             vieux.unlink(missing_ok=True)
         _ecrire(cle, out)
@@ -1206,6 +1221,9 @@ def comparer(f: dict, n: int | None = None) -> list[dict]:
     ea = eb = {}
     if f["ext"] == ".docx":
         from .mise_en_forme import empreintes
+        ea, eb = empreintes(da), empreintes(db)
+    elif f["ext"] == ".pptx":
+        from .presentations import empreintes
         ea, eb = empreintes(da), empreintes(db)
     cle = lambda x: json.dumps([x["type"], x.get("level"), x.get("text"), x.get("rows")], ensure_ascii=False)
     out = []
@@ -1267,22 +1285,37 @@ TOOL_EDIT = {"type": "function", "function": {
     "parameters": {"type": "object", "properties": {
         "document": {"type": "string", "description": "nom du document, s'il y en a plusieurs"},
         "ops": {"type": "array", "items": {"type": "object", "properties": {
+            # Le moteur fait écrire ces champs dans cet ordre, sans retour en arrière : il suit celui des exemples ci-dessus.
             "op": {"type": "string", "enum": ["replace", "insert", "delete", "style", "find_replace", "format", "page"]},
-            "id": {"type": "integer"}, "after": {"type": "integer"},
+            "id": {"type": "integer"}, "ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}, "after": {"type": "number"},
+            "type": {"type": "string"}, "level": {"type": "integer"},
             "text": {"type": "string", "description": "replace : le nouveau texte ; format : le mot ou le passage précis à mettre en forme (sans text, tout le bloc change)"},
             "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
             "blocks": {"type": "array", "items": {"type": "object"}},
-            "type": {"type": "string"}, "level": {"type": "integer"}, "find": {"type": "string"}, "replace": {"type": "string"},
-            "ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}, "row": {"type": "integer"}, "col": {"type": "integer"},
-            "font": {"type": "string"}, "size": {"type": ["number", "string"]}, "color": {"type": "string"}, "highlight": {"type": "string"}, "fill": {"type": "string"},
+            "find": {"type": "string"}, "replace": {"type": "string"}, "row": {"type": "integer"}, "col": {"type": "integer"},
+            "fill": {"type": "string"}, "color": {"type": "string"}, "highlight": {"type": "string"}, "font": {"type": "string"}, "size": {"type": ["number", "string"]},
             "bold": {"type": "boolean"}, "italic": {"type": "boolean"}, "underline": {"type": "boolean"}, "strike": {"type": "boolean"}, "clear": {"type": "boolean"},
-            "align": {"type": "string"}, "line": {"type": "number"}, "before": {"type": "number"}, "after": {"type": "number"}, "indent": {"type": "number"},
+            "align": {"type": "string"}, "line": {"type": "number"}, "before": {"type": "number"}, "indent": {"type": "number"},
             "orientation": {"type": "string"}, "margin": {"type": "number"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}}, "required": ["op"]}}},
         "required": ["ops"]}}}
 TOOL_READ = {"type": "function", "function": {
     "name": "read_document",
     "description": "Relit le document ouvert, avec les numéros de bloc à jour (from et to : blocs voulus, si le document est long).",
     "parameters": {"type": "object", "properties": {"document": {"type": "string"}, "from": {"type": "integer"}, "to": {"type": "integer"}}}}}
+
+
+def outils(ext: str | None) -> list[dict]:
+    """Outils du document ouvert. Une présentation a ses propres opérations."""
+    if ext != ".pptx":
+        return [TOOL_EDIT, TOOL_READ]
+    from .presentations import AIDE, OUTIL_OPS
+    t, r = json.loads(json.dumps(TOOL_EDIT)), json.loads(json.dumps(TOOL_READ))
+    t["function"]["description"] = AIDE
+    t["function"]["parameters"]["properties"]["ops"]["items"] = OUTIL_OPS
+    r["function"]["description"] = "Relit la présentation ouverte, avec les numéros de bloc à jour (from et to : diapositives voulues, si elle est longue)."
+    return [t, r]
+
+
 CONSIGNE = ("Un document est ouvert à côté de la conversation et l'utilisateur le voit. S'il demande de le changer, appelle edit_document "
             "(une seule fois si possible, avec toutes les modifications) au lieu de recopier le texte dans ta réponse ; puis résume en une ou deux phrases. "
             "Écris un contenu réel, tiré du document ou de la demande, jamais un texte d'attente comme « Point 1 ». "
@@ -1291,7 +1324,11 @@ CONSIGNE = ("Un document est ouvert à côté de la conversation et l'utilisateu
 
 def pour_modele(f: dict, debut: int = 1, fin: int | None = None, limite: int = 24000) -> str:
     """Le document numéroté « [12] (titre 2) Texte », coupé proprement s'il est trop long."""
-    bl = ouvrir_octets(f["ext"], octets(f)).blocs()
+    d = ouvrir_octets(f["ext"], octets(f))
+    if f["ext"] == ".pptx":
+        from .presentations import pour_modele as diapos
+        return diapos(d, f["name"], f["cur"], debut, fin, limite)
+    bl = d.blocs()
     noms = {"heading": "titre", "bullet": "puce", "numbered": "numéroté", "quote": "citation", "code": "code", "page_break": "saut de page"}
     out, taille = [f"Document ouvert « {f['name']} » ({len(bl)} blocs, version {f['cur']}) :"], 0
     for b in bl:

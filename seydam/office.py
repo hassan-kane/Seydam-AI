@@ -252,15 +252,19 @@ def data_profile(name: str, data: bytes) -> str:
 
 
 # ── Création ──────────────────────────────────────────────────────────────────
+PRESENTATION = ("PowerPoint : slides = liste de {layout (title pour l'ouverture, section pour un intercalaire, content), title, subtitle?, bullets? (une liste dans la liste = sous-puces), "
+                "columns? (deux objets {title, bullets}), rows? (tableau, 1re ligne = en-têtes), chart? ({type: column|bar|line|pie|area|doughnut, categories, series:[{name, values}]}), notes?}. "
+                "Six puces courtes au plus par diapositive, les détails dans notes ; tout est dans la langue de la demande. N'invente pas de chiffres : sans source, présente-les comme des exemples à remplacer.")
 TOOL = {"type": "function", "function": {
     "name": "create_document",
-    "description": "Crée un fichier Word (.docx), Markdown (.md) ou Excel (.xlsx). Word et Markdown s'ouvrent à côté de la conversation, Excel se télécharge. "
+    "description": "Crée un fichier Word (.docx), PowerPoint (.pptx), Markdown (.md) ou Excel (.xlsx). Word, PowerPoint et Markdown s'ouvrent à côté de la conversation, Excel se télécharge. "
                    "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. "
-                   "Excel : sheets = liste de {name, headers, rows, widths?} ; une cellule qui commence par « = » est une formule (ex. =SUM(B2:B10)).",
+                   + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, widths?} ; une cellule qui commence par « = » est une formule (ex. =SUM(B2:B10)).",
     "parameters": {"type": "object", "properties": {
-        "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .md ou .xlsx"},
+        "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .pptx, .md ou .xlsx"},
         "title": {"type": "string", "description": "titre du document (facultatif)"},
         "blocks": {"type": "array", "items": {"type": "object"}},
+        "slides": {"type": "array", "items": {"type": "object"}, "description": "PowerPoint : les diapositives"},
         "sheets": {"type": "array", "items": {"type": "object"}}},
         "required": ["filename"]}}}
 
@@ -303,9 +307,14 @@ def create(spec: dict) -> tuple[str, bytes]:
     """(nom, contenu) du fichier décrit par spec. Lève ValueError si la description est inutilisable."""
     name = re.sub(r'[<>:"|?*\\/]', "_", str(spec.get("filename") or "").strip()) or "document.docx"
     ext = Path(name).suffix.lower()
-    if ext not in (".docx", ".xlsx", ".md"):
-        ext = ".xlsx" if spec.get("sheets") else ".docx"
+    if ext not in (".docx", ".xlsx", ".md", ".pptx"):
+        ext = ".xlsx" if spec.get("sheets") else ".pptx" if spec.get("slides") else ".docx"
         name = Path(name).stem + ext
+    if ext == ".pptx":
+        if not spec.get("slides"):
+            raise ValueError("slides est vide : décris chaque diapositive (layout, title, bullets…).")
+        from . import presentations_modele
+        return name, presentations_modele.nouveau(spec["slides"], str(spec.get("title") or ""))
     if ext in (".docx", ".md"):
         if not (spec.get("blocks") or spec.get("title")):
             raise ValueError("blocks est vide : décris le contenu du document.")

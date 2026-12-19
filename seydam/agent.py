@@ -344,10 +344,10 @@ def _save_outputs(outputs: list[dict]) -> list[dict]:
 
 
 def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | None]:
-    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word ou un Markdown joint au dernier message s'ouvre de lui-même."""
+    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un PowerPoint ou un Markdown joint au dernier message s'ouvre de lui-même."""
     for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
         p = _attachment_path(a)
-        if p.suffix.lower() in (".docx", ".md", ".markdown") and p.exists():
+        if p.suffix.lower() in (".docx", ".pptx", ".md", ".markdown") and p.exists():
             try:
                 return documents.depuis_envoi(conv["id"], a["id"], a["name"], p.read_bytes()), a["id"]
             except (documents.DocumentError, OSError):
@@ -405,7 +405,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             return f"Document non créé : {e}. Corrige la description et rappelle create_document.", {"summary": f"erreur : {e}"}
         outputs = await asyncio.to_thread(_save_outputs, [{"name": fname, "data": data}])
         ctx["files"][outputs[0]["name"]] = data
-        if ctx.get("docConv") and fname.endswith((".docx", ".md")):  # ouvert à côté de la conversation
+        if ctx.get("docConv") and fname.endswith((".docx", ".pptx", ".md")):  # ouvert à côté de la conversation
             f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
             return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "
                     "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."), \
@@ -423,7 +423,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             ops = args.get("ops") if isinstance(args.get("ops"), list) else [args] if args.get("op") else []
             # les numéros viennent de la version montrée au modèle : si la personne a modifié depuis, on relit d'abord
             vu = ctx["docRevs"].get(f["id"])
-            ops, dit = mise_en_forme.du_modele(ops)
+            ops, dit = mise_en_forme.du_modele(ops, f["ext"] == ".pptx")
             f, n = await asyncio.to_thread(documents.modifier, ctx["docConv"], f["id"], ops, "seydam", vu)
             ctx["docRevs"][f["id"]] = None
         except documents.Perime:
@@ -557,7 +557,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         if docs_ok:
             ctx.update(docConv=conv["id"], docId=doc["id"] if doc else None, docRevs={doc["id"]: doc["rev"]} if doc else {}, docLimite=limite)
             if doc:
-                tools += [documents.TOOL_EDIT, documents.TOOL_READ]
+                tools += documents.outils(doc["ext"])
     if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools") and _may_use_tools():
         from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
         extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))

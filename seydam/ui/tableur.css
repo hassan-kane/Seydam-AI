@@ -24,7 +24,7 @@
 .tb-c > span[style*=absolute] { padding: 0 3px; box-sizing: border-box; }
 .tb-c.r > span { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tb-c .lien { color: #0563c1; text-decoration: underline; }
-.tb-c.note::after { content: ''; position: absolute; top: 0; right: 0; border: 4px solid; border-color: #d33 #d33 transparent transparent; }
+.tb-c.note::after { content: ''; position: absolute; top: 0; inset-inline-end: 0; border: 4px solid; border-color: #d33 #d33 transparent transparent; }
 .tb-c.inconnu > span { opacity: .6; }
 .tb-c.tb-chg { box-shadow: inset 0 0 0 2px #e0a100; background-image: linear-gradient(rgb(255 205 60 / .32), rgb(255 205 60 / .32)); }
 .tb-barre { position: absolute; inset: 2px auto 2px 1px; opacity: .7; }
@@ -42,7 +42,7 @@
 .tb-sel.une { background: none; }
 .tb-sel b { position: absolute; outline: 1px solid #c77700; }
 .tb-sel.une b { display: none; }
-.tb-poignee { position: absolute; right: -5px; bottom: -5px; width: 8px; height: 8px; background: #c77700; border: 1px solid #fff; cursor: crosshair; pointer-events: auto; }
+.tb-poignee { position: absolute; inset-inline-end: -5px; bottom: -5px; width: 8px; height: 8px; background: #c77700; border: 1px solid #fff; cursor: crosshair; pointer-events: auto; }
 .tb-ecrit { position: absolute; z-index: 6; box-sizing: border-box; resize: none; overflow: hidden; border: 2px solid #c77700; border-radius: 0; padding: 0 3px; margin: 0; background: #fff; color: #000; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .2); white-space: pre; cursor: text; }
 .tb-image { position: absolute; pointer-events: none; }
 .tb-graphe { position: absolute; margin: 0; background: #fff; border: 1px solid #d5d9df; box-sizing: border-box; z-index: 2; cursor: move; }
@@ -50,7 +50,7 @@
 .tb-graphe svg { width: 100%; height: 100%; display: block; font: 11px system-ui, sans-serif; }
 .tb-graphe text { fill: #4a5260; } .tb-graphe text.t { font-size: 15px; fill: #222; }
 .tb-graphe .l { stroke: #e3e6eb; fill: none; } .tb-graphe .a { stroke: #8a94a3; fill: none; }
-.tb-coin { display: none; position: absolute; right: -7px; bottom: -7px; width: 13px; height: 13px; background: #c77700; border: 2px solid #fff; border-radius: 50%; cursor: nwse-resize; }
+.tb-coin { display: none; position: absolute; inset-inline-end: -7px; bottom: -7px; width: 13px; height: 13px; background: #c77700; border: 2px solid #fff; border-radius: 50%; cursor: nwse-resize; }
 .tb-graphe.choisi .tb-coin { display: block; }
 .tb-bas { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); min-height: 36px; padding-inline-end: 10px; font-size: 12.5px; }
 .tb-onglets { display: flex; overflow-x: auto; flex: 1; min-width: 0; align-items: stretch; scrollbar-width: thin; }
@@ -63,6 +63,6 @@
 .dp-forme small { font-size: 10px; font-weight: 700; }
 @media (max-width: 700px) {
   .tb-bas { flex-wrap: wrap; gap: 0; } .tb-etat { width: 100%; padding: 2px 10px 6px; order: -1; }
-  .tb-etat:empty { display: none; } .tb-tc i { width: 14px; } .tb-poignee { width: 14px; height: 14px; right: -8px; bottom: -8px; } .tb-coin { width: 20px; height: 20px; }
+  .tb-etat:empty { display: none; } .tb-tc i { width: 14px; } .tb-poignee { width: 14px; height: 14px; inset-inline-end: -8px; bottom: -8px; } .tb-coin { width: 20px; height: 20px; }
   .tb-ecrit { font-size: 16px !important; }
 }

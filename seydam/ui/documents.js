@@ -484,6 +484,7 @@
         else if (t.id === 'fmPlus') { etat.ouvert = !etat.ouvert; $('#fmRegl').hidden = !etat.ouvert; t.classList.toggle('on', etat.ouvert); t.setAttribute('aria-expanded', etat.ouvert); }
       });
       p.addEventListener('keydown', (e) => {
+        if (estClasseur()) return;          // clavier d'un classeur : tableur.js
         const k = { b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()];
         if ((e.ctrlKey || e.metaKey) && !e.altKey && k && zone(e.target)) { e.preventDefault(); lire(); mettre({ [k]: !on($({ bold: '#fmB', italic: '#fmI', underline: '#fmU' }[k])) }); }
         if (e.key === 'Enter' && e.target.matches('.dp-forme input, .dp-regl input')) e.target.blur();

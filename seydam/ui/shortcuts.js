@@ -84,6 +84,7 @@
     if (id === 'stop') { if (!S.streaming || overlayOpen()) return; } // Échap ferme d'abord les fenêtres
     else if (overlayOpen() && id !== 'help' && id !== 'skills') return;
     if (typing() && !inInput) return;
+    if (['Mod+B', 'Mod+I', 'Mod+U'].includes(c) && e.target.closest?.('#docPan')) return;   // gras, italique et souligné d'un document
     e.preventDefault(); e.stopPropagation();
     try { run(); } catch (err) { console.error(err); }
   }, true);

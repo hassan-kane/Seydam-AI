@@ -18,7 +18,7 @@
       but: nt('Pose une question, joins un fichier ou parle. Seydam choisit lui-même les outils utiles parmi ceux qui sont activés.'),
       debut: () => [
         ['paperclip', tr('Résumer un document'), tr('Joins un fichier avec le trombone, puis envoie.'), { p: tr('Résume ce document en cinq points.') }],
-        ['word', tr('Écrire un document'), tr('Word, PowerPoint ou Markdown : il s\'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.'), { p: tr('Rédige un document Word sur ') }],
+        ['word', tr('Écrire un document'), tr('Word, Excel, PowerPoint ou Markdown : il s\'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.'), { p: tr('Rédige un document Word sur ') }],
         ['telescope', tr('Comparer des sources'), tr('Active « Recherche approfondie » pour un rapport avec ses sources.'), { p: tr('Compare les avantages et les limites de ') }],
         ['code', tr('Calculer ou vérifier'), tr('Seydam écrit un petit programme Python et l\'exécute.'), { p: tr('Calcule, en montrant les étapes : ') }],
       ],

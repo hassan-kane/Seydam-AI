@@ -269,20 +269,11 @@ TOOL = {"type": "function", "function": {
         "required": ["filename"]}}}
 
 
-def _cell_value(v):
-    if isinstance(v, str):
-        s = v.strip()
-        if s.startswith("="):
-            return s
-        if re.fullmatch(r"-?\d+(?:[.,]\d+)?", s):
-            return float(s.replace(",", ".")) if re.search(r"[.,]", s) else int(s)
-    return v
-
-
 def remplir(ws, sh: dict, ch: dict | None = None) -> None:
     """Une feuille décrite par {headers, rows, formats?, widths?} : en-têtes colorés et figés, nombres et dates reconnus, colonnes à la bonne largeur."""
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.properties import PageSetupProperties
     from .charte import texte_sur
     from .tableur import FORMATS_NOM, valeur_saisie
     fond, police = (ch["couleurs"]["accent1"], ch["textes"]) if ch else ("1F5C8B", None)
@@ -311,6 +302,11 @@ def remplir(ws, sh: dict, ch: dict | None = None) -> None:
     for j, l in larg.items():
         w = widths[j - 1] if j - 1 < len(widths) and isinstance(widths[j - 1], (int, float)) else min(60, max(10, l))
         ws.column_dimensions[get_column_letter(j)].width = w
+    # impression et PDF : toute la largeur sur une page, en paysage si le tableau est large
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight, ws.page_setup.paperSize = 1, 0, 9
+    if sum(ws.column_dimensions[get_column_letter(j)].width for j in larg) > 95:
+        ws.page_setup.orientation = "landscape"
 
 
 def _xlsx_build(spec: dict, ch: dict | None = None) -> bytes:

@@ -2769,5 +2769,8 @@
  "Ce fichier contient {quoi}. C'est conservé, mais ces passages se modifient dans Word.": "Ce fichier contient {quoi}. C'est conservé, mais ces passages se modifient dans Word.",
  "Document vide.": "Document vide.",
  "Nom du document": "Nom du document",
- "Ouvrir à côté": "Ouvrir à côté"
+ "Ouvrir à côté": "Ouvrir à côté",
+ "Écrire un document": "Écrire un document",
+ "Word ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.",
+ "Rédige un document Word sur ": "Rédige un document Word sur "
 }

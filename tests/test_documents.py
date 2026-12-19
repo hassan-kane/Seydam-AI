@@ -191,6 +191,14 @@ def test_versions_et_retour(maison, riche):
     assert D.public(f)["blocs"][0]["text"] == "Rapport" and f["cur"] == 4
 
 
+def test_changements_associes_au_bon_bloc(maison):
+    f = D.creer("c1", "a.md", "# Chiffres\n\n- Nouveaux clients\n- Meilleure marge\n\nConclusion provisoire.\n".encode())
+    f, _ = D.modifier("c1", f["id"], [{"op": "delete", "id": 2}, {"op": "delete", "id": 3}, {"op": "replace", "id": 4, "text": "Conclusion définitive."},
+                                      {"op": "insert", "after": 4, "blocks": ["Merci."]}], par="seydam")
+    assert [(b.get("etat"), b["text"]) for b in D.comparer(f)] == [(None, "Chiffres"), ("retire", "Nouveaux clients"), ("retire", "Meilleure marge"),
+                                                                  ("modifie", "Conclusion définitive."), ("ajoute", "Merci.")]
+
+
 def test_tout_ou_rien(maison, riche):
     f = D.creer("c1", "a.docx", riche)
     with pytest.raises(D.DocumentError):

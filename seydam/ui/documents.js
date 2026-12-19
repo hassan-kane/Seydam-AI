@@ -81,13 +81,12 @@
     const bt = (id, t, c, x = '') => `<button type="button" class="icon-btn" id="${id}" title="${t}" aria-label="${t}" ${x}>${c}</button>`;
     const al = d.alertes.filter((a) => a !== 'images');
     p.innerHTML = `<header class="dp-tete"><span class="ft ft-${word ? 'word' : 'file'}">${icon(word ? 'word' : 'file')}</span>
-        <button type="button" class="dp-nom" id="dpNom" title="${tr('Renommer')}">${esc(d.name)}</button><span class="spacer"></span>${bt('dpFermer', tr('Fermer le document'), icon('x'))}</header>
+        <button type="button" class="dp-nom" id="dpNom" title="${tr('Renommer')}">${esc(d.name)}</button><span class="spacer"></span><select id="dpDl" aria-label="${tr('Télécharger')}"><option value="">${tr('Télécharger')}</option><option value=".docx">Word (.docx)</option><option value=".md">Markdown (.md)</option></select>${bt('dpFermer', tr('Fermer le document'), icon('x'))}</header>
       <div class="dp-barre">${ed ? `<select id="dpType" aria-label="${tr('Type de texte')}" disabled>${NOMS.map(([v, n]) => `<option value="${v}">${tr(n)}</option>`).join('')}</select>
         ${bt('dpGras', tr('Gras'), '<b>B</b>')}${bt('dpItal', tr('Italique'), '<i>I</i>')}${bt('dpPlus', tr('Ajouter un paragraphe'), icon('plus'))}${bt('dpSuppr', tr('Supprimer ce bloc'), icon('trash'), 'disabled')}` : ''}
         <span class="spacer"></span>
         ${d.versions.length > 1 ? `<button type="button" class="toggle-chip${D.compare ? ' on' : ''}" id="dpDiff" aria-pressed="${D.compare}" title="${tr('Montrer ce qui a changé depuis la version précédente')}">${icon('eye')}<span>${tr('Changements')}</span></button>
-        <select id="dpVers" aria-label="${tr('Versions')}">${[...d.versions].reverse().map((v) => `<option value="${v.n}" ${v.n === D.n ? 'selected' : ''}>${esc(nomV(v))}</option>`).join('')}</select>` : ''}
-        <select id="dpDl" aria-label="${tr('Télécharger')}"><option value="">${tr('Télécharger')}</option><option value=".docx">Word (.docx)</option><option value=".md">Markdown (.md)</option></select></div>
+        <select id="dpVers" aria-label="${tr('Versions')}">${[...d.versions].reverse().map((v) => `<option value="${v.n}" ${v.n === D.n ? 'selected' : ''}>${esc(nomV(v))}</option>`).join('')}</select>` : ''}</div>
       ${D.n !== d.cur ? `<div class="dp-info">${tr('Ancienne version, en lecture seule.')} <button type="button" class="btn" id="dpRest">${tr('Revenir à cette version')}</button> <button type="button" class="btn ghost" id="dpCur">${tr('Voir la version actuelle')}</button></div>` : ''}
       ${D.compare && D.n === d.cur ? `<div class="dp-info">${tr('Changements surlignés.')} <button type="button" class="btn" id="dpCur">${tr('Reprendre la modification')}</button></div>` : ''}
       ${al.length ? `<div class="dp-info">${tr('Ce fichier contient {quoi}. C\'est conservé, mais ces passages se modifient dans Word.', { quoi: I18N.list(al.map((a) => tr(ALERTE[a]))) })}</div>` : ''}
@@ -237,5 +236,6 @@
     html, texte,
   };
   brancher();
+  if (S.conv && !S.streaming) renderMessages();      // conversation rouverte avant ce script : ses boutons « Ouvrir à côté »
   window.addEventListener('seydam:lang', () => { if (D.doc) rendre(); });
 })();

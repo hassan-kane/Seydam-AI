@@ -5,14 +5,19 @@
 .main.doc-open > .doc-pan { grid-column: 2; grid-row: 2; }
 .main.doc-open .messages { padding-inline: 18px; }
 .main.doc-open .toolbar .lbl { display: none; }
+.main.doc-open .toolbar { gap: 2px; }
+.main.doc-open #talkBtn { display: none; }
+.main.doc-open #modelBtnName { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-pan .spacer { flex: 1; }
 .doc-pan { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--side); }
 .doc-pan[hidden], .main:not(.doc-open) > .doc-pan, .chat[hidden] ~ .doc-pan { display: none; }
 .dp-tete, .dp-barre { display: flex; align-items: center; gap: 6px; padding: 8px 12px; }
 .dp-tete { padding-bottom: 2px; }
 .dp-nom { border: 0; background: none; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; padding: 4px 6px; border-radius: var(--r-sm); }
 .dp-nom:hover { background: var(--hover); }
+.dp-tete select { flex: none; }
 .dp-barre { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-.dp-barre select { width: auto; max-width: 190px; font-size: 13px; padding-block: 5px; }
+.dp-tete select, .dp-barre select { width: auto; max-width: 190px; font-size: 13px; padding-block: 5px; }
 .dp-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; font-size: 13px; color: var(--ink-2); background: var(--active); }
 .dp-corps { flex: 1; min-height: 0; overflow: auto; padding: 18px; }
 .dp-page { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; max-width: 780px; min-height: 70%; margin: 0 auto; padding: clamp(18px, 6%, 56px); line-height: 1.6; font-size: 15px; box-shadow: 0 1px 6px rgb(0 0 0 / .06); }

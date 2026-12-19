@@ -254,47 +254,15 @@ def data_profile(name: str, data: bytes) -> str:
 # ── Création ──────────────────────────────────────────────────────────────────
 TOOL = {"type": "function", "function": {
     "name": "create_document",
-    "description": "Crée un fichier Word (.docx) ou Excel (.xlsx) proposé au téléchargement. "
-                   "Word : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. "
+    "description": "Crée un fichier Word (.docx), Markdown (.md) ou Excel (.xlsx). Word et Markdown s'ouvrent à côté de la conversation, Excel se télécharge. "
+                   "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. "
                    "Excel : sheets = liste de {name, headers, rows, widths?} ; une cellule qui commence par « = » est une formule (ex. =SUM(B2:B10)).",
     "parameters": {"type": "object", "properties": {
-        "filename": {"type": "string", "description": "nom du fichier avec extension .docx ou .xlsx"},
-        "title": {"type": "string", "description": "titre du document Word (facultatif)"},
+        "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .md ou .xlsx"},
+        "title": {"type": "string", "description": "titre du document (facultatif)"},
         "blocks": {"type": "array", "items": {"type": "object"}},
         "sheets": {"type": "array", "items": {"type": "object"}}},
         "required": ["filename"]}}}
-
-
-def _docx_build(spec: dict) -> bytes:
-    import docx
-    d = docx.Document()
-    if spec.get("title"):
-        d.add_heading(str(spec["title"]), 0)
-    for b in spec.get("blocks") or []:
-        t = (b.get("type") or "paragraph").lower()
-        if t == "heading":
-            d.add_heading(str(b.get("text", "")), max(1, min(int(b.get("level") or 1), 4)))
-        elif t in ("bullets", "numbered"):
-            for it in b.get("items") or []:
-                d.add_paragraph(str(it), style="List Bullet" if t == "bullets" else "List Number")
-        elif t == "table":
-            rows = [[_md_cell(c) for c in r] for r in b.get("rows") or [] if isinstance(r, list)]
-            if rows:
-                w = max(len(r) for r in rows)
-                tb = d.add_table(rows=len(rows), cols=w)
-                tb.style = "Table Grid"
-                for i, r in enumerate(rows):
-                    for j in range(w):
-                        cell = tb.cell(i, j)
-                        cell.text = r[j] if j < len(r) else ""
-                        if i == 0:
-                            for run in cell.paragraphs[0].runs:
-                                run.bold = True
-        elif t == "page_break":
-            d.add_page_break()
-        else:
-            d.add_paragraph(str(b.get("text", "")))
-    buf = io.BytesIO(); d.save(buf); return buf.getvalue()
 
 
 def _cell_value(v):
@@ -335,13 +303,14 @@ def create(spec: dict) -> tuple[str, bytes]:
     """(nom, contenu) du fichier décrit par spec. Lève ValueError si la description est inutilisable."""
     name = re.sub(r'[<>:"|?*\\/]', "_", str(spec.get("filename") or "").strip()) or "document.docx"
     ext = Path(name).suffix.lower()
-    if ext not in (".docx", ".xlsx"):
+    if ext not in (".docx", ".xlsx", ".md"):
         ext = ".xlsx" if spec.get("sheets") else ".docx"
         name = Path(name).stem + ext
-    if ext == ".docx":
+    if ext in (".docx", ".md"):
         if not (spec.get("blocks") or spec.get("title")):
             raise ValueError("blocks est vide : décris le contenu du document.")
-        return name, _docx_build(spec)
+        from . import documents
+        return name, documents.FORMATS[ext].nouveau(documents._blocs_propres(spec["blocks"]) if spec.get("blocks") else [], str(spec.get("title") or ""))
     if not spec.get("sheets"):
         raise ValueError("sheets est vide : décris au moins une feuille (name, headers, rows).")
     return name, _xlsx_build(spec)

@@ -282,12 +282,13 @@ async function openConv(id) {
   S.conv = c; rememberConv();
   setMode(S.conv.sentinelle ? 'sentinelle' : S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
   if (!S.conv.studio && S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
+  window.Documents?.quitter(c);
   renderConvs(); renderMessages(true); closeOverlays();
   if (taskActive(S.conv.liveTask)) attachTask(S.conv.liveTask);  // réponse encore en cours : elle se réaffiche et continue
 }
 function newChat() {
   if (S.mode === 'sentinelle') { closeOverlays(); return window.Sentinelle?.home(); }   // Sentinelle : « nouvelle analyse »
-  detachLive(); S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus();
+  window.Documents?.quitter(null); detachLive(); S.conv = null; rememberConv(); renderConvs(); renderMessages(); closeOverlays(); $('#input').focus();
 }
 $('#newChat').onclick = newChat;
 $('#newChatTop').onclick = newChat;
@@ -302,7 +303,7 @@ const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], resea
   make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')],
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
-  delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')],
+  delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
   plan_taches: ['steps', nt('Liste de tâches')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
@@ -311,7 +312,7 @@ const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name ||
 function userHTML(m) {
   const files = (m.attachments || []).map((a) => a.kind === 'image'
     ? `<img src="/api/uploads/${a.id}/${encodeURIComponent(a.name)}" alt="${esc(a.name)}">`
-    : `<span class="chip">${fileIcon(a)}${esc(a.name)}</span>`).join('');
+    : `<span class="chip">${fileIcon(a)}${esc(a.name)}</span>${window.Documents?.bouton(a) || ''}`).join('');
   return `${files ? `<div class="user-files">${files}</div>` : ''}${m.content ? `<div class="bubble">${esc(m.content)}</div>` : ''}`;
 }
 const CHEV = () => `<span class="chev">${icon('chevron')}</span>`;
@@ -355,7 +356,7 @@ function assistantHTML(m, idx, live = false) {
   const charts = (m.charts || []).map((c) => `<div class="chart">${chartSVG(c)}</div>`).join('');
   const outs = m.outputs || [], url = (o) => `/api/uploads/${o.id}/${encodeURIComponent(o.name)}`;
   const images = outs.filter((o) => o.kind === 'image').map((o) => `<a class="figure" href="${url(o)}" target="_blank" title="${tr('Ouvrir en grand')}"><img src="${url(o)}" alt="${esc(o.name)}" loading="lazy"></a>`).join('');
-  const files = outs.filter((o) => o.kind !== 'image').map((o) => `<a class="file-out" href="${url(o)}" download="${esc(o.name)}">${icon('download')}<span><b>${esc(o.name)}</b><small>${fmtSize(o.size)}</small></span></a>`).join('');
+  const files = outs.filter((o) => o.kind !== 'image').map((o) => `<a class="file-out" href="${url(o)}" download="${esc(o.name)}">${icon('download')}<span><b>${esc(o.name)}</b><small>${fmtSize(o.size)}</small></span></a>${live ? '' : window.Documents?.bouton(o) || ''}`).join('');
   const produced = images + (files ? `<div class="files-out">${files}</div>` : '');
   const sources = (m.sources || []).length ? `<div class="sources">${m.sources.map((s) => {
     const where = s.url ? new URL(s.url).hostname.replace(/^www\./, '') : s.kind === 'zim' ? s.packageTitle : (s.file || '').split(/[\\/]/).pop();
@@ -565,6 +566,7 @@ window.detachLive = detachLive;
 
 async function send({ regenerate = false } = {}) {
   if (S.streaming) { S.streaming.abort(); return; }
+  await window.Documents?.pret();
   const content = $('#input').value.trim();
   if (!regenerate && S.mode === 'atelier' && window.Atelier && await Atelier.intercept(content)) return;  // /diff, /annuler, /effacer, /aide
   if (!regenerate && !content && !S.pending.length) return;
@@ -584,7 +586,7 @@ async function send({ regenerate = false } = {}) {
   renderMessages();
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
-    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
+    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
       workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } });
   await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
@@ -692,6 +694,7 @@ function applyEvent(ev, m, live, sp) {
       if (S.mode === 'studio' && !replaying && (ev.change || ev.studio)) Studio.onChange(ev.change);
       if (ev.charts) m.charts.push(...ev.charts);
       if (ev.outputs) m.outputs.push(...ev.outputs);
+      if (ev.document && !replaying) window.Documents?.maj(live.conv, ev.document);
       if (ev.sources) m.sources = [...m.sources, ...ev.sources.filter((s) => !m.sources.some((x) => x.n === s.n))];
       break;
     }

@@ -296,19 +296,28 @@ def composants() -> list[tuple[str, str]]:
     return sorted({(re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower(), d.version) for d in distributions() if d.metadata["Name"] and d.version})
 
 
-def failles(client, comps: list[tuple[str, str]]) -> list[dict]:
-    """Failles publiques connues des composants Python installés (base OSV). N'envoie que des noms et versions de paquets."""
-    r = client.post(OSV + "/querybatch", json={"queries": [{"package": {"name": n, "ecosystem": "PyPI"}, "version": v} for n, v in comps]})
+MAX_FAILLES = 300
+
+
+def failles(client, comps: list[tuple[str, str]], ecosysteme: str = "PyPI", bilan: dict | None = None) -> list[dict]:
+    """Failles publiques connues des composants Python installés (base OSV). N'envoie que des noms et versions de paquets.
+    bilan["omises"] : signalements au-delà de MAX_FAILLES, comptés mais pas détaillés."""
+    from concurrent.futures import ThreadPoolExecutor
+    r = client.post(OSV + "/querybatch", json={"queries": [{"package": {"name": n, "ecosystem": ecosysteme}, "version": v} for n, v in comps]})
     r.raise_for_status()
     vus = [(n, v, x["id"]) for (n, v), res in zip(comps, r.json().get("results") or []) for x in (res or {}).get("vulns") or []]
     out: dict[tuple, dict] = {}
-    for n, v, i in vus[:40]:
-        d = client.get(f"{OSV}/vulns/{i}").json()
+    if bilan is not None:
+        bilan["omises"] = bilan.get("omises", 0) + max(0, len(vus) - MAX_FAILLES)
+    vus = vus[:MAX_FAILLES]
+    with ThreadPoolExecutor(8) as ex:
+        fiches = list(ex.map(lambda i: client.get(f"{OSV}/vulns/{i}").json(), [x[2] for x in vus]))
+    for (n, v, i), d in zip(vus, fiches):
         if d.get("withdrawn"):
             continue
         cle = (n, min([i, *(d.get("aliases") or [])]))   # la même faille a souvent deux numéros
-        corr = [e["fixed"] for a in d.get("affected") or [] if (a.get("package") or {}).get("name", "").lower() == n for g in a.get("ranges") or []
-                if g.get("type") == "ECOSYSTEM" for e in g.get("events") or [] if e.get("fixed")]
+        corr = [e["fixed"] for a in d.get("affected") or [] if (a.get("package") or {}).get("name", "").lower() == n.lower() for g in a.get("ranges") or []
+                if g.get("type") in ("ECOSYSTEM", "SEMVER") for e in g.get("events") or [] if e.get("fixed")]
         out.setdefault(cle, {"paquet": n, "version": v, "id": i, "resume": str(d.get("summary") or "")[:240], "corrige": corr[-1] if corr else None,
                              "lien": f"https://osv.dev/vulnerability/{i}"})
     return list(out.values())

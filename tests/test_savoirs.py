@@ -423,8 +423,9 @@ def test_disabled_package_articles_are_not_served(home):
 
 def test_engine_status_explains_fallback(home, monkeypatch):
     monkeypatch.setattr(zim, "libzim_available", lambda: False)
+    monkeypatch.setattr(zim, "zstd_available", lambda: False)
     st = knowledge.status()
-    assert st["backend"] == "intégré" and "pip install libzim" in st["engineHelp"]
+    assert st["backend"] == "intégré" and "zstandard" in st["engineHelp"]
     monkeypatch.setattr(zim, "libzim_available", lambda: True)
     assert knowledge.status()["engineHelp"] is None
 
@@ -486,6 +487,12 @@ def test_server_knowledge_tool_cites_encyclopedia(srv):
     b = srv["base"]
     k = httpx.get(f"{b}/api/knowledge").json()
     assert k["packages"][0]["title"] == "Test" and k["catalog"] and k["backend"] in ("libzim", "intégré")
+    fin = time.time() + 30          # index plein texte préparé au démarrage du serveur
+    while httpx.get(f"{b}/api/knowledge").json()["packages"][0]["index"] != "pret" and time.time() < fin:
+        time.sleep(0.2)
+    assert httpx.get(f"{b}/api/knowledge").json()["packages"][0]["index"] == "pret"
+    assert len(k["sciences"]) >= 8 and k["sciences"][0]["niveaux"]["essentiel"]["reste"] > 0
+    assert httpx.post(f"{b}/api/knowledge/sciences", json={"domaines": ["cuisine"]}).status_code == 400
     ev = chat(b, "Selon l'encyclopédie, quelle dose de paracétamol ?")
     end = of(ev, "tool_end")[0]
     assert end["name"] == "search_knowledge" and end["sources"][0]["kind"] == "zim" and "4 grammes" in end["sources"][0]["text"]

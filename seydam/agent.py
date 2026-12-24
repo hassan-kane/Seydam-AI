@@ -44,8 +44,10 @@ TOOLS = {
                  "x_label": {"type": "string"}, "y_label": {"type": "string"}}, "required": ["type", "labels", "series"]}}},
     "knowledge": {"type": "function", "function": {"name": "search_knowledge", "description":
                   "Cherche dans l'encyclopédie hors ligne installée sur la machine ({packages}). Pour les faits de référence, définitions, "
-                  "notions techniques ou médicales. Renvoie des extraits d'articles numérotés à citer [n].",
-                  "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "mots-clés ou titre d'article"}}, "required": ["query"]}}},
+                  "notions scientifiques, techniques ou médicales : vérifie ici avant d'affirmer une valeur, une formule ou une date. Renvoie des extraits "
+                  "d'articles numérotés à citer [n].",
+                  "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "mots-clés précis ou titre d'article"},
+                      "query_en": {"type": "string", "description": "la même recherche en anglais (termes techniques), pour les sources anglaises"}}, "required": ["query"]}}},
     "memory": {"type": "function", "function": {"name": "remember", "description":
                "Mémorise durablement une préférence ou un fait utile sur l'utilisateur (nom, métier, préférences de réponse…). "
                "À utiliser quand l'utilisateur le demande ou exprime une préférence durable.",
@@ -362,7 +364,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
     if name == "search_knowledge":
         from . import knowledge
         only = ctx.get("zimOnly")
-        res = await asyncio.to_thread(knowledge.search_zim, args.get("query", ""), only, 3)
+        res = await asyncio.to_thread(knowledge.search_zim, args.get("query", ""), only, 3, args.get("query_en") or "")
         txt, srcs = _fmt_sources(res, n0)
         ctx["sources"] += srcs; ctx["kits"].add("knowledge")
         return txt, {"summary": f"{len(res)} article{'s' if len(res) > 1 else ''}", "sources": srcs}
@@ -559,7 +561,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         if pk:
             ctx["zimOnly"] = zim_refs
             t = json.loads(json.dumps(TOOLS["knowledge"]))
-            t["function"]["description"] = t["function"]["description"].format(packages=", ".join(p["title"] for p in pk[:6]))
+            t["function"]["description"] = t["function"]["description"].format(packages=knowledge.resume_paquets(pk))
             tools.append(t)
     if skill:
         cols = [r.split(":", 1)[1] for r in skill.get("sources") or [] if r.startswith("collection:")]

@@ -17,7 +17,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
-from . import auth, auth_web, kitpkg, knowledge, skills
+from . import auth, auth_web, kitpkg, knowledge, sciences, skills
 
 router = APIRouter()
 
@@ -45,7 +45,7 @@ def knowledge_overview():
     jobs = [j for j in _srv().JOBS.values() if j["kind"].startswith("zim") and (j["status"] == "running" or time.time() - j["started"] < 30)]
     admin = auth.can(me, "savoirs.admin")
     pk = [p if admin else {k: v for k, v in p.items() if k != "file"} for p in knowledge.packages()]
-    return {**knowledge.status(), "packages": pk, "catalog": knowledge.catalog(), "partials": knowledge.partials() if admin else [],
+    return {**knowledge.status(), "packages": pk, "catalog": knowledge.catalog(), "partials": knowledge.partials() if admin else [], "sciences": sciences.vue(),
             "collections": knowledge.collections(me), "jobs": jobs, "admin": admin, "host": auth.host_access(me)}
 
 
@@ -71,6 +71,7 @@ def start_download(item: dict, owner: str | None, kit: str | None = None, ref: s
         try:
             p = knowledge.download(item, progress, ev, owner, kit)
             j["package"] = p["id"]
+            knowledge.indexer_manquants()
             if kit:
                 kitpkg.add_downloaded_zim(kit, ref, p["id"])
         finally:
@@ -95,6 +96,32 @@ async def zim_download(req: Request):
     return start_download(item, auth_web.owner_id())
 
 
+@router.post("/api/knowledge/sciences")
+async def sciences_installer(req: Request):
+    """{domaines: [...], niveau: essentiel|complet} : installe en une fois les sources scientifiques choisies."""
+    auth_web.require("savoirs.admin")
+    b = await req.json()
+    ids = [str(x) for x in b.get("domaines") or []]
+    lot = await asyncio.to_thread(_err, sciences.manquants, ids, str(b.get("niveau") or "essentiel"))
+    if not lot:
+        raise HTTPException(400, "Ces sources sont déjà installées.")
+    if any(j["kind"] == "zim-lot" and j["status"] == "running" for j in _srv().JOBS.values()):
+        raise HTTPException(409, "Une installation est déjà en cours : attends qu'elle se termine ou mets-la en pause.")
+    await asyncio.to_thread(_err, sciences.verifier_place, lot)
+    owner = auth_web.owner_id()
+
+    def work(progress, j):
+        ev = knowledge.CANCEL[j["id"]] = threading.Event()
+        try:
+            rates = sciences.installer(lot, progress, ev, owner)
+        finally:
+            knowledge.CANCEL.pop(j["id"], None)
+            knowledge.indexer_manquants()
+        if rates:
+            raise knowledge.KnowledgeError(" ; ".join(rates[:3]))
+    return _srv().job("zim-lot", "Connaissances scientifiques", work)
+
+
 @router.post("/api/knowledge/zim/cancel")
 async def zim_cancel(req: Request):
     auth_web.require("savoirs.admin")
@@ -109,7 +136,9 @@ async def zim_add(req: Request):
     """Paquet .zim déjà présent sur la machine (par exemple une bibliothèque Kiwix existante) : référencé, pas copié."""
     auth_web.require("savoirs.admin"); auth_web.require_host()
     path = str((await req.json()).get("path") or "").strip().strip('"')
-    return await asyncio.to_thread(_err, knowledge.register_file, path, auth_web.owner_id())
+    p = await asyncio.to_thread(_err, knowledge.register_file, path, auth_web.owner_id())
+    await asyncio.to_thread(knowledge.indexer_manquants)
+    return p
 
 
 @router.patch("/api/knowledge/zim/{pid}")

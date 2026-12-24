@@ -10,6 +10,8 @@ Deux moteurs, même interface (``open_zim``) :
 from __future__ import annotations
 
 import hashlib
+import html
+import json
 import lzma
 import re
 import struct
@@ -60,7 +62,7 @@ def best_passages(text: str, query: str, n: int = 2, size: int = 900) -> str:
     paras = [p.strip() for p in re.split(r"\n\s*\n", text) if len(p.strip()) > 40]
     blocks, buf = [], ""
     for p in paras:
-        if len(buf) + len(p) > size and buf:
+        if len(buf) + len(p) > size and len(buf) > size // 4:    # un titre seul ne fait pas un passage
             blocks.append(buf); buf = ""
         buf = (buf + "\n" + p).strip()
     if buf:
@@ -72,6 +74,20 @@ def best_passages(text: str, query: str, n: int = 2, size: int = 900) -> str:
     picked = [s for s in scored[:n] if s[0] > 0] or [(0, 0, blocks[0])]
     picked.sort(key=lambda s: -s[1])  # ordre de l'article
     return "\n[…]\n".join(s[2][:size] for s in picked)
+
+
+def page_cours(path: str) -> str | None:
+    """Cours LibreTexts : « index/page_12 » n'est qu'un renvoi, le texte est dans « content/page_content_12.json »."""
+    m = re.fullmatch(r"index/page_(\d+)", path)
+    return f"content/page_content_{m[1]}.json" if m else None
+
+
+def html_cours(titre: str, brut: bytes) -> bytes:
+    try:
+        corps = json.loads(brut).get("htmlBody") or ""
+    except (ValueError, AttributeError):
+        return b""
+    return f"<html><body><h1>{html.escape(titre)}</h1>{corps}</body></html>".encode()
 
 
 # ── Lecteur intégré (format ZIM, Python pur) ──────────────────────────────────
@@ -154,7 +170,7 @@ class PureZim:
             try:
                 import zstandard
             except ImportError as e:
-                raise ZimError("Paquet compressé en zstd : installe libzim (recommandé) ou le module « zstandard ».") from e
+                raise ZimError("Il manque le module « zstandard » : relance l'installation de Seydam pour lire ce paquet.") from e
             data = zstandard.ZstdDecompressor().decompressobj().decompress(body)
         else:
             raise ZimError(f"Compression de cluster non prise en charge ({comp}).")
@@ -295,6 +311,8 @@ class PureZim:
             raise ZimError(f"Article introuvable : {path}")
         d = self._resolve(d)
         raw = self._blob(d)
+        if (cours := page_cours(d["url"])) and (j := self._find(d["ns"], cours)):
+            raw = html_cours(d["title"], self._blob(j)) or raw
         text = html_to_text(raw) if d["mimetype"].startswith("text/html") else raw.decode("utf-8", "replace") if d["mimetype"].startswith("text/") else ""
         return {"path": d["url"], "title": d["title"], "mimetype": d["mimetype"], "html": raw if d["mimetype"].startswith("text/") else b"",
                 "text": text, "raw": raw}
@@ -392,6 +410,11 @@ class LibZim:
             e = e.get_redirect_entry()
         it = e.get_item()
         raw = bytes(it.content)
+        if cours := page_cours(e.path):
+            try:
+                raw = html_cours(e.title, bytes(self.a.get_entry_by_path(cours).get_item().content)) or raw
+            except KeyError:
+                pass
         mt = it.mimetype or ""
         text = html_to_text(raw) if mt.startswith("text/html") else raw.decode("utf-8", "replace") if mt.startswith("text/") else ""
         return {"path": e.path, "title": e.title, "mimetype": mt, "html": raw if mt.startswith("text/") else b"", "text": text, "raw": raw}

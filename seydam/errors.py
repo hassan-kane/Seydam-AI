@@ -115,6 +115,10 @@ MESSAGES: dict[str, str] = {
     "hub.no_disk": "espace disque insuffisant",
     "hub.quant_missing": "{quant} indisponible dans {repo}. Disponibles : {list}",
     "hub.unreachable": "Hugging Face injoignable : {error}",
+    "knowledge.no_space": "Pas assez de place sur le disque : {besoin} Go nécessaires, {libre} Go libres.",
+    "knowledge.sciences_done": "Ces sources sont déjà installées.",
+    "knowledge.sciences_running": "Une installation est déjà en cours : attends qu'elle se termine ou mets-la en pause.",
+    "knowledge.sciences_job": "Connaissances scientifiques",
     "model.roles_required": "au moins un rôle : general, code, reasoning ou vision",
     # ── fournisseurs de modèles distants (providers.py) ──
     "provider.bad_url": "Adresse invalide : http(s)://hôte[:port][/v1] attendu.",

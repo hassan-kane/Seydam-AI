@@ -193,3 +193,14 @@ body.sv-reader { background: var(--bg); color: var(--ink); font-family: var(--fo
   .sv-crit { flex-wrap: wrap; } .sv-crit select { width: 100%; }
   .sv-coll-body { padding-inline-start: 12px; }
 }
+
+/* Sciences par discipline */
+.sv-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 10px 0 12px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--soft); }
+.sv-seg button { border: 0; background: none; padding: 6px 14px; border-radius: var(--r-full); color: var(--muted); font: inherit; font-size: 13.5px; cursor: pointer; }
+.sv-seg button.on { background: var(--elev); color: var(--ink); font-weight: 550; box-shadow: var(--shadow-xs); }
+.sv-scis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; margin-bottom: 14px; }
+.sv-sci { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); cursor: pointer; }
+.sv-sci:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--accent-soft); } .sv-sci.fait { cursor: default; }
+.sv-sci input { margin-top: 3px; flex: none; accent-color: var(--accent); } .sv-sci .grow { min-width: 0; }
+.sv-sci b { display: block; font-size: 14px; font-weight: 600; } .sv-sci small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.sv-sci-etat svg.i { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; color: var(--ok); }

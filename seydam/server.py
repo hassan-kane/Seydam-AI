@@ -2227,6 +2227,8 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     threading.Thread(target=_startup_launch, args=(autopick.startup_model(st),), daemon=True).start()
     from . import mcp
     threading.Thread(target=mcp.MANAGER.prechauffer, daemon=True).start()  # outils connectés prêts avant le premier message
+    from . import knowledge as _savoirs
+    threading.Thread(target=_savoirs.indexer_manquants, daemon=True).start()  # recherche plein texte des encyclopédies
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     sentinelle_web.demarrer()  # relectures régulières, seulement si la surveillance a été activée
     if st["docs"]["folders"] or P.library.exists():

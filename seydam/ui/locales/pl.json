@@ -3514,5 +3514,9 @@
  "Dosage des demandes": "Dopasowanie zapytań",
  "Machine rapide : rien n'est réduit": "Szybki komputer: nic nie jest skracane",
  "Machine moyenne : longs documents lus par passages": "Przeciętny komputer: długie dokumenty czytane we fragmentach",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Wolny komputer: małe kroki, długie dokumenty we fragmentach, dłuższe limity czasu"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Wolny komputer: małe kroki, długie dokumenty we fragmentach, dłuższe limity czasu",
+ "Pour le champ « {name} »": "Dla pola „{name}”",
+ "Ce champ n'est plus à l'écran.": "Tego pola nie ma już na ekranie.",
+ "En parler avec Seydam": "Porozmawiaj o tym z Seydam",
+ "Le micro sert déjà ailleurs.": "Mikrofon jest już używany gdzie indziej."
 }

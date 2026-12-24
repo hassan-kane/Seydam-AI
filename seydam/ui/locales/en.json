@@ -3426,5 +3426,9 @@
  "Dosage des demandes": "Request sizing",
  "Machine rapide : rien n'est réduit": "Fast machine: nothing is reduced",
  "Machine moyenne : longs documents lus par passages": "Average machine: long documents read in excerpts",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Slow machine: small steps, long documents read in excerpts, longer time limits"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Slow machine: small steps, long documents read in excerpts, longer time limits",
+ "Pour le champ « {name} »": "For the field “{name}”",
+ "Ce champ n'est plus à l'écran.": "This field is no longer on screen.",
+ "En parler avec Seydam": "Talk it over with Seydam",
+ "Le micro sert déjà ailleurs.": "The microphone is already in use elsewhere."
 }

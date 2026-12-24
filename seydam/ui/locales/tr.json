@@ -3426,5 +3426,9 @@
  "Dosage des demandes": "İsteklerin ayarı",
  "Machine rapide : rien n'est réduit": "Hızlı bilgisayar: hiçbir şey kısaltılmaz",
  "Machine moyenne : longs documents lus par passages": "Orta hızda bilgisayar: uzun belgeler bölüm bölüm okunur",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Yavaş bilgisayar: küçük adımlar, uzun belgeler bölüm bölüm, daha uzun süreler"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Yavaş bilgisayar: küçük adımlar, uzun belgeler bölüm bölüm, daha uzun süreler",
+ "Pour le champ « {name} »": "“{name}” alanı için",
+ "Ce champ n'est plus à l'écran.": "Bu alan artık ekranda değil.",
+ "En parler avec Seydam": "Seydam ile konuş",
+ "Le micro sert déjà ailleurs.": "Mikrofon başka yerde kullanılıyor."
 }

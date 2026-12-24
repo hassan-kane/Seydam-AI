@@ -3426,5 +3426,9 @@
  "Dosage des demandes": "Dosage des demandes",
  "Machine rapide : rien n'est réduit": "Machine rapide : rien n'est réduit",
  "Machine moyenne : longs documents lus par passages": "Machine moyenne : longs documents lus par passages",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Machine lente : petites étapes, longs documents lus par passages, délais allongés"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Machine lente : petites étapes, longs documents lus par passages, délais allongés",
+ "Pour le champ « {name} »": "Pour le champ « {name} »",
+ "Ce champ n'est plus à l'écran.": "Ce champ n'est plus à l'écran.",
+ "En parler avec Seydam": "En parler avec Seydam",
+ "Le micro sert déjà ailleurs.": "Le micro sert déjà ailleurs."
 }

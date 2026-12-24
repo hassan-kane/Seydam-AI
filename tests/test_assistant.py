@@ -109,3 +109,22 @@ def test_oui_non(tmp_path):
     lib = Path(assistant.__file__).parent / "ui" / "voicelogic.js"
     r = subprocess.run([node, str(tmp_path / "t.js"), str(lib), str(tmp_path / "c.json")], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert json.loads(r.stdout) == list(cas.values()), r.stdout + r.stderr
+
+
+def test_remplir_un_champ(client, monkeypatch):
+    """« En parler » : le modèle écrit le champ désigné, et seulement lui."""
+    a = {"nom": "remplir", "texte": "  Une boulangerie\nau petit matin  "}
+    assert assistant.valider(a, M) is None   # aucun champ désigné : l'action n'existe pas
+    assert assistant.valider(a, M, True) == {"nom": "remplir", "texte": "Une boulangerie\nau petit matin", "confirmer": False}
+    assert assistant.valider({"nom": "remplir", "texte": " "}, M, True) is None
+    vu = {}
+
+    async def faux(rt, phrase, ecran, avant, maintenant, champ=None):
+        vu["champ"] = champ
+        return assistant.comprendre(json.dumps({"dire": "C'est écrit.", "action": a}), maintenant, bool(champ))
+    monkeypatch.setattr(assistant, "demander", faux)
+    r = client.post("/api/assistant", json={"phrase": "une boulangerie", "champ": {"nom": "Décris ton  image", "valeur": "Un chat"}}).json()
+    assert r["action"]["nom"] == "remplir" and vu["champ"] == {"nom": "Décris ton image", "valeur": "Un chat"}
+    r = client.post("/api/assistant", json={"phrase": "une boulangerie"}).json()
+    assert r["action"] is None and r["refusee"]
+    assert "Un chat" in assistant.CONSIGNE_CHAMP % {"nom": "Texte", "valeur": "Un chat"}

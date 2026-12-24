@@ -256,6 +256,29 @@ def _dedupe(text: str) -> str:
     return " ".join(words[k] for k in out)
 
 
+def _sans_boucle(t: str) -> str:
+    """Whisper tourne parfois en rond sur un morceau court (« avec une vitrine chaude, au petit matin, avec une vitrine… ») : une
+    suite d'au moins trois mots répétée trois fois ou plus est gardée une seule fois, avec le bout de répétition coupé à la fin."""
+    mots = t.split()
+    cles = [re.sub(r"\W+", "", m).lower() for m in mots]
+    n = len(mots)
+    for i in range(n):
+        for k in range(3, min(30, (n - i) // 3) + 1):
+            fois = 1
+            while cles[i + fois * k:i + (fois + 1) * k] == cles[i:i + k]:
+                fois += 1
+            if fois < 3:
+                continue
+            fin = i + fois * k
+            reste = 0
+            while fin + reste < n and cles[fin + reste] == cles[i + reste % k]:
+                reste += 1
+            if fin + reste < n:   # la phrase continue autrement : ces mots lui appartiennent
+                reste = 0
+            return " ".join(mots[:i + k] + mots[fin + reste:]).rstrip(" ,;")
+    return t
+
+
 def clean_transcript(j: dict, lang: str | None = None, prompt: str | None = None, speech: float | None = None) -> dict:
     """Réponse verbose_json de whisper → {text, dropped, logprob}. Écarte les segments sans voix, les phrases
     hallucinées, les répétitions, et un texte qui ne fait que recopier l'invite.
@@ -276,7 +299,7 @@ def clean_transcript(j: dict, lang: str | None = None, prompt: str | None = None
         if HALLUCINATIONS.search(t):
             dropped = "hallucination"; continue
         keep.append(t); lp.append(alp)
-    text = _dedupe(" ".join(keep))
+    text = _sans_boucle(_dedupe(" ".join(keep)))
     sents = re.split(r"(?<=[.!?…])\s+", text)
     text = " ".join(x for k, x in enumerate(sents) if not k or x.strip(" .!?…").lower() != sents[k - 1].strip(" .!?…").lower())
     if not re.search(r"\w", text):  # « ... », ponctuation seule

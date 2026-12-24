@@ -48,6 +48,16 @@ dans un paragraphe modifié, les mots conservés gardent leur police, leur taill
 - **Protégé** : images, graphiques, objets et formes d'un groupe. Ils sont affichés et conservés ; leur contenu se modifie dans PowerPoint.
   Les animations sont conservées, pas jouées. Une diapositive avec un graphique ne se duplique pas encore.
 
+## PDF
+Un PDF s'ouvre à côté de la conversation, ses pages dessinées telles quelles (pdf.js, licence Apache 2.0).
+- **Modifier le texte** : clique dans un paragraphe et écris. Seydam retire les lettres d'origine et redessine les nouvelles au même endroit, avec la police du fichier si elle contient les lettres voulues, sinon avec une police proche. Le nouveau texte doit tenir à la place de l'ancien.
+- **Annoter** : surlignage, notes, texte, dessin, formes, images. Ces ajouts se déplacent et s'effacent, ici ou dans un autre lecteur PDF. « Rendre les ajouts définitifs » les fait entrer dans la page.
+- **Remplir** les champs d'un formulaire, et **signer** par un dessin ou ton nom écrit. C'est une image : elle n'a pas la valeur d'une signature électronique certifiée. Seydam ne signe jamais à ta place.
+- **Caviarder** : les lettres couvertes sont retirées du fichier téléchargé, elles ne se retrouvent ni par recherche ni par copie. Les versions précédentes, gardées dans Seydam, contiennent encore le texte.
+- **Pages** : tourner, déplacer, supprimer, ajouter une page blanche ou un autre PDF, extraire.
+
+Limites : un document numérisé s'annote mais son texte ne se réécrit pas ; un PDF signé électroniquement, ou protégé par son auteur, s'affiche en lecture seule ; 500 pages au plus. La conversion en Word ou en Markdown ne garde que le texte et sa structure simple.
+
 ## Charte graphique
 Réglages → Charte graphique (administrateurs). Importe un modèle PowerPoint ou Word, un logo, ou la charte en PDF : Seydam y lit les couleurs, les polices et le logo, puis tu ajustes.
 - Les nouveaux documents Word, PowerPoint et Excel suivent la charte. « Fais-le sans la charte » la met de côté pour un document.

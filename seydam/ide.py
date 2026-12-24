@@ -453,11 +453,12 @@ async def _call(fn, *a, **kw):
 
 @router.get("/ui/vendor/{rel:path}")
 def vendor_file(rel: str):
-    """Bibliothèques embarquées (Monaco) : fichiers statiques confinés à ui/vendor, mis en cache."""
+    """Bibliothèques embarquées (Monaco, pdf.js) : fichiers statiques confinés à ui/vendor, mis en cache."""
     f = (VENDOR / rel).resolve()
     if VENDOR.resolve() not in f.parents or not f.is_file():
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "public, max-age=604800"})
+    # .mjs : sur certains Windows le type vient du registre, et un module mal typé est refusé par le navigateur
+    return FileResponse(f, media_type="text/javascript" if f.suffix in (".js", ".mjs") else None, headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/api/ide/editors")

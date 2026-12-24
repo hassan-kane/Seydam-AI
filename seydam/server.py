@@ -2435,6 +2435,6 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); images.arreter(); video.arreter_tout()
-        from .kits import voix_gpu; voix_gpu.arreter()
+        from .kits import onnx_proc, voix_gpu; voix_gpu.arreter(); onnx_proc.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all(); connecteurs.fermer()

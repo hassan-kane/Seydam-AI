@@ -3,7 +3,7 @@
 Choix technique (voir README) :
 - les voix Piper (modèles VITS, ~63 Mo, licence MIT pour le dépôt rhasspy/piper-voices ; jeux de données libres, voir VOICES)
   sont rapides sur processeur (une phrase courte se synthétise en ~0,1 à 0,3 s) et couvrent fr, en, es, de, it, pt ;
-- l'inférence passe par onnxruntime (MIT) directement dans le processus Python : aucun exécutable téléchargé à lancer,
+- l'inférence passe par onnxruntime (MIT) dans un processus Python à part (onnx_proc.py) : aucun exécutable téléchargé à lancer,
   donc rien que Smart App Control puisse bloquer ;
 - les phonèmes viennent de polyg2p (Apache-2.0), sans aucun composant GPL : voir g2p/.
 
@@ -239,18 +239,15 @@ def _import_path() -> None:
 class Voice:
     def __init__(self, lang: str):
         import json
-        _import_path()
-        import onnxruntime as ort
+        _import_path()  # prononciation (polyg2p)
+        from .onnx_proc import Session
         v = VOICES[lang]
         self.lang, self.id = lang, v["id"]
         self.cfg = json.loads((voices_dir() / f"{v['id']}.onnx.json").read_text(encoding="utf-8"))
         self.rate = int(self.cfg["audio"]["sample_rate"])
         self.map = self.cfg["phoneme_id_map"]
-        o = ort.SessionOptions()
-        o.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 4) // 2))
-        o.inter_op_num_threads = 1
-        self.sess = ort.InferenceSession(str(voices_dir() / f"{v['id']}.onnx"), sess_options=o, providers=["CPUExecutionProvider"])
-        self.inputs = {i.name for i in self.sess.get_inputs()}
+        self.sess = Session(voices_dir() / f"{v['id']}.onnx", max(1, min(4, (os.cpu_count() or 4) // 2)))
+        self.inputs = self.sess.entrees
 
     def ids(self, phonemes: str) -> list[int]:
         m, out = self.map, list(self.map["^"]) + list(self.map["_"])
@@ -336,6 +333,8 @@ def preload(langs: list[str] | None = None) -> list[str]:
 
 def unload() -> None:
     _VOICE_CACHE.clear()
+    from . import onnx_proc
+    onnx_proc.oublier()  # les voix quittent la mémoire ; le moteur, long à démarrer, reste prêt
 
 
 def to_wav(pcm, rate: int) -> bytes:

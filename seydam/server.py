@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, courrier, ecoute, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, allure, auth, auth_web, config, courrier, ecoute, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -598,6 +598,7 @@ def status():
                                                 "loadMode", "loadS", "parallel")},
                        "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
                        "loadModeRefused": [x.get("mode") for x in p.get("loadModeRefused") or []]},
+        "allure": allure.de(st, {"model": loaded})["niveau"] if loaded else None,
         "engine": {**{k: eng.get(k) for k in ("build", "backend", "cuda")}, "wsl": bool(eng.get("wsl"))},
         "hardware": hw and {"cpu": hw["cpu"]["name"], "cores": hw["cpu"]["physicalCores"], "ram": hw["ram"]["total"], "ramBW": hw["ram"].get("bandwidthGBs"),
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],

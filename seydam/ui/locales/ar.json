@@ -3596,5 +3596,11 @@
  "error.images.video_failed": "تعذر إنشاء الفيديو (الذاكرة غير كافية أو رفض المحرك الطلب).",
  "error.images.video_describe": "صف الفيديو المطلوب إنشاؤه.",
  "error.images.video_missing": "إنشاء الفيديو غير مثبت.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "عند تحريك صورة قد تتغير بعض التفاصيل: النصوص والوجوه والألوان."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "عند تحريك صورة قد تتغير بعض التفاصيل: النصوص والوجوه والألوان.",
+ "Lecture de ta demande : environ {n} secondes": "قراءة طلبك: حوالي {n} ثانية",
+ "Lecture de ta demande : environ {n} minutes": "قراءة طلبك: حوالي {n} دقيقة",
+ "Dosage des demandes": "ضبط الطلبات",
+ "Machine rapide : rien n'est réduit": "حاسوب سريع: لا شيء يختصر",
+ "Machine moyenne : longs documents lus par passages": "حاسوب متوسط: تقرأ المستندات الطويلة على شكل مقاطع",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "حاسوب بطيء: خطوات صغيرة، ومقاطع من المستندات الطويلة، ومهل أطول"
 }

@@ -3420,5 +3420,11 @@
  "error.images.video_failed": "De video kon niet worden gemaakt (te weinig geheugen of verzoek geweigerd door de engine).",
  "error.images.video_describe": "Beschrijf de video die je wilt maken.",
  "error.images.video_missing": "Video maken is niet geïnstalleerd.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Bij het animeren van een afbeelding kunnen details veranderen: tekst, gezichten, kleuren."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Bij het animeren van een afbeelding kunnen details veranderen: tekst, gezichten, kleuren.",
+ "Lecture de ta demande : environ {n} secondes": "Je verzoek wordt gelezen: ongeveer {n} seconden",
+ "Lecture de ta demande : environ {n} minutes": "Je verzoek wordt gelezen: ongeveer {n} minuten",
+ "Dosage des demandes": "Afstemming van verzoeken",
+ "Machine rapide : rien n'est réduit": "Snelle computer: niets wordt ingekort",
+ "Machine moyenne : longs documents lus par passages": "Gemiddelde computer: lange documenten worden in fragmenten gelezen",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Trage computer: kleine stappen, lange documenten in fragmenten, langere tijdslimieten"
 }

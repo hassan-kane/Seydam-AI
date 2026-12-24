@@ -3376,5 +3376,11 @@
  "error.images.video_failed": "動画を作成できませんでした（メモリ不足、またはエンジンが要求を拒否）。",
  "error.images.video_describe": "作りたい動画を説明してください。",
  "error.images.video_missing": "動画作成はインストールされていません。",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "画像を動かすと、文字、顔、色などの細部が変わることがあります。"
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "画像を動かすと、文字、顔、色などの細部が変わることがあります。",
+ "Lecture de ta demande : environ {n} secondes": "リクエストを読み込み中：約 {n} 秒",
+ "Lecture de ta demande : environ {n} minutes": "リクエストを読み込み中：約 {n} 分",
+ "Dosage des demandes": "リクエストの調整",
+ "Machine rapide : rien n'est réduit": "高速なパソコン：何も減らしません",
+ "Machine moyenne : longs documents lus par passages": "標準的なパソコン：長い文書は抜粋で読みます",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "低速なパソコン：小さな手順、長い文書は抜粋、制限時間を延長"
 }

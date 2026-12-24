@@ -3508,5 +3508,11 @@
  "error.images.video_failed": "Nie udało się utworzyć filmu (za mało pamięci lub silnik odrzucił żądanie).",
  "error.images.video_describe": "Opisz film do utworzenia.",
  "error.images.video_missing": "Tworzenie filmów nie jest zainstalowane.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Podczas ożywiania obrazu szczegóły mogą się zmienić: napisy, twarze, kolory."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Podczas ożywiania obrazu szczegóły mogą się zmienić: napisy, twarze, kolory.",
+ "Lecture de ta demande : environ {n} secondes": "Czytanie twojej prośby: około {n} s",
+ "Lecture de ta demande : environ {n} minutes": "Czytanie twojej prośby: około {n} min",
+ "Dosage des demandes": "Dopasowanie zapytań",
+ "Machine rapide : rien n'est réduit": "Szybki komputer: nic nie jest skracane",
+ "Machine moyenne : longs documents lus par passages": "Przeciętny komputer: długie dokumenty czytane we fragmentach",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Wolny komputer: małe kroki, długie dokumenty we fragmentach, dłuższe limity czasu"
 }

@@ -3420,5 +3420,11 @@
  "error.images.video_failed": "Impossibile creare il video (memoria insufficiente o richiesta rifiutata dal motore).",
  "error.images.video_describe": "Descrivi il video da creare.",
  "error.images.video_missing": "La creazione di video non è installata.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Animando un'immagine, alcuni dettagli possono cambiare: scritte, volti, colori."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Animando un'immagine, alcuni dettagli possono cambiare: scritte, volti, colori.",
+ "Lecture de ta demande : environ {n} secondes": "Lettura della tua richiesta: circa {n} secondi",
+ "Lecture de ta demande : environ {n} minutes": "Lettura della tua richiesta: circa {n} minuti",
+ "Dosage des demandes": "Dosaggio delle richieste",
+ "Machine rapide : rien n'est réduit": "Macchina veloce: nulla viene ridotto",
+ "Machine moyenne : longs documents lus par passages": "Macchina media: documenti lunghi letti a brani",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Macchina lenta: piccoli passi, documenti lunghi a brani, tempi più lunghi"
 }

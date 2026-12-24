@@ -148,7 +148,8 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
 
 
 def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
-                   skill: dict | None = None, lang: str | None = None, runtime: dict | None = None, ouverts: set | None = None) -> tuple[list[dict], dict]:
+                   skill: dict | None = None, lang: str | None = None, runtime: dict | None = None, ouverts: set | None = None,
+                   morceau: int = 60000) -> tuple[list[dict], dict]:
     """Construit la requête : système, échanges passés (voir contexte.py), dernier message avec pièces jointes."""
     from . import contexte, knowledge
     user = conv["messages"][-1]
@@ -211,7 +212,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
             extra += "\n\n" + prof; ctx["kits"].add("data")
         else:
             t = docs.read_bytes(a["name"], p.read_bytes()) or ""
-            extra += "\n\n" + _attachment_text(a, p, t, q, limit=int(min(ctx_tokens * 1.6, 60000)))
+            extra += "\n\n" + _attachment_text(a, p, t, q, limit=int(min(ctx_tokens * 1.6, 60000, morceau)))
     text = preface + q + extra + f"\n\n[{dt.datetime.now():%Y-%m-%d %H:%M}]"  # neutre : ne change pas la langue de la réponse
     last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
 
@@ -658,9 +659,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             text2 = last_msg.get("content") or ""
         if text2 != last_msg.get("content"):
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "content": text2}]}
+    # demande dosée selon la vitesse réelle de la machine (rien ne change sur une machine rapide ou chez un fournisseur)
+    from . import allure
+    al = allure.de(state, runtime, bool(wcfg0.get("path")))
+    if al["consigne"] and not settings.get("voice") and not conv.get("sentinelle"):
+        custom += ("\n\n" if custom else "") + al["consigne"]
     # document ouvert à côté de la conversation : son texte numéroté est joint à la consigne
     docs_ok = bool(conv.get("id")) and not (settings.get("equipier") or conv.get("sentinelle") or settings.get("studio") or settings.get("unattended") or settings.get("voice"))
-    doc, limite = None, int(min(runtime["ctx"] * 1.2, 60000))
+    doc, limite = None, int(min(runtime["ctx"] * 1.2, 60000, al["morceau"]))
     if docs_ok:
         doc, joint = await asyncio.to_thread(_document_ouvert, conv, settings.get("document"))
         if doc:
@@ -683,7 +689,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 dit = "résumé impossible : les plus anciens messages ne sont pas relus pour cette réponse"
             yield {"type": "tool_end", "name": "resume_contexte", "summary": dit}
     messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime,
-                                            {doc["name"]} if doc else set())
+                                            {doc["name"]} if doc else set(), al["morceau"])
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge
@@ -819,7 +825,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         tools = []  # Sentinelle : le modèle explique le rapport joint, sans aucun outil (ni document, ni tâche, ni code)
     remote = runtime.get("remote")  # modèle d'un fournisseur distant (providers.py) : même API, autre adresse et clé
     rname = runtime.get("providerName") or remote
-    timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
+    timings, mesure, answer = None, None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
     clock = {"first": None, "last": None, "n": 0, "usage": None}  # vitesse mesurée côté client (un serveur distant n'envoie pas « timings »)
     nudged, wrote, used_tool = False, False, False
     courrier = settings.get("courrier")  # messages écrits pendant le travail (posé par le serveur, voir courrier.py)
@@ -837,7 +843,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         reflechir = reflechir or bool(remote)
     coupee = False
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
-    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir)) as client:
+    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir) if remote else httpx.Timeout(allure.patience(al, int(runtime["ctx"] * allure.CAR)), connect=10)) as client:
         suites, avant, amorce = 0, None, ""  # reprises faites ; fin déjà écrite et début de la suite, le temps du raccord
         for etape in range(rounds + SUITES):
             if etape - suites >= rounds:
@@ -853,6 +859,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 abrege = True
                 yield {"type": "tool_start", "name": "resume_contexte", "args": {}}
                 yield {"type": "tool_end", "name": "resume_contexte", "summary": "longue tâche : anciens résultats abrégés, les fichiers seront relus au besoin"}
+            if not remote and (s := allure.attente(al, conv.get("id"), runtime.get("model"), contexte.taille(messages, tools))):
+                yield {"type": "lecture", "s": s}
             body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
                     "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), reflechir)}
             if tools:
@@ -919,6 +927,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 continue
                             if j.get("timings"):
                                 timings = round_tm = j["timings"]
+                                if not remote and j["timings"].get("predicted_n"):
+                                    mesure = j["timings"]
                             if j.get("usage"):
                                 clock["usage"] = round_u = j["usage"]
                             ch = (j.get("choices") or [{}])[0] or {}
@@ -1209,7 +1219,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 used_tool = True
                 yield {"type": "tool_end", "name": name, **ev}
                 yield {"type": "kits", "kits": [KIT_LABEL[k] for k in ctx["kits"]]}
-                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:12000]})
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:al["outil"]]})
             if photos:
                 import base64
                 messages.append({"role": "user", "content": [{"type": "text", "text": "Capture de la page demandée avec l'outil navigateur :"},
@@ -1224,6 +1234,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if not timings and clock["first"] and clock["last"] and clock["n"] > 1:  # serveur sans « timings » : vitesse vue d'ici
         n = int((clock["usage"] or {}).get("completion_tokens") or clock["n"])
         timings = {"predicted_per_second": round((n - 1) / max(clock["last"] - clock["first"], 1e-3), 1), "predicted_n": n}
+    if mesure:  # vitesse réelle, apprise pour doser les prochaines demandes
+        await asyncio.to_thread(allure.noter, runtime.get("model"), mesure)
     await _pilotage(state, runtime, conv, settings, use, clock)
     yield {"type": "done", "timings": timings, "kits": [KIT_LABEL[k] for k in ctx["kits"]], "sources": ctx["sources"],
            **({"coupee": True} if coupee else {})}

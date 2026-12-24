@@ -791,6 +791,7 @@ function applyEvent(ev, m, live, sp) {
     case 'task': if (!live.tid) live.tid = ev.id; if (live.stopWanted) live.abort(); else pollTasks(); break;
     case 'queued': m.waiting = queuedText(ev.position); break;
     case 'started': m.waiting = ''; break;
+    case 'lecture': if (!replaying) m.waiting = ev.s < 90 ? tr('Lecture de ta demande : environ {n} secondes', { n: ev.s }) : tr('Lecture de ta demande : environ {n} minutes', { n: Math.round(ev.s / 60) }); break;
     case 'title': conv.title = ev.title; loadConvs(); break;
     case 'delta': m.waiting = ''; m.content += ev.text; sp.n++; if (!replaying) liveSpeed(sp.n, sp.t0); if (VM.on && live.voice) vmFeed(m); break;
     case 'tool_start': m.waiting = ''; if (VM.on && live.voice) vmState('thinking', TOOL_LABEL[ev.name]?.[1] ? tr(TOOL_LABEL[ev.name][1]) + '…' : tr('Je cherche…'));
@@ -1462,6 +1463,7 @@ async function renderTab() {
       <div class="kv"><span>${tr('Contexte')}</span><span>${tr('{n} tokens', { n: p.ctx ?? 0 })}</span></div><div class="kv"><span>${tr('Couches GPU')}</span><span>${p.ngl === 999 ? tr('toutes') : p.ngl}${p.nCpuMoe ? ` · ${tr("{n} couches d'experts en RAM", { n: p.nCpuMoe })}` : ''}</span></div>
       <div class="kv"><span>Threads</span><span>${p.threads}</span></div><div class="kv"><span>${tr('Cache KV')}</span><span>${p.kvType} · ubatch ${p.ubatch} · flash attention</span></div>
       <div class="kv"><span>${tr('Vitesse')}</span><span>${p.measured ? tr('{n} tok/s mesurés', { n: +p.measured.tg.toFixed(1) }) : tr('~{n} tok/s estimés', { n: p.estimates?.tps ?? '—' })}</span></div>
+      ${s.allure ? `<div class="kv"><span>${tr('Dosage des demandes')}</span><span>${tr({ vive: nt('Machine rapide : rien n\'est réduit'), moyenne: nt('Machine moyenne : longs documents lus par passages'), lente: nt('Machine lente : petites étapes, longs documents lus par passages, délais allongés') }[s.allure])}</span></div>` : ''}
       <h3 style="margin-top:18px">${tr('API compatible OpenAI')}</h3><p class="sub">${tr("Utilisable par d'autres applications : {url} (modèle : {model}).", { url: `<code>${location.origin}/v1</code>`, model: `<code>${esc(s.model?.id)}</code>` })}</p>`;
     api('/api/engine').then((e) => { const el = $('#engineBox'); if (el && currentTab === 'system') { el.innerHTML = engineHTML(e); hydrateIcons(el); } }).catch(() => {});
     B.onclick = async (e) => {

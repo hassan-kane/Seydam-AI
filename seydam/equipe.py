@@ -364,7 +364,8 @@ async def lancer(args: dict, ws: Workspace, conv: dict, state: dict, runtime: di
         oui = True
         if plan and policy == "ask":
             aid = uuid.uuid4().hex[:12]
-            pending[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+            from . import agent
+            pending[aid] = {"event": asyncio.Event(), "ok": False, "always": False, "qui": agent.demandeur()}
             tout = "\n".join(diff(r, e["avant"], e["apres"]) for r, e in plan.items())
             yield {"type": "approval", "id": aid, "name": NOM, "args": {}, "preview": {"target": " · ".join(plan)[:300], "diff": tout[:60000]}}
             try:

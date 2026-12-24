@@ -1,0 +1,9 @@
+/* Connecteurs : comptes reliés par la personne (Réglages → Outils connectés) */
+.cx { margin-block-end: 24px; padding-block-end: 20px; border-block-end: 1px solid var(--line); } .cx:empty { display: none; } .cx h4 { margin: 14px 0 4px; font-size: 15px; }
+.cx-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 12px; align-items: start; }
+.cx-carte { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 13px 14px; display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); font-size: 13.5px; }
+.cx-carte header { display: flex; align-items: center; gap: 10px; } .cx-carte header > div { flex: 1; min-width: 0; } .cx-carte header small { display: block; color: var(--muted); font-size: 12px; } .cx-carte p { margin: 0; }
+.cx-ic { flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--soft); font-weight: 700; }
+.cx-reglages { display: flex; flex-wrap: wrap; gap: 8px; } .cx-reglages select { flex: 1; min-width: 130px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); font-size: 13px; }
+.cx-cle { display: grid; gap: 8px; } .cx-cle input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
+.cx-carte .mcp-tools { margin: 0; } .cx-carte .mcp-tool small { overflow-wrap: anywhere; } .cx-retirer { justify-self: start; }

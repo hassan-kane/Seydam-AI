@@ -332,6 +332,8 @@ from . import video, video_web  # noqa: E402
 app.include_router(video_web.router)  # montage vidéo
 from . import assistant  # noqa: E402
 app.include_router(assistant.router)  # assistant vocal
+from . import connecteurs, connecteurs_web  # noqa: E402
+app.include_router(connecteurs_web.router)  # comptes reliés par chaque personne (Atlassian, Notion…)
 from . import progres, progres_web  # noqa: E402
 app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, sous contrôle
 
@@ -2395,4 +2397,4 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); images.arreter(); video.arreter_tout()
         from .kits import voix_gpu; voix_gpu.arreter()
         from . import terminal; terminal.close_all()
-        from . import mcp; mcp.MANAGER.close_all()
+        from . import mcp; mcp.MANAGER.close_all(); connecteurs.fermer()

@@ -32,7 +32,7 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register",
-          "/api/auth/oidc/start", "/api/auth/oidc/callback",
+          "/api/auth/oidc/start", "/api/auth/oidc/callback", "/api/connecteurs/retour",
           "/api/auth/oubli", "/api/auth/oubli/code", "/api/auth/oubli/mot-de-passe",  # code affiché sur l'ordinateur (recuperation.py)
           "/api/auth/telephone/info", "/api/auth/telephone/connexion",  # jeton du QR code à usage unique (voir telephone.py)
           "/manifest.webmanifest", "/sw.js"}
@@ -92,6 +92,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/video/installer", True, None, ("reglages.admin",)),
     ("/api/video", False, None, ("chat.use",)),
     ("/api/assistant", False, None, ("chat.use",)),
+    ("/api/connecteurs", False, None, ("outils.use", "outils.admin")),
     ("/api/progres/veille", False, None, ("reglages.admin",)),
     ("/api/progres", False, None, ("savoirs.read",)),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),

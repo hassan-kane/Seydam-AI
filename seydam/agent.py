@@ -299,9 +299,23 @@ WS_TOOLS = {t["function"]["name"] for t in __import__("seydam.workspace", fromli
 PENDING: dict[str, dict] = {}  # id → {"event": asyncio.Event, "ok": bool, "always": bool}
 
 
+def demandeur() -> str | None:
+    """Compte qui a lancé la réponse en cours (None : tâche programmée, sans requête)."""
+    from . import auth_web
+    u = auth_web.CURRENT.get()
+    return u["id"] if u else None
+
+
+def _proprietaire_outils(conv: dict) -> str | None:
+    """À qui sont les comptes reliés utilisables ici : la personne qui parle, jamais le propriétaire d'une conversation
+    partagée. Tâche programmée, sans requête : la personne à qui est la conversation."""
+    from . import auth_web
+    return auth_web.owner_id() if auth_web.CURRENT.get() else conv.get("owner")
+
+
 def resolve_approval(aid: str, ok: bool, always: bool = False) -> bool:
     p = PENDING.get(aid)
-    if not p:
+    if not p or (p.get("qui") and p["qui"] != demandeur()):   # conversation partagée : seule la personne qui a demandé accorde
         return False
     p.update(ok=bool(ok), always=bool(always)); p["event"].set()
     return True
@@ -315,19 +329,20 @@ async def _ws_exec(ws, name: str, args: dict) -> tuple[str, dict]:
         return f"Erreur : {e}", {"summary": f"erreur : {e}"}
 
 
-async def _connected_tool(name: str, args: dict, always: set[str]):
+async def _connected_tool(name: str, args: dict, always: set[str], owner: str | None = None):
     """Outil connecté (MCP ou API) : accord de l'utilisateur selon le niveau choisi pour la source, puis appel.
     Produit les événements d'accord, puis le couple (texte pour le modèle, événement de fin)."""
-    from . import mcp as mcpmod
+    from . import connecteurs, mcp as mcpmod
+    gerant = connecteurs.pour(name, owner)   # outil commun, ou relié au compte de la personne
     try:
-        ask = name not in always and await asyncio.to_thread(mcpmod.MANAGER.needs_approval, name)
-        preview = await asyncio.to_thread(mcpmod.MANAGER.preview, name, args) if ask else None
+        ask = name not in always and await asyncio.to_thread(gerant.needs_approval, name)
+        preview = await asyncio.to_thread(gerant.preview, name, args) if ask else None
     except mcpmod.MCPError as e:
         yield (f"Erreur : {e}", {"summary": str(e)}); return
     if ask:
         import uuid
         aid = uuid.uuid4().hex[:12]
-        PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+        PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False, "qui": demandeur()}
         yield {"type": "approval", "id": aid, "name": name, "args": args, "preview": preview}
         try:
             await asyncio.wait_for(PENDING[aid]["event"].wait(), timeout=1800)
@@ -339,7 +354,7 @@ async def _connected_tool(name: str, args: dict, always: set[str]):
             yield REFUSED; return
         if r["always"]:
             always.add(name)
-    yield await asyncio.to_thread(mcpmod.MANAGER.call, name, args)
+    yield await asyncio.to_thread(gerant.call, name, args)
 
 
 REFUSED = ("L'utilisateur a REFUSÉ cette action. Ne la refais pas ; propose une autre approche ou demande-lui ce qu'il souhaite.",
@@ -417,7 +432,7 @@ async def _creer_image(args: dict, ws, policy: str, conv: dict, runtime: dict):
         ok = policy != "ask"
         if not ok:
             aid = uuid.uuid4().hex[:12]
-            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False, "qui": demandeur()}
             yield {"type": "approval", "id": aid, "name": images.NOM, "args": {}, "preview": {"target": rel, "new": not (ws.root / rel).exists()}}
             try:
                 await asyncio.wait_for(PENDING[aid]["event"].wait(), timeout=1800)
@@ -677,6 +692,9 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if not settings.get("voice") and not settings.get("studio") and not settings.get("noConnectedTools") and _may_use_tools():
         from . import mcp as mcpmod  # outils connectés (MCP, API OpenAPI) : les plus pertinents pour ce message
         extra = await asyncio.to_thread(mcpmod.MANAGER.tools_for, _last_user_text(conv))
+        if fonctions.active("connecteurs", state):  # comptes reliés par la personne à qui est la conversation
+            from . import connecteurs
+            extra += await asyncio.to_thread(connecteurs.gerant(_proprietaire_outils(conv)).tools_for, _last_user_text(conv))
         if skill:  # une compétence n'utilise que les outils connectés qu'elle autorise
             extra = [t for t in extra if skillsmod.mcp_allowed(skill, t["function"]["name"])]
         if extra:
@@ -989,7 +1007,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         out, ev = f"Refusé : {blocked}", {"summary": "refusé à cette étape du Studio", "refused": True}
                     elif name.startswith(("mcp__", "api__")):
                         out, ev = None, None
-                        async for item in _connected_tool(name, args, mcp_always):
+                        async for item in _connected_tool(name, args, mcp_always, _proprietaire_outils(conv)):
                             if isinstance(item, tuple):
                                 out, ev = item
                             else:
@@ -1029,7 +1047,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             if navigateur.accord(args, policy, uid, nav_permis):
                                 import uuid
                                 aid = uuid.uuid4().hex[:12]
-                                PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+                                PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False, "qui": demandeur()}
                                 page = navigateur.ouvert(uid)
                                 cible = args.get("commande") or args.get("url") or f"{args.get('action')} · {page.titre or page.url if page else ''}"
                                 yield {"type": "approval", "id": aid, "name": name, "args": args, "preview": {"target": str(cible)[:300], "cwd": str(ws.root)}}
@@ -1076,7 +1094,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         if out is None:
                             import uuid
                             aid = uuid.uuid4().hex[:12]
-                            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+                            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False, "qui": demandeur()}
                             nxt = scheduler.upcoming(draft["schedule"], 1)
                             when = scheduler.describe(draft["schedule"]) + (f" · prochaine : {scheduler.to_local(nxt[0]):%d/%m %H:%M}" if nxt else "")
                             yield {"type": "approval", "id": aid, "name": name, "args": args,
@@ -1106,7 +1124,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         elif wsmod.needs_approval(name, policy, args):
                             import uuid
                             aid = uuid.uuid4().hex[:12]
-                            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+                            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False, "qui": demandeur()}
                             preview = await asyncio.to_thread(ws.preview, name, args)
                             yield {"type": "approval", "id": aid, "name": name, "args": args, "preview": preview}
                             try:

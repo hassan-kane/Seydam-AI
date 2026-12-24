@@ -240,14 +240,14 @@
   async function openDesign(file, doc = null) {
     try {
       if (!doc) { const r = await api('/api/design/load', { json: J({ file }) }); doc = r.doc; if (r.solo) D.solo = r.solo; }
-      D.file = file; D.doc = doc; D.sel = []; D.scope = null; D.hist = []; D.fut = []; D.split = null; D.pistes = null;
+      D.file = file; D.doc = doc; D.sel = []; D.scope = null; D.hist = []; D.fut = []; D.split = null; D.pistes = null; Ecrans.oublier();
       D.opts?.onWide?.(true); renderEditor(); fit();
     } catch (e) { toast(e.message, { error: true }); }
   }
 
   // ── éditeur ──
   function renderEditor() {
-    index();
+    index(); Ecrans.brancher({ D, J, frameSvg, expand, resolve, snapshot, changed, index, fit, save, curFrame, renderRight, busy });
     q('#dz').innerHTML = `<div class="dz-ed">
       <div class="dz-bar">
         <button type="button" class="icon-btn" id="dzBack" title="${tr('Tous les designs')}">${icon('back2')}</button>
@@ -269,6 +269,7 @@
         <button type="button" class="icon-btn ${D.snap ? 'on' : ''}" id="dzSnap" title="${tr('Repères magnétiques')}">${icon('magnet')}</button>
         <span class="spacer"></span>
         <span class="dz-saved muted" id="dzSaved">${D.saved ? tr('Enregistré') : tr('Modifications en cours…')}</span>
+        <button type="button" class="btn sm primary" id="dzLancer" title="${tr('Essayer les écrans comme une vraie application')}">${icon('play')} ${tr('Lancer')}</button>
         <button type="button" class="btn sm" id="dzToCode" title="${tr('HTML/CSS responsive dans le projet, avec aperçu')}">${icon('code')} ${tr('Transformer en code')}</button>
         <button type="button" class="btn sm" id="dzFromCode" title="${tr('Une page HTML du projet devient une toile modifiable')}">${icon('upload')} ${tr('Importer depuis le code')}</button>
         <button type="button" class="btn sm" id="dzExport">${icon('download')} ${tr('Exporter')}</button>
@@ -321,13 +322,20 @@
     if (n.type === 'frame') return { x: n.x, y: n.y, w: n.w, h: n.h };
     return { x: e.frame.x + n.x, y: e.frame.y + n.y, w: n.w, h: n.h };
   }
+  function titreCadre(f) {   // jamais plus large que son cadre : les titres voisins ne se chevauchent pas
+    const place = Math.max(f.w * D.zoom + 12, 14), tout = `${f.name} · ${f.w} × ${f.h}`, large = (s) => textWidth(s, 13);
+    if (large(tout) <= place) return tout;
+    let s = f.name; if (large(s) <= place) return s;
+    while (s && large(s + '…') > place) s = s.slice(0, -1);
+    return s ? s + '…' : '';
+  }
   function overlay() {
     const o = q('#dzOver'); if (!o) return;
     let s = '';
     if (D.grid && q('#dzSvg').classList.contains('grid-on')) s += `<rect width="100%" height="100%" fill="url(#dzGridPat)" pointer-events="none"/>`;
     for (const f of D.doc.frames) {  // noms des cadres (cliquables)
       const p = toScreen(f.x, f.y);
-      s += `<text class="dz-flabel ${D.sel.includes(f.id) ? 'on' : ''}" data-flabel="${esc(f.id)}" x="${p.x}" y="${p.y - 7}">${esc(f.name)} · ${f.w} × ${f.h}</text>`;
+      s += `<text class="dz-flabel ${D.sel.includes(f.id) ? 'on' : ''}" data-flabel="${esc(f.id)}" x="${p.x}" y="${p.y - 7}">${esc(titreCadre(f))}</text>`;
     }
     for (const id of D.sel) {
       const b = worldBox(id); if (!b) continue;
@@ -774,7 +782,7 @@
       <label class="dz-field"><span>${tr('Texte alternatif')}</span><input value="${esc(n.alt || '')}" data-dz-prop="alt" data-text></label>`;
     if (t === 'icon') s += `<label class="dz-field"><span>${tr('Icône')}</span><select data-dz-prop="icon" data-text>${Object.keys(D.meta.icons).map((k) => `<option ${n.icon === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
       ${colorField('color', n.color, tr('Couleur'))}${styleSel('color')}${num('strokeWidth', n.strokeWidth ?? 2, tr('Épaisseur'), .25)}`;
-    if (['rect', 'text', 'image', 'group'].includes(t)) s += `<label class="dz-field"><span>${tr('Lien (pour le code)')}</span><input value="${esc(n.link || '')}" placeholder="https://… ${tr('ou')} #section" data-dz-prop="link" data-text></label>`;
+    if (['rect', 'ellipse', 'text', 'image', 'icon', 'group'].includes(t)) s += Ecrans.lienHTML(n);
     s += `<div class="dz-acts">${t === 'group' || t === 'instance' ? `<button type="button" class="btn sm" id="dzUngroup">${icon('group')} ${t === 'group' ? tr('Dégrouper') : tr('Détacher')}</button>` : ''}
       ${t !== 'instance' ? `<button type="button" class="btn sm" id="dzMakeComp">${icon('component')} ${tr('Composant')}</button>` : ''}
       <button type="button" class="icon-btn" data-dz-order="1" title="${tr('Avancer')} (Ctrl+])">${icon('front')}</button><button type="button" class="icon-btn" data-dz-order="-1" title="${tr('Reculer')} (Ctrl+[)">${icon('back')}</button>
@@ -805,8 +813,8 @@
   function freeHTML() {
     return `<div class="dz-ai"><div class="dz-chat" id="dzChat">${(D.doc.chat || []).map((m) => `<div class="dz-msg ${m.role}">${esc(m.text)}</div>`).join('')
       || `<div class="dz-empty">${icon('sparkles')}<p>${tr('Décris ce que tu veux : « une page d\'accueil pour une boulangerie », « un logo », « une affiche pour un concert ». Puis demande des retouches : « plus aéré », « passe le titre en gras ».')}</p></div>`}
-      ${D.busy ? `<div class="dz-msg assistant busy"><span class="spin"></span> ${tr('L\'IA dessine…')} <span id="dzBusyT"></span></div>` : ''}</div>
-      ${scopeHTML()}<div class="dz-ask"><textarea id="dzAsk" rows="2" placeholder="${tr('Décris le design ou la retouche…')}" ${D.busy ? 'disabled' : ''}></textarea>
+      ${D.busy ? `<div class="dz-msg assistant busy"><span class="spin"></span> ${esc(D.busyText || tr('L\'IA dessine…'))} <span id="dzBusyT"></span> ${Ecrans.arretHTML()}</div>` : ''}${Ecrans.planHTML()}</div>
+      ${scopeHTML()}${Ecrans.choixHTML()}<div class="dz-ask"><textarea id="dzAsk" rows="2" placeholder="${tr('Décris le design ou la retouche…')}" ${D.busy ? 'disabled' : ''}></textarea>
       <button type="button" class="btn primary" id="dzAskGo" ${D.busy ? 'disabled' : ''} title="${tr('Envoyer')} (Entrée)">${icon('send')}</button></div></div>`;
   }
   // mode Projet : brief → pistes → choix → itérations
@@ -826,8 +834,8 @@
       ${D.busy ? '' : `<button type="button" class="btn ghost sm" data-dz-stage="brief">${icon('back2')} ${tr('Modifier le brief')}</button>`}`;
     else body = `<p class="fine">${tr('Demande des retouches en langage naturel. Chaque retouche crée une version (onglet Versions).')}</p>
       <div class="dz-chat" id="dzChat">${(D.doc.chat || []).slice(-12).map((m) => `<div class="dz-msg ${m.role}">${esc(m.text)}</div>`).join('')}
-      ${D.busy ? `<div class="dz-msg assistant busy"><span class="spin"></span> ${tr('L\'IA retouche…')} <span id="dzBusyT"></span></div>` : ''}</div>
-      ${scopeHTML()}<div class="dz-ask"><textarea id="dzAsk" rows="2" placeholder="${tr('ex. plus aéré, passe le titre en gras, ajoute une section témoignages')}" ${D.busy ? 'disabled' : ''}></textarea>
+      ${D.busy ? `<div class="dz-msg assistant busy"><span class="spin"></span> ${esc(D.busyText || tr('L\'IA retouche…'))} <span id="dzBusyT"></span> ${Ecrans.arretHTML()}</div>` : ''}${Ecrans.planHTML()}</div>
+      ${scopeHTML()}${Ecrans.choixHTML()}<div class="dz-ask"><textarea id="dzAsk" rows="2" placeholder="${tr('ex. plus aéré, passe le titre en gras, ajoute une section témoignages')}" ${D.busy ? 'disabled' : ''}></textarea>
       <button type="button" class="btn primary" id="dzAskGo" ${D.busy ? 'disabled' : ''}>${icon('send')}</button></div>
       <button type="button" class="btn ghost sm" data-dz-stage="pistes">${icon('back2')} ${tr('Revoir les pistes')}</button>`;
     return `<div class="dz-ai">${steps}${body}</div>`;
@@ -850,6 +858,7 @@
   }
   async function aiSend(text) {
     text = (text || '').trim(); if (!text || D.busy) return;
+    if (Ecrans.veut(text)) return Ecrans.proposer(text);
     const hasContent = D.doc.frames.some((f) => f.children.length);
     const sel = D.aiScope === 'doc' ? [] : D.sel.filter((id) => get(id)?.type !== 'frame');
     D.doc.chat.push({ role: 'user', text, ts: Date.now() / 1000 });
@@ -1175,6 +1184,7 @@
     if (ds.dzKins) { const c = D.doc.components.find((x) => x.id === ds.dzKins); return insertNode({ id: uid(), type: 'instance', ref: c.id, name: c.name, w: c.w, h: c.h }); }
     if (ds.dzKupd) { const ns = selNodes().filter((n) => n.type !== 'instance' || n.ref !== ds.dzKupd); if (!ns.length) return toast(tr('Sélectionne les éléments qui remplacent le contenu du composant.')); snapshot();
       const c = D.doc.components.find((x) => x.id === ds.dzKupd), b = bbox(ns); c.children = clone(ns).map((n) => { moveNode(n, -b.x, -b.y); return n; }); c.w = b.w || 1; c.h = b.h || 1; toast(tr('Composant mis à jour : toutes ses instances suivent.')); return changed(); }
+    if (Ecrans.clic(t)) return;
     if (t.id === 'dzAskGo') { const v = q('#dzAsk').value; q('#dzAsk').value = ''; return aiSend(v); }
     if (t.id === 'dzPistesGo') return makePistes();
     if (ds.dzChoose) return choosePiste(ds.dzChoose);
@@ -1187,6 +1197,7 @@
     if (!alive() || !D.doc || !e.target.closest('#dz')) return;
     const el = e.target, ds = el.dataset;
     if (el.id === 'dzFile') { const f = el.files[0]; el.value = ''; if (f) readImage(f); return; }
+    if (Ecrans.change(el)) return;
     if (ds.dzProp) return setProp(ds.dzProp, el.value, { text: 'text' in ds });
     if (ds.dzColor) return setProp(ds.dzColor, el.value, { text: true });
     if (ds.dzCtext !== undefined && ds.dzCtext) return setProp(ds.dzCtext, el.value.trim(), { text: true });

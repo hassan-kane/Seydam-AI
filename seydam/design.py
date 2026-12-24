@@ -1284,9 +1284,15 @@ def to_code(doc: dict, frame_ids: list[str] | None = None, base: str | None = No
     vars_ = "; ".join(f"--{slug(c['name'], 'couleur')}: {c['value']}" for c in doc.get("styles", {}).get("colors", []))
     if vars_:
         css_all.insert(1, f":root {{ {vars_}; }}")
-    files, pages, fonts, mobile = {}, [], set(), []
+    files, pages, fonts, mobile, noms = {}, [], set(), [], {}
     for i, f in enumerate(frames):
-        page = f"{base}.html" if len(frames) == 1 or i == 0 else f"{base}-{slug(f['name'], str(i + 1))}.html"
+        nom = f"{base}.html" if i == 0 else f"{base}-{slug(f['name'], str(i + 1))}.html"
+        noms[f["id"]] = nom if nom not in noms.values() else f"{base}-{slug(f['name'], 'page')}-{i + 1}.html"   # deux cadres du même nom : deux pages
+    from . import ecrans
+    doc = ecrans.pour_code(doc, noms)   # liens entre écrans → liens entre pages
+    frames = [f for f in doc["frames"] if f["id"] in noms]
+    for i, f in enumerate(frames):
+        page = noms[f["id"]]
         g = _Code(doc, f, base)
         root = slug(f["name"], "page")
         g.names.add(root)

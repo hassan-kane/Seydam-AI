@@ -426,6 +426,65 @@ async def design_ai(req: Request):
     return out
 
 
+# ── Plusieurs écrans en une demande ───────────────────────────────────────────
+@router.post("/api/design/ecrans")
+async def design_ecrans(req: Request):
+    """{prompt, preset} → liste d'écrans à relire ; avec {plan, i, modele} → l'écran i, dessiné et relié aux autres."""
+    from . import ecrans, gouvernance
+    b = await _body(req)
+    dctx = _Ctx(b, write=True)
+    prompt = (b.get("prompt") or "").strip()[:4000]
+    if not prompt:
+        raise HTTPException(400, "Décris ce que tu veux.")
+    pre = design.PRESET.get(b.get("preset") or "") or design.PRESET["mobile"]
+    w, h, label = pre["w"], pre["h"], pre["label"]
+    server = _engine()
+    port = server.RT.ctx()
+    uid = auth_web.owner_id()
+    gouvernance.attacher(port, gouvernance.plus_stricte(gouvernance.defaut_utilisateur(uid), gouvernance.etiquette_espace(str(dctx.proot or dctx.droot))), uid, "design")
+
+    existants = [x for x in b.get("existants") or [] if isinstance(x, dict)][:40] if isinstance(b.get("existants"), list) else []
+
+    def plan():
+        q = ecrans.consigne_plan(prompt, w, h, label, ecrans.couleurs(b.get("modele")), [str(x.get("nom"))[:60] for x in existants])
+        for essai in (1, 2):
+            brut = design._chat(port, [{"role": "user", "content": q}], 2500)
+            try:
+                lu = design._repair_json(brut[brut.find("{"):])
+                return {"plan": ecrans.nettoyer({**lu, "existants": existants} if isinstance(lu, dict) else {})}
+            except (design.DesignError, ValueError):
+                if essai == 2:
+                    raise design.DesignError("La liste des écrans n'a pas pu être lue : reformule la demande ou réessaie.") from None
+
+    def dessiner():
+        p = ecrans.nettoyer(b["plan"])
+        i = b.get("i") if isinstance(b.get("i"), int) else -1
+        if not 0 <= i < len(p["ecrans"]):
+            raise HTTPException(400, "demande invalide")
+        modele = None
+        if isinstance(b.get("modele"), dict):
+            modele = design.strip_assets({k: v for k, v in b["modele"].items() if k in ("name", "w", "h", "fill", "children")}, {})
+        f, issues = ecrans.dessiner(port, prompt, p, i, modele, pre)
+        return {"cadre": f, "issues": issues[:20]}
+
+    busy = auth_web.busy_enter()
+    server.ACTIVE["n"] += 1
+    try:
+        return await asyncio.to_thread(dessiner if isinstance(b.get("plan"), dict) else plan)
+    except design.DesignError as e:
+        raise HTTPException(422, str(e)) from e
+    except gouvernance.Refus as e:
+        raise HTTPException(403, str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001 — moteur injoignable, délai…
+        raise HTTPException(502, f"Moteur injoignable : {e}") from e
+    finally:
+        server.ACTIVE["n"] -= 1
+        server.ACTIVE["last"] = time.time()
+        auth_web.busy_exit(busy)
+
+
 # ── Conversions et exports ────────────────────────────────────────────────────
 @router.post("/api/design/svg")
 async def design_svg(req: Request):

@@ -26,6 +26,22 @@ def chunk(w, obj):
 
 
 def design_reply(prompt):
+    if "Prépare la liste des écrans" in prompt:
+        return json.dumps({"nom": "Fournil", "style": "fond #fbf6ea, texte #1b1a2e, accent #f5a623", "navigation": ["Accueil", "Panier"], "ecrans": [
+            {"nom": "Accueil", "contenu": "Les pains du jour", "vers": ["Produit", "Panier"]}, {"nom": "Produit", "contenu": "Un pain en détail", "vers": ["Panier", "Inconnu"]},
+            {"nom": "Panier", "contenu": "Les pains choisis", "vers": ["Accueil"]}, {"nom": "accueil", "contenu": "doublon"}]})
+    if (m := re.search(r"Tu prépares l'écran « (.*?) »", prompt)):
+        return json.dumps({"blocs": [{"type": "entete", "titre": f"Écran {m[1]}", "retour": m[1] != "Accueil"}, {"type": "banniere", "titre": "Tout frais", "texte": "Ce matin", "bouton": "Voir"},
+            {"type": "liste", "items": [{"titre": "Pain au levain", "texte": "Farine locale", "valeur": "4,20 €"}, {"titre": "Croissant", "valeur": "1,30 €"}]}, "bruit",
+            {"type": "bouton", "texte": "Continuer"}]})
+    if (m := re.search(r"Tu dessines l'écran « (.*?) »", prompt)):
+        nom, suite = m[1], {"Accueil": "Produit", "Produit": "Panier", "Panier": "Accueil"}[m[1]]
+        return json.dumps({"message": "ok", "frames": [{"name": "x", "w": 390, "h": 844, "fill": "#fbf6ea", "children": [
+            {"type": "text", "name": "Titre", "x": 24, "y": 60, "w": 342, "text": f"Écran {nom}", "fontSize": 32, "fontWeight": 700},
+            {"type": "text", "x": 24, "y": 20, "w": 80, "text": "←", "fontSize": 24, "link": "retour"},
+            {"type": "rect", "name": "Bouton", "x": 24, "y": 400, "w": 342, "h": 56, "fill": "#f5a623", "radius": 28},
+            {"type": "text", "x": 24, "y": 416, "w": 342, "text": "Continuer", "fontSize": 18, "align": "center", "link": suite},
+            {"type": "text", "x": 40, "y": 800, "w": 100, "text": "Accueil", "fontSize": 14}, {"type": "text", "x": 240, "y": 800, "w": 100, "text": "Panier", "fontSize": 14}]}]})
     if "ERREUR DE FORMAT" not in prompt and "cassé" in prompt:
         return "Désolé, voici une idée sans aucun JSON."
     if "logo en svg" in prompt.lower():
@@ -81,7 +97,7 @@ class H(BaseHTTPRequestHandler):
                 content = "REPONSE: 2"
             elif "voice assistant" in (msgs[0].get("content") or ""):  # assistant vocal : « [assistant] {json} » rend ce JSON
                 content = prompt.split("[assistant]", 1)[-1].strip() if "[assistant]" in prompt else '{"dire": "Bonjour.", "action": null}'
-            if "moteur de design de Seydam" in (msgs[0].get("content") or ""):  # espace Design : toile JSON, SVG, sortie cassée
+            if "moteur de design de Seydam" in (msgs[0].get("content") or "") or "Prépare la liste des écrans" in prompt or "Tu prépares l'écran «" in prompt:  # espace Design : toile JSON, SVG, sortie cassée
                 content = design_reply(prompt)
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
             self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())
@@ -241,4 +257,5 @@ class H(BaseHTTPRequestHandler):
 
 
 socket.getfqdn = lambda nom="": nom   # http.server cherche le nom de la machine à l'ouverture : jusqu'à 35 s sur un Mac de CI
-ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

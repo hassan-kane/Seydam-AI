@@ -163,11 +163,20 @@ def launch(editor_id: str, root: Path, file: Path | None = None, line: int | Non
 
 
 # ── Fichiers ──────────────────────────────────────────────────────────────────
-def _ws(path: str) -> workspace.Workspace:
+def _ws(path: str, ecrire: bool = True) -> workspace.Workspace:
+    """Dossier de l'éditeur. Un projet enregistré au nom de quelqu'un suit ses partages, en lecture comme en écriture."""
+    from . import auth, auth_web
     try:
-        return workspace.Workspace(path, "ide")
+        ws = workspace.Workspace(path, "ide")
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e)) from e
+    if auth.project_entry(str(ws.root)):
+        droit = auth.project_access(str(ws.root), auth_web.current())
+        if not droit:
+            raise HTTPException(403, "Ce projet n'est pas partagé avec toi.")
+        if ecrire and droit == "read":
+            raise HTTPException(403, "Lecture seule : ce projet est partagé avec toi en lecture, ou ton compte n'a pas accès à la machine hôte.")
+    return ws
 
 
 def _guard_internal(ws: workspace.Workspace, p: Path) -> None:
@@ -482,14 +491,14 @@ async def ide_open(req: Request):
 
 @router.post("/api/ide/tree")
 async def ide_tree(req: Request):
-    ws = _ws((await _body(req)).get("path") or "")
+    ws = _ws((await _body(req)).get("path") or "", False)
     return {"root": str(ws.root), "name": ws.root.name, "files": await _call(tree, ws.root)}
 
 
 @router.post("/api/ide/read")
 async def ide_read(req: Request):
     b = await _body(req)
-    return await _call(read, _ws(b.get("path") or ""), b.get("file") or "")
+    return await _call(read, _ws(b.get("path") or "", False), b.get("file") or "")
 
 
 @router.post("/api/ide/write")
@@ -521,7 +530,7 @@ async def ide_delete(req: Request):
 @router.post("/api/ide/search")
 async def ide_search(req: Request):
     b = await _body(req)
-    return await _call(search, _ws(b.get("path") or ""), b.get("query") or "", bool(b.get("regex")), bool(b.get("case")), bool(b.get("word")),
+    return await _call(search, _ws(b.get("path") or "", False), b.get("query") or "", bool(b.get("regex")), bool(b.get("case")), bool(b.get("word")),
                        b.get("include") or "", b.get("exclude") or "")
 
 
@@ -534,14 +543,14 @@ async def ide_replace(req: Request):
 
 @router.post("/api/ide/git")
 async def ide_git(req: Request):
-    ws = _ws((await _body(req)).get("path") or "")
+    ws = _ws((await _body(req)).get("path") or "", False)
     return await _call(git_status, ws.root)
 
 
 @router.post("/api/ide/git/diff")
 async def ide_git_diff(req: Request):
     b = await _body(req)
-    return await _call(git_diff, _ws(b.get("path") or ""), b.get("file") or "")
+    return await _call(git_diff, _ws(b.get("path") or "", False), b.get("file") or "")
 
 
 @router.post("/api/ide/git/init")

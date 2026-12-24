@@ -600,3 +600,62 @@ def test_scim_puis_connexion_oidc_lie_le_compte(scim, app, idp):
     r, c = _sso_login(app, idp)
     assert r.status_code == 303 and r.headers["location"] == "/"
     assert c.get("/api/auth/me").json()["user"]["id"] == u["id"] and len(auth.users()) == 2
+
+
+@pytest.mark.parametrize("route,corps", [("tree", {}), ("read", {"file": "a.txt"}), ("write", {"file": "a.txt", "content": "pris"}), ("create", {"file": "n.txt"}), ("delete", {"file": "a.txt"}),
+                                         ("rename", {"file": "a.txt", "to": "b.txt"}), ("search", {"query": "secret"}), ("replace", {"query": "secret", "replace": "x"}), ("git", {}), ("git/commit", {"message": "x"})])
+def test_editeur_reserve_a_qui_a_la_machine_hote(app, tmp_path_factory, route, corps):
+    from seydam import auth
+    auth.create_user("alice", PW, "admin"); auth.create_user("bob", PW2, "membre")
+    cb = client(app, "10.1.2.4"); login(cb, "bob", PW2)
+    d = tmp_path_factory.mktemp("prive"); (d / "a.txt").write_text("secret", encoding="utf-8")
+    r = cb.post(f"/api/ide/{route}", json={"path": str(d), **corps})
+    assert r.status_code == 403 and "secret" not in r.text and [p.name for p in d.iterdir()] == ["a.txt"] and (d / "a.txt").read_text(encoding="utf-8") == "secret"
+
+
+def test_editeur_projet_d_un_autre(app, tmp_path_factory):
+    """Même avec l'accès à la machine, un projet enregistré au nom d'une autre personne suit ses partages."""
+    from fastapi import HTTPException
+
+    from seydam import auth, auth_web, ide
+    a = auth.create_user("alice", PW, "admin"); b = auth.create_user("bob", PW2, "membre")
+    d = tmp_path_factory.mktemp("projet"); (d / "a.txt").write_text("x", encoding="utf-8")
+    auth.set_project(str(d), owner=a["id"])
+    jeton = auth_web.CURRENT.set({**b, "perms": ["atelier.use", "chat.use"]})
+    try:
+        with pytest.raises(HTTPException) as e:
+            ide._ws(str(d))
+        assert e.value.status_code == 403
+        auth.set_project(str(d), owner=a["id"], shares={b["id"]: "read"})
+        assert ide._ws(str(d), ecrire=False)
+        with pytest.raises(HTTPException):
+            ide._ws(str(d))
+    finally:
+        auth_web.CURRENT.reset(jeton)
+
+
+def test_taches_programmees_chacun_les_siennes(app, tmp_path_factory, monkeypatch):
+    import asyncio
+
+    from seydam import auth, scheduler, server
+    a = auth.create_user("alice", PW, "admin"); b = auth.create_user("bob", PW2, "membre")
+    ca = client(app, "10.1.2.3"); login(ca, "alice", PW); cb = client(app, "10.1.2.4"); login(cb, "bob", PW2)
+    d = str(tmp_path_factory.mktemp("prive"))
+    t = {"name": "x", "prompt": "fais", "schedule": {"type": "daily", "time": "08:00"}}
+    atelier = {**t, "mode": "atelier", "workspace": d, "policy": "all"}
+    r = ca.post("/api/schedule", json=atelier).json(); tid = r["id"]
+    assert r["owner"] == a["id"]
+    assert cb.post("/api/schedule", json=atelier).status_code == 403                       # pas d'accès à la machine
+    mienne = cb.post("/api/schedule", json=t).json()
+    assert mienne["owner"] == b["id"] and cb.put(f"/api/schedule/{mienne['id']}", json=atelier).status_code == 403   # ni en la modifiant
+    assert [x["id"] for x in cb.get("/api/schedule").json()["tasks"]] == [mienne["id"]] and [x["id"] for x in ca.get("/api/schedule").json()["tasks"]] == [tid]
+    for m, u, c in (("put", "", {"prompt": "autre"}), ("get", "/history", None), ("post", "/run", {}), ("delete", "", None)):
+        assert getattr(cb, m)(f"/api/schedule/{tid}{u}", **({"json": c} if c is not None else {})).status_code == 404
+    assert scheduler.get(tid)["prompt"] == "fais"
+    ancienne = scheduler.create(t)     # d'avant les comptes : à qui administre
+    assert ancienne["id"] in {x["id"] for x in ca.get("/api/schedule").json()["tasks"]} and cb.delete(f"/api/schedule/{ancienne['id']}").status_code == 404
+    # les droits comptent aussi au moment où elle s'exécute
+    monkeypatch.setitem(server.RT.info, "status", "ready")
+    volee = scheduler.create(atelier, b["id"])
+    assert "plus accès" in asyncio.run(server._run_scheduled(volee))["error"]
+    assert "n'existe plus" in asyncio.run(server._run_scheduled({**volee, "owner": "disparu"}))["error"]

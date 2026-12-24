@@ -2014,6 +2014,12 @@ async def _run_scheduled(task: dict) -> dict:
         return {"status": scheduler.STATUS_FAIL, "error": "le modèle n'est pas prêt : " + (RT.info["error"] or RT.info["status"])}
     if task.get("mode") == "atelier" and not fonctions.active("atelier"):
         return {"status": scheduler.STATUS_FAIL, "error": fonctions.ARRET}
+    if task.get("owner") or auth.load()["users"]:   # les droits du compte au moment où la tâche s'exécute, pas à sa création
+        qui = auth.get_user(task.get("owner") or auth.legacy_owner())
+        if not qui or qui.get("disabled"):
+            return {"status": scheduler.STATUS_FAIL, "error": "Le compte qui a programmé cette tâche n'existe plus ou est désactivé."}
+        if task.get("mode") == "atelier" and (not auth.can(qui, "atelier.use") or _dossier_refuse(task.get("workspace"), task.get("policy"), qui)):
+            return {"status": scheduler.STATUS_FAIL, "error": "Le compte qui a programmé cette tâche n'a plus accès à ce dossier."}
     cur = (RT.info["model"] or {}).get("id")
     want = cur
     if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in providers.all_models(st)):
@@ -2082,9 +2088,46 @@ def _sched_err(e: Exception):
     raise HTTPException(400, str(e))
 
 
+def _tache_a_moi(owner: str | None) -> bool:
+    """Chacun ses tâches ; celles d'avant les comptes (sans propriétaire) vont à qui administre l'instance."""
+    u = auth_web.current()
+    return bool(u.get("implicit")) or (owner == u["id"] if owner else auth.can(u, "reglages.admin"))
+
+
+def _tache(tid: str) -> dict:
+    t = scheduler.get(tid)
+    if not t or not _tache_a_moi(t.get("owner")):
+        raise HTTPException(404, "tâche introuvable")
+    return t
+
+
+def _tache_permise(b: dict, avant: dict | None = None) -> dict:
+    """Une tâche de l'Atelier agit sur la machine hôte sans personne devant l'écran : même droit que l'Atelier, et le dossier d'une
+    autre personne suit ses partages."""
+    d = {**(avant or {}), **{k: v for k, v in (b if isinstance(b, dict) else {}).items() if v is not None}}
+    if d.get("mode") == "atelier":
+        auth_web.require("atelier.use")
+        if pourquoi := _dossier_refuse(d.get("workspace"), d.get("policy"), auth_web.current()):
+            raise HTTPException(403, pourquoi)
+    return b
+
+
+def _dossier_refuse(dossier, policy, u: dict) -> str | None:
+    try:
+        root = str(workspace.validate_root(str(dossier or "")))
+    except workspace.WorkspaceError:
+        return None   # dit par la validation de la tâche
+    if not auth.project_entry(root):
+        return None
+    droit = auth.project_access(root, u)
+    if not droit:
+        return "Ce projet n'est pas partagé avec toi."
+    return "Lecture seule : ce projet est partagé avec toi en lecture, ou ton compte n'a pas accès à la machine hôte." if droit == "read" and policy in ("edits", "all") else None
+
+
 @app.get("/api/schedule")
 def schedule_list():
-    return {"tasks": [scheduler.public(t) for t in scheduler.load_all()], "state": scheduler.SCHED.state(), "now": time.time()}
+    return {"tasks": [scheduler.public(t) for t in scheduler.load_all() if _tache_a_moi(t.get("owner"))], "state": scheduler.SCHED.state(), "now": time.time()}
 
 
 @app.post("/api/schedule/preview")
@@ -2098,13 +2141,13 @@ async def schedule_preview(req: Request):
 
 @app.get("/api/schedule/feed")
 def schedule_feed(after: int = 0):
-    return {"seq": scheduler.SCHED.seq, "items": [x for x in scheduler.SCHED.feed if x["seq"] > after], "state": scheduler.SCHED.state()}
+    return {"seq": scheduler.SCHED.seq, "items": [x for x in scheduler.SCHED.feed if x["seq"] > after and _tache_a_moi(x.get("owner"))], "state": scheduler.SCHED.state()}
 
 
 @app.post("/api/schedule")
 async def schedule_create(req: Request):
     try:
-        t = await asyncio.to_thread(scheduler.create, await req.json())
+        t = await asyncio.to_thread(scheduler.create, _tache_permise(await req.json()), auth_web.owner_id())
     except scheduler.ScheduleError as e:
         _sched_err(e)
     scheduler.SCHED.poke()
@@ -2113,8 +2156,9 @@ async def schedule_create(req: Request):
 
 @app.put("/api/schedule/{tid}")
 async def schedule_update(tid: str, req: Request):
+    avant = _tache(tid)
     try:
-        t = await asyncio.to_thread(scheduler.update, tid, await req.json())
+        t = await asyncio.to_thread(scheduler.update, tid, _tache_permise(await req.json(), avant))
     except scheduler.ScheduleError as e:
         _sched_err(e)
     if t is None:
@@ -2125,6 +2169,7 @@ async def schedule_update(tid: str, req: Request):
 
 @app.delete("/api/schedule/{tid}")
 def schedule_delete(tid: str):
+    _tache(tid)
     if not scheduler.delete(tid):
         raise HTTPException(404, "tâche introuvable")
     return {"ok": True}
@@ -2132,8 +2177,7 @@ def schedule_delete(tid: str):
 
 @app.post("/api/schedule/{tid}/run")
 async def schedule_run(tid: str):
-    if not scheduler.get(tid):
-        raise HTTPException(404, "tâche introuvable")
+    _tache_permise({}, _tache(tid))
     if scheduler.SCHED.queue is None:
         raise HTTPException(503, "planificateur arrêté")
     queued = await scheduler.SCHED.enqueue(tid, "manuelle")
@@ -2142,9 +2186,7 @@ async def schedule_run(tid: str):
 
 @app.get("/api/schedule/{tid}/history")
 def schedule_history(tid: str):
-    t = scheduler.get(tid)
-    if not t:
-        raise HTTPException(404, "tâche introuvable")
+    t = _tache(tid)
     return {"history": t.get("history") or []}
 
 

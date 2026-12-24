@@ -100,6 +100,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/progres/veille", False, None, ("reglages.admin",)),
     ("/api/progres", False, None, ("savoirs.read",)),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),
+    ("/api/ide/", False, None, ("atelier.use", "studio.use")),   # éditeur : lit et écrit sur la machine hôte
     ("/api/approve", False, None, ("chat.use", "atelier.use", "studio.use")),  # seule la personne qui a demandé accorde (agent.resolve_approval)
     *((p, True, None, ("studio.use",)) for p in ("/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta",
                                                  "/api/studio/checkpoint", "/api/studio/restore", "/api/studio/run", "/api/studio/stop")),

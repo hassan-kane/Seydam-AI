@@ -84,7 +84,7 @@ def solution(e: dict) -> str:
 def vue(c: dict) -> dict:
     """Le cours pour l'écran, sans les réponses."""
     ls = list(_lecons(c))
-    return {"matiere": c["matiere"], "niveau": c["niveau"], "but": c["but"], "courante": c.get("courante"),
+    return {"matiere": c["matiere"], "niveau": c["niveau"], "but": c["but"], "courante": c.get("courante"), "prerequis": c.get("prerequis"),
             "chapitres": [{"titre": ch["titre"], "lecons": [{"n": f"{i}.{j}", "titre": l["titre"], "vue": bool(l.get("vue")), "acquise": _acquise(c, f"{i}.{j}", l),
                                                             "exercices": len(_exos(c, f"{i}.{j}")), "reussis": sum(e["etat"] == "reussi" for e in _exos(c, f"{i}.{j}"))}
                                                            for j, l in enumerate(ch["lecons"], 1)]} for i, ch in enumerate(c["chapitres"], 1)],
@@ -113,6 +113,29 @@ def _titre(l: str) -> str:
     return tete if sep and len(l) > 60 and len(tete) > 3 else l
 
 
+def _prerequis(v) -> list[dict]:
+    """Notions à connaître avant le cours : [{"titre", "pourquoi", "etat"}] (etat : None, « connu » ou « revu »)."""
+    out, vus = [], set()
+    for x in (v if isinstance(v, list) else [])[:10]:
+        t = _titre(_t(x.get("title") if isinstance(x, dict) else x, 100))
+        if t and t.lower() not in vus:
+            vus.add(t.lower())
+            out.append({"titre": t, "pourquoi": _t(x.get("why"), 200) if isinstance(x, dict) else "", "etat": None})
+    return out[:6]
+
+
+def prerequis(cid: str, i: int, etat: str | None) -> dict:
+    """La personne connaît déjà cette notion, ou vient d'en demander le rappel."""
+    with _verrou:
+        c = lire(cid)
+        l = (c or {}).get("prerequis") or []
+        if not 0 <= i < len(l) or etat not in (None, "connu", "revu"):
+            raise CoursError("Notion introuvable.")
+        l[i]["etat"] = etat
+        _ecrire(cid, c)
+    return c
+
+
 def creer(cid: str, owner: str | None, a: dict) -> dict:
     chapitres = []
     for ch in (a.get("chapters") if isinstance(a.get("chapters"), list) else [])[:20]:
@@ -125,10 +148,13 @@ def creer(cid: str, owner: str | None, a: dict) -> dict:
     if not _t(a.get("subject"), 80) or sum(len(c["lecons"]) for c in chapitres) < 3:
         raise CoursError("Plan incomplet : donne la matière et au moins 3 leçons, rangées en chapitres.")
     c = {"owner": owner, "matiere": _t(a["subject"], 80), "niveau": a.get("level") if a.get("level") in NIVEAUX else "debutant", "but": _t(a.get("goal"), 300),
-         "chapitres": chapitres, "exercices": {}, "courante": None, "cree": time.time()}
+         "chapitres": chapitres, "prerequis": _prerequis(a.get("prerequisites")), "exercices": {}, "courante": None, "cree": time.time()}
     with _verrou:
         ancien = lire(cid)
         if ancien:   # plan refait : ce qui est déjà acquis sous le même titre le reste
+            etats = {x["titre"].lower(): x["etat"] for x in ancien.get("prerequis") or []}
+            for x in c["prerequis"]:
+                x["etat"] = etats.get(x["titre"].lower())
             faits = {l["titre"].lower(): l for n, l in _lecons(ancien) if _acquise(ancien, n, l) or l.get("vue")}
             for _n, l in _lecons(c):
                 if (v := faits.get(l["titre"].lower())):
@@ -165,7 +191,7 @@ async def planifier(cid: str, owner: str | None, runtime: dict, demande: str, te
             if a is None:
                 f = OUTIL_PLAN["function"]["parameters"]["properties"]
                 brut = await contexte._demander(runtime, {"messages": [{"role": "user", "content": "Prépare le plan d'un cours complet pour la demande ci-dessous. Réponds par un seul objet JSON, sans rien autour, dans la langue de la demande : "
-                    'subject (la matière, courte), level (debutant, intermediaire ou avance), goal, chapters (liste de {"title", "lessons": [titres]}). chapters : ' + f["chapters"]["description"] + "\n\n[Demande]\n" + demande[:3000]
+                    'subject (la matière, courte), level (debutant, intermediaire ou avance), goal, prerequisites (liste de {"title", "why"}), chapters (liste de {"title", "lessons": [titres]}). prerequisites : ' + f["prerequisites"]["description"] + ". chapters : " + f["chapters"]["description"] + "\n\n[Demande]\n" + demande[:3000]
                     + (f"\n\nTon premier plan a été refusé : {pourquoi}" if pourquoi else "")}], "max_tokens": 3500, "temperature": 0.3, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), False)})
                 a = plan_ecrit(brut)[0]
             c = await asyncio.to_thread(creer, cid, owner, a or {})
@@ -399,9 +425,11 @@ OUTIL_PLAN = {"type": "function", "function": {"name": "create_course", "descrip
     "Appelle-le quand elle veut apprendre une matière (« je veux apprendre Python », « apprends-moi les probabilités »), pas pour une simple question ni une explication ponctuelle.",
     "parameters": {"type": "object", "properties": {
         "subject": {"type": "string"}, "level": {"type": "string", "enum": list(NIVEAUX)}, "goal": {"type": "string", "description": "ce que la personne veut savoir faire, si elle l'a dit"},
+        "prerequisites": {"type": "array", "description": "Notions que les leçons supposent connues et n'expliquent pas elles-mêmes, 6 au plus, de la plus importante à la moins importante (pour l'intelligence artificielle : fonctions, vecteurs et matrices, probabilités de base, bases de Python). why : à quoi elle sert dans CE cours, en une phrase simple. Liste vide si aucune n'est vraiment nécessaire",
+                          "items": {"type": "object", "properties": {"title": {"type": "string"}, "why": {"type": "string"}}, "required": ["title", "why"]}},
         "chapters": {"type": "array", "description": "4 à 10 chapitres, des bases aux projets, 2 à 6 leçons par chapitre. Titres concrets qui disent ce qu'on saura faire, sans numéro. Aucune leçon sur l'installation ni sur l'histoire de la matière : tout s'exécute déjà ici, et la première leçon fait pratiquer. Aucune leçon « Exercices » : chaque leçon en a déjà",
                      "items": {"type": "object", "properties": {"title": {"type": "string"}, "lessons": {"type": "array", "items": {"type": "string"}}}, "required": ["title", "lessons"]}}},
-        "required": ["subject", "level", "chapters"]}}}
+        "required": ["subject", "level", "prerequisites", "chapters"]}}}
 OUTIL_EXO = {"type": "function", "function": {"name": "create_exercise", "description":
     "Donne un exercice interactif de la leçon en cours. Seydam l'affiche, corrige la réponse en l'exécutant et note le résultat : n'écris ni l'énoncé ni la solution dans ta réponse. "
     "kind=code : la personne complète un programme ; solution est exécutée d'abord. tests : lignes ajoutées après son code, dans le même langage (en Python, des assert avec un message utile) ; "
@@ -440,6 +468,8 @@ def consigne(c: dict) -> str:
             "N'écris aucun exercice dans la leçon : Seydam les affiche juste après, sous ton texte. Hors leçon, si la personne demande un exercice, appelle create_exercise. "
             "Après une erreur, ne donne pas la solution : pointe l'endroit précis et pose une question ou un indice. Après deux échecs, réexplique autrement avec un exemple plus simple. "
             "Ne dis jamais qu'une réponse est juste ou fausse de tête : fie-toi au résultat de Seydam, ou vérifie avec run_code. "
+            "Rappel rapide d'une notion préalable : 120 à 200 mots, seulement l'essentiel utile à ce cours, un exemple concret, puis une question courte pour vérifier que c'est compris. "
+            "Si une leçon s'appuie sur une notion que la personne n'a pas vue, dis-le en une phrase et propose ce rappel. "
             "Si la personne pose une question, réponds-y, puis propose de reprendre là où elle en était.")
 
 
@@ -451,6 +481,7 @@ def situation(c: dict) -> str:
     durs = [e["titre"] for e in c["exercices"].values() if e["lecon"] != n and (e["etat"] == "vu" or e["essais"] > 2)][-4:]
     return (f"[Cours : {v['faites']}/{v['total']} leçons acquises. " + (f"Leçon en cours : {n} {ls[n]['titre']}." if n in ls else "Aucune leçon commencée : invite à commencer la 1.1.")
             + (" Exercices : " + " ; ".join(f"« {e['titre']} » {dit[e['etat']]}, {e['essais']} essai(s)" for e in x) + "." if x else "")
+            + (" Notions préalables : " + " ; ".join(f"{p['titre']} ({ {'connu': 'connue', 'revu': 'revue'}.get(p['etat'], 'pas encore vue') })" for p in c["prerequis"]) + "." if c.get("prerequis") else "")
             + (" A eu du mal avec : " + ", ".join(durs) + "." if durs else "") + "]")
 
 

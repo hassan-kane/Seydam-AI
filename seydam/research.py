@@ -42,7 +42,7 @@ async def _ask_json(port, prompt: str, key: str, limit: int) -> list[str]:
     import asyncio
     import time
     from . import gouvernance, pilotage
-    from .providers import ProviderError, request
+    from .providers import ProviderError, request, tls
     body = {"messages": [{"role": "user", "content": prompt}], "max_tokens": 400, "temperature": 0.2,
             "chat_template_kwargs": {"enable_thinking": False}}
     try:
@@ -51,7 +51,7 @@ async def _ask_json(port, prompt: str, key: str, limit: int) -> list[str]:
         target = gouvernance.pour(port, "recherche")
         url, headers, body = request(target, body)
         t0 = time.monotonic()
-        async with httpx.AsyncClient(timeout=120) as c:
+        async with httpx.AsyncClient(timeout=120, verify=tls(target)) as c:
             r = await c.post(url, json=body, headers=headers)
         await asyncio.to_thread(pilotage.noter, target, r.json(), (time.monotonic() - t0) * 1000, "recherche")
         txt = r.json()["choices"][0]["message"]["content"] or ""

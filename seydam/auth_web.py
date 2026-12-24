@@ -36,8 +36,9 @@ PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/
           "/api/auth/oubli", "/api/auth/oubli/code", "/api/auth/oubli/mot-de-passe",  # code affiché sur l'ordinateur (recuperation.py)
           "/api/auth/telephone/info", "/api/auth/telephone/connexion",  # jeton du QR code à usage unique (voir telephone.py)
           "/manifest.webmanifest", "/sw.js"}
+# /pret/ : machine reliée (machines.py), authentifiée par le code de liaison puis par son propre jeton, jamais par cookie
 # /scim/v2/ : provisionnement, authentifié par son propre jeton porteur (voir scim.py), jamais par cookie
-PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/", "/scim/v2/")  # polices et traductions : page de connexion
+PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/", "/scim/v2/", "/pret/")  # polices et traductions : page de connexion
 PUBLIC_UI = {"/ui/login.js", "/ui/reseau.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
 # Règles d'accès par chemin : (chemin, exact ?, méthodes, permissions — l'une suffit). La première règle qui correspond
 # décide (les plus précises d'abord). Méthodes : None = toutes, WRITE = celles qui modifient. Tout le reste : compte connecté.
@@ -77,6 +78,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/iam/", False, None, ("iam.admin",)),
     ("/api/iam", True, None, ("iam.admin",)),
     ("/api/providers", False, None, ("fournisseurs.admin",)),
+    ("/api/machines", False, None, ("fournisseurs.admin",)),
     ("/api/kits", True, WRITE, ("reglages.admin",)),
     ("/api/capabilities", True, WRITE, ("reglages.admin",)),
     ("/api/settings", True, WRITE, ("reglages.admin",)),

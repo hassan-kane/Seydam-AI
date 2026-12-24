@@ -6,6 +6,8 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'machines', ico: 'server', t: nt('Partager la puissance de deux machines'), d: nt("Relie un autre ordinateur avec un code : quand l'un est occupé, l'autre répond."), go: reglage('machines') },
+    { id: 'odf', ico: 'word', t: nt('Fichiers OpenDocument'), d: nt('Les fichiers .odt, .ods et .odp s\'ouvrent à côté de la conversation, se modifient et se créent.'), go: () => setMode('chat') },
     { id: 'git', ico: 'code', f: 'atelier', t: nt("Git jusqu'à la demande de fusion"), d: nt("Dans l'éditeur de code : branches, envoi, et une demande de fusion que Seydam peut rédiger. Rien ne part sans ton clic."), go: () => setMode('atelier') },
     { id: 'projet', ico: 'sliders', f: 'atelier', t: nt('Consignes et actions du projet'), d: nt('Un fichier AGENTS.md dit à Seydam comment travailler dans un dossier. Tests et mise en forme peuvent se lancer tout seuls.'), go: () => setMode('atelier') },
     { id: 'langages', ico: 'cpu', f: 'studio', t: nt('Six langages de plus au laboratoire'), d: nt("Octave, Java, Go, Rust, PHP et Perl, isolés, sans rien installer d'autre."), go: studio('labo') },

@@ -170,6 +170,14 @@ class Moteur:
             time.sleep(0.2)
         return True
 
+    def preter(self, places: int) -> bool:
+        """Une place pour une machine reliée, tout de suite et seulement si personne n'attend ici. À rendre avec rendre()."""
+        with self.verrou:
+            if self.excl or self.file or self.used >= places:
+                return False
+            self.used += 1
+            return True
+
     @contextlib.contextmanager
     def compter(self):
         """Une réponse sans tâche (planifiée, ou repli en cours de route) : le moteur n'est pas rechargé pendant ce temps."""

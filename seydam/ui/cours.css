@@ -17,3 +17,7 @@
 @media (max-width: 640px) { .cr-l, .cr-barre progress { display: none; } }
 .cr-barre progress, .cr-mes progress { appearance: none; height: 6px; border: 0; border-radius: 6px; overflow: hidden; background: var(--line-2); } .cr-barre progress::-webkit-progress-bar, .cr-mes progress::-webkit-progress-bar { background: var(--line-2); } .cr-barre progress::-webkit-progress-value, .cr-mes progress::-webkit-progress-value { background: var(--accent); } .cr-barre progress::-moz-progress-bar, .cr-mes progress::-moz-progress-bar { background: var(--accent); }
 .cr-ex textarea.cr-code { min-height: 0; }
+/* À connaître avant */
+.cr-avant { padding-block-end: 12px; margin-block-end: 8px; border-block-end: 1px solid var(--line); }
+.cr-pre { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; } .cr-pre > div { flex: 1; min-width: 0; font-size: 13px; } .cr-pre b { display: block; font-weight: 600; } .cr-pre small { display: block; color: var(--muted); line-height: 1.4; }
+.cr-coche { border: 0; background: none; padding: 2px; cursor: pointer; }

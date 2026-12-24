@@ -41,6 +41,17 @@ async def lecon(cid: str, req: Request):
         raise HTTPException(400, str(e)) from e
 
 
+@router.post("/api/cours/{cid}/prerequis")
+async def prerequis(cid: str, req: Request):
+    """{i, etat: null | "connu" | "revu"} : une notion à connaître avant le cours."""
+    _acces(cid, "edit")
+    b = await req.json()
+    try:
+        return cours.vue(await asyncio.to_thread(cours.prerequis, cid, int(b.get("i", -1)), b.get("etat")))
+    except (cours.CoursError, ValueError, TypeError) as e:
+        raise HTTPException(400, str(e) if isinstance(e, cours.CoursError) else "Notion introuvable.") from e
+
+
 @router.post("/api/cours/{cid}/exercices/{eid}")
 async def essai(cid: str, eid: str, req: Request):
     b = await req.json()

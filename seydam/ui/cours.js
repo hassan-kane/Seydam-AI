@@ -33,8 +33,20 @@
     const l = lecons(c).find((x) => x.n === c.courante);
     b.innerHTML = `${icon('grad')}<b>${esc(c.matiere)}</b><span class="cr-l">${l ? `${l.n} · ${esc(l.titre)}` : tr(NIV[c.niveau])}</span><span class="spacer"></span><progress max="${c.total}" value="${c.faites}" aria-label="${tr('Progression')}"></progress><small>${c.faites}/${c.total}</small><button type="button" class="btn sm" data-cr="sommaire" aria-expanded="${vu}">${icon('book')} <span>${tr('Sommaire')}</span></button>`;
     const haut = p.scrollTop;
-    p.innerHTML = c.chapitres.map((h, i) => `<section><h4>${i + 1}. ${esc(h.titre)}</h4>${h.lecons.map((x) => `<div class="cr-item${x.n === c.courante ? ' ici' : ''}"><button type="button" data-cr="lecon" data-n="${x.n}"><span class="cr-etat ${x.acquise ? 'ok' : x.vue ? 'vu' : ''}">${x.acquise ? icon('check') : ''}</span><span>${esc(x.titre)}</span>${x.exercices ? `<small>${x.reussis}/${x.exercices}</small>` : ''}</button>${x.vue ? `<button type="button" class="icon-btn" data-cr="faite" data-n="${x.n}" data-v="${x.acquise ? '' : 1}" title="${x.acquise ? tr('Remettre à faire') : tr('Marquer comme acquise')}">${icon(x.acquise ? 'undo' : 'check')}</button>` : ''}</div>`).join('')}</section>`).join('');
+    p.innerHTML = avant(c) + c.chapitres.map((h, i) => `<section><h4>${i + 1}. ${esc(h.titre)}</h4>${h.lecons.map((x) => `<div class="cr-item${x.n === c.courante ? ' ici' : ''}"><button type="button" data-cr="lecon" data-n="${x.n}"><span class="cr-etat ${x.acquise ? 'ok' : x.vue ? 'vu' : ''}">${x.acquise ? icon('check') : ''}</span><span>${esc(x.titre)}</span>${x.exercices ? `<small>${x.reussis}/${x.exercices}</small>` : ''}</button>${x.vue ? `<button type="button" class="icon-btn" data-cr="faite" data-n="${x.n}" data-v="${x.acquise ? '' : 1}" title="${x.acquise ? tr('Remettre à faire') : tr('Marquer comme acquise')}">${icon(x.acquise ? 'undo' : 'check')}</button>` : ''}</div>`).join('')}</section>`).join('');
     p.scrollTop = haut; suite(c);
+  }
+  // ce qu'il vaut mieux connaître avant : chaque notion se coche, ou se revoit en quelques lignes
+  function avant(c) {
+    if (!c.prerequis) return `<section class="cr-avant"><button type="button" class="btn sm" data-cr="avant">${icon('info')} ${tr('Que faut-il savoir avant ?')}</button></section>`;
+    if (!c.prerequis.length) return '';
+    const reste = c.prerequis.filter((x) => !x.etat);
+    return `<section class="cr-avant"><h4>${tr('À connaître avant')}</h4>${c.prerequis.map((x, i) => `<div class="cr-pre"><button type="button" class="cr-coche" data-cr="connu" data-i="${i}" aria-pressed="${!!x.etat}" aria-label="${tr('Je connais : {title}', { title: esc(x.titre) })}"><span class="cr-etat ${x.etat ? 'ok' : ''}">${x.etat ? icon('check') : ''}</span></button>
+      <div><b>${esc(x.titre)}</b>${x.pourquoi ? `<small>${esc(x.pourquoi)}</small>` : ''}</div><button type="button" class="btn sm" data-cr="rappel" data-i="${i}">${tr('Rappel')}</button></div>`).join('')}
+      ${reste.length > 1 ? `<button type="button" class="btn sm" data-cr="rappels">${icon('play')} ${tr('Tout revoir rapidement')}</button>` : ''}</section>`;
+  }
+  async function noter(c, l, etat) {
+    try { for (const i of l) C.cours[S.conv.id] = await api(`/api/cours/${S.conv.id}/prerequis`, { json: { i, etat } }); sync(); } catch (e) { toast(e.message, { error: true }); }
   }
   function suite(c) {
     $('#crSuite')?.remove();
@@ -49,6 +61,15 @@
     if (g === 'sommaire') { C.ouvert = !$('#chat').classList.contains('cr-vu'); return sync(); }
     if (g === 'encore') { if (!S.streaming) C.encore = true; return dire(tr('Donne-moi un autre exercice sur cette leçon.')); }
     if (g === 'faite') { try { C.cours[S.conv.id] = await api(`/api/cours/${S.conv.id}/lecon`, { json: { n: b.dataset.n, faite: !!b.dataset.v } }); sync(); } catch (x) { toast(x.message, { error: true }); } return; }
+    if (g === 'avant') return dire(tr('Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.'));
+    if (g === 'connu') { const i = +b.dataset.i; return noter(c, [i], c.prerequis[i].etat ? null : 'connu'); }
+    if (g === 'rappel' || g === 'rappels') {
+      if (S.streaming) return toast(tr('Attends la fin de la réponse.'));
+      const l = g === 'rappel' ? [+b.dataset.i] : c.prerequis.flatMap((x, i) => (x.etat ? [] : [i]));
+      const q = tr('Fais-moi un rappel rapide avant le cours : {liste}', { liste: I18N.list(l.map((i) => c.prerequis[i].titre)) });
+      if (!$('#chat').classList.contains('cr-large')) C.ouvert = false;
+      await noter(c, l, 'revu'); return dire(q);
+    }
     if (g === 'lecon') {
       const n = b.dataset.n, i = S.conv.messages.findLastIndex((m) => m.lecon === n);
       if (!$('#chat').classList.contains('cr-large')) { C.ouvert = false; sync(); }

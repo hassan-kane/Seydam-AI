@@ -1,0 +1,10 @@
+/* Réglages → Machines reliées */
+.mc-t { margin-block-start: 22px; }
+.mc { align-items: flex-start; flex-wrap: wrap; }
+.mc .grow { min-inline-size: 200px; }
+.mc .switch-row { margin-block-start: 8px; }
+.mc-form .field { flex-wrap: wrap; }
+.mc-form #mcAdr { flex: 2 1 180px; min-inline-size: 0; }
+.mc-form #mcCode { flex: 1 1 120px; min-inline-size: 0; text-transform: uppercase; letter-spacing: .08em; }
+.mc-code { display: grid; gap: 4px; justify-items: center; padding: 16px; margin-block: 12px; border: 1px solid var(--line); border-radius: 14px; text-align: center; }
+.mc-code b { font-size: 28px; letter-spacing: .14em; font-variant-numeric: tabular-nums; direction: ltr; user-select: all; }

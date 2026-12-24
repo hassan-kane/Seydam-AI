@@ -35,12 +35,8 @@ def available() -> bool:
 def _session():
     global _sess
     if _sess is None:
-        from . import tts
-        tts._import_path()
-        import onnxruntime as ort
-        o = ort.SessionOptions()
-        o.intra_op_num_threads, o.inter_op_num_threads = 1, 1
-        _sess = ort.InferenceSession(str(path()), sess_options=o, providers=["CPUExecutionProvider"])
+        from .onnx_proc import Session
+        _sess = Session(path())
     return _sess
 
 

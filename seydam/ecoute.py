@@ -18,7 +18,7 @@ MAX_ATTENTE = 200       # connexions encore muettes en même temps (au-delà : r
 def occupant(port: int) -> str | None:
     """« seydam http » / « seydam https » s'il tourne déjà sur cette machine, « autre » si un autre programme tient le port, sinon None."""
     try:
-        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        socket.create_connection(("127.0.0.1", port), timeout=0.3).close()  # port libre : Windows insiste jusqu'au bout du délai
     except OSError:
         return None
     import httpx

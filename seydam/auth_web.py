@@ -588,7 +588,7 @@ def get_prefs():
 async def put_prefs(req: Request):
     """Préférences d'interface du compte (langue, guides déjà vus, fonctions masquées) : suivent l'utilisateur d'un appareil à l'autre."""
     b = await req.json()
-    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"), guides=b.get("guides"), masquees=b.get("masquees"))}
+    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"), guides=b.get("guides"), masquees=b.get("masquees"), entourage=b.get("entourage"))}
 
 
 @router.post("/password")

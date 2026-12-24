@@ -260,7 +260,7 @@ def get_prefs(uid: str, d: dict | None = None) -> dict:
 GUIDES = ("chat", "atelier", "studio", "sentinelle", "reglages")  # espaces dont le guide a été vu (voir ui/guides.js)
 
 
-def set_prefs(uid: str, lang: str | None = None, guides: list | None = None, masquees: list | None = None) -> dict:
+def set_prefs(uid: str, lang: str | None = None, guides: list | None = None, masquees: list | None = None, entourage: bool | None = None) -> dict:
     """Enregistre les préférences connues (les autres clés sont ignorées) et renvoie l'ensemble."""
     if lang is not None and lang not in UI_LANGS:
         raise AuthError("Langue inconnue.")
@@ -280,6 +280,8 @@ def set_prefs(uid: str, lang: str | None = None, guides: list | None = None, mas
         if isinstance(masquees, list):  # fonctions que ce compte ne veut pas voir (voir fonctions.py)
             from .fonctions import CHEMINS
             p["masquees"] = [f for f in CHEMINS if f in masquees]
+        if isinstance(entourage, bool):  # Seydam peut retenir de lui-même ce qui concerne les proches (voir conscience.py)
+            p["entourage"] = entourage
         save(d)
         return dict(p)
 

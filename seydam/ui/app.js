@@ -316,7 +316,7 @@ const KIT_BADGES = [nt('web'), nt('bibliothèque'), nt('code'), nt('données'), 
 const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad', 'encyclopédie': 'book' };
 const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], research_gaps: ['sparkles', nt('Ce qui manque')], research_rank: ['book', nt('Tri des passages')], switch_model: ['refresh', nt('Changement de modèle')],
   web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')], run_code: ['flask', nt('Laboratoire')], create_course: ['grad', nt('Plan du cours')], create_exercise: ['grad', nt('Préparation d\'un exercice')],
-  make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')],
+  make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')], about_seydam: ['info', nt('Ce que Seydam sait')],
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
   delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
@@ -1413,16 +1413,7 @@ async function renderTab() {
       $('#libMsg').textContent = ''; refreshStatus(); renderTab();
     };
   } else if (currentTab === 'memory') {
-    const items = await api('/api/memory');
-    B.innerHTML = `<h3>${tr('Mémoire')}</h3><p class="sub">${tr("Ce que Seydam AI retient de toi d'une conversation à l'autre. Il mémorise quand tu le lui demandes (« retiens que… ») ou quand tu exprimes une préférence durable.")}</p>
-      <div class="field"><input id="memText" placeholder="${tr('Ex. : Je préfère des réponses courtes avec des exemples en Python')}"><button class="btn primary" id="memAdd">${tr('Ajouter')}</button></div>
-      ${items.map((m) => `<div class="row"><div class="grow">${esc(m.text)}<small>${I18N.date(m.created)} · ${esc(tr(m.source))}</small></div><button class="btn danger" data-del="${m.id}">${tr('Oublier')}</button></div>`).join('') || `<p class="sub">${tr("Rien en mémoire pour l'instant.")}</p>`}`;
-    B.onclick = async (e) => {
-      const t = e.target.closest('button'); if (!t) return;
-      if (t.id === 'memAdd' && $('#memText').value.trim()) await api('/api/memory', { json: { text: $('#memText').value.trim() } });
-      if (t.dataset.del) await api('/api/memory/' + t.dataset.del, { method: 'DELETE' });
-      renderTab();
-    };
+    await Conscience.rendre(B);
   } else if (currentTab === 'voice') {
     Voice.renderSettings(B, s);
   } else if (currentTab === 'web') {

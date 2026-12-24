@@ -1,0 +1,28 @@
+/* Studio → Images */
+.im-cols { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.im-form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } .im-form .fld { margin: 0; }
+.im-formats { display: flex; flex-wrap: wrap; gap: 6px; }
+.im-formats button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-full); background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.im-formats button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.im-formats i { display: block; border: 1.5px solid currentColor; border-radius: 2px; width: 12px; height: 12px; } .im-formats .f-auto { border-style: dashed; }
+.im-formats .f-paysage { width: 15px; height: 10px; } .im-formats .f-portrait { width: 10px; height: 15px; } .im-formats .f-large { width: 17px; height: 9px; } .im-formats .f-haut { width: 9px; height: 17px; }
+.im-options { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; font-size: 13.5px; } .im-options select { margin-inline-start: 6px; }
+.im-coche { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 180px; min-width: 0; } .im-coche small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.im-actions { display: flex; flex-wrap: wrap; gap: 8px; } .im-actions label.btn { cursor: pointer; }
+.im-prog { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); } .im-prog progress { flex: 1 1 160px; accent-color: var(--accent); }
+.im-sources { display: flex; flex-wrap: wrap; gap: 8px; } .im-sources span { position: relative; } .im-sources img { display: block; height: 92px; max-width: 160px; object-fit: cover; border-radius: 10px; }
+.im-sources .icon-btn { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; background: var(--panel); box-shadow: var(--shadow-sm); }
+.im-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 46%), 1fr)); gap: 10px; }
+.im-grille button { padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--soft); cursor: zoom-in; aspect-ratio: 1; }
+.im-grille img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s; } .im-grille button:hover img { transform: scale(1.03); }
+.im-grille button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.im-vide { padding: 60px 20px; text-align: center; border: 1px dashed var(--line-2); border-radius: var(--r-lg); margin: 0; }
+.im-install { max-width: 560px; margin: 0 auto 18px; text-align: center; display: grid; justify-items: center; gap: 10px; padding: 32px 24px; } .im-install > svg.i { width: 34px; height: 34px; color: var(--accent-text); } .im-install h3, .im-install p { margin: 0; } .im-install .im-prog { width: 100%; }
+.im-avis { display: flex; gap: 8px; align-items: center; text-align: start; color: var(--accent-text); }
+.im-vue { width: min(1200px, 96vw); max-width: none; height: min(820px, 92dvh); max-height: none; padding: 0; border: 0; border-radius: var(--r-lg); background: var(--panel); color: var(--ink); overflow: hidden; }
+.im-vue[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; } .im-vue::backdrop { background: rgb(0 0 0 / .6); }
+.im-toile { min-height: 0; display: grid; place-items: center; background: var(--soft); padding: 14px; } .im-toile img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; min-height: 0; }
+.im-vue aside { position: relative; padding: 18px; overflow: auto; display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); } .im-vue .im-x { justify-self: end; }
+.im-demande { margin: 0; overflow-wrap: anywhere; } .im-vue details { font-size: 13px; color: var(--muted); } .im-vue summary { cursor: pointer; } .im-vue-act { display: grid; gap: 8px; } .im-vue-act .btn { justify-content: center; }
+@container studio (max-width: 760px) { .im-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .im-cols { grid-template-columns: minmax(0, 1fr); } .im-vue[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 96dvh; } .im-vue aside { max-height: 46dvh; } .im-vue-act { grid-template-columns: 1fr 1fr; } }

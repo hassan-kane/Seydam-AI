@@ -6,6 +6,7 @@
     ['design', 'pencil', nt('Design'), nt('Affiches, logos et maquettes, dans le Studio.')],
     ['terminal', 'terminal', nt('Terminal'), nt('Les terminaux du système dans Seydam.')],
     ['navigateur', 'globe', nt('Navigateur'), nt('Une page web dans Seydam, pour ouvrir et vérifier les projets.')],
+    ['images', 'image', nt('Images'), nt('Créer et retoucher des images, dans le Studio et les conversations.')],
     ['equipe', 'users', nt('Plusieurs agents'), nt('Partager un travail entre 2 à 4 agents, dans l\'Atelier et le Studio.')],
     ['voix', 'mic', nt('Voix'), nt('Dictée, conversation à voix haute et apprentissage des langues.')],
     ['taches', 'clock', nt('Tâches programmées'), nt("Demandes lancées seules, à l'heure choisie.")],

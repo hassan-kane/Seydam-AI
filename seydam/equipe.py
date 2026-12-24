@@ -20,6 +20,7 @@ import shutil
 import tempfile
 import time
 import uuid
+from contextlib import aclosing
 from pathlib import Path
 
 from .config import P
@@ -30,6 +31,7 @@ A_LA_FOIS = 3                      # modèles distants : appels simultanés
 MAX_OCTETS = 300 * 1024 * 1024     # dossier copié, hors dépendances
 MAX_FICHIERS = 20_000
 DUREE_MAX = 40 * 60                # par équipier
+ATTENTES = (20, 60)                # secondes avant de reprendre un équipier coupé par la limite d'appels du fournisseur
 PREFIXE = "seydam-equipe-"
 NOM = "equipe"
 
@@ -65,6 +67,10 @@ ROLE = (
     "- Personne ne peut te répondre : décide, et note tes choix.\n"
     "- Termine par un résumé court : ce qui est fait, ce que les autres parties doivent savoir (noms, formats), ce qui reste."
 )
+
+REPRISE = ("\n\nUne première tentative a été coupée avant la fin. Regarde les fichiers déjà présents dans le dossier, garde ce qui est bon et "
+           "termine ta partie.")
+PASSAGER = re.compile(r"quota dépassé|saturé", re.I)
 
 
 class EquipeError(Exception):
@@ -261,8 +267,27 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
                 "workspace": {"path": str(copie), "policy": "all" if policy == "all" else "edits", "mode": "libre"}}
         kits = {k: bool(v) and k in ("web", "knowledge") for k, v in (state.get("kits") or {}).items()}
         rt = {**runtime, "gouv": dict(runtime.get("gouv") or {})}  # suivi d'envoi à soi, table de masquage partagée
-        texte, erreur = "", None
-        gen = agent.run(moi, {**state, "kits": kits}, rt, reg)
+        texte, erreur, coupe = "", None, False
+
+        async def essais():
+            """Coupé par la limite d'appels ou un modèle saturé : on attend, puis il reprend dans sa copie, là où il en était."""
+            nonlocal erreur, coupe, texte
+            for pause in (*ATTENTES, None):
+                erreur, coupe = None, False
+                async with aclosing(agent.run(moi, {**state, "kits": kits}, rt, reg)) as suite:
+                    async for ev in suite:
+                        yield ev
+                if not coupe or pause is None:
+                    return
+                texte = ""
+                fiche.update(etat="pause", action="", cible="")
+                await sortie.put(None)
+                await asyncio.sleep(pause)
+                fiche["etat"] = "travail"
+                moi["messages"] = [{"role": "user", "content": _message(p, contexte) + REPRISE}]
+                await sortie.put(None)
+
+        gen = essais()
         try:
             async with asyncio.timeout(DUREE_MAX):
                 async for ev in gen:
@@ -289,6 +314,7 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
                         await sortie.put(ev)
                     elif k == "error":
                         erreur = str(ev.get("error") or "erreur")
+                        coupe = bool(ev.get("sature") or ev.get("unreachable") or PASSAGER.search(erreur))
                     else:
                         continue
                     await sortie.put(None)

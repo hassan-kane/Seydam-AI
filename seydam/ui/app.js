@@ -315,7 +315,7 @@ const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], resea
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
   delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
-  navigateur: ['globe', nt('Navigateur')], equipe: ['users', nt('Plusieurs agents')], plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
+  navigateur: ['globe', nt('Navigateur')], equipe: ['users', nt('Plusieurs agents')], creer_image: ['image', nt("Création d'image")], plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
 const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
@@ -396,7 +396,8 @@ function diffHTML(d) {
   }).join('');
 }
 const APPROVE_TXT = { write_file: ['pencil', nt('Écrire le fichier')], edit_file: ['pencil', nt('Modifier le fichier')], move_path: ['folder', nt('Déplacer')],
-  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')], navigateur: ['globe', nt('Agir dans le navigateur')], equipe: ['users', nt("Reprendre les fichiers de l'équipe")] };
+  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')], navigateur: ['globe', nt('Agir dans le navigateur')], equipe: ['users', nt("Reprendre les fichiers de l'équipe")],
+  creer_image: ['image', nt("Enregistrer l'image")] };
 function approvalHTML(a) {
   if (window.MCPUI?.isConnected(a.name)) return MCPUI.approvalHTML(a);
   const [ic, label0] = APPROVE_TXT[a.name] || ['shield', a.name], label = tr(label0);
@@ -408,11 +409,11 @@ function approvalHTML(a) {
   return `<div class="approval" data-ap="${a.id}"><div class="ap-head"><span class="ap-ic">${icon(ic)}</span><b>${label}</b>${a.agent ? `<span class="tag">${esc(a.agent)}</span>` : ''} ${target}</div>
     ${p.error ? `<div class="ap-err">${esc(p.error)}</div>` : ''}${diff}
     <div class="ap-actions"><button type="button" class="btn primary" data-ok="1">${tr('Autoriser')}</button>
-    ${a.name === 'equipe' ? '' : `<button type="button" class="btn" data-ok="1" data-always="1" title="${tr('Pour la suite de cette réponse')}">${always}</button>`}
+    ${a.name === 'equipe' || a.name === 'creer_image' ? '' : `<button type="button" class="btn" data-ok="1" data-always="1" title="${tr('Pour la suite de cette réponse')}">${always}</button>`}
     <button type="button" class="btn ghost" data-ok="0">${tr('Refuser')}</button></div></div>`;
 }
 // ── Plusieurs agents en parallèle : une carte par agent, en direct puis gardée avec la réponse ──
-const EQUIPE_ETAT = { attente: nt('attend son tour'), travail: nt('travaille'), accord: nt('attend ton accord'), fini: nt('terminé'), erreur: nt('échec') };
+const EQUIPE_ETAT = { attente: nt('attend son tour'), travail: nt('travaille'), accord: nt('attend ton accord'), pause: nt('limite du fournisseur atteinte, reprise bientôt'), fini: nt('terminé'), erreur: nt('échec') };
 function equipeHTML(t) {
   const l = t.equipe; if (!l?.length) return '';
   const carte = (a) => {

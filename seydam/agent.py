@@ -16,7 +16,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import courrier as courriermod, documents, equipe, fonctions, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
+from . import courrier as courriermod, documents, equipe, fonctions, images, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -368,6 +368,71 @@ def _save_outputs(outputs: list[dict]) -> list[dict]:
     return saved
 
 
+def _images_de(conv: dict) -> dict[str, Path]:
+    """Images de la conversation (jointes ou créées) que l'outil d'images peut reprendre : nom → fichier."""
+    out = {}
+    for m in conv.get("messages") or []:
+        for a in [*(m.get("attachments") or []), *(m.get("outputs") or [])]:
+            if a.get("kind") == "image" and (p := _attachment_path(a)).exists():
+                out[a["name"]] = p
+    return out
+
+
+async def _creer_image(args: dict, ws, policy: str, conv: dict, runtime: dict):
+    """Image créée ou modifiée, montrée dans la réponse ; et enregistrée dans le dossier de travail si l'agent le demande."""
+    import threading
+    import uuid
+    desc, source, arret, rel = str(args.get("description") or "").strip(), None, threading.Event(), None
+    if args.get("a_partir_de"):
+        p = runtime.get("images", {}).get(args["a_partir_de"]) or _images_de(conv).get(args["a_partir_de"])
+        if not p:
+            yield f"Erreur : image « {args['a_partir_de']} » introuvable.", {"summary": "image introuvable"}
+            return
+        source = await asyncio.to_thread(p.read_bytes)
+    if ws and args.get("chemin") and policy != "readonly":
+        try:
+            cible = ws.resolve(str(args["chemin"]))
+            rel = ws.rel(cible.with_suffix(".png"))
+        except Exception as e:  # noqa: BLE001 - chemin hors du dossier
+            yield f"Erreur : {e}", {"summary": f"erreur : {e}"}
+            return
+        if ws.guard and (non := ws.guard(rel, "write_file")):
+            yield non, {"summary": "refusé", "refused": True}
+            return
+    try:
+        refs = [await asyncio.to_thread(images.preparer, source)] if source else []
+        px = images.dimensions(args.get("format"), refs[0] if refs else None)
+        data, graine = await asyncio.to_thread(images.generer, desc, px, refs, None, None, arret.is_set)
+    except images.ImageError as e:
+        yield f"Image non créée : {e}", {"summary": str(e)}
+        return
+    finally:
+        arret.set()  # réponse arrêtée pendant la création : le moteur est libéré
+    nom = (Path(rel).name if rel else "image-" + uuid.uuid4().hex[:4] + ".png")
+    sorties = await asyncio.to_thread(_save_outputs, [{"name": nom, "data": data}])
+    runtime.setdefault("images", {})[sorties[0]["name"]] = UPLOADS() / sorties[0]["id"] / sorties[0]["name"]
+    fin = {"summary": f"{px[0]} × {px[1]}", "outputs": sorties}
+    texte = f"Image « {sorties[0]['name']} » créée et montrée à l'utilisateur."
+    if rel:
+        ok = policy != "ask"
+        if not ok:
+            aid = uuid.uuid4().hex[:12]
+            PENDING[aid] = {"event": asyncio.Event(), "ok": False, "always": False}
+            yield {"type": "approval", "id": aid, "name": images.NOM, "args": {}, "preview": {"target": rel, "new": not (ws.root / rel).exists()}}
+            try:
+                await asyncio.wait_for(PENDING[aid]["event"].wait(), timeout=1800)
+            except asyncio.TimeoutError:
+                pass
+            ok = PENDING.pop(aid)["ok"]
+            yield {"type": "approval_done", "id": aid, "ok": ok}
+        if ok:
+            fin["change"] = await asyncio.to_thread(ws.poser, rel, data)
+            texte += f" Enregistrée dans {rel}."
+        else:
+            texte += " L'utilisateur a refusé de l'enregistrer dans le dossier."
+    yield texte + " Ne la décris pas longuement : une phrase suffit.", fin
+
+
 def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | None]:
     """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un Excel, un PowerPoint, un PDF ou un Markdown joint au dernier message s'ouvre de lui-même."""
     for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
@@ -680,6 +745,9 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             yield {"type": "delta", "text": text}
             yield {"type": "done", "timings": None, "kits": [], "sources": []}
             return
+    if (fonctions.active("images", state) and not (plan_only or conv.get("sentinelle") or any(settings.get(k) for k in ("voice", "unattended", "equipier")))
+            and await asyncio.to_thread(images.installee)):
+        tools = tools + [images.outil(list(_images_de(conv)), bool(ws and policy != "readonly"))]
     # « Retiens que… » : mémorisation garantie côté serveur, sans dépendre du bon vouloir du modèle
     fact = explicit_memory(_last_user_text(conv)) if kits.get("memory") else None
     if fact:
@@ -926,6 +994,16 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 out, ev = item
                             else:
                                 yield item
+                    elif name == images.NOM:
+                        out, ev = REFUSED
+                        if any(t["function"]["name"] == name for t in tools):
+                            async with aclosing(_creer_image(args, ws, policy, conv, runtime)) as suite:
+                                async for item in suite:
+                                    if isinstance(item, tuple):
+                                        out, ev = item
+                                    else:
+                                        yield item
+                            wrote = wrote or bool(ev.get("change"))
                     elif ws and name == equipe.NOM:
                         out, ev = REFUSED
                         if any(t["function"]["name"] == name for t in tools):

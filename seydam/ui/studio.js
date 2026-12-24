@@ -90,7 +90,8 @@
   }
   const ESP = 'seydam.studioEspace', FACON = 'seydam.studioFacon';
   const avecDesign = () => window.Fonctions?.active('design') ?? true;
-  const espace = () => (localStorage.getItem(ESP) === 'design' && avecDesign() ? 'design' : 'code');   // Code et Design : deux espaces séparés
+  const avecImages = () => !!window.Images && (window.Fonctions?.active('images') ?? true);
+  const espace = () => { const e = localStorage.getItem(ESP); return (e === 'design' && avecDesign()) || (e === 'images' && avecImages()) ? e : 'code'; };   // Code, Design et Images : des espaces séparés
   const facon = () => (localStorage.getItem(FACON) === 'projet' ? 'projet' : 'libre');
   /** ce qui est déjà saisi survit à un nouvel affichage (analyse de la machine terminée, changement de langue…) */
   function garder(faire) {
@@ -106,9 +107,9 @@
     const esp = espace(), box = $('#studio');
     box.className = 'studio home';
     box.innerHTML = `<div class="st-home"><header class="st-accueil"><h1>${tr('Studio')}</h1>
-        ${avecDesign() ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')]].map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
-      ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : codeHTML()}</div>`;
-    if (esp === 'design') loadSolos();
+        ${avecDesign() || avecImages() ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['images', 'image', nt('Images')]].filter(([k]) => k === 'code' || (k === 'design' ? avecDesign() : avecImages())).map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
+      ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : esp === 'images' ? Images.html() : codeHTML()}</div>`;
+    if (esp === 'design') loadSolos(); else if (esp === 'images') Images.monter();
   }
   function codeHTML() {
     const p = ST.profile, rec = recent(), libre = facon() === 'libre';

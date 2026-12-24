@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "Debe quedar al menos una página.",
  "Pages à extraire (par exemple 2-4,7)": "Páginas a extraer (por ejemplo 2-4,7)",
  "Texte de la note": "Texto de la nota",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF o Markdown: se abre al lado, lo retocas haciendo clic en el texto o solicitándolo."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF o Markdown: se abre al lado, lo retocas haciendo clic en el texto o solicitándolo.",
+ "Mémoire de la conversation": "Memoria de la conversación",
+ "En conversation, temps laissé pour réfléchir": "En conversación, tiempo para pensar",
+ "Court : réponses rapides": "Corto: respuestas rápidas",
+ "Normal": "Normal",
+ "Long : je prends mon temps": "Largo: me tomo mi tiempo",
+ "error.provider.quota": "Cuota superada en {name} para este modelo: elige otro o inténtalo más tarde.",
+ "error.provider.model_gone": "{name} ya no ofrece este modelo.",
+ "error.provider.busy": "Este modelo está saturado en {name} en este momento."
 }

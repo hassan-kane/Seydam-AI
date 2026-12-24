@@ -401,7 +401,7 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .box textarea { border: 0; outline: 0; resize: none; background: transparent; font-size: 16px; max-height: 240px; padding: 8px 10px 6px; line-height: 1.55; color: var(--ink); }
 .box textarea::placeholder { color: var(--faint); }
 .toolbar { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.toolbar .spacer { flex: 1; min-width: 4px; }
+.toolbar .spacer { flex: 1 1 0; min-width: 4px; } .toolbar > .icon-btn, .toolbar > .toggle-chip, .toolbar > .ws-pick, .toolbar > .send { flex: none; }  /* seul le nom du modèle se raccourcit */
 .toolbar .icon-btn { width: 36px; height: 36px; border-radius: var(--r-full); }
 .mic.rec { color: #fff; background: var(--danger); animation: pulse 1.2s infinite; }
 .talk { color: var(--accent-text); }
@@ -439,16 +439,15 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .toggle-chip.on { background: var(--accent-soft); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 550; }
 .toggle-chip:disabled { opacity: .45; cursor: default; }
 .toggle-chip svg.i { width: 17px; height: 17px; }
-@container (max-width: 600px) { .toggle-chip .lbl { display: none; } .toggle-chip { padding: 0 9px; } }
-@container (max-width: 420px) { .model-btn #modelBtnName { max-width: 96px; } }
+@container (max-width: 680px) { .toggle-chip .lbl { display: none; } .toggle-chip { padding: 0 9px; } }
 
 /* Sélecteur de modèle */
-.model-pick { position: static; min-width: 0; } /* le menu se place par rapport à .box (conteneur) */
+.model-pick { position: static; display: flex; flex: 0 1 auto; min-width: 72px; } /* le menu se place par rapport à .box (conteneur) */
 .model-btn { display: flex; align-items: center; gap: 4px; border: 0; background: none; height: 36px; padding-block: 0 0; padding-inline: 12px 8px; border-radius: var(--r-full); font-size: 13.5px; color: var(--muted); max-width: 240px; min-width: 0;
   transition: background var(--fast), color var(--fast); }
 .model-btn:hover, .model-btn[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
-.model-btn #modelBtnName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.model-btn svg.i { width: 15px; height: 15px; transition: transform var(--med) var(--ease); }
+.model-btn #modelBtnName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.model-btn > [data-icon] { flex: none; display: inline-flex; } .model-btn svg.i { width: 15px; height: 15px; transition: transform var(--med) var(--ease); }
 .model-btn[aria-expanded="true"] svg.i { transform: rotate(180deg); }
 .model-menu { position: absolute; inset-inline-end: 0; bottom: calc(100% + 10px); width: min(360px, 100%); max-height: min(70vh, 560px); overflow: auto; background: var(--elev); border: 1px solid var(--line);
   border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 6px; z-index: 15; transform-origin: bottom right; animation: pop .18s var(--ease) both; }
@@ -531,7 +530,7 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
 .sheet-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 0; }
 .tabs { border-inline-end: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--side); overflow-y: auto; }
 .tabs button { display: flex; align-items: center; gap: 10px; text-align: start; border: 0; background: none; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink-2); font-size: 14px; white-space: nowrap; transition: background var(--fast), color var(--fast); }
-.tabs button svg.i { width: 17px; height: 17px; color: var(--muted); }
+.tabs button > span:not([data-icon]) { min-width: 0; white-space: normal; line-height: 1.25; } .tabs button svg.i { width: 17px; height: 17px; flex: none; color: var(--muted); }
 .tabs button:hover { background: var(--hover); color: var(--ink); }
 .tabs button.on { background: var(--panel); color: var(--ink); font-weight: 550; box-shadow: var(--shadow-xs), 0 0 0 1px var(--line); }
 .tabs button.on svg.i { color: var(--accent-text); }
@@ -544,7 +543,7 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
 .tab-body input[type="file"]::file-selector-button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 14px; border-radius: var(--r-sm); margin-inline-end: 10px; cursor: pointer; }
 .tab-body .tiles { grid-template-columns: repeat(4, 1fr); }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.row .grow { flex: 1; min-width: 200px; }
+.row .grow { flex: 1; min-width: min(200px, 100%); overflow-wrap: anywhere; } .row .grow > .tag-s { display: inline-block; max-width: 100%; }
 .row b { font-weight: 550; }
 .row small { color: var(--muted); display: block; font-size: 12.5px; margin-top: 2px; }
 .field { display: flex; gap: 8px; margin: 12px 0; align-items: stretch; flex-wrap: wrap; }
@@ -596,7 +595,7 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
 .vm-hint { position: absolute; bottom: 16px; inset-inline-start: 16px; inset-inline-end: 16px; font-size: 12px; color: var(--muted); }
 
 /* ── Adaptation à la largeur ───────────────────────────────────────────────── */
-@media (max-width: 1180px) {
+@media (max-width: 1360px) {
   .app.kits-open, .app.side-collapsed.kits-open { grid-template-columns: var(--side-w) minmax(0, 1fr) 0; }
   .app.side-collapsed.kits-open { grid-template-columns: 0 minmax(0, 1fr) 0; }
   .kits { position: fixed; top: 0; inset-inline-end: 0; bottom: 0; width: min(var(--kits-w), 92vw); z-index: 19; transform: translateX(calc(var(--sens) * 100%)); transition: transform var(--med) var(--ease), visibility 0s var(--med); box-shadow: var(--shadow-lg); visibility: hidden; }
@@ -613,7 +612,6 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
   .app.side-open .sidebar { transform: none; visibility: visible; transition: transform var(--med) var(--ease); }
   #sideOpen, .tb-new { display: inline-grid; }
   .topbar { height: 52px; padding: 0 8px; }
-  .pill, .tb-btn .lbl { display: none; }
   .engine-status { padding: 6px 4px; font-size: 12.5px; }
   .messages { padding: 4px 16px 20px; }
   .thread { gap: 24px; }
@@ -640,7 +638,8 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
   .sheet-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .tabs { flex-direction: row; overflow-x: auto; border-inline-end: 0; border-bottom: 1px solid var(--line); padding: 8px; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { flex: none; padding: 7px 12px; }
+  .tabs button { flex: none; padding: 7px 12px; } .tabs button > span:not([data-icon]) { white-space: nowrap; }
+  #tabBody .btn { white-space: normal; }
   .tab-body { padding: 18px 16px 28px; }
   .tab-body .tiles { grid-template-columns: 1fr 1fr; }
   .orb { width: 150px; height: 150px; }
@@ -724,7 +723,7 @@ pre.diff .d-hunk { color: var(--t-kw); } pre.diff .d-file { color: var(--muted);
 /* ── Modes Discussion / Atelier ── */
 .topbar { display: grid; grid-template-columns: 1fr auto 1fr; }
 .tb-right { justify-content: flex-end; }
-.mode-switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: var(--r-full); background: var(--soft); border: 1px solid var(--line); }
+.mode-switch { position: relative; overflow: clip; overflow-clip-margin: 4px; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: var(--r-full); background: var(--soft); border: 1px solid var(--line); }
 .mode-switch button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; background: none;
   border-radius: var(--r-full); font-size: 13.5px; font-weight: 550; color: var(--muted); transition: color var(--fast); }
 .mode-switch button:hover { color: var(--ink); }
@@ -765,11 +764,6 @@ pre.diff .d-hunk { color: var(--t-kw); } pre.diff .d-file { color: var(--muted);
 .ws-policy label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; border: 1px solid var(--line); border-radius: var(--r-full); padding: 5px 12px; cursor: pointer; color: var(--muted); }
 .ws-policy label.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); font-weight: 550; }
 .ws-policy input { display: none; }
-@media (max-width: 720px) {
-  .topbar { grid-template-columns: auto 1fr auto; }
-  .mode-switch button { padding: 0 10px; } .mode-switch button span:not([data-icon]) { display: none; }
-  .engine-status #statusTxt, #modelPill { display: none; }
-}
 
 .chat.is-empty .messages { justify-content: safe flex-end; }
 
@@ -1044,6 +1038,7 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 .user-card .btn.sm, .btn.sm { padding: 4px 10px; font-size: 12.5px; }
 .user-card small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-card .uc-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); font-weight: 600; border-radius: var(--r-xs); }
+.user-card small:has(.uc-link) { white-space: normal; }
 .user-card .uc-link:hover { text-decoration: underline; }
 .busy-badge { color: var(--warn); font-size: 12px; margin-inline-start: 6px; }
 .auth-warn { padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--ink); font-size: 13px; line-height: 1.5; }
@@ -1075,30 +1070,20 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
 /* ── Barre du haut : elle s'adapte à sa largeur réelle (barre latérale, panneau Capacités, IDE),
    pas seulement à celle de la fenêtre, pour que rien ne passe sous le sélecteur de mode ── */
 /* colonnes latérales jamais plus étroites que leur contenu : le sélecteur reste centré s'il y a la place, se décale sinon */
-.topbar { container: topbar / inline-size; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+.topbar { contain: inline-size; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
 .tb-left > *, .tb-right > * { flex: none; }
 .tb-left .engine-status { flex: 0 1 auto; }
-@container topbar (max-width: 1420px) { .ide-top .lbl { display: none; } .ide-top .tb-btn { width: 36px; padding: 0; justify-content: center; } }
-@container topbar (max-width: 1160px) {
-  .tb-right:has(.ide-top:not([hidden])) .tb-btn .lbl { display: none; }
-  .tb-right:has(.ide-top:not([hidden])) .term-btn { width: 36px; padding: 0; justify-content: center; }
-}
-@container topbar (max-width: 960px) { #modelPill { display: none; } }
-@container topbar (max-width: 880px) {
-  .engine-status #statusTxt, .busy-badge { display: none; }
-  .tb-right .tb-btn .lbl { display: none; }
-  .term-btn { width: 36px; padding: 0; justify-content: center; }
-}
-@container topbar (max-width: 640px) {
-  .mode-switch button { padding: 0 12px; } .mode-switch button span:not([data-icon]) { display: none; }
-}
-/* téléphone en Atelier ou Studio : « Ouvrir dans… » (éditeurs de bureau) et le thème (aussi dans Réglages › Général) laissent la place */
-@container topbar (max-width: 560px) {
-  .topbar:has(.ide-top:not([hidden])) #ideOpenBtn, .topbar:has(.ide-top:not([hidden])) #themeBtn { display: none; }
-  .app.mode-atelier #kitsBtn .count, .app.mode-studio #kitsBtn .count { display: none; }
-  .app.mode-atelier #kitsBtn, .app.mode-studio #kitsBtn { width: 36px; padding: 0; justify-content: center; }
-  .tb-left, .tb-right, .ide-top { gap: 2px; }
-}
+/* Rangement progressif : app.js (ajusterBarre) mesure la barre et ajoute s1, s2… jusqu'à ce que tout tienne,
+   quels que soient la langue, le nom du modèle ou les panneaux ouverts */
+.topbar.s1 .ide-top .lbl { display: none; } .topbar.s1 .ide-top .tb-btn { width: 36px; padding: 0; justify-content: center; }
+.topbar.s2 #modelPill { display: none; }
+.topbar.s3 .tb-right .tb-btn .lbl { display: none; } .topbar.s3 .term-btn { width: 36px; padding: 0; justify-content: center; }
+.topbar.s4 .engine-status #statusTxt, .topbar.s4 .busy-badge { display: none; }
+.topbar.s5 .mode-switch button { padding: 0 12px; } .topbar.s5 .mode-switch button span:not([data-icon]) { display: none; }
+.topbar.s6 #kitCount, .topbar.s6 #themeBtn { display: none; } .topbar.s6 #kitsBtn { width: 36px; padding: 0; justify-content: center; }  /* thème : aussi dans Réglages → Général */
+.topbar.s7 { gap: 4px; } .topbar.s7 .tb-left, .topbar.s7 .tb-right, .topbar.s7 .ide-top { gap: 2px; } .topbar.s7 .mode-switch button { padding: 0 9px; }
+.topbar.s8 #ideOpenBtn { display: none; } .topbar.s8 .engine-status { padding: 6px 0; }
+.topbar.s9 { padding: 0 4px; } .topbar.s9 #newChatTop { display: none; }  /* aussi en tête de la barre latérale */
 @media (max-width: 420px) { .topbar { gap: 4px; padding: 0 6px; } }
 
 /* Explorateur Hugging Face et modèles à découvrir (hub.js) */
@@ -1170,7 +1155,6 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
 .suite-sheet .dos-liste button:last-child { border-bottom: 0; } .suite-sheet .dos-liste small { display: block; color: var(--muted); font-size: 12.5px; }
 .toast.suite-recue { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-radius: var(--r-lg); } .toast.suite-recue > span { flex: 1 1 220px; }
 .toasts:has(.suite-recue) { bottom: auto; top: 64px; }  /* ne recouvre pas la zone où la personne écrit */
-@container topbar (max-width: 640px) { .tb-right:has(#suiteBtn:not([hidden])) #themeBtn, #kitCount { display: none; } }  /* thème : aussi dans Réglages → Général */
 
 /* ── Sens de lecture : i18n.js pose dir="rtl" pour l'arabe. Les règles ci-dessus parlent de début et de fin, pas de gauche et droite. ── */
 :root { --sens: 1; }

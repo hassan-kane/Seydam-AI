@@ -3151,5 +3151,13 @@
  "Il faut garder au moins une page.": "يجب أن تبقى صفحة واحدة على الأقل.",
  "Pages à extraire (par exemple 2-4,7)": "الصفحات المطلوب استخراجها (مثلًا 2-4,7)",
  "Texte de la note": "نص الملاحظة",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF أو Markdown: يفتح بجانبك، وتحرره بالنقر في النص أو بطلبه."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF أو Markdown: يفتح بجانبك، وتحرره بالنقر في النص أو بطلبه.",
+ "Mémoire de la conversation": "ذاكرة المحادثة",
+ "En conversation, temps laissé pour réfléchir": "في المحادثة، الوقت المتروك للتفكير",
+ "Court : réponses rapides": "قصير: إجابات سريعة",
+ "Normal": "عادي",
+ "Long : je prends mon temps": "طويل: آخذ وقتي",
+ "error.provider.quota": "تم تجاوز الحصة لدى {name} لهذا النموذج: اختر نموذجا آخر أو أعد المحاولة لاحقا.",
+ "error.provider.model_gone": "لم يعد {name} يقدم هذا النموذج.",
+ "error.provider.busy": "هذا النموذج مزدحم لدى {name} حاليا."
 }

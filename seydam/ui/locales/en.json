@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "At least one page must remain.",
  "Pages à extraire (par exemple 2-4,7)": "Pages to extract (for example 2-4,7)",
  "Texte de la note": "Note text",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF or Markdown: it opens alongside, and you edit it by clicking in the text or by asking."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF or Markdown: it opens alongside, and you edit it by clicking in the text or by asking.",
+ "Mémoire de la conversation": "Conversation memory",
+ "En conversation, temps laissé pour réfléchir": "In conversation, time left to think",
+ "Court : réponses rapides": "Short: quick answers",
+ "Normal": "Normal",
+ "Long : je prends mon temps": "Long: I take my time",
+ "error.provider.quota": "Quota exceeded at {name} for this model: choose another one or try again later.",
+ "error.provider.model_gone": "This model is no longer offered by {name}.",
+ "error.provider.busy": "This model is overloaded at {name} right now."
 }

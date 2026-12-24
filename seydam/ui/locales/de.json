@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "Mindestens eine Seite muss bleiben.",
  "Pages à extraire (par exemple 2-4,7)": "Zu extrahierende Seiten (zum Beispiel 2-4,7)",
  "Texte de la note": "Text der Notiz",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF oder Markdown: Das Dokument öffnet sich daneben; du bearbeitest es per Klick in den Text oder auf Anfrage."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF oder Markdown: Das Dokument öffnet sich daneben; du bearbeitest es per Klick in den Text oder auf Anfrage.",
+ "Mémoire de la conversation": "Gesprächsgedächtnis",
+ "En conversation, temps laissé pour réfléchir": "Im Gespräch: Zeit zum Nachdenken",
+ "Court : réponses rapides": "Kurz: schnelle Antworten",
+ "Normal": "Normal",
+ "Long : je prends mon temps": "Lang: Ich lasse mir Zeit",
+ "error.provider.quota": "Kontingent bei {name} für dieses Modell erschöpft: Wähle ein anderes oder versuche es später erneut.",
+ "error.provider.model_gone": "Dieses Modell wird von {name} nicht mehr angeboten.",
+ "error.provider.busy": "Dieses Modell ist bei {name} gerade überlastet."
 }

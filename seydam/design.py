@@ -1719,7 +1719,7 @@ def _repair_json(s: str):
 
 def parse_output(text: str) -> dict:
     """Sortie du modèle → {"message", "frames"} ou {"message", "nodes"}. Accepte JSON (même entouré de texte ou tronqué), SVG ou HTML."""
-    t = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+    t = re.sub(r"<(think|thought)>.*?</\1>", "", text or "", flags=re.S).strip()
     t = re.sub(r"^.*?</think>", "", t, flags=re.S).strip() if "</think>" in t else t
     fence = re.search(r"```(?:json|svg|html|xml)?\s*\n(.*?)(?:```|$)", t, re.S)
     body = fence.group(1).strip() if fence else t

@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "Er moet minstens één pagina blijven.",
  "Pages à extraire (par exemple 2-4,7)": "Pagina's om te extraheren (bijv. 2-4,7)",
  "Texte de la note": "Notitietekst",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF of Markdown: het opent naast elkaar, en je bewerkt het door op de tekst te klikken of door het te vragen."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF of Markdown: het opent naast elkaar, en je bewerkt het door op de tekst te klikken of door het te vragen.",
+ "Mémoire de la conversation": "Gespreksgeheugen",
+ "En conversation, temps laissé pour réfléchir": "In gesprek: tijd om na te denken",
+ "Court : réponses rapides": "Kort: snelle antwoorden",
+ "Normal": "Normaal",
+ "Long : je prends mon temps": "Lang: ik neem de tijd",
+ "error.provider.quota": "Quotum bij {name} voor dit model overschreden: kies een ander model of probeer het later opnieuw.",
+ "error.provider.model_gone": "Dit model wordt niet meer aangeboden door {name}.",
+ "error.provider.busy": "Dit model is op dit moment overbelast bij {name}."
 }

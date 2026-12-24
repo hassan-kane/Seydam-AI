@@ -7,7 +7,6 @@
 .main.doc-open .toolbar .lbl { display: none; }
 .main.doc-open .toolbar { gap: 2px; }
 .main.doc-open #talkBtn { display: none; }
-.main.doc-open #modelBtnName { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-pan .spacer { flex: 1; }
 .doc-pan { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--side); }
 .doc-pan[hidden], .main:not(.doc-open) > .doc-pan, .chat[hidden] ~ .doc-pan { display: none; }
@@ -94,11 +93,10 @@ h1.db, h2.db, h3.db, h4.db, h5.db, h6.db { margin-top: .9em; font-weight: 650; }
 .doc-ouvrir { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--bg); color: var(--ink-2); border-radius: var(--r-sm); font: inherit; font-size: 13px; padding: 5px 10px; cursor: pointer; align-self: center; }
 .doc-ouvrir:hover { background: var(--hover); color: var(--ink); }
 .doc-ouvrir svg.i { width: 14px; height: 14px; }
-@media (max-width: 1000px) {
-  .main.doc-open { grid-template-columns: minmax(0, 1fr); }
-  .main.doc-open > .doc-pan { grid-column: 1; z-index: 5; }
-  .dp-corps { padding: 10px; }
-  .dp-page { padding: 18px 16px; }
-  .db-tab { opacity: 1; }
-  .dp-barre select { max-width: 130px; }
-}
+/* pas assez de place pour deux colonnes (documents.js mesure la zone centrale) : le document prend toute la largeur */
+.main.doc-open.doc-etroit { grid-template-columns: minmax(0, 1fr); }
+.main.doc-open.doc-etroit > .doc-pan { grid-column: 1; z-index: 5; }
+.main.doc-etroit .dp-corps { padding: 10px; }
+.main.doc-etroit .dp-page { padding: 18px 16px; }
+.main.doc-etroit .db-tab { opacity: 1; }
+.main.doc-etroit .dp-barre select { max-width: 130px; }

@@ -3065,5 +3065,13 @@
  "Il faut garder au moins une page.": "Нужно оставить хотя бы одну страницу.",
  "Pages à extraire (par exemple 2-4,7)": "Страницы для извлечения (например, 2-4,7)",
  "Texte de la note": "Текст заметки",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF или Markdown: они открываются рядом, и вы редактируете их, щёлкая в тексте или запрашивая."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF или Markdown: они открываются рядом, и вы редактируете их, щёлкая в тексте или запрашивая.",
+ "Mémoire de la conversation": "Память разговора",
+ "En conversation, temps laissé pour réfléchir": "В разговоре: время на размышление",
+ "Court : réponses rapides": "Короткое: быстрые ответы",
+ "Normal": "Обычное",
+ "Long : je prends mon temps": "Долгое: я не спешу",
+ "error.provider.quota": "Квота в {name} для этой модели исчерпана: выбери другую или попробуй позже.",
+ "error.provider.model_gone": "{name} больше не предлагает эту модель.",
+ "error.provider.busy": "Эта модель сейчас перегружена в {name}."
 }

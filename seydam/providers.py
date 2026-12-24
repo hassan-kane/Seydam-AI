@@ -39,12 +39,20 @@ MASK = "••••"
 KINDS = ("server", "external")
 PREFIX = "@"                 # identifiant d'un modèle distant : @<fournisseur>/<modèle>
 DEFAULT_CTX = 32768          # contexte supposé quand le serveur ne l'annonce pas
+CTX_EXTERNE = 128000         # idem pour une API externe : ces modèles lisent de longs textes
 DEFAULT_TPS = 25.0           # vitesse supposée tant qu'aucune mesure n'existe (le choix automatique la marque « estimée »)
 DEFAULT_QUALITY = 60.0       # qualité supposée d'un modèle distant dont la taille n'apparaît pas dans le nom
+# API externe : la taille n'est pas annoncée, mais la gamme se lit dans le nom (mots entiers) → (qualité, tokens/s supposés)
+GAMMES = ((re.compile(r"(?:^|[-_. ])(lite|mini|nano|small|instant)(?:$|[-_. ])", re.I), 74.0, 120.0),
+          (re.compile(r"(?:^|[-_. ])(flash|turbo|fast|medium)(?:$|[-_. ])", re.I), 82.0, 80.0),
+          (re.compile(r"(?:^|[-_. ])(pro|large|max|ultra|plus)(?:$|[-_. ])", re.I), 88.0, 40.0))
+# réflexion coupée sur une API externe : valeurs de « reasoning_effort » essayées dans l'ordre, selon ce que le modèle accepte
+EFFORTS = ("none", "low", None)
+_EFFORT: dict[tuple[str, str], int] = {}
 CONNECT_S = 5.0              # délai de connexion : un serveur arrêté est détecté vite
 LIST_TIMEOUT_S = 10.0        # lecture de /v1/models et test de connexion
 DOWN_TTL_S = 20.0            # un serveur qui vient d'échouer est évité pendant ce délai (repli immédiat)
-NOT_CHAT = re.compile(r"embed|rerank|whisper|tts|speech|transcri|moderation|dall|image-gen|clip\b", re.I)
+NOT_CHAT = re.compile(r"embed|rerank|whisper|tts|speech|transcri|moderation|dall|image|clip\b|lyria|robotics|computer-use|deep-research|native-audio|-live\b|\baqa$", re.I)
 # champs propres à llama.cpp / vLLM, refusés par certaines API commerciales (« paramètre inconnu ») : retirés pour elles
 NON_STANDARD = ("chat_template_kwargs", "cache_prompt", "n_probs", "timings_per_token", "id_slot", "samplers")
 
@@ -256,22 +264,35 @@ def guess_quality(model: str) -> float:
     return round(max(30.0, min(95.0, 30 + 11 * math.log2(max(params, 1) / 2))), 1)
 
 
+def gamme(model: str) -> tuple[float, float] | None:
+    """(qualité, tokens/s) supposés d'un modèle d'API externe d'après sa gamme ; None si le nom n'en dit rien."""
+    return next(((q, v) for rx, q, v in GAMMES if rx.search(hint(model))), None)
+
+
+def vitesse_supposee(srv: dict | None, model: str) -> float:
+    g = gamme(model) if (srv or {}).get("kind") == "external" else None
+    return g[1] if g else DEFAULT_TPS
+
+
 def entry(srv: dict, m: dict) -> dict:
     """Modèle distant présenté comme un modèle installé (mêmes champs que ce que lisent routeur et choix automatique)."""
     roles = list(m.get("roles") or ["general"])
     if m.get("vision") and "vision" not in roles:
         roles.append("vision")
-    return {"id": rid(srv["id"], m["id"]), "name": f"{m['id']} · {srv['name']}", "remote": True, "provider": srv["id"],
+    qualite = guess_quality(m["id"])
+    if srv.get("kind") == "external" and qualite == DEFAULT_QUALITY:
+        qualite = (gamme(m["id"]) or (qualite,))[0]
+    return {"id": rid(srv["id"], m["id"]), "name": f"{m['id'].removeprefix('models/')} · {srv['name']}", "remote": True, "provider": srv["id"],
             "providerName": srv["name"], "kind": srv["kind"], "upstream": m["id"], "roles": roles, "vision": bool(m.get("vision")),
-            "ctx": int(m.get("ctx") or DEFAULT_CTX), "quant": srv["name"], "fileBytes": 0, "mmproj": None,
-            "meta": {"quality": m.get("quality") or guess_quality(m["id"])}}
+            "ctx": int(m.get("ctx") or (CTX_EXTERNE if srv.get("kind") == "external" else DEFAULT_CTX)), "quant": srv["name"], "fileBytes": 0, "mmproj": None,
+            "meta": {"quality": m.get("quality") or qualite}}
 
 
 def entries(state: dict, auto: bool = False) -> list[dict]:
     """Modèles distants utilisables : serveur activé (et autorisé), modèle activé.
     auto=True : seulement ceux que le choix automatique peut retenir (serveur dont l'administrateur a activé « autoPick »)."""
     return [entry(s, m) for s in servers(state) if usable(state, s) and (not auto or auto_ok(s))
-            for m in s.get("models") or [] if m.get("enabled", True)]
+            for m in s.get("models") or [] if m.get("enabled", True) and not (s.get("kind") == "external" and NOT_CHAT.search(m["id"]))]
 
 
 def all_models(state: dict) -> list[dict]:
@@ -286,7 +307,7 @@ def auto_models(state: dict, keep: str | None = None) -> list[dict]:
     ch = state.get("choice") or {}
     manual = {c.get("id") for c in [ch.get("default"), *(ch.get("roles") or {}).values()] if c and c.get("manual")}
     manual.add(keep)
-    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or auto_ok(server(state, e["provider"]))]
+    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or (auto_ok(server(state, e["provider"])) and not is_down(e["id"]))]
 
 
 def lookup(state: dict, mid: str) -> tuple[dict | None, dict | None]:
@@ -309,7 +330,7 @@ def measured(state: dict, mid: str) -> dict:
 def metrics(state: dict, e: dict) -> dict:
     """Mesures d'un modèle distant pour le choix automatique : jamais de chargement, ni de débordement mémoire."""
     ms = measured(state, e["id"])
-    return {"tps": float(ms.get("tps") or DEFAULT_TPS), "measured": bool(ms.get("tps")), "loadS": None, "spill": False,
+    return {"tps": float(ms.get("tps") or vitesse_supposee(server(state, e["provider"]), e["upstream"])), "measured": bool(ms.get("tps")), "loadS": None, "spill": False,
             "ttft": ms.get("ttft"), "remote": True}
 
 
@@ -317,7 +338,7 @@ def route_extra(state: dict) -> tuple[dict, dict]:
     """(vitesses, secondes de chargement) des modèles distants pour le routeur : aucun chargement (0,1 s)."""
     sp, ld = {}, {}
     for e in entries(state):
-        sp[e["id"]] = measured(state, e["id"]).get("tps") or DEFAULT_TPS
+        sp[e["id"]] = measured(state, e["id"]).get("tps") or vitesse_supposee(server(state, e["provider"]), e["upstream"])
         ld[e["id"]] = 0.1
     return sp, ld
 
@@ -328,7 +349,7 @@ def card(state: dict, e: dict) -> dict:
     ms = measured(state, e["id"])
     return {"id": e["id"], "name": e["name"], "quant": e["providerName"], "fileBytes": 0, "vision": e["vision"], "tuned": False,
             "tps": round(ms["tps"], 1) if ms.get("tps") else None, "ttft": ms.get("ttft"), "ctx": e["ctx"], "measured": bool(ms.get("tps")),
-            "tags": [], "thinking": bool(reasoning_kwargs(hint(e["upstream"]), True)), "roles": sorted(e["roles"]),
+            "tags": [], "thinking": e["kind"] == "external" or bool(reasoning_kwargs(hint(e["upstream"]), True)), "roles": sorted(e["roles"]),
             "source": "remote", "remote": True, "provider": e["provider"], "kind": e["kind"], "external": True}
 
 
@@ -348,15 +369,30 @@ def sanitize(body: dict, srv: dict) -> dict:
     return b
 
 
-def request(target, body: dict, path: str = "chat/completions", state: dict | None = None) -> tuple[str, dict, dict]:
+def effort_refuse(target, sent: dict, status: int) -> bool:
+    """L'API a refusé (400) la valeur de « reasoning_effort » : la suivante sera essayée, et retenue pour ce modèle."""
+    if status != 400 or "reasoning_effort" not in sent or not isinstance(target, dict):
+        return False
+    k = (target.get("remote"), target.get("upstream"))
+    i = EFFORTS.index(sent["reasoning_effort"]) if sent["reasoning_effort"] in EFFORTS else 0
+    _EFFORT[k] = max(_EFFORT.get(k, 0), i + 1)
+    return True
+
+
+def request(target, body: dict, path: str = "chat/completions", state: dict | None = None, reflexion: bool | None = None) -> tuple[str, dict, dict]:
     """(url, en-têtes, corps) pour joindre le modèle de `target` : numéro de port du moteur local, ou contexte d'exécution
-    (server.Runtime.ctx()) d'un modèle local ou distant."""
+    (server.Runtime.ctx()) d'un modèle local ou distant. reflexion=False : une API externe est priée de répondre sans
+    réfléchir d'abord (sinon elle le fait en silence, et la réponse attend)."""
     if isinstance(target, dict) and target.get("remote"):
         state = state or config.load()
         srv = server(state, target["remote"])
         if not srv:
             raise ProviderError("Fournisseur introuvable.")
         b = sanitize({**body, "model": target["upstream"]}, srv)
+        if reflexion is False and srv.get("kind") == "external" and path == "chat/completions":
+            effort = EFFORTS[min(_EFFORT.get((srv["id"], target["upstream"]), 0), len(EFFORTS) - 1)]
+            if effort:
+                b.setdefault("reasoning_effort", effort)
         # gouvernance : règle de sortie (refus clair sinon), masquage éventuel, envoi journalisé sans contenu.
         # Point de passage unique de tous les envois vers un modèle distant (voir gouvernance.py).
         from . import gouvernance
@@ -378,6 +414,12 @@ def error_text(srv: dict, status: int | None = None, detail: str = "") -> str:
     detail = redact(detail)[:300].strip() or "?"
     if status in (401, 403):
         return f"Clé d'API refusée par {srv['name']} (HTTP {status})."
+    if status == 429 and re.search(r"quota|billing", detail, re.I):
+        return f"Quota dépassé chez {srv['name']} pour ce modèle : choisis-en un autre ou réessaie plus tard."
+    if status == 404:
+        return f"Ce modèle n'est plus proposé par {srv['name']}."
+    if status in (429, 503) and re.search(r"high demand|overload|unavailable|rate", detail, re.I):
+        return f"Ce modèle est saturé chez {srv['name']} en ce moment."
     if status:
         return f"Le serveur de modèles {srv['name']} a répondu HTTP {status} : {detail}"
     return f"Serveur de modèles injoignable : {srv['name']} ({detail})"
@@ -440,13 +482,24 @@ def fetch_models(srv: dict) -> list[dict]:
 
 
 # ── État de joignabilité (repli rapide) ───────────────────────────────────────
-_DOWN: dict[str, tuple[float, str]] = {}
+_DOWN: dict[str, tuple[float, str, float]] = {}   # serveur ou modèle → (jusqu'à quand, raison, durée)
 _LOCK = threading.Lock()
 
 
-def mark_down(pid: str, why: str) -> None:
+def mark_down(pid: str, why: str, duree: float = DOWN_TTL_S) -> None:
     with _LOCK:
-        _DOWN[pid] = (time.time(), why)
+        _DOWN[pid] = (time.time() + duree, why, duree)
+
+
+def ecarter(mid: str, status: int, detail: str, why: str) -> None:
+    """Ce modèle distant ne répond pas alors que son serveur, lui, répond. Saturé : évité une minute. Hors quota, retiré ou
+    réservé à une autre offre : évité une heure, et le choix automatique en prend un autre."""
+    long = status == 404 or (status == 429 and re.search(r"quota|billing", detail, re.I))
+    mark_down(mid, why, 3600.0 if long else 60.0)
+    if long:
+        st = config.load()
+        _apply_choice(st)
+        config.save(st)
 
 
 def mark_up(pid: str) -> None:
@@ -455,10 +508,10 @@ def mark_up(pid: str) -> None:
 
 
 def is_down(pid: str) -> str | None:
-    """Raison de l'échec si le serveur a échoué il y a moins de DOWN_TTL_S secondes."""
+    """Raison de l'échec tant que le serveur (ou le modèle) est évité, sinon None."""
     with _LOCK:
         d = _DOWN.get(pid)
-    return d[1] if d and time.time() - d[0] < DOWN_TTL_S else None
+    return d[1] if d and time.time() < d[0] else None
 
 
 def reachable(state: dict, pid: str) -> tuple[bool, str | None]:
@@ -524,10 +577,12 @@ def measure(pid: str, model: str, max_tokens: int = 96) -> dict:
     # texte de mesure fixe, sans aucune donnée de l'utilisateur : étiquette « public » (journalisé comme une mesure)
     url, hdr, body = request({"remote": pid, "upstream": model, "gouv": {"label": "public", "source": "mesure", "uid": None}}, {
         "messages": [{"role": "user", "content": MEASURE_PROMPT}], "max_tokens": max_tokens, "temperature": 0.2, "stream": True,
-        "chat_template_kwargs": {"enable_thinking": False}}, state=st)
+        "chat_template_kwargs": {"enable_thinking": False}}, state=st, reflexion=False)
     t0, first, last, n, usage = time.time(), None, None, 0, None
     try:
         with httpx.stream("POST", url, headers=hdr, json=body, timeout=httpx.Timeout(120, connect=CONNECT_S)) as r:
+            if effort_refuse({"remote": pid, "upstream": model}, body, r.status_code):
+                return measure(pid, model, max_tokens)
             if r.status_code != 200:
                 raise ProviderError(error_text(srv, r.status_code, r.read().decode("utf-8", "replace")))
             for line in r.iter_lines():
@@ -589,8 +644,11 @@ def fallback_order(state: dict, failed: str, loaded_local: str | None = None) ->
     bad = split(failed)[0] if is_remote(failed) else None
     choice = ((state.get("choice") or {}).get("default") or {}).get("id")
     local = [m["id"] for m in state.get("models") or []]
-    remote = [e["id"] for e in entries(state, auto=True) if e["provider"] != bad and not is_down(e["provider"])]
-    order = ([loaded_local] if loaded_local in local else []) + remote + ([choice] if choice in local else []) + local
+    sature = bool(is_down(failed)) and not is_down(bad or "")   # ce modèle seul est saturé : le serveur, lui, répond
+    libres = [e for e in entries(state, auto=True) if (e["provider"] != bad or sature) and not is_down(e["provider"]) and not is_down(e["id"])]
+    voisins = sorted((e for e in libres if e["provider"] == bad), key=lambda e: -metrics(state, e)["tps"])
+    remote = [e["id"] for e in libres if e["provider"] != bad]
+    order = [e["id"] for e in voisins[:2]] + ([loaded_local] if loaded_local in local else []) + remote + ([choice] if choice in local else []) + local
     return [x for x in dict.fromkeys(order) if x and x != failed]
 
 

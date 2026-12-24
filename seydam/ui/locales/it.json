@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "Devi mantenere almeno una pagina.",
  "Pages à extraire (par exemple 2-4,7)": "Pagine da estrarre (ad esempio 2-4,7)",
  "Texte de la note": "Testo della nota",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF o Markdown: si apre accanto, lo modifichi facendo clic sul testo o chiedendolo."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF o Markdown: si apre accanto, lo modifichi facendo clic sul testo o chiedendolo.",
+ "Mémoire de la conversation": "Memoria della conversazione",
+ "En conversation, temps laissé pour réfléchir": "In conversazione, tempo per riflettere",
+ "Court : réponses rapides": "Breve: risposte rapide",
+ "Normal": "Normale",
+ "Long : je prends mon temps": "Lungo: mi prendo il mio tempo",
+ "error.provider.quota": "Quota superata presso {name} per questo modello: scegline un altro o riprova più tardi.",
+ "error.provider.model_gone": "Questo modello non è più offerto da {name}.",
+ "error.provider.busy": "Questo modello è sovraccarico presso {name} in questo momento."
 }

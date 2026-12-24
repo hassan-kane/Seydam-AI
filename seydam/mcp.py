@@ -720,6 +720,9 @@ def is_tool(name: str) -> bool:
     return name.startswith(("mcp__", "api__"))
 
 
+ECHEC_S = 120.0   # une source en panne n'est pas réessayée avant ce délai (« Tester » dans les Réglages réessaie tout de suite)
+
+
 class Manager:
     def __init__(self):
         self.clients: dict[str, _Base] = {}
@@ -727,6 +730,7 @@ class Manager:
         self.status: dict[str, dict] = {}        # "kind:nom" → {state, error}
         self.index: dict[str, tuple] = {}        # nom de fonction → (kind, source, outil)
         self.lock = threading.RLock()
+        self.echecs: dict[str, float] = {}       # "kind:nom" → moment du dernier échec (pas de nouvel essai à chaque message)
 
     # connexions
     def _client(self, name: str) -> _Base:
@@ -756,7 +760,7 @@ class Manager:
             if c:
                 c.close()
             if not keep_tools:
-                self.tools.pop(key, None); self.status.pop(key, None)
+                self.tools.pop(key, None); self.status.pop(key, None); self.echecs.pop(key, None)
 
     def close_all(self) -> None:
         with self.lock:
@@ -788,7 +792,26 @@ class Manager:
             tools = openapi_operations(spec)
             self.status[key] = {"state": "prêt", "error": None}
         self.tools[key] = [t for t in tools if isinstance(t, dict) and t.get("name")]
+        self.echecs.pop(key, None)
         return self.tools[key]
+
+    def _essayer(self, kind: str, name: str) -> None:
+        """Premier usage d'une source. En panne : laissée de côté ECHEC_S secondes, pour ne pas ralentir chaque message."""
+        key = f"{kind}:{name}"
+        if time.monotonic() - self.echecs.get(key, -ECHEC_S) < ECHEC_S:
+            return
+        try:
+            self.refresh(kind, name)
+        except MCPError:   # visible dans les Réglages, le message part sans elle
+            self.echecs[key] = time.monotonic()
+
+    def prechauffer(self) -> None:
+        """Connecte les sources activées en arrière-plan, au démarrage : le premier message ne les attend pas."""
+        c = load_config()
+        for kind, section in (("mcp", "mcpServers"), ("openapi", "openapi")):
+            for name, e in c[section].items():
+                if not e.get("disabled") and f"{kind}:{name}" not in self.tools:
+                    threading.Thread(target=self._essayer, args=(kind, name), daemon=True, name=f"outils-{name}").start()
 
     # outils proposés au modèle
     def tools_for(self, text: str = "", limit: int | None = None) -> list[dict]:
@@ -802,10 +825,9 @@ class Manager:
                     continue
                 key = f"{kind}:{name}"
                 if key not in self.tools:
-                    try:
-                        self.refresh(kind, name)
-                    except MCPError:
-                        continue  # source en erreur : visible dans les Réglages, le message part sans elle
+                    self._essayer(kind, name)
+                    if key not in self.tools:
+                        continue
                 dis = set(e.get("disabledTools") or [])
                 for t in self.tools.get(key, []):
                     if t["name"] in dis:

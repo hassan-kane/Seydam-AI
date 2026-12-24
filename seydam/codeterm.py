@@ -298,7 +298,7 @@ class Client:
             "messages": messages, "max_tokens": max_tokens, "temperature": 0.2, "stream": False,
             "chat_template_kwargs": {"enable_thinking": False}}))
         txt = r.json()["choices"][0]["message"]["content"] or ""
-        return re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip()
+        return re.sub(r"<(think|thought)>.*?</\1>", "", txt, flags=re.S).strip()
 
     def upload(self, path: Path) -> dict:
         with open(path, "rb") as f:

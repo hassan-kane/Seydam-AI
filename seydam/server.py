@@ -1252,7 +1252,8 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
     on passe sur un autre modèle disponible et on relance une fois. `rt` est mis à jour sur place."""
     for attempt in (0, 1):
         retry, produced, err_ev = False, False, None
-        down = rt.get("remote") and attempt == 0 and providers.is_down(rt["remote"])
+        seul = bool(rt.get("remote") and providers.is_down(rt.get("id") or ""))  # ce modèle est saturé, pas tout le serveur
+        down = rt.get("remote") and attempt == 0 and (providers.is_down(rt["remote"]) or providers.is_down(rt.get("id") or ""))
         if down:  # échec il y a quelques secondes : inutile d'attendre un nouveau délai de connexion
             retry, err_ev = True, {"type": "error", "error": down, "unreachable": True}
         else:
@@ -1278,11 +1279,11 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
         to, name = await asyncio.to_thread(_fallback_sync, rt.get("id") or "", allowed, False)
         if not to:
             yield {"type": "tool_end", "name": "switch_model", "summary": "aucun autre modèle disponible"}
-            yield {k: v for k, v in err_ev.items() if k != "unreachable"}
+            yield {k: v for k, v in err_ev.items() if k not in ("unreachable", "sature")}
             return
-        yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} (repli : serveur distant injoignable)"}
+        yield {"type": "tool_end", "name": "switch_model", "summary": f"{name} (repli : " + ("modèle indisponible" if seul or (err_ev or {}).get("sature") else "serveur distant injoignable") + ")"}
         d = auth.load()
-        if (iam.model_choice(_chooser(me, d), d)["default"] or {}).get("id") == rt.get("id"):
+        if not (seul or err_ev.get("sature")) and (iam.model_choice(_chooser(me, d), d)["default"] or {}).get("id") == rt.get("id"):
             _set_user_default(me, to)  # son modèle est en panne : le repli devient son choix (il peut y revenir à tout moment)
         yield {"type": "model", "id": to}
         g = rt.get("gouv")
@@ -2224,6 +2225,8 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     except Exception:  # noqa: BLE001
         pass
     threading.Thread(target=_startup_launch, args=(autopick.startup_model(st),), daemon=True).start()
+    from . import mcp
+    threading.Thread(target=mcp.MANAGER.prechauffer, daemon=True).start()  # outils connectés prêts avant le premier message
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
     sentinelle_web.demarrer()  # relectures régulières, seulement si la surveillance a été activée
     if st["docs"]["folders"] or P.library.exists():

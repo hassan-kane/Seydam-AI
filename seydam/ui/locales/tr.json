@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "En az bir sayfa kalmalı.",
  "Pages à extraire (par exemple 2-4,7)": "Çıkarılacak sayfalar (örneğin 2-4,7)",
  "Texte de la note": "Not metni",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF veya Markdown: yan tarafta açılır, metne tıklayarak veya isteyerek düzenleyebilirsiniz."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF veya Markdown: yan tarafta açılır, metne tıklayarak veya isteyerek düzenleyebilirsiniz.",
+ "Mémoire de la conversation": "Konuşma belleği",
+ "En conversation, temps laissé pour réfléchir": "Konuşurken düşünmek için bırakılan süre",
+ "Court : réponses rapides": "Kısa: hızlı yanıtlar",
+ "Normal": "Normal",
+ "Long : je prends mon temps": "Uzun: acele etmiyorum",
+ "error.provider.quota": "{name} üzerinde bu modelin kotası doldu: başka bir model seç veya daha sonra tekrar dene.",
+ "error.provider.model_gone": "{name} artık bu modeli sunmuyor.",
+ "error.provider.busy": "Bu model şu anda {name} üzerinde aşırı yoğun."
 }

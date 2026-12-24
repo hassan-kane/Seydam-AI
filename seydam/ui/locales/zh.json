@@ -2936,5 +2936,13 @@
  "Il faut garder au moins une page.": "至少保留一页。",
  "Pages à extraire (par exemple 2-4,7)": "要提取的页面（例如 2-4,7）",
  "Texte de la note": "笔记文本",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word、Excel、PowerPoint、PDF 或 Markdown：它会在旁边打开，你可以通过点击文本或请求来编辑。"
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word、Excel、PowerPoint、PDF 或 Markdown：它会在旁边打开，你可以通过点击文本或请求来编辑。",
+ "Mémoire de la conversation": "对话记忆",
+ "En conversation, temps laissé pour réfléchir": "对话时留给你思考的时间",
+ "Court : réponses rapides": "短：快速回答",
+ "Normal": "正常",
+ "Long : je prends mon temps": "长：我慢慢说",
+ "error.provider.quota": "该模型在 {name} 的配额已用完：请选择其他模型或稍后重试。",
+ "error.provider.model_gone": "{name} 已不再提供此模型。",
+ "error.provider.busy": "该模型目前在 {name} 负载过高。"
 }

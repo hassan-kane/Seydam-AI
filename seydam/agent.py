@@ -54,7 +54,7 @@ TOOLS = {
 
 
 def strip_think(s: str) -> str:
-    return re.sub(r"<think>.*?(</think>|$)", "", s or "", flags=re.S).strip()
+    return re.sub(r"<(think|thought)>.*?(</\1>|$)", "", s or "", flags=re.S).strip()
 
 
 def _attachment_path(a: dict) -> Path:
@@ -143,9 +143,9 @@ def _attachment_text(a: dict, path: Path, text: str, question: str, limit: int) 
 
 
 def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_tokens: int, custom: str,
-                   skill: dict | None = None, lang: str | None = None, runtime: dict | None = None) -> tuple[list[dict], dict]:
-    """Construit la requête : système, historique tronqué, dernier message avec pièces jointes."""
-    from . import knowledge
+                   skill: dict | None = None, lang: str | None = None, runtime: dict | None = None, ouverts: set | None = None) -> tuple[list[dict], dict]:
+    """Construit la requête : système, échanges passés (voir contexte.py), dernier message avec pièces jointes."""
+    from . import contexte, knowledge
     user = conv["messages"][-1]
     q = user["content"]
     if skill:  # « @nom » n'a pas de sens pour le modèle
@@ -212,16 +212,10 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
 
     system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang, runtime)}
     budget = int(ctx_tokens * 3.0) - max_tokens * 3 - len(system["content"]) - len(text) - 1500 * len(parts)
-    hist = []
-    for m in reversed(conv["messages"][:-1]):
-        c = m["content"] if m["role"] == "user" else strip_think(m["content"])
-        if m["role"] == "user" and m.get("attachments"):
-            c += "\n[pièces jointes : " + ", ".join(a["name"] for a in m["attachments"]) + "]"
-        budget -= len(c)
-        if budget < 0:
-            break
-        hist.append({"role": m["role"], "content": c})
-    return [system, *reversed(hist), last], ctx
+    hist, resume = contexte.historique(conv, budget, q, bool(vision and kits.get("vision")), ouverts or set())
+    if resume:
+        system["content"] += "\n\nRésumé des échanges plus anciens de cette conversation (ils ont eu lieu, tiens-en compte) :\n" + resume
+    return [system, *hist, last], ctx
 
 
 def _loads_args(raw: str | None) -> dict | None:
@@ -542,7 +536,21 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             last_msg = conv["messages"][-1]
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "attachments": [
                 {**a, "kind": "ouvert"} if a["id"] == joint else a for a in last_msg["attachments"]]}]}
-    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime)
+    # longue conversation : les échanges les plus anciens sont résumés au lieu d'être oubliés (et la personne est prévenue)
+    from . import contexte
+    place = int(runtime["ctx"] * contexte.CAR) - max(max_tokens, 8192 if wcfg0.get("path") else 0) * 3 - len(custom) - 9000 - min(len(conv["messages"][-1].get("content") or ""), 60000)
+    if len(conv["messages"]) > 3 and not settings.get("voice") and not conv.get("sentinelle"):
+        n = await asyncio.to_thread(contexte.a_resumer, conv, max(place, 6000))
+        if n:
+            yield {"type": "tool_start", "name": "resume_contexte", "args": {}}
+            try:
+                conv = {**conv, "resume": await contexte.resumer(conv, runtime, n)}
+                dit = f"{n} anciens messages résumés pour ne rien perdre : cette réponse prend un peu plus de temps"
+            except (httpx.HTTPError, providers.ProviderError, KeyError, IndexError, ValueError, TypeError):
+                dit = "résumé impossible : les plus anciens messages ne sont pas relus pour cette réponse"
+            yield {"type": "tool_end", "name": "resume_contexte", "summary": dit}
+    messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime,
+                                            {doc["name"]} if doc else set())
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge
@@ -669,10 +677,21 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     mcp_always: set[str] = set()  # outils connectés autorisés « pour la suite de cette réponse »
     # pilotage : jetons et durées de toute la réponse (toutes les étapes), sans contenu
     use = {"in": 0, "out": 0, "gen_ms": 0.0, "t0": asyncio.get_running_loop().time()}
+    # code : réponses plus rigoureuses (moins de hasard) et réflexion toujours permise, même si elle prend plus de temps
+    temperature = float(settings.get("temperature", 0.7))
+    reflechir = bool(settings.get("thinking", True))
+    if ws:
+        temperature = min(temperature, 0.3)
+        reflechir = reflechir or bool(remote)
+    place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
     async with httpx.AsyncClient(timeout=providers.timeout_for(runtime)) as client:
         for _ in range(rounds):
-            body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": float(settings.get("temperature", 0.7)),
-                    "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), settings.get("thinking", True))}
+            if contexte.alleger(messages, place, tools) and not abrege:
+                abrege = True
+                yield {"type": "tool_start", "name": "resume_contexte", "args": {}}
+                yield {"type": "tool_end", "name": "resume_contexte", "summary": "longue tâche : anciens résultats abrégés, les fichiers seront relus au besoin"}
+            body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
+                    "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), reflechir)}
             if tools:
                 body["tools"] = tools
             content, reasoning, calls, finish = "", "", {}, None
@@ -682,7 +701,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 try:
                     # documents cités : leur étiquette (collection « confidentiel »…) s'applique à l'envoi
                     gouvernance.elever_sources(runtime, ctx["sources"])
-                    url, headers, sent = providers.request(runtime, body)
+                    url, headers, sent = providers.request(runtime, body, reflexion=reflechir)
                 except providers.ProviderError as e:
                     yield {"type": "error", "error": str(e)}
                     return
@@ -699,22 +718,31 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             attempt += 1
                             await _wait_engine(runtime["port"])
                             continue
-                        if remote and r.status_code in providers.RETRY_STATUS and attempt < 2:  # serveur distant surchargé
+                        if remote and providers.effort_refuse(runtime, sent, r.status_code):  # réglage de réflexion refusé : valeur suivante
+                            continue
+                        if remote and r.status_code in providers.RETRY_STATUS and attempt < 1:  # serveur distant surchargé : un essai, puis un autre modèle
                             attempt += 1
                             ra = r.headers.get("retry-after", "")
                             await _wait_engine(runtime, attempt=attempt, retry_after=float(ra) if ra.replace(".", "", 1).isdigit() else None)
                             continue
                         if r.status_code != 200:
                             err = (await r.aread()).decode("utf-8", "replace")[:400]
+                            if r.status_code in (400, 413) and serre < 2 and re.search(r"context|too long|too many tokens|token limit|token count", err, re.I):
+                                serre += 1  # au-delà de ce que le modèle peut lire : on abrège davantage, puis on renvoie
+                                if contexte.alleger(messages, int(contexte.taille(messages, tools) * 0.6), tools):
+                                    continue
                             if remote and r.status_code == 400 and sent.get("chat_template_kwargs") and "chat_template_kwargs" in body:
                                 body.pop("chat_template_kwargs")  # serveur qui refuse ce paramètre de llama.cpp/vLLM : on le retire
                                 continue
                             if remote:
                                 srv = {"name": rname}
                                 msg = providers.error_text(srv, r.status_code, err)
-                                if r.status_code >= 500:
+                                sature = r.status_code in (404, 429, 503) and bool(runtime.get("id"))  # ce modèle ne répond pas, le serveur si
+                                if sature:
+                                    await asyncio.to_thread(providers.ecarter, runtime["id"], r.status_code, err, msg)
+                                elif r.status_code >= 500:
                                     providers.mark_down(remote, msg)
-                                yield {"type": "error", "error": msg, "unreachable": r.status_code >= 500}
+                                yield {"type": "error", "error": msg, "unreachable": sature or r.status_code >= 500, "sature": sature}
                                 return
                             yield {"type": "error", "error": f"Moteur : HTTP {r.status_code} {err}"}
                             return
@@ -973,10 +1001,13 @@ async def make_title(port, question: str, answer: str) -> str | None:
             "max_tokens": 24, "temperature": 0.3, "chat_template_kwargs": {"enable_thinking": False}}
     try:
         target = gouvernance.pour(port, "titre")  # même règle de sortie et même masquage que la conversation
-        url, headers, body = providers.request(target, body)
         t0 = asyncio.get_running_loop().time()
         async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.post(url, json=body, headers=headers)
+            for _ in providers.EFFORTS:
+                url, headers, sent = providers.request(target, body, reflexion=False)
+                r = await c.post(url, json=sent, headers=headers)
+                if not providers.effort_refuse(target, sent, r.status_code):
+                    break
             j = r.json()
             await asyncio.to_thread(pilotage.noter, target, j, (asyncio.get_running_loop().time() - t0) * 1000, "titre")
             t = strip_think(gouvernance.reinjecter(j["choices"][0]["message"]["content"], target)).strip().strip('"«»').splitlines()[0]

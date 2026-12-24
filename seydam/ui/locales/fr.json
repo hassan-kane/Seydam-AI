@@ -2979,5 +2979,13 @@
  "Il faut garder au moins une page.": "Il faut garder au moins une page.",
  "Pages à extraire (par exemple 2-4,7)": "Pages à extraire (par exemple 2-4,7)",
  "Texte de la note": "Texte de la note",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.",
+ "Mémoire de la conversation": "Mémoire de la conversation",
+ "En conversation, temps laissé pour réfléchir": "En conversation, temps laissé pour réfléchir",
+ "Court : réponses rapides": "Court : réponses rapides",
+ "Normal": "Normal",
+ "Long : je prends mon temps": "Long : je prends mon temps",
+ "error.provider.quota": "Quota dépassé chez {name} pour ce modèle : choisis-en un autre ou réessaie plus tard.",
+ "error.provider.model_gone": "Ce modèle n'est plus proposé par {name}.",
+ "error.provider.busy": "Ce modèle est saturé chez {name} en ce moment."
 }

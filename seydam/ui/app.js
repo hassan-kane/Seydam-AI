@@ -105,6 +105,9 @@ const S = {
   status: null, convs: [], conv: null, pending: [], streaming: null, jobs: new Map(),
   gen: Object.assign({ temperature: 0.7, maxTokens: 4096, thinking: true, system: '', ttsVoice: '' }, JSON.parse(localStorage.getItem('seydam.gen') || '{}')),
 };
+// API externe : sans réflexion d'office (elle se fait en silence et retarde la réponse) ; l'interrupteur du menu la rallume
+const modeleExterne = () => S.status?.models?.find((m) => m.id === S.status.model?.id)?.kind === 'external';
+const reflexion = () => (modeleExterne() ? !!S.gen.thinkingExt : S.gen.thinking);
 const saveGen = () => localStorage.setItem('seydam.gen', JSON.stringify(S.gen));
 
 // ── Markdown (tout est échappé avant mise en forme) ───────────────────────────
@@ -122,6 +125,7 @@ function inline(s, cites) {
     .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>')
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\[(\d{1,2})\]/g, (m, n) => (cites.has(+n) ? `<a class="cite" data-n="${n}">${n}</a>` : m))
+    .replace(/\u0003/g, '<br>')
     .replace(/\u0001(\d+)\u0001/g, (_, k) => keep[+k]);
 }
 function codeBlock(code, lang) {
@@ -132,6 +136,7 @@ function md(src, cites = new Set()) {
   const codes = [], maths = [];
   src = String(src || '').replace(/```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(?:```|$)/g, (_, l, c) => { codes.push({ lang: l, code: c.replace(/\n$/, '') }); return `\n\u0000${codes.length - 1}\u0000\n`; });
   src = src.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => { maths.push(a ?? b); return `\n\u0002${maths.length - 1}\u0002\n`; });
+  src = R.sansHtml(src);
   const L = src.split('\n');
   let h = '', i = 0;
   const isBlock = (l) => /^\s*([-*+]\s|\d+[.)]\s|>|#{1,6}\s|\|)/.test(l) || /^[\u0000\u0002]\d+[\u0000\u0002]$/.test(l.trim());
@@ -167,14 +172,13 @@ function md(src, cites = new Set()) {
 }
 function splitThink(text, reasoning = '') {
   let think = reasoning || '', answer = text || '';
-  const m = answer.match(/<think>([\s\S]*?)(<\/think>|$)/);
+  const m = answer.match(/<(?:think|thought)>([\s\S]*?)(<\/(?:think|thought)>|$)/);
   if (m) { think += m[1]; answer = answer.replace(m[0], ''); }
   answer = answer.replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, '');
   answer = answer.replace(/<note>[\s\S]*?(<\/note>|$)/gi, ''); // notes du mode « Apprendre une langue » (affichées à part, jamais lues)
   return { think: think.trim(), answer: answer.trim() };
 }
-const plain = (s) => splitThink(s).answer
-  .replace(/```[\s\S]*?(```|$)/g, ` (${tr('bloc de code')}) `)
+const plain = (s) => R.sansHtml(splitThink(s).answer.replace(/```[\s\S]*?(```|$)/g, ` (${tr('bloc de code')}) `)).replace(/\u0003/g, ' ')
   .replace(/^\s*\|?\s*:?-{3,}.*$/gm, '')                 // séparateurs de tableau
   .replace(/^\s*([-*+]|\d+[.)])\s+/gm, '')               // puces de liste
   .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1').replace(/https?:\/\/\S+/g, '')
@@ -305,7 +309,7 @@ const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], resea
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
   delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
-  plan_taches: ['steps', nt('Liste de tâches')] };
+  plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
 const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
@@ -587,7 +591,7 @@ async function send({ regenerate = false } = {}) {
   renderMessages();
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
-    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: S.gen.thinking, system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
+    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: reflexion(), system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
       workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } });
   await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
@@ -933,7 +937,7 @@ function renderModelMenu() {
       <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
   }).join('') || `<div class="mm-row"><span class="txt">${tr('Aucun modèle installé')}</span></div>`;
   const think = s.models?.find((m) => m.id === s.model?.id)?.thinking
-    ? `<label class="mm-row"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Raisonne avant de répondre : plus juste, plus lent')}</small></span><span class="switch"><input type="checkbox" id="mmThink" ${S.gen.thinking ? 'checked' : ''}><i></i></span></label>`
+    ? `<label class="mm-row"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Raisonne avant de répondre : plus juste, plus lent')}</small></span><span class="switch"><input type="checkbox" id="mmThink" ${reflexion() ? 'checked' : ''}><i></i></span></label>`
     : `<div class="mm-row" style="cursor:default"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Non disponible avec ce modèle')}</small></span></div>`;
   const auto = (s.models || []).length > 1
     ? `<label class="mm-row"><span class="txt">${tr('Choix automatique')}<small>${tr('Image → vision, code → modèle code, problème difficile → modèle qui réfléchit')}</small></span><span class="switch"><input type="checkbox" id="mmAuto" ${s.autoModel !== false ? 'checked' : ''}><i></i></span></label>` : '';
@@ -972,7 +976,7 @@ $('#modelMenu').addEventListener('click', (e) => {
   if (e.target.closest('[data-providers]')) { toggleModelMenu(false); openSettings('providers'); }
 });
 $('#modelMenu').addEventListener('change', (e) => {
-  if (e.target.id === 'mmThink') { S.gen.thinking = e.target.checked; saveGen(); }
+  if (e.target.id === 'mmThink') { S.gen[modeleExterne() ? 'thinkingExt' : 'thinking'] = e.target.checked; saveGen(); }
   if (e.target.id === 'mmAuto') { S.status.autoModel = e.target.checked; api('/api/settings', { method: 'PUT', body: JSON.stringify({ autoModel: e.target.checked }) }); }
 });
 $('#modelMenu').addEventListener('keydown', (e) => {
@@ -1090,7 +1094,7 @@ document.addEventListener('keydown', (e) => {
   closeOverlays();
 });
 $('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) selectTab(b.dataset.tab); };
-function selectTab(t) { currentTab = t; $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); renderTab(); }
+function selectTab(t) { currentTab = t; $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); $('#tabs button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); renderTab(); }
 // libellé d'une tâche longue : traduit par code quand le serveur en fournit un
 const jobLabel = (j) => (j.labelCode ? I18N.err(j.labelCode, j.labelVars, j.label) : j.label);
 const jobFor = (kind) => [...S.jobs.values()].find((j) => j.kind === kind && j.status === 'running');
@@ -1325,7 +1329,7 @@ $('#themeBtn').onclick = () => {
   applyTheme(next); toast(tr(THEME_UI[next][1]), { ms: 1400 });
 };
 const narrow = () => matchMedia('(max-width: 760px)').matches;
-const midWidth = () => matchMedia('(max-width: 1180px)').matches;
+const midWidth = () => matchMedia('(max-width: 1360px)').matches;   // même seuil dans style.css
 function setSidebar(open) {
   const app = $('#app');
   if (narrow()) app.classList.toggle('side-open', open);
@@ -1349,13 +1353,28 @@ $('#kitsSideBtn').onclick = () => { if (narrow()) closeOverlays(); setKits(true)
 $('#kitsClose').onclick = () => setKits(false);
 $('#scrim').onclick = closeOverlays;
 $('#settingsBtn').addEventListener('click', () => { if (narrow()) closeOverlays(); });
-matchMedia('(max-width: 1180px)').addEventListener('change', () => { closeOverlays(); setKits(!midWidth() && localStorage.getItem('seydam.kits') === '1'); });
+matchMedia('(max-width: 1360px)').addEventListener('change', () => { closeOverlays(); setKits(!midWidth() && localStorage.getItem('seydam.kits') === '1'); });
 // raccourcis clavier : voir shortcuts.js
 applyTheme(localStorage.getItem('seydam.theme') || 'system');
 if (localStorage.getItem('seydam.side') === '0') $('#app').classList.add('side-collapsed');
 if (!midWidth() && localStorage.getItem('seydam.kits') === '1') setKits(true);
 requestAnimationFrame(() => document.body.classList.add('ready'));
 new ResizeObserver(([e]) => $('#chat').style.setProperty('--composer-h', e.contentRect.height + 'px')).observe($('#composer'));
+// Barre du haut : range ses éléments un cran après l'autre (style.css, .topbar.s1 à .s9) jusqu'à ce qu'elle tienne dans sa largeur.
+const ajusterBarre = () => {
+  const t = $('.topbar'), crans = [...t.classList].filter((c) => /^s\d$/.test(c));
+  t.classList.remove(...crans);
+  const bord = t.getBoundingClientRect();
+  const deborde = () => [...t.children].some((c) => { const r = c.getBoundingClientRect(); return r.width && (r.left < bord.left + 3 || r.right > bord.right - 3); });
+  for (let n = 1; n <= 9 && deborde(); n++) t.classList.add('s' + n);
+};
+{
+  let prevu = 0;
+  const demander = () => { prevu ||= requestAnimationFrame(() => { prevu = 0; ajusterBarre(); }); };
+  new ResizeObserver(demander).observe($('.topbar'));
+  for (const z of $('.topbar').children) new MutationObserver(demander).observe(z, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  document.fonts?.ready.then(demander);
+}
 
 // ── Langue de l'interface ────────────────────────────────────────────────────
 // Choix enregistré dans le navigateur (I18N) et avec le compte (préférences côté serveur, suivies d'un appareil à l'autre).

@@ -126,6 +126,9 @@ MESSAGES: dict[str, str] = {
     "provider.key_refused": "Clé d'API refusée par {name} (HTTP {status}).",
     "provider.http_error": "Le serveur de modèles {name} a répondu HTTP {status} : {error}",
     "provider.unreachable": "Serveur de modèles injoignable : {name} ({error})",
+    "provider.quota": "Quota dépassé chez {name} pour ce modèle : choisis-en un autre ou réessaie plus tard.",
+    "provider.model_gone": "Ce modèle n'est plus proposé par {name}.",
+    "provider.busy": "Ce modèle est saturé chez {name} en ce moment.",
     "provider.no_models": "Aucun modèle annoncé par {name} (/v1/models).",
     # ── gouvernance de la donnée (gouvernance.py, gouvernance_web.py) ──
     "gouv.refused_external": "Règle de gouvernance : les données « {label} » ne sortent jamais vers une API externe ({name}). Choisis un modèle local ou un serveur de l'entreprise.",

@@ -3065,5 +3065,13 @@
  "Il faut garder au moins une page.": "Musisz zachować co najmniej jedną stronę.",
  "Pages à extraire (par exemple 2-4,7)": "Strony do wyodrębnienia (np. 2-4,7)",
  "Texte de la note": "Tekst notatki",
- "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF lub Markdown: otwiera się obok, możesz go edytować, klikając w tekst lub prosząc."
+ "Word, Excel, PowerPoint, PDF ou Markdown : il s'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.": "Word, Excel, PowerPoint, PDF lub Markdown: otwiera się obok, możesz go edytować, klikając w tekst lub prosząc.",
+ "Mémoire de la conversation": "Pamięć rozmowy",
+ "En conversation, temps laissé pour réfléchir": "W rozmowie: czas na zastanowienie",
+ "Court : réponses rapides": "Krótki: szybkie odpowiedzi",
+ "Normal": "Normalny",
+ "Long : je prends mon temps": "Długi: nie spieszę się",
+ "error.provider.quota": "Przekroczono limit w {name} dla tego modelu: wybierz inny lub spróbuj później.",
+ "error.provider.model_gone": "{name} nie oferuje już tego modelu.",
+ "error.provider.busy": "Ten model jest teraz przeciążony w {name}."
 }

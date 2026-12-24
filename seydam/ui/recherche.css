@@ -1,0 +1,28 @@
+.src-q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 4px; font-size: 11.5px; line-height: 1.4; color: var(--ink-2, var(--muted)); quotes: none; overflow-wrap: anywhere; }
+.rw-bilan { margin-top: 14px; display: grid; gap: 8px; font-size: 13px; }
+.rw-bilan p { margin: 0; display: flex; gap: 8px; align-items: flex-start; color: var(--muted); }
+.rw-bilan svg.i { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+.rw-bilan .rw-bon svg.i { color: var(--ok, var(--accent)); }
+.rw-avis, .rw-mal { border-radius: var(--r); background: var(--elev); border: 1px solid var(--line); padding: 9px 12px; }
+.rw-mal ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.rw-mal small, .rw-res small { color: var(--muted); }
+.rw-note { margin: 8px 0; font-size: 13px; color: var(--muted); }
+.rw-vue { margin: 8px 0; }
+.rw-vue img { max-width: 100%; border: 1px solid var(--line); border-radius: var(--r); display: block; }
+.rw-vue figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.rw-choix { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.rw-choix input { margin-top: 3px; flex: none; accent-color: var(--accent); }
+.rw-choix small { display: block; color: var(--muted); line-height: 1.45; }
+.rw-sous { margin-inline-start: 26px; }
+.rw-sous[hidden] { display: none; }
+.rw-liste { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; }
+.rw-liste li { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 11px; display: grid; grid-template-columns: 1fr auto; min-width: 0; }
+.rw-liste b, .rw-liste small { grid-column: 1; overflow-wrap: anywhere; font-size: 13px; }
+.rw-liste small { color: var(--muted); font-size: 12px; }
+.rw-liste .icon-btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.rw-ajout summary { cursor: pointer; font-size: 13.5px; padding: 6px 0; }
+.rw-ajout form { display: grid; gap: 8px; }
+.rw-ajout form .btn { justify-self: start; }
+.rw-res { border-block-start: 1px solid var(--line); padding: 9px 0; font-size: 13px; }
+.rw-res small { display: block; }
+.rw-res p { margin: 4px 0 0; overflow-wrap: anywhere; }

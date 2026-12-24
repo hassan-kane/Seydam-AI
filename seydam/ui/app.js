@@ -344,6 +344,7 @@ function toolHTML(t) {
   if (t.command) body += sec(tr('Commande'), R.highlight(t.command, 'shell'));
   if (t.stdout) body += sec(tr('Sortie'), esc(t.stdout));
   if (t.stderr) body += sec(tr('Erreurs'), esc(t.stderr), 'err');
+  body += window.Recherche?.etapeHTML(t) || '';
   if (t.change?.diff) body += sec(tr('Diff'), diffHTML(t.change.diff), 'diff');
   return `<details class="tool${t.running ? ' running' : ''}${t.stderr ? ' has-err' : ''}"><summary><span class="t-ic">${mark}</span>`
     + `<span class="t-label"><b>${label}</b>${arg}${t.summary ? `<span class="t-sum">${esc(t.summary)}</span>` : ''}</span>${CHEV()}</summary>`
@@ -377,7 +378,7 @@ function assistantHTML(m, idx, live = false) {
   const sources = (m.sources || []).length ? `<div class="sources">${m.sources.map((s) => {
     const where = s.url ? new URL(s.url).hostname.replace(/^www\./, '') : s.kind === 'zim' ? s.packageTitle : (s.file || '').split(/[\\/]/).pop();
     const attrs = s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"` : s.kind === 'zim' && s.link ? `href="${esc(s.link)}" target="_blank" rel="noopener"` : `data-doc="${s.n}"`;
-    return `<a class="src" ${attrs} data-src="${s.n}" title="${esc((s.text || s.excerpt || s.snippet || '').slice(0, 400))}"><span class="src-n">${s.n}</span><span class="src-t"><b>${esc(s.title)}</b><small>${icon(s.url ? 'globe' : s.kind === 'zim' ? 'book' : 'file')}${esc(where)}</small></span></a>`;
+    return `<a class="src" ${attrs} data-src="${s.n}" title="${esc((s.text || s.excerpt || s.snippet || '').slice(0, 400))}"><span class="src-n">${s.n}</span><span class="src-t"><b>${esc(s.title)}</b><small>${icon(s.url ? 'globe' : s.kind === 'zim' ? 'book' : 'file')}${esc(where)}${s.date ? ` · ${esc(window.Recherche?.jour(s.date) || s.date)}` : ''}</small>${window.Recherche?.sourceHTML(s) || ''}</span></a>`;
   }).join('')}</div>` : '';
   const body = answer ? `<div class="md ${live ? 'cursor' : ''}">${md(answer, cites)}</div>${window.Voice?.notesHTML(m.content) || ''}` : (live && !think && !tools ? '<div class="typing"><i></i><i></i><i></i></div>' : '');
   const fb = m.feedback || {};
@@ -391,7 +392,7 @@ function assistantHTML(m, idx, live = false) {
     ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}${m.interrupted ? `<span class="tag" title="${tr("Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.")}">${tr('interrompue')}</span>` : ''}${m.coupee && !m.interrupted ? `<span class="tag">${tr('incomplète')}</span>` : ''}${(m.coupee || m.interrupted) && !live && idx === S.conv?.messages.length - 1 ? `<button type="button" class="btn sm" data-a="suite">${tr('Continuer')}</button>` : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
   const plan = window.Atelier?.planHTML(m, live) || '';
-  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${(m.tools || []).filter((t) => t.equipe).map(equipeHTML).join('')}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${window.Cours?.messageHTML(m, live) || ''}${sources}</div>${actions}`;
+  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${(m.tools || []).filter((t) => t.equipe).map(equipeHTML).join('')}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${window.Cours?.messageHTML(m, live) || ''}${sources}${window.Recherche?.messageHTML(m, live) || ''}</div>${actions}`;
 }
 // ── Mode agent : accords et modifications ─────────────────────────────────────
 function diffHTML(d) {
@@ -811,7 +812,7 @@ function applyEvent(ev, m, live, sp) {
     case 'sources': m.sources = ev.sources; break;
     case 'tool_end': {
       const t = m.tools.find((x) => x.running && x.name === ev.name) || {};
-      Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change, cours: ev.cours, exercice: ev.exercice, language: ev.language });
+      Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change, cours: ev.cours, exercice: ev.exercice, language: ev.language, notes: ev.notes, vue: ev.vue });
       if ((ev.cours || ev.exercice) && !replaying) window.Cours?.maj(live.conv);
       if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
       if (ev.equipe) t.equipe = ev.equipe;
@@ -829,7 +830,7 @@ function applyEvent(ev, m, live, sp) {
       if (ev.coupee) m.coupee = true;
       const tm = ev.timings || {};
       m.stats = { tps: +(tm.predicted_per_second || 0).toFixed(1), tokens: tm.predicted_n, pps: Math.round(tm.prompt_per_second || 0) };
-      m.kits = ev.kits; if (ev.sources?.length) m.sources = ev.sources;
+      m.kits = ev.kits; if (ev.sources?.length) m.sources = ev.sources; if (ev.verif) m.verif = ev.verif;
       if (m.stats.tps) $('#tps').textContent = m.stats.tps;
       if (tm.prompt_n != null && S.status?.plan) setCtxBar((tm.prompt_n || 0) + (tm.predicted_n || 0) + (tm.cache_n || 0));
       break;
@@ -1160,7 +1161,7 @@ document.addEventListener('click', () => { if (!$('#modelMenu').hidden) toggleMo
 
 // ── Kits ──────────────────────────────────────────────────────────────────────
 const KITS = [
-  ['web', 'globe', nt('Recherche web'), () => (S.status?.web?.searxng ? tr('SearXNG, sources citées') : tr('DuckDuckGo, sources citées'))],
+  ['web', 'globe', nt('Recherche web'), () => tr('sources citées et vérifiées')],
   ['memory', 'database', nt('Mémoire'), () => tr('préférences long terme')],
   ['docs', 'book', nt('Documents'), () => { const d = S.status?.docs || {}; return d.indexing ? tr('indexation {done}/{total}…', { done: d.done, total: d.total }) : S.status?.folders?.length || d.chunks ? tr('tes documents · {n} fichiers', { n: d.files }) : `<a data-open="docs">${tr('choisir ton coffre Obsidian')}</a>`; }],
   ['code', 'code', nt('Code'), () => tr('exécution en bac à sable')],
@@ -1417,10 +1418,7 @@ async function renderTab() {
   } else if (currentTab === 'voice') {
     Voice.renderSettings(B, s);
   } else if (currentTab === 'web') {
-    B.innerHTML = `<h3>${tr('Recherche web')}</h3><p class="sub">${tr('Ordre utilisé : ton instance SearXNG (si renseignée) → DuckDuckGo → Wikipédia. Seule la requête est envoyée, jamais tes conversations ni tes documents. Les pages trouvées sont lues localement pour extraire les passages utiles.')}</p>
-      <div class="field"><input id="searx" placeholder="${tr("URL d'une instance SearXNG (facultatif), ex. http://localhost:8888")}" value="${esc(s.web?.searxng || '')}"><button class="btn primary" id="saveSearx">${tr('Enregistrer')}</button></div>
-      <p class="sub">${tr("DuckDuckGo peut refuser les requêtes automatiques par moments ; Seydam AI bascule alors sur Wikipédia et l'indique sous la recherche.")}</p>`;
-    B.onclick = async (e) => { if (e.target.id === 'saveSearx') { await api('/api/settings', { method: 'PUT', json: { searxng: $('#searx').value } }); toast(tr('Enregistré')); refreshStatus(); } };
+    await Recherche.rendre(B);
   } else if (currentTab === 'gen') {
     B.innerHTML = `<h3>${tr('Génération')}</h3><p class="sub">${tr('Réglages appliqués à tes prochains messages.')}</p>
       <label class="sub">${tr('Température :')} <b id="tv">${S.gen.temperature}</b></label><input type="range" id="temp" min="0" max="1.5" step="0.05" value="${S.gen.temperature}" style="width:100%;accent-color:var(--accent)">

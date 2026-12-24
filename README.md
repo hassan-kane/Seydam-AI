@@ -159,7 +159,7 @@ Les capacités s'activent dans le panneau « Capacités et moteur » (Ctrl+Maj+K
 
 | Capacité | Ce qu'elle fait |
 |---|---|
-| Recherche web | SearXNG (facultatif) → DuckDuckGo → Wikipédia, avec les pages lues localement et les sources citées [n] |
+| Recherche web | Sources directes d'abord (météo, versions, failles, taux de change, pays, entreprises, articles…), puis le moteur choisi (public, SearXNG ou Brave Search avec ta clé), avec repli annoncé sur Wikipédia. Pages et PDF lus localement ; navigateur intégré en dernier recours. Chaque source montre sa phrase et sa date, et les chiffres cités sont contrôlés un par un |
 | Mémoire | Préférences durables (« retiens que… »), modifiables dans les réglages |
 | Documents | Indexation de ton coffre Obsidian, de tes dossiers et des fichiers ajoutés (Markdown, PDF, Word, HTML, code) ; recherche hybride mots-clés + sens (EmbeddingGemma) |
 | Code | Exécution Python en bac à sable : dossier temporaire, réseau, sous-processus et écriture hors du dossier bloqués, limite de 60 s ; pandas, matplotlib et Excel disponibles |

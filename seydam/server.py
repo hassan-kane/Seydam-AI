@@ -368,7 +368,7 @@ from . import hub_web  # noqa: E402
 app.include_router(hub_web.router)  # explorateur Hugging Face, veille des modèles, désinstallation, mise à jour du moteur
 from . import gouvernance_web  # noqa: E402
 app.include_router(gouvernance_web.router)  # gouvernance de la donnée, pilotage (consommation, coûts, quotas), conseiller de modèles
-from . import sentinelle_web  # noqa: E402
+from . import recherche_web, sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
 from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
@@ -390,6 +390,7 @@ app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, s
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
+app.include_router(recherche_web.router)  # Réglages → Recherche web : moteur, clé, sources directes
 app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
 
 
@@ -1575,7 +1576,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                 elif k == "sources":
                     msg["sources"] = ev["sources"]
                 elif k == "tool_end":
-                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused", "cours", "exercice")}
+                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused", "cours", "exercice", "notes", "vue")}
                                         | ({"equipe": ev["equipe"]} if ev.get("equipe") else {}))
                     if ev.get("change"):
                         msg["changes"].append(ev["change"])
@@ -1592,6 +1593,8 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                     tm = ev.get("timings") or {}
                     msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
                     msg["kits"], msg["sources"] = ev["kits"], ev["sources"] or msg["sources"]
+                    if ev.get("verif"):
+                        msg["verif"] = ev["verif"]
                 yield ev
                 # tâche : la réponse en cours est enregistrée au fil de l'eau (rien n'est perdu si le serveur s'arrête)
                 if t and (msg["content"] or msg["tools"] or msg["reasoning"]) and (k in ("tool_end", "approval", "round") or time.time() - saved > SAVE_EVERY_S):
@@ -1992,7 +1995,7 @@ def _sched_apply(msg: dict, ev: dict) -> None:
     elif t == "sources":
         msg["sources"] = ev["sources"]
     elif t == "tool_end":
-        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused", "cours", "exercice")})
+        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused", "cours", "exercice", "notes", "vue")})
         if ev.get("change"):
             msg["changes"].append(ev["change"])
         msg["charts"] += ev.get("charts") or []
@@ -2000,6 +2003,8 @@ def _sched_apply(msg: dict, ev: dict) -> None:
     elif t == "done":
         tm = ev.get("timings") or {}
         msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
+        if ev.get("verif"):
+            msg["verif"], msg["sources"] = ev["verif"], ev.get("sources") or msg["sources"]
 
 
 async def _run_scheduled(task: dict) -> dict:

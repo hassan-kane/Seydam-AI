@@ -323,6 +323,9 @@ from . import gouvernance_web  # noqa: E402
 app.include_router(gouvernance_web.router)  # gouvernance de la donnée, pilotage (consommation, coûts, quotas), conseiller de modèles
 from . import sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
+from . import navigateur, navigateur_web  # noqa: E402
+app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
+
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
 app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
@@ -529,6 +532,7 @@ def status():
         "systeme": sys.platform,  # système du serveur, connu même avant la mesure du matériel
         "autresAppareils": direct.nombre_autres(),
         "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") and fonctions.active("sentinelle", st) else 0,
+        "projets": str(studio.dossier_projets()),
         "fonctions": fonctions.etat(st),
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": mcard, "loaded": loaded, "instanceModel": instance_model(st),
@@ -962,6 +966,7 @@ def _project(b: dict) -> tuple:
 def _studio_state(root, meta) -> dict:
     s = studio.state(root, meta)
     _prewarm_role(meta)
+    s["designs"] = design_web.a_des_designs(root)
     s["estimate"] = profile.project_time(config.load(), len([t for t in s["tasks"] if not t["done"] and t["priority"] != "plus tard"])) if s["tasks"] else None
     return s
 
@@ -977,6 +982,9 @@ def _studio_call(fn, *a):
 async def studio_create(req: Request):
     b = await req.json()
     try:
+        if not b.get("path") and b.get("mode") == "libre":      # conversation libre : le dossier est facultatif
+            d, nom = await asyncio.to_thread(studio.dossier_neuf, b.get("idea") or "")
+            b |= {"path": str(d), "name": b.get("name") or nom}
         meta = await asyncio.to_thread(studio.create, b.get("path") or "", b.get("name") or "", b.get("type") or "autre", b.get("level") or "debutant", b.get("idea") or "",
                                    b.get("mode") or "projet")
     except workspace.WorkspaceError as e:
@@ -2249,6 +2257,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     if deja:
         raise RuntimeError(f"Le port {port} est déjà utilisé par un autre programme. Ferme-le, ou lance : seydam serve --port {port + 1}")
     auth.LISTEN.update(host=host, proxy=plan["proxy"])
+    navigateur.PORTS_SEYDAM.add(port)
     ssl, extra = {}, {}
     if plan["tls"]:  # ouvert au réseau : comptes obligatoires et HTTPS uniquement
         cert, key = auth_web.ensure_cert()
@@ -2291,7 +2300,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     try:
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
-        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
+        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout()
         from .kits import voix_gpu; voix_gpu.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all()

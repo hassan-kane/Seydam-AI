@@ -19,7 +19,8 @@ import time
 from collections import deque
 from urllib.parse import urlsplit
 
-from .config import NO_WINDOW, P
+from .config import P
+from .util import NO_WINDOW
 
 MARQUE = "SeydamNavigateur/1"
 REPOS_S = 600                      # sans spectateur ni action de l'agent : le navigateur est fermé
@@ -114,9 +115,38 @@ class Nav:
         self.vus: dict[object, object] = {}          # spectateur → fonction appelée à chaque nouveauté
         self.dernier = time.time()
         self.image: bytes | None = None
+        self.taille, self.panneau = APPAREILS["desktop"][:2], None
 
     # ── lancement et protocole ──
     def demarrer(self) -> None:
+        """La signature est donnée au lancement : elle vaut ainsi pour tout (cadres, fenêtres surgissantes, tâches de fond) dès la
+        première demande. Elle contient la version du navigateur, connue après un premier départ : on relance alors une seule fois."""
+        connue = P.home / "cache" / "navigateur" / "signature.txt"
+        try:
+            self.ua = connue.read_text(encoding="utf-8").strip()
+        except OSError:
+            self.ua = ""
+        for _ in range(2):
+            self._lancer()
+            vraie = self.cdp("Browser.getVersion", racine=True)["userAgent"]
+            vraie = vraie if MARQUE in vraie else vraie.replace("Headless", "") + " " + MARQUE
+            version = self.cdp("Browser.getVersion", racine=True)["product"].split("/")[-1].split(".")[0]
+            if self.ua == vraie and f"/{version}." in vraie:
+                break
+            if f"/{version}." not in vraie:        # navigateur mis à jour depuis : on repart de sa vraie signature
+                vraie = ""
+            self.ua = vraie
+            if vraie:
+                connue.write_text(vraie, encoding="utf-8")
+            self.fermer()
+            self.attente.clear()
+        else:
+            self._lancer()
+            if MARQUE not in self.cdp("Browser.getVersion", racine=True)["userAgent"]:
+                raise NavError("Le navigateur n'a pas pu démarrer.")
+        self._preparer()
+
+    def _lancer(self) -> None:
         from websockets.sync.client import connect
 
         from .studio import _headless_browser
@@ -130,7 +160,7 @@ class Nav:
         self.proc = subprocess.Popen(
             [exe, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", "--mute-audio",
              "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--password-store=basic",
-             "--disable-features=Translate,msSmartScreenProtection", "--window-size=1280,800", "about:blank"],
+             "--disable-features=Translate,msSmartScreenProtection", "--window-size=1280,800", *([f"--user-agent={self.ua}"] if self.ua else []), "about:blank"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
         fin = time.time() + 20
         lignes: list[str] = []
@@ -147,14 +177,15 @@ class Nav:
             raise NavError("Le navigateur n'a pas pu démarrer.")
         self.ws = connect(f"ws://127.0.0.1:{lignes[0]}{lignes[1]}", max_size=64 * 1024 * 1024, open_timeout=10)
         threading.Thread(target=self._ecouter, args=(self.ws,), daemon=True, name="navigateur").start()
+
+    def _preparer(self) -> None:
         self.cdp("Browser.setDownloadBehavior", {"behavior": "deny"}, racine=True)
         self.cible = self.cdp("Target.createTarget", {"url": "about:blank"}, racine=True)["targetId"]
         self.session = self.cdp("Target.attachToTarget", {"targetId": self.cible, "flatten": True}, racine=True)["sessionId"]
         for m in ("Page.enable", "Runtime.enable", "Log.enable", "Network.enable"):
             self.cdp(m)
-        ua = self.cdp("Browser.getVersion", racine=True)["userAgent"].replace("Headless", "")
-        self.cdp("Network.setUserAgentOverride", {"userAgent": f"{ua} {MARQUE}"})
-        self.cdp("Fetch.enable", {"patterns": [{"urlPattern": f"*:{p}/*"} for p in PORTS_SEYDAM] or [{"urlPattern": "file:*"}]})
+        self.interdits = [{"urlPattern": f"*:{p}/*"} for p in PORTS_SEYDAM] or [{"urlPattern": "file:*"}]
+        self.cdp("Fetch.enable", {"patterns": self.interdits})
         self.cdp("Page.setInterceptFileChooserDialog", {"enabled": True})
         self.cdp("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True})
         self.regler(self.appareil)
@@ -208,6 +239,9 @@ class Nav:
                         pass
         except Exception:  # noqa: BLE001 - fermeture
             pass
+        if self.ws is not ws:              # fermé exprès, ou déjà relancé
+            if self.ws is not None:
+                return
         self.ws = None
         for case in list(self.attente.values()):
             case[1] = {"error": {"message": "Le navigateur s'est arrêté."}}
@@ -217,10 +251,18 @@ class Nav:
     def _evenement(self, nom: str, p: dict, session: str | None) -> None:
         if nom == "Target.attachedToTarget":
             info = p["targetInfo"]
-            if info["type"] == "page" and info["targetId"] != self.cible:       # fenêtre surgissante : la page principale y va à sa place
+            if info["type"] != "page":          # cadre ou tâche d'une autre origine : mêmes limites que la page, avant qu'il démarre
+                s = p["sessionId"]
+                self._envoyer("Fetch.enable", {"patterns": self.interdits}, s)
+                self._envoyer("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}, s)
+                self._envoyer("Runtime.runIfWaitingForDebugger", {}, s)
+            elif info["targetId"] != self.cible:       # fenêtre surgissante : la page principale y va à sa place
                 self._envoyer("Target.closeTarget", {"targetId": info["targetId"]}, "")
             else:
                 self._envoyer("Runtime.runIfWaitingForDebugger", {}, p["sessionId"])
+            return
+        if nom == "Fetch.requestPaused":
+            self._envoyer("Fetch.failRequest", {"requestId": p["requestId"], "errorReason": "BlockedByClient"}, session)
             return
         if session != self.session:
             return
@@ -248,8 +290,6 @@ class Nav:
         elif nom == "Page.javascriptDialogOpening":
             self.noter("info", f"Message de la page : {p.get('message', '')[:300]}")
             self._envoyer("Page.handleJavaScriptDialog", {"accept": p.get("type") in ("alert", "beforeunload") or local(self.url)})
-        elif nom == "Fetch.requestPaused":
-            self._envoyer("Fetch.failRequest", {"requestId": p["requestId"], "errorReason": "BlockedByClient"})
         elif nom == "Runtime.exceptionThrown":
             d = p["exceptionDetails"]
             txt = (d.get("exception") or {}).get("description") or d.get("text") or "erreur"
@@ -282,7 +322,7 @@ class Nav:
 
     def etat(self) -> dict:
         return {"t": "etat", "url": "" if self.url == "about:blank" else self.url, "titre": self.titre, "charge": self.charge, "appareil": self.appareil,
-                "taille": APPAREILS[self.appareil][:2], "local": local(self.url)}
+                "taille": self.taille, "local": local(self.url)}
 
     # ── spectateurs (interface) ──
     def regarder(self, cle, fonction) -> None:
@@ -352,9 +392,21 @@ class Nav:
     def recharger(self) -> None:
         self.cdp("Page.reload", {"ignoreCache": True})
 
+    def ajuster(self, w: float, h: float) -> None:
+        """L'écran d'ordinateur prend la forme du panneau qui l'affiche (jamais moins de 1024 points de large : ce serait une tablette)."""
+        if w < 50 or h < 50:
+            return
+        k = max(1.0, 1024 / w)
+        self.panneau = (round(min(w * k, 2400)), round(max(400, min(h * k, 2400))))
+        if self.appareil == "desktop" and self.panneau != self.taille:
+            self.regler("desktop")
+
     def regler(self, appareil: str) -> None:
         self.appareil = appareil if appareil in APPAREILS else "desktop"
         w, h, mobile = APPAREILS[self.appareil]
+        if self.appareil == "desktop" and self.panneau:
+            w, h = self.panneau
+        self.taille = (w, h)
         self.cdp("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": mobile})
         self.cdp("Emulation.setTouchEmulationEnabled", {"enabled": mobile})
         self._annoncer(self.etat())
@@ -373,9 +425,10 @@ class Nav:
 
     def clavier(self, touche: str, bas: bool = True, code: str = "", touches: int = 0) -> None:
         self.dernier = time.time()
-        texte = touche if len(touche) == 1 and not int(touches) & 6 else "\r" if touche == "Enter" else ""       # Ctrl ou Alt : un raccourci, pas du texte
+        texte = touche if len(touche) == 1 and not int(touches) & 6 else "\r" if touche == "Enter" else ""       # Ctrl ou Cmd : un raccourci, pas du texte
         vk = TOUCHES.get(touche) or (ord(touche.upper()) if len(touche) == 1 and touche.isascii() and touche.isalnum() else 0)
-        self._envoyer("Input.dispatchKeyEvent", {"type": "keyDown" if bas and texte else "rawKeyDown" if bas else "keyUp", "key": touche[:20], "code": code[:20],
+        ordre = {"a": ["selectAll"], "z": ["undo"], "y": ["redo"]}.get(touche.lower()) if bas and int(touches) & 6 else None
+        self._envoyer("Input.dispatchKeyEvent", {**({"commands": ordre} if ordre else {}), "type": "keyDown" if bas and texte else "rawKeyDown" if bas else "keyUp", "key": touche[:20], "code": code[:20],
                                                  "windowsVirtualKeyCode": vk, "modifiers": int(touches) & 15, **({"text": texte} if bas and texte else {})})
 
     def ecrire(self, texte: str) -> None:
@@ -500,25 +553,35 @@ OUTIL = {"type": "function", "function": {
     "description": "Navigateur intégré, visible par l'utilisateur. Sert à ouvrir le projet lancé (ex. http://localhost:5173), à le regarder et à l'utiliser "
                    "comme une personne pour vérifier ton travail. Chaque action renvoie la page : erreurs, éléments numérotés, texte.",
     "parameters": {"type": "object", "properties": {
-        "action": {"type": "string", "enum": ["ouvrir", "lire", "cliquer", "saisir", "touche", "defiler", "capture", "appareil"]},
+        "action": {"type": "string", "enum": ["lancer", "arreter", "ouvrir", "lire", "cliquer", "saisir", "touche", "defiler", "capture", "appareil"]},
+        "commande": {"type": "string", "description": "lancer : commande du serveur du projet (ex. npm run dev) ; elle continue en arrière-plan et sa page s'ouvre. N'utilise jamais run_command pour un serveur : elle attend la fin de la commande"},
         "url": {"type": "string", "description": "ouvrir : adresse http(s) ; vide = aperçu du projet"},
         "element": {"type": "integer", "description": "cliquer, saisir : numéro [n] donné par la dernière lecture"},
         "texte": {"type": "string", "description": "saisir : texte ou choix d'une liste ; touche : Enter, Escape, ArrowLeft, a… ; defiler : bas ou haut ; appareil : desktop, tablet ou phone"},
         "valider": {"type": "boolean", "description": "saisir : appuyer ensuite sur Entrée"}}, "required": ["action"]}}}
 
 
-def accord(args: dict, politique: str, uid: str) -> bool:
+def accord(args: dict, politique: str, uid: str, permis: bool = False) -> bool:
     """Faut-il demander à l'utilisateur ? Sur sa propre machine, regarder est libre ; agir l'est sauf s'il veut tout approuver.
     Ailleurs, toute ouverture ou action attend son accord, sauf s'il a tout autorisé."""
     if politique == "all":
         return False
     a = args.get("action")
     n = ouvert(uid)
+    if a == "lancer":
+        from .workspace import needs_approval
+        return needs_approval("run_command", politique, {"command": args.get("commande") or ""})
+    if permis:                  # « Autoriser le navigateur », pour la suite de cette réponse
+        return False
     if a == "ouvrir":
         return bool(args.get("url")) and not local(_souple(args["url"]))
-    if a in ("cliquer", "saisir", "touche"):
-        return politique not in ("edits", "all") or not (n and local(n.url))
-    return False
+    ailleurs = bool(n and n.url.startswith("http") and not local(n.url))    # page que l'utilisateur a pu ouvrir pour lui : la lire se demande aussi
+    return ailleurs or (a in ("cliquer", "saisir", "touche") and politique != "edits")
+
+
+def cle_dossier(dossier) -> str:
+    """Nom du programme lancé depuis un dossier de l'Atelier (un projet du Studio a déjà le sien)."""
+    return "atelier-" + hashlib.sha256(str(dossier).encode()).hexdigest()[:12]
 
 
 def _souple(u: str) -> str:
@@ -528,9 +591,40 @@ def _souple(u: str) -> str:
         return u
 
 
-def executer(uid: str, args: dict, apercu: str | None = None) -> tuple[str, dict]:
+def _lancer(uid: str, commande: str, dossier, projet: str) -> tuple[str, dict]:
+    from . import studio
+    studio.run(dossier, {"id": projet}, commande)
+    fin = time.time() + 25
+    while time.time() < fin:
+        s = studio.run_output(projet)
+        if s.get("url") or not s["running"]:
+            break
+        time.sleep(0.2)
+    sortie = "Sortie du programme :\n" + ("\n".join(s["lines"][-25:]) or "(rien pour l'instant)")
+    if not s["running"]:
+        return f"Le programme s'est arrêté (code {s.get('code')}).\n{sortie}", {"summary": f"programme arrêté, code {s.get('code')}"}
+    if not s.get("url"):
+        return f"Le programme tourne, sans adresse affichée. Ouvre-la toi-même si tu la connais (action ouvrir).\n{sortie}", {"summary": "programme lancé"}
+    for _ in range(5):          # l'adresse s'affiche parfois juste avant que le serveur réponde
+        try:
+            texte, ev = executer(uid, {"action": "ouvrir", "url": s["url"]})
+            return f"{sortie}\n\n{texte}", {**ev, "summary": f"projet lancé · {s['url']}"}
+        except NavError as e:
+            err = e
+            time.sleep(0.6)
+    return f"{sortie}\n\n{err}", {"summary": str(err)[:120]}
+
+
+def executer(uid: str, args: dict, apercu: str | None = None, dossier=None, projet: str = "") -> tuple[str, dict]:
     """(texte pour le modèle, événement pour l'interface)."""
     a = str(args.get("action") or "")
+    if a == "lancer":
+        if not str(args.get("commande") or "").strip() or not dossier:
+            raise NavError("Donne la commande qui lance le projet.")
+        return _lancer(uid, str(args["commande"]), dossier, projet)
+    if a == "arreter":
+        from . import studio
+        return ("Programme arrêté." if studio.stop(projet) else "Aucun programme en cours."), {"summary": "programme arrêté"}
     n = obtenir(uid)
     with n.action:
         n.dernier = time.time()

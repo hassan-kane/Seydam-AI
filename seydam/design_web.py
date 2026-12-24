@@ -103,6 +103,12 @@ def _linked_project(meta: dict, write: bool) -> tuple[Path, dict] | tuple[None, 
     return root, pmeta
 
 
+def a_des_designs(projet: Path) -> bool:
+    """Le projet contient des designs, ou un design autonome lui est lié : son onglet Design a une raison d'être."""
+    d = projet / DIR
+    return (d.is_dir() and any(d.glob("*" + EXT))) or any(m.get("project") and _same(m["project"], projet) for _, m in _solos())
+
+
 def _solo_summary(root: Path, meta: dict) -> dict:
     p = root / (meta.get("file") or "")
     s = _summary(root, p) if p.is_file() else {"file": meta.get("file"), "name": meta.get("name"), "frames": 0, "updated": meta.get("created", 0), "size": 0}

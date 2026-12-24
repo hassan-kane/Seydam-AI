@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, config, errors, fonctions, iam
+from . import auth, config, errors, fonctions, iam, navigateur
 from .auth import AuthError
 from .config import P
 
@@ -86,6 +86,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/mcp", False, WRITE, ("outils.admin",)),
     ("/api/mcp", False, None, ("outils.use", "outils.admin")),
     ("/api/terminal/", False, None, ("atelier.use",)),
+    ("/api/navigateur/", False, None, ("atelier.use", "studio.use")),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),
     ("/api/approve", False, None, ("atelier.use", "studio.use")),
     *((p, True, None, ("studio.use",)) for p in ("/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta",
@@ -338,6 +339,10 @@ def _deny(path: str, scope) -> tuple[int, str]:
     return 0, ""
 
 
+def _hdr_brut(scope, nom: bytes) -> bytes:
+    return next((v for k, v in scope.get("headers") or [] if k.lower() == nom), b"")
+
+
 class Guard:
     def __init__(self, app):
         self.app = app
@@ -351,12 +356,16 @@ class Guard:
             if scope["type"] == "websocket":
                 await receive(); return await send({"type": "websocket.close", "code": 1008})
             return await JSONResponse(errors.body("Hôte non autorisé."), 421)(scope, receive, send)
+        if navigateur.MARQUE.encode() in _hdr_brut(scope, b"user-agent"):  # jamais Seydam dans son propre navigateur (voir navigateur.py)
+            if scope["type"] == "websocket":
+                await receive(); return await send({"type": "websocket.close", "code": 1008})
+            return await JSONResponse(errors.body("Seydam ne s'ouvre pas dans son propre navigateur."), 403)(scope, receive, send)
         u, s, how = resolve(scope)
         tokens = [CURRENT.set(u), SESSION.set(s), PATH.set(path), CLIENT.set(ip)]
         try:
             if scope["type"] == "websocket":
                 # terminal : session valide, accès hôte, et même origine (une page web tierce ne doit jamais s'y connecter)
-                if not u or fonctions.refusee(path) or not auth.can(u, "atelier.use") or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
+                if not u or fonctions.refusee(path) or not any(auth.can(u, p) for p in rule_for(path, "GET") or ("atelier.use",)) or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
                     await receive()
                     return await send({"type": "websocket.close", "code": 1008})
                 return await self.app(scope, receive, send)

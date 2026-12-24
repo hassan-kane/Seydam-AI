@@ -1,0 +1,27 @@
+/* Seydam AI — navigateur intégré. Couleurs : uniquement les variables du thème (style.css). */
+.st-pbody:has(> .nv) { grid-template-rows: minmax(0, 1fr); }
+.nv { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; min-width: 0; background: var(--bg); container-type: inline-size; }
+.nv-bar { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-width: 0; }
+.nv-bar .icon-btn { flex: none; }
+.nv-prev svg { transform: scaleX(-1); }
+[dir="rtl"] .nv-prev svg { transform: none; }
+.nv-url { flex: 1; min-width: 60px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; }
+.nv-url:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nv-bar .seg { flex: none; margin-inline-start: 4px; }
+.nv-clavier { display: none; }
+@media (pointer: coarse) { .nv-clavier { display: inline-flex; } }
+.nv-scene { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; padding: 10px; container-type: size; background: var(--panel); }
+.nv-cadre { position: relative; aspect-ratio: var(--nv-w, 1280) / var(--nv-h, 800); width: min(100cqw, 100cqh * var(--nv-w, 1280) / var(--nv-h, 800)); border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: #fff; }
+.nv-cadre[hidden], .nv-vide[hidden], .nv-charge[hidden], .nv-journal[hidden], .nv-err[hidden] { display: none; }
+.nv-cadre:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nv-page { display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
+.nv-saisie { position: absolute; inset-block-start: 50%; inset-inline-start: 50%; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; font-size: 16px; }
+.nv-charge { position: absolute; inset-block-start: 0; inset-inline: 0; height: 2px; background: var(--accent); animation: nv-charge 1.2s ease-in-out infinite alternate; z-index: 1; }
+@keyframes nv-charge { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nv-charge { animation: none; } }
+.nv-vide { text-align: center; color: var(--muted); max-width: 340px; padding: 24px; }
+.nv-vide svg.i { width: 30px; height: 30px; color: var(--faint); }
+.nv-vide p { font-size: 13.5px; line-height: 1.5; }
+.nv-journal { max-height: 34cqh; overflow: auto; border-top: 1px solid var(--line); padding: 8px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.nv-journal > div { padding: 3px 0; overflow-wrap: anywhere; color: var(--muted); } .nv-journal > .bad { color: var(--danger); } .nv-journal .btn { margin-top: 6px; }
+@container (max-width: 520px) { .nv-bar { flex-wrap: wrap; } .nv-url { order: 5; flex-basis: 100%; } .nv-bar .seg { margin-inline-start: auto; } }

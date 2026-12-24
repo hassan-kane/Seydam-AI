@@ -322,13 +322,20 @@
     if (n.type === 'frame') return { x: n.x, y: n.y, w: n.w, h: n.h };
     return { x: e.frame.x + n.x, y: e.frame.y + n.y, w: n.w, h: n.h };
   }
+  function titreCadre(f) {   // jamais plus large que son cadre : les titres voisins ne se chevauchent pas
+    const place = Math.max(f.w * D.zoom + 12, 14), tout = `${f.name} · ${f.w} × ${f.h}`, large = (s) => textWidth(s, 13);
+    if (large(tout) <= place) return tout;
+    let s = f.name; if (large(s) <= place) return s;
+    while (s && large(s + '…') > place) s = s.slice(0, -1);
+    return s ? s + '…' : '';
+  }
   function overlay() {
     const o = q('#dzOver'); if (!o) return;
     let s = '';
     if (D.grid && q('#dzSvg').classList.contains('grid-on')) s += `<rect width="100%" height="100%" fill="url(#dzGridPat)" pointer-events="none"/>`;
     for (const f of D.doc.frames) {  // noms des cadres (cliquables)
       const p = toScreen(f.x, f.y);
-      s += `<text class="dz-flabel ${D.sel.includes(f.id) ? 'on' : ''}" data-flabel="${esc(f.id)}" x="${p.x}" y="${p.y - 7}">${esc(f.name)} · ${f.w} × ${f.h}</text>`;
+      s += `<text class="dz-flabel ${D.sel.includes(f.id) ? 'on' : ''}" data-flabel="${esc(f.id)}" x="${p.x}" y="${p.y - 7}">${esc(titreCadre(f))}</text>`;
     }
     for (const id of D.sel) {
       const b = worldBox(id); if (!b) continue;

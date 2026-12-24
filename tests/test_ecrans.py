@@ -181,6 +181,16 @@ def test_nouveaux_ecrans_dans_le_style_existant():
     assert "#123456" in E.consigne_plan("x", 1, 1, "m", E.couleurs(f)) and "Georgia" in E.couleurs(f) and E.couleurs(None) == ""
 
 
+def test_mener_a_un_ecran_deja_la(client):
+    did = _cree(client)
+    r = client.post("/api/design/ecrans", json={"design": did, "prompt": "compte", "preset": "mobile", "existants": [{"id": "fvieux", "nom": "Mes commandes"}, {"id": "../x", "nom": "faux"}, "bruit"]})
+    p = r.json()["plan"]
+    assert p["existants"] == [{"id": "fvieux", "nom": "Mes commandes"}] and "Mes commandes" in client.vus[-1]
+    p["ecrans"][1]["vers"] = ["Mes commandes"]
+    f = client.post("/api/design/ecrans", json={"design": did, "prompt": "compte", "preset": "mobile", "plan": p, "i": 1}).json()["cadre"]
+    assert any(n.get("link") == "#ecran:fvieux" for n in D.walk(f["children"]))
+
+
 def test_diapositives_dessin_libre(client):
     did = _cree(client)
     plan = {"ecrans": [{"nom": "Accueil", "vers": ["Produit"]}, {"nom": "Produit"}]}

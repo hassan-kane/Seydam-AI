@@ -443,12 +443,15 @@ async def design_ecrans(req: Request):
     uid = auth_web.owner_id()
     gouvernance.attacher(port, gouvernance.plus_stricte(gouvernance.defaut_utilisateur(uid), gouvernance.etiquette_espace(str(dctx.proot or dctx.droot))), uid, "design")
 
+    existants = [x for x in b.get("existants") or [] if isinstance(x, dict)][:40] if isinstance(b.get("existants"), list) else []
+
     def plan():
-        q = ecrans.consigne_plan(prompt, w, h, label, ecrans.couleurs(b.get("modele")))
+        q = ecrans.consigne_plan(prompt, w, h, label, ecrans.couleurs(b.get("modele")), [str(x.get("nom"))[:60] for x in existants])
         for essai in (1, 2):
             brut = design._chat(port, [{"role": "user", "content": q}], 2500)
             try:
-                return {"plan": ecrans.nettoyer(design._repair_json(brut[brut.find("{"):]))}
+                lu = design._repair_json(brut[brut.find("{"):])
+                return {"plan": ecrans.nettoyer({**lu, "existants": existants} if isinstance(lu, dict) else {})}
             except (design.DesignError, ValueError):
                 if essai == 2:
                     raise design.DesignError("La liste des écrans n'a pas pu être lue : reformule la demande ou réessaie.") from None

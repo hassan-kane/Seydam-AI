@@ -29,7 +29,11 @@
   const arretHTML = () => (E.encours ? `<button type="button" class="btn sm" id="ecStop" ${E.stop ? 'disabled' : ''}>${E.stop ? tr('Arrêt après cet écran…') : tr('Arrêter après cet écran')}</button>` : '');
 
   function lirePlan() {
-    X.D.host.querySelectorAll('[data-ec-nom]').forEach((i) => { E.plan.ecrans[+i.dataset.ecNom].nom = i.value.trim(); });
+    X.D.host.querySelectorAll('[data-ec-nom]').forEach((i) => {
+      const e = E.plan.ecrans[+i.dataset.ecNom], vieux = e.nom, neuf = i.value.trim(); if (!neuf || neuf === vieux) return;
+      e.nom = neuf;   // renommé : les liens et la barre commune suivent
+      [E.plan.navigation, ...E.plan.ecrans.map((x) => x.vers)].forEach((l) => l.forEach((v, k) => { if (v === vieux) l[k] = neuf; }));
+    });
     X.D.host.querySelectorAll('[data-ec-contenu]').forEach((i) => { E.plan.ecrans[+i.dataset.ecContenu].contenu = i.value.trim(); });
   }
   const dire = (role, text) => X.D.doc.chat.push({ role, text, ts: Date.now() / 1000 });
@@ -40,7 +44,7 @@
     dire('user', texte); D.right = 'ai'; X.busy(true);
     const doc = D.doc;
     try {
-      const r = await api('/api/design/ecrans', { json: X.J({ prompt: texte, preset: E.preset, modele: vide() ? null : X.curFrame() }) });
+      const r = await api('/api/design/ecrans', { json: X.J({ prompt: texte, preset: E.preset, modele: vide() ? null : X.curFrame(), existants: D.doc.frames.filter((f) => f.children.length).map((f) => ({ id: f.id, nom: f.name })) }) });
       if (D.doc !== doc) return;
       E.plan = r.plan; dire('assistant', tr('Voici {n} écrans. Relis la liste, puis lance le dessin.', { n: r.plan.ecrans.length }));
     } catch (e) { dire('assistant', '⚠ ' + e.message); }
@@ -53,14 +57,16 @@
     E.plan = null; E.stop = false; E.encours = true;
     X.snapshot();
     if (!base) D.doc.frames = D.doc.frames.filter((f) => f.children.length);
-    let modele = base, faits = 0, perdus = [];
+    let modele = base, faits = 0, y = 0; const perdus = [];
     for (let i = 0; i < plan.ecrans.length && !E.stop; i++) {
       X.busy(true, tr('Écran {i} sur {n} : {nom}', { i: i + 1, n: plan.ecrans.length, nom: plan.ecrans[i].nom }));
       try {
         const r = await api('/api/design/ecrans', { json: X.J({ prompt: E.prompt, preset: E.preset, plan, i, modele }) });
         if (D.doc !== doc && !D.doc.frames) return;
         const f = r.cadre;
-        f.x = Math.max(-120, ...D.doc.frames.map((a) => a.x + a.w)) + 120; f.y = 0;
+        const col = faits % 5;   // rangés par lignes de cinq, sous ce qui existe déjà
+        if (!col) y = D.doc.frames.length ? Math.max(...D.doc.frames.map((a) => a.y + a.h)) + 160 : 0;
+        f.x = col * (f.w + 120); f.y = y;
         D.doc.frames.push(f); faits++; modele ||= r.cadre;
         X.index(); X.changed(); X.fit();
       } catch (e) { perdus.push(plan.ecrans[i].nom); if (!faits && i === 0) { dire('assistant', '⚠ ' + e.message); break; } }

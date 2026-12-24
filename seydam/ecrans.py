@@ -43,11 +43,13 @@ def nettoyer(p: dict) -> dict:
         ecrans.append({"id": eid, "nom": nom, "contenu": _t(e.get("contenu"), 600), "vers": [_t(v, 60) for v in (e.get("vers") if isinstance(e.get("vers"), list) else [])[:12]]})
     if not ecrans:
         raise design.DesignError("Aucun écran dans la liste : décris l'application en une phrase et réessaie.")
-    noms = {_cle(e["nom"]): e["nom"] for e in ecrans}
+    la = [{"id": x["id"], "nom": _t(x.get("nom"), 60)} for x in (p.get("existants") if isinstance(p.get("existants"), list) else [])[:40]
+          if isinstance(x, dict) and isinstance(x.get("id"), str) and design.ID_RE.match(x["id"]) and _t(x.get("nom"), 60) and _cle(x["nom"]) not in vus]
+    noms = {_cle(e["nom"]): e["nom"] for e in [*la, *ecrans]}   # on peut mener à un écran déjà sur la toile
     for e in ecrans:
         e["vers"] = list(dict.fromkeys(noms[_cle(v)] for v in e["vers"] if _cle(v) in noms and _cle(v) != _cle(e["nom"])))
     nav = [noms[_cle(v)] for v in (p.get("navigation") if isinstance(p.get("navigation"), list) else []) if _cle(v) in noms]
-    return {"nom": _t(p.get("nom"), 60), "style": _t(p.get("style"), 900), "navigation": list(dict.fromkeys(nav))[:5], "ecrans": ecrans}
+    return {"nom": _t(p.get("nom"), 60), "style": _t(p.get("style"), 900), "navigation": list(dict.fromkeys(nav))[:5], "ecrans": ecrans, **({"existants": la} if la else {})}
 
 
 def couleurs(f: dict | None) -> str:
@@ -59,8 +61,9 @@ def couleurs(f: dict | None) -> str:
     return f"fond {f.get('fill')}, couleurs {', '.join(c for c, _ in vus.most_common(5))}, police {next(iter(pol), 'Inter')}" if vus else ""
 
 
-def consigne_plan(demande: str, w: float, h: float, label: str, deja: str = "") -> str:
+def consigne_plan(demande: str, w: float, h: float, label: str, deja: str = "", existants: list[str] | None = None) -> str:
     return ((f"Des écrans existent déjà, garde leur style : {deja}.\n" if deja else "") +
+            (f"Déjà dessinés, à ne pas refaire mais où l'on peut mener : {', '.join(existants)}.\n" if existants else "") +
             f"Quelqu'un veut une maquette de plusieurs écrans : {demande.strip()}\nFormat de chaque écran : {label}, {int(w)} × {int(h)} px.\n"
             "Prépare la liste des écrans, sans les dessiner. Réponds par un seul objet JSON :\n"
             '{"nom": "nom court du produit", "style": "palette en #rrggbb (fond, texte, couleur principale, accent), police parmi ' + ", ".join(list(design.FONTS)[:8]) + ', forme des coins, ton", '
@@ -98,7 +101,7 @@ def consigne_blocs(demande: str, plan: dict, i: int) -> str:
 
 def _cibler(bl: list, plan: dict, i: int) -> None:
     """Le plan dit où mène l'écran : une liste sans lien ouvre la fiche prévue, un bouton sans lien l'écran suivant."""
-    noms = {_cle(e["nom"]) for e in plan["ecrans"]}
+    noms = {_cle(e["nom"]) for e in [*plan["ecrans"], *plan.get("existants", [])]}
     bl = [b for b in bl if isinstance(b, dict)] if isinstance(bl, list) else []
 
     def bon(x) -> bool:
@@ -207,7 +210,7 @@ def barre(f: dict, plan: dict, i: int) -> dict:
     y, w = f["h"] - BARRE, f["w"] / len(nav)
     f["children"] = [n for n in f["children"] if not (n["y"] >= y - 14 and n["h"] <= BARRE + 24)]   # une barre dessinée malgré la consigne
     c = re.findall(r"#[0-9a-fA-F]{6}\b", plan["style"])
-    vive, ids = c[2] if len(c) > 2 else "#1b1a2e", {e["nom"]: e["id"] for e in plan["ecrans"]}
+    vive, ids = c[2] if len(c) > 2 else "#1b1a2e", {e["nom"]: e["id"] for e in [*plan.get("existants", []), *plan["ecrans"]]}
     kids = [{"type": "rect", "name": "Fond", "x": 0, "y": y, "w": f["w"], "h": BARRE, "fill": "#ffffff", "stroke": "#e3e2dc", "strokeWidth": 1}]
     for k, nom in enumerate(nav):
         ici = nom == plan["ecrans"][i]["nom"]
@@ -228,7 +231,7 @@ def _dans(t: dict, r: dict) -> bool:
 
 def relier(cadre: dict, plan: dict, i: int) -> dict:
     """Noms d'écrans → liens ; un lien posé sur un texte s'étend à son bouton ; un lien prévu mais oublié est posé sur le texte qui porte ce nom."""
-    ids = {_cle(e["nom"]): e["id"] for e in plan["ecrans"]}
+    ids = {_cle(e["nom"]): e["id"] for e in [*plan.get("existants", []), *plan["ecrans"]]}
     moi = plan["ecrans"][i]["id"]
 
     def cible(v) -> str | None:

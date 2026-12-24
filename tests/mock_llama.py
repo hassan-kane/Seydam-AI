@@ -97,7 +97,7 @@ class H(BaseHTTPRequestHandler):
                 content = "REPONSE: 2"
             elif "voice assistant" in (msgs[0].get("content") or ""):  # assistant vocal : « [assistant] {json} » rend ce JSON
                 content = prompt.split("[assistant]", 1)[-1].strip() if "[assistant]" in prompt else '{"dire": "Bonjour.", "action": null}'
-            if "moteur de design de Seydam" in (msgs[0].get("content") or "") or "Prépare la liste des écrans" in prompt:  # espace Design : toile JSON, SVG, sortie cassée
+            if "moteur de design de Seydam" in (msgs[0].get("content") or "") or "Prépare la liste des écrans" in prompt or "Tu prépares l'écran «" in prompt:  # espace Design : toile JSON, SVG, sortie cassée
                 content = design_reply(prompt)
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
             self.wfile.write(json.dumps({"choices": [{"message": {"content": content}}], "timings": {"predicted_per_second": 40, "prompt_per_second": 900}}).encode())

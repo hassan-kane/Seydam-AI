@@ -80,6 +80,37 @@ def test_parties_et_demande(monkeypatch, tmp_path):
         equipe.copier(tmp_path / "g", 2)
 
 
+def test_reprise_apres_limite_du_fournisseur(monkeypatch, tmp_path):
+    """Limite d'appels atteinte : l'équipier attend, reprend dans sa copie, et son premier travail est gardé."""
+    import asyncio
+
+    from seydam import agent, workspace
+    root = tmp_path / "p"; _poser(root, {"a.txt": "a"}); vus = {}
+    monkeypatch.setattr(equipe, "ATTENTES", (0, 0)); monkeypatch.setattr(equipe.P, "home", tmp_path / "home")
+
+    async def faux(conv, state, rt, reg):
+        d, t = Path(reg["workspace"]["path"]), conv["title"]
+        n = vus[t] = vus.get(t, 0) + 1
+        if t == "Limite" and n == 1:
+            (d / "debut.txt").write_text("1")
+            yield {"type": "error", "error": "Quota dépassé chez X pour ce modèle : choisis-en un autre ou réessaie plus tard."}
+        elif t == "Toujours":
+            yield {"type": "error", "error": "Ce modèle est saturé chez X en ce moment."}
+        else:
+            assert t != "Limite" or ((d / "debut.txt").exists() and "tentative" in conv["messages"][0]["content"])
+            (d / f"{t}.txt").write_text(t); yield {"type": "delta", "text": "fait"}
+    monkeypatch.setattr(agent, "run", faux)
+
+    async def tout():
+        args = {"agents": [{"titre": t, "consigne": "x"} for t in ("Limite", "Toujours", "Bon")]}
+        return [e async for e in equipe.lancer(args, workspace.Workspace(str(root), "c"), {}, {}, {"remote": "x"}, {}, "all", {})]
+    evs = asyncio.run(tout())
+    assert vus == {"Limite": 2, "Toujours": 3, "Bon": 1}
+    assert sorted(x.name for x in root.iterdir()) == ["Bon.txt", "Limite.txt", "a.txt", "debut.txt"]
+    assert [a["etat"] for a in evs[-1][1]["equipe"]] == ["fini", "erreur", "fini"]
+    assert any(a["etat"] == "pause" for e in evs if isinstance(e, dict) for a in e["agents"])
+
+
 # ── Serveur réel ──────────────────────────────────────────────────────────────
 def _outils(*suite):
     return "[outils] " + json.dumps(suite, ensure_ascii=False)

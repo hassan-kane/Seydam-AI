@@ -326,6 +326,8 @@ from . import sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
 from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
+from . import images, images_web  # noqa: E402
+app.include_router(images_web.router)  # création et retouche d'images
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
@@ -2383,7 +2385,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     try:
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
-        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout()
+        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); images.arreter()
         from .kits import voix_gpu; voix_gpu.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all()

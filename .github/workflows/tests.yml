@@ -38,6 +38,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
+      - name: ffmpeg (montage vidéo ; sans lui, ces tests sont sautés)
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: if [ "$RUNNER_OS" = macOS ]; then brew install --quiet ffmpeg; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
       - name: Syntaxe de install.sh
         if: runner.os != 'Windows'
         run: sh -n install.sh

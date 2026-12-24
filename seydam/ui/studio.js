@@ -90,7 +90,11 @@
   }
   const ESP = 'seydam.studioEspace', FACON = 'seydam.studioFacon';
   const avecDesign = () => window.Fonctions?.active('design') ?? true;
-  const avecImages = () => !!window.Images && (window.Fonctions?.active('images') ?? true);
+  const permis = (k) => window.Fonctions?.active(k) ?? true;
+  const MEDIA = 'seydam-studio-media';   // dans « Image et vidéo » : images ou vidéo
+  const avecImages = () => (!!window.Images && permis('images')) || (!!window.Video && permis('video'));
+  const media = () => (!permis('images') || (localStorage.getItem(MEDIA) === 'video' && permis('video')) ? 'video' : 'images');
+  const mediaHTML = () => `${permis('images') && permis('video') ? `<div class="im-quoi" role="group" aria-label="${tr('Image et vidéo')}">${[['images', 'image', nt('Images')], ['video', 'film', nt('Vidéo')]].map(([k, ic, l]) => `<button type="button" data-media="${k}" aria-pressed="${media() === k}">${icon(ic)}${tr(l)}</button>`).join('')}</div>` : ''}${media() === 'video' ? Video.html() : Images.html()}`;
   const espace = () => { const e = localStorage.getItem(ESP); return (e === 'design' && avecDesign()) || (e === 'images' && avecImages()) ? e : 'code'; };   // Code, Design et Images : des espaces séparés
   const facon = () => (localStorage.getItem(FACON) === 'projet' ? 'projet' : 'libre');
   /** ce qui est déjà saisi survit à un nouvel affichage (analyse de la machine terminée, changement de langue…) */
@@ -107,9 +111,9 @@
     const esp = espace(), box = $('#studio');
     box.className = 'studio home';
     box.innerHTML = `<div class="st-home"><header class="st-accueil"><h1>${tr('Studio')}</h1>
-        ${avecDesign() || avecImages() ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['images', 'image', nt('Images')]].filter(([k]) => k === 'code' || (k === 'design' ? avecDesign() : avecImages())).map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
-      ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : esp === 'images' ? Images.html() : codeHTML()}</div>`;
-    if (esp === 'design') loadSolos(); else if (esp === 'images') Images.monter();
+        ${avecDesign() || avecImages() ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['images', 'image', nt('Image et vidéo')]].filter(([k]) => k === 'code' || (k === 'design' ? avecDesign() : avecImages())).map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
+      ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : esp === 'images' ? mediaHTML() : codeHTML()}</div>`;
+    if (esp === 'design') loadSolos(); else if (esp === 'images') (media() === 'video' ? Video : Images).monter();
   }
   function codeHTML() {
     const p = ST.profile, rec = recent(), libre = facon() === 'libre';
@@ -429,6 +433,7 @@
     const t = e.target.closest('button, [data-open]'); if (!t) return;
     if (t.id === 'npPick') return pickInto($('#npPath'));
     if (t.id === 'npCreate') return create();
+    if (t.dataset.media) { localStorage.setItem(MEDIA, t.dataset.media); renderHome(); $(`[data-media="${t.dataset.media}"]`)?.focus(); return; }
     if (t.dataset.espace) { localStorage.setItem(ESP, t.dataset.espace); renderHome(); $(`[data-espace="${t.dataset.espace}"]`)?.focus(); return; }
     if (t.id === 'stGauche') { ST.gauche = !ST.gauche; disposer(); renderTop(); $('#stGauche').focus(); return; }
     if (t.id === 'stPanneau') { ST.panneau = !ST.panneau; ST.panneauFerme = !ST.panneau; disposer(); renderTop(); if (ST.panneau) renderPanel(); $('#stPanneau').focus(); return; }

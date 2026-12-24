@@ -328,6 +328,8 @@ from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
 from . import images, images_web  # noqa: E402
 app.include_router(images_web.router)  # création et retouche d'images
+from . import video, video_web  # noqa: E402
+app.include_router(video_web.router)  # montage vidéo
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
@@ -2385,7 +2387,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     try:
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
-        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); images.arreter()
+        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); images.arreter(); video.arreter_tout()
         from .kits import voix_gpu; voix_gpu.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all()

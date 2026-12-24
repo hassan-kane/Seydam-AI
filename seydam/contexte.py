@@ -41,6 +41,8 @@ def trace(m: dict) -> str:
             L.append(f"- commande `{t['command'][:160]}` : {dit}" + (f"\n  fin de la sortie : {fin}" if fin else ""))
         elif nom == "run_python":
             L.append(f"- code Python : {dit}" + (f" ; sortie : {(t.get('stdout') or '').strip()[:300]}" if t.get("stdout") else ""))
+        elif nom == "run_code":
+            L.append(f"- laboratoire : {dit}" + (f" ; sortie : {(t.get('stdout') or '').strip()[:300]}" if t.get("stdout") else ""))
         else:
             L.append(f"- {nom} : {dit}")
     if len(L) > 24:

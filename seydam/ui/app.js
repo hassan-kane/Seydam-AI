@@ -55,6 +55,7 @@ const ICONS = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
   radar: '<path d="M19.07 4.93A10 10 0 1 0 22 12"/><path d="M16.24 7.76A6 6 0 1 0 18 12"/><path d="M12 12l6.5-6.5"/><circle cx="12" cy="12" r="1.6"/>',
+  flask: '<path d="M9 3h6M10 3v6.5L4.7 18.4A1.8 1.8 0 0 0 6.3 21h11.4a1.8 1.8 0 0 0 1.6-2.6L14 9.5V3"/><path d="M7.5 15h9"/>',
   telescope: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/>',
   waves: '<path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/>',
   'mic-off': '<path d="m2 2 20 20M18.89 13.23A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3"/>',
@@ -134,7 +135,7 @@ function inline(s, cites) {
     .replace(/\u0001(\d+)\u0001/g, (_, k) => keep[+k]);
 }
 function codeBlock(code, lang) {
-  return `<div class="codeblock"><div class="code-head"><span class="lang">${esc(R.langLabel(lang))}</span><button type="button" class="copy" title="${tr('Copier le code')}">${icon('copy')}<span>${tr('Copier')}</span></button></div>`
+  return `<div class="codeblock"><div class="code-head"><span class="lang">${esc(R.langLabel(lang))}</span>${window.Labo?.bouton(lang) || ''}<button type="button" class="copy" title="${tr('Copier le code')}">${icon('copy')}<span>${tr('Copier')}</span></button></div>`
     + `<pre><code>${R.highlight(code, lang)}</code></pre></div>`;
 }
 function md(src, cites = new Set()) {
@@ -314,7 +315,7 @@ let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = set
 const KIT_BADGES = [nt('web'), nt('bibliothèque'), nt('code'), nt('données'), nt('mémoire'), nt('vision'), nt('apprentissage'), nt('encyclopédie')];
 const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad', 'encyclopédie': 'book' };
 const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], research_gaps: ['sparkles', nt('Ce qui manque')], research_rank: ['book', nt('Tri des passages')], switch_model: ['refresh', nt('Changement de modèle')],
-  web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')],
+  web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')], run_code: ['flask', nt('Laboratoire')],
   make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')],
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
@@ -339,7 +340,7 @@ function toolHTML(t) {
   const mark = t.running ? '<span class="spin"></span>' : icon(ic);
   const sec = (title, html, cls = '') => `<div class="tool-sec ${cls}"><div class="tool-sec-h">${title}</div><pre><code>${html}</code></pre></div>`;
   let body = '';
-  if (t.code) body += sec(tr('Code'), R.highlight(t.code, t.name === 'run_python' ? 'python' : ''));
+  if (t.code) body += sec(tr('Code'), R.highlight(t.code, t.name === 'run_python' ? 'python' : t.language || ''));
   if (t.command) body += sec(tr('Commande'), R.highlight(t.command, 'shell'));
   if (t.stdout) body += sec(tr('Sortie'), esc(t.stdout));
   if (t.stderr) body += sec(tr('Erreurs'), esc(t.stderr), 'err');

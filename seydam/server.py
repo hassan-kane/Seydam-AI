@@ -372,6 +372,8 @@ from . import sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
 from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
+from . import labo, labo_web  # noqa: E402
+app.include_router(labo_web.router)  # laboratoire : code et langages scientifiques en bac à sable
 from . import images, images_web  # noqa: E402
 app.include_router(images_web.router)  # création et retouche d'images
 from . import video, video_web  # noqa: E402
@@ -599,6 +601,7 @@ def status():
                                                 "loadMode", "loadS", "parallel")},
                        "loadProbe": p.get("loadProbe") and {k: p["loadProbe"].get(k) for k in ("mode", "why", "date", "direct", "buffered", "mmap", "where")},
                        "loadModeRefused": [x.get("mode") for x in p.get("loadModeRefused") or []]},
+        "labo": labo.langues_pretes() if fonctions.active("labo", st) else [],
         "allure": allure.de(st, {"model": loaded})["niveau"] if loaded else None,
         "engine": {**{k: eng.get(k) for k in ("build", "backend", "cuda")}, "wsl": bool(eng.get("wsl"))},
         "hardware": hw and {"cpu": hw["cpu"]["name"], "cores": hw["cpu"]["physicalCores"], "ram": hw["ram"]["total"], "ramBW": hw["ram"].get("bandwidthGBs"),
@@ -1569,7 +1572,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                 elif k == "sources":
                     msg["sources"] = ev["sources"]
                 elif k == "tool_end":
-                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")}
+                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused")}
                                         | ({"equipe": ev["equipe"]} if ev.get("equipe") else {}))
                     if ev.get("change"):
                         msg["changes"].append(ev["change"])
@@ -1967,7 +1970,7 @@ def _sched_apply(msg: dict, ev: dict) -> None:
     elif t == "sources":
         msg["sources"] = ev["sources"]
     elif t == "tool_end":
-        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
+        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused")})
         if ev.get("change"):
             msg["changes"].append(ev["change"])
         msg["charts"] += ev.get("charts") or []

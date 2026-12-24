@@ -1,7 +1,7 @@
 // Seydam AI — assistant vocal : une bulle (Ctrl+Maj+Espace) qui écoute une phrase, répond à voix haute et agit dans Seydam.
 // Les actions possibles sont une liste fermée (seydam/assistant.py) ; celles marquées « confirmer » attendent un oui, dit ou cliqué.
 (() => {
-  const A = { etat: 'off', avant: [], attente: null, tour: 0 };
+  const A = { etat: 'off', avant: [], attente: null, tour: 0, champ: null };   // champ : zone de texte que la conversation remplit (champs-voix.js)
   const permise = () => window.Fonctions?.active('assistant') ?? true;
   const peutEcouter = () => !!S.status?.voice?.installed && (window.Fonctions?.active('voix') ?? true) && !!navigator.mediaDevices?.getUserMedia;
   const ETATS = { ecoute: nt("À l'écoute…"), pense: nt('Je réfléchis…'), parle: nt('Je te réponds…'), confirme: nt('Dis oui ou non.'), pret: nt('Clique sur le micro pour parler.'), ecrire: nt('Écris ta demande.') };
@@ -15,7 +15,7 @@
   function dessiner() {
     const b = boite(); b.setAttribute('aria-label', tr('Assistant vocal')); b.dataset.etat = A.etat;
     b.innerHTML = `<header><span class="as-orbe" aria-hidden="true"></span><b>Seydam</b><small id="asEtat" role="status"></small><button type="button" class="icon-btn" data-as="fermer" title="${esc(tr('Fermer (Échap)'))}" aria-label="${esc(tr('Fermer (Échap)'))}">${icon('x')}</button></header>
-      <p class="as-dit" id="asDit"></p><p class="as-rep" id="asRep" aria-live="polite"></p><div id="asChoix" class="as-choix"></div>
+      ${A.champ ? `<p class="as-champ">${icon('pencil')} ${esc(tr('Pour le champ « {name} »', { name: A.champ.nom || tr('Texte') }))}</p>` : ''}<p class="as-dit" id="asDit"></p><p class="as-rep" id="asRep" aria-live="polite"></p><div id="asChoix" class="as-choix"></div>
       <form><input id="asTexte" maxlength="2000" autocomplete="off" placeholder="${esc(tr('Dis ou écris ce que tu veux…'))}" aria-label="${esc(tr('Dis ou écris ce que tu veux…'))}">${peutEcouter() ? `<button type="button" class="icon-btn as-mic" data-as="micro" title="${esc(tr('Parler'))}" aria-label="${esc(tr('Parler'))}">${icon('mic')}</button>` : ''}</form>
       <small class="as-note" id="asNote"></small>`;
     etat(A.etat);
@@ -25,10 +25,19 @@
   // au-dessus de la zone de saisie quand elle est visible, pour ne rien recouvrir
   function placer() {
     const b = $('#assistant'); if (!b || b.hidden) return;
+    if (A.champ) {   // à l'opposé du champ, pour voir le texte s'écrire
+      const c = A.champ.rect(); b.style.insetBlockEnd = c && (c.top + c.bottom) / 2 > innerHeight / 2 ? `${Math.max(12, innerHeight - b.offsetHeight - 24)}px` : ''; return;
+    }
     const r = $('#input')?.closest('.box')?.getBoundingClientRect();
     b.style.insetBlockEnd = r?.height && r.top > innerHeight / 2 ? `${Math.round(innerHeight - r.top + 12)}px` : '';
   }
   window.addEventListener('resize', placer);
+  /** Conversation à propos d'un champ : ce qui est dit devient son texte, tour après tour. */
+  function pourChamp(champ) {
+    if (!permise() || Voice.VM.on || Voice.DICT.on) return;
+    if (!boite().hidden) fermer();
+    A.champ = champ; (champ.hote || document.body).append(boite()); ouvrir();
+  }
   function ouvrir() {
     if (!permise()) return;
     if (!boite().hidden) { if (A.etat === 'ecoute') Voice.dicterFin(); else if (peutEcouter()) { taire(); ecouter(); } return; }
@@ -36,13 +45,13 @@
     A.avant = []; A.attente = null; boite().hidden = false; A.etat = peutEcouter() ? 'pret' : 'ecrire'; dessiner(); placer();
     if (peutEcouter()) ecouter(); else $('#asTexte').focus();
   }
-  function fermer() { taire(); A.tour++; A.attente = null; A.etat = 'off'; const b = boite(); const dedans = b.contains(document.activeElement); b.hidden = true; if (dedans) $('#input')?.focus({ preventScroll: true }); }
+  function fermer() { taire(); A.tour++; A.champ = null; if (boite().parentElement !== document.body) document.body.append(boite()); A.attente = null; A.etat = 'off'; const b = boite(); const dedans = b.contains(document.activeElement); b.hidden = true; if (dedans) $('#input')?.focus({ preventScroll: true }); }
   function taire() { if (Voice.DICT.cible === 'assistant') Voice.dicterArret(); Voice.Player.stop(); }
 
   async function ecouter(src = null) {
     placer();
     const tour = ++A.tour; etat(A.attente ? 'confirme' : 'ecoute'); if (!A.attente) $('#asDit').textContent = '';
-    const texte = await Voice.dicter({ cible: 'assistant', src, contexte: A.attente ? tr('Oui') + '. ' + tr('Non') + '. ' : [nt('Atelier'), nt('Studio'), nt('Sentinelle'), nt('Tâches programmées'), nt('Réglages'), nt('Voix')].map((x) => tr(x)).join(', ') + '.', pause: A.attente ? 1 : 1.6, attente: 7, voir: (t) => { const d = $('#asDit'); if (d && tour === A.tour) d.textContent = t; } });
+    const texte = await Voice.dicter({ cible: 'assistant', src, contexte: A.attente ? tr('Oui') + '. ' + tr('Non') + '. ' : A.champ ? `${A.champ.nom}. ${A.champ.lire().slice(-300)}` : [nt('Atelier'), nt('Studio'), nt('Sentinelle'), nt('Tâches programmées'), nt('Réglages'), nt('Voix')].map((x) => tr(x)).join(', ') + '.', pause: A.attente ? 1 : A.champ ? 2.4 : 1.6, attente: 7, voir: (t) => { const d = $('#asDit'); if (d && tour === A.tour) d.textContent = t; } });
     if (tour !== A.tour || boite().hidden) return;
     if (texte) entendre(texte); else etat(A.attente ? 'confirme' : 'pret');
   }
@@ -64,7 +73,7 @@
     etat('pense'); $('#asRep').textContent = ''; $('#asChoix').innerHTML = '';
     let r;
     const d = new Date(), heure = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    try { r = await api('/api/assistant', { json: { phrase, avant: A.avant, heure, ecran: S.mode === 'chat' ? 'discussion' : S.mode } }); }
+    try { r = await api('/api/assistant', { json: { phrase, avant: A.avant, heure, ecran: S.mode === 'chat' ? 'discussion' : S.mode, ...(A.champ ? { champ: { nom: A.champ.nom, valeur: A.champ.lire() } } : {}) } }); }
     catch (e) { if (tour === A.tour) { $('#asRep').textContent = e.message; etat(peutEcouter() ? 'pret' : 'ecrire'); } return; }
     if (tour !== A.tour || boite().hidden) return;
     if (r.modele.distant) $('#asNote').textContent = tr('Le texte de tes demandes est envoyé à {name}, un modèle distant. Jamais ta voix.', { name: r.modele.nom });
@@ -76,6 +85,10 @@
       A.attente = a; const q = QUESTION[a.nom](a);
       $('#asChoix').innerHTML = `<button type="button" class="btn primary" data-as="oui">${tr('Oui')}</button><button type="button" class="btn ghost" data-as="non">${tr('Non')}</button>`;
       return dire(q, () => { if (peutEcouter()) ecouter(); else etat('confirme'); });
+    }
+    if (a.nom === 'remplir') {   // on reste à l'écoute : la personne corrige ou complète
+      if (!A.champ?.ecrire(a.texte)) return dire(tr("Ce champ n'est plus à l'écran."), repos);
+      return dire(r.dire, () => { if (peutEcouter()) ecouter(); else repos(); });
     }
     dire(r.dire); agir(a);
   }
@@ -135,7 +148,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey) { e.preventDefault(); ouvrir(); }
-    else if (e.key === 'Escape' && $('#assistant') && !$('#assistant').hidden) { e.stopImmediatePropagation(); fermer(); }
+    else if (e.key === 'Escape' && $('#assistant') && !$('#assistant').hidden) { e.preventDefault(); e.stopImmediatePropagation(); fermer(); }
   }, true);
   const bouton = document.createElement('button');
   bouton.className = 'side-item'; bouton.id = 'asBtn';
@@ -143,5 +156,5 @@
   bouton.onclick = () => { closeOverlays(); ouvrir(); };
   $('#kitsSideBtn').before(bouton); nommer();
   window.addEventListener('seydam:lang', () => { nommer(); if ($('#assistant') && !$('#assistant').hidden) dessiner(); });
-  window.Assistant = { ouvrir, fermer, entendre, ecouter, nommer, A };
+  window.Assistant = { ouvrir, pourChamp, fermer, entendre, ecouter, nommer, A };
 })();

@@ -3426,5 +3426,9 @@
  "Dosage des demandes": "Anpassung der Anfragen",
  "Machine rapide : rien n'est réduit": "Schneller Computer: nichts wird gekürzt",
  "Machine moyenne : longs documents lus par passages": "Mittlerer Computer: lange Dokumente werden in Auszügen gelesen",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Langsamer Computer: kleine Schritte, lange Dokumente in Auszügen, längere Fristen"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Langsamer Computer: kleine Schritte, lange Dokumente in Auszügen, längere Fristen",
+ "Pour le champ « {name} »": "Für das Feld „{name}“",
+ "Ce champ n'est plus à l'écran.": "Dieses Feld ist nicht mehr auf dem Bildschirm.",
+ "En parler avec Seydam": "Mit Seydam darüber sprechen",
+ "Le micro sert déjà ailleurs.": "Das Mikrofon wird schon woanders benutzt."
 }

@@ -3514,5 +3514,9 @@
  "Dosage des demandes": "Настройка запросов",
  "Machine rapide : rien n'est réduit": "Быстрый компьютер: ничего не сокращается",
  "Machine moyenne : longs documents lus par passages": "Средний компьютер: длинные документы читаются фрагментами",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Медленный компьютер: небольшие шаги, длинные документы фрагментами, увеличенные сроки"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Медленный компьютер: небольшие шаги, длинные документы фрагментами, увеличенные сроки",
+ "Pour le champ « {name} »": "Для поля «{name}»",
+ "Ce champ n'est plus à l'écran.": "Этого поля больше нет на экране.",
+ "En parler avec Seydam": "Обсудить с Seydam",
+ "Le micro sert déjà ailleurs.": "Микрофон уже используется в другом месте."
 }

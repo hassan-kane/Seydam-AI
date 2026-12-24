@@ -3382,5 +3382,9 @@
  "Dosage des demandes": "リクエストの調整",
  "Machine rapide : rien n'est réduit": "高速なパソコン：何も減らしません",
  "Machine moyenne : longs documents lus par passages": "標準的なパソコン：長い文書は抜粋で読みます",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "低速なパソコン：小さな手順、長い文書は抜粋、制限時間を延長"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "低速なパソコン：小さな手順、長い文書は抜粋、制限時間を延長",
+ "Pour le champ « {name} »": "「{name}」欄に入力",
+ "Ce champ n'est plus à l'écran.": "この欄はもう画面にありません。",
+ "En parler avec Seydam": "Seydam と話して決める",
+ "Le micro sert déjà ailleurs.": "マイクは別の場所で使用中です。"
 }

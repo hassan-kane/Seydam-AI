@@ -546,3 +546,12 @@ def test_ancienne_installation_completee(monkeypatch, tmp_path):
     assert not list(d.glob("espeakng*")) and (d / "onnxruntime").is_dir()
     tts.install(["fr"])
     assert len(cmds) == 1  # rien à réinstaller
+
+
+def test_transcription_en_boucle():
+    """Vu en dictée : le texte provisoire répétait la même suite de mots des dizaines de fois."""
+    f = whisper._sans_boucle
+    assert f("Au petit matin, " + "avec une vitrine chaude, au petit matin, " * 20 + "avec une") == "Au petit matin, avec une vitrine chaude"
+    assert f("il faut le dire " * 3 + "à Awa") == "il faut le dire à Awa"
+    for t in ("non, non, non, non", "un deux trois un deux trois", "Je veux du pain, je veux du lait, je veux du sel.", ""):
+        assert f(t) == t

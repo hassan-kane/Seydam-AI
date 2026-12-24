@@ -3426,5 +3426,9 @@
  "Dosage des demandes": "Afstemming van verzoeken",
  "Machine rapide : rien n'est réduit": "Snelle computer: niets wordt ingekort",
  "Machine moyenne : longs documents lus par passages": "Gemiddelde computer: lange documenten worden in fragmenten gelezen",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Trage computer: kleine stappen, lange documenten in fragmenten, langere tijdslimieten"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Trage computer: kleine stappen, lange documenten in fragmenten, langere tijdslimieten",
+ "Pour le champ « {name} »": "Voor het veld ‘{name}’",
+ "Ce champ n'est plus à l'écran.": "Dit veld staat niet meer op het scherm.",
+ "En parler avec Seydam": "Bespreek het met Seydam",
+ "Le micro sert déjà ailleurs.": "De microfoon wordt al ergens anders gebruikt."
 }

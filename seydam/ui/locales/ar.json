@@ -3602,5 +3602,9 @@
  "Dosage des demandes": "ضبط الطلبات",
  "Machine rapide : rien n'est réduit": "حاسوب سريع: لا شيء يختصر",
  "Machine moyenne : longs documents lus par passages": "حاسوب متوسط: تقرأ المستندات الطويلة على شكل مقاطع",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "حاسوب بطيء: خطوات صغيرة، ومقاطع من المستندات الطويلة، ومهل أطول"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "حاسوب بطيء: خطوات صغيرة، ومقاطع من المستندات الطويلة، ومهل أطول",
+ "Pour le champ « {name} »": "للحقل «{name}»",
+ "Ce champ n'est plus à l'écran.": "لم يعد هذا الحقل على الشاشة.",
+ "En parler avec Seydam": "تحدث عنه مع Seydam",
+ "Le micro sert déjà ailleurs.": "الميكروفون مستخدم في مكان آخر."
 }

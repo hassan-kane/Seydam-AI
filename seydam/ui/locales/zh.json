@@ -3382,5 +3382,9 @@
  "Dosage des demandes": "请求调整",
  "Machine rapide : rien n'est réduit": "电脑速度快：不做任何缩减",
  "Machine moyenne : longs documents lus par passages": "电脑速度中等：长文档按段落读取",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "电脑速度慢：小步进行，长文档按段落读取，延长时限"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "电脑速度慢：小步进行，长文档按段落读取，延长时限",
+ "Pour le champ « {name} »": "用于“{name}”字段",
+ "Ce champ n'est plus à l'écran.": "该字段已不在屏幕上。",
+ "En parler avec Seydam": "与 Seydam 对话填写",
+ "Le micro sert déjà ailleurs.": "麦克风正在其他地方使用。"
 }

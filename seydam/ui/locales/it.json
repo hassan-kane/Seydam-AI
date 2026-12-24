@@ -3426,5 +3426,9 @@
  "Dosage des demandes": "Dosaggio delle richieste",
  "Machine rapide : rien n'est réduit": "Macchina veloce: nulla viene ridotto",
  "Machine moyenne : longs documents lus par passages": "Macchina media: documenti lunghi letti a brani",
- "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Macchina lenta: piccoli passi, documenti lunghi a brani, tempi più lunghi"
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Macchina lenta: piccoli passi, documenti lunghi a brani, tempi più lunghi",
+ "Pour le champ « {name} »": "Per il campo «{name}»",
+ "Ce champ n'est plus à l'écran.": "Questo campo non è più sullo schermo.",
+ "En parler avec Seydam": "Parlarne con Seydam",
+ "Le micro sert déjà ailleurs.": "Il microfono è già in uso altrove."
 }

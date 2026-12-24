@@ -66,6 +66,8 @@ class H(BaseHTTPRequestHandler):
             prompt = last["content"] if isinstance(last["content"], str) else ""
             # juge des tests de compétence : OUI si la réponse évaluée contient un tableau
             content = ("OUI" if "| a | b |" in prompt else "NON") if "Réponds uniquement OUI ou NON" in prompt else "Titre de test"
+            if "voice assistant" in (msgs[0].get("content") or ""):  # assistant vocal : « [assistant] {json} » rend ce JSON
+                content = prompt.split("[assistant]", 1)[-1].strip() if "[assistant]" in prompt else '{"dire": "Bonjour.", "action": null}'
             if "moteur de design de Seydam" in (msgs[0].get("content") or ""):  # espace Design : toile JSON, SVG, sortie cassée
                 content = design_reply(prompt)
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()

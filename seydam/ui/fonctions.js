@@ -8,6 +8,7 @@
     ['navigateur', 'globe', nt('Navigateur'), nt('Une page web dans Seydam, pour ouvrir et vérifier les projets.')],
     ['images', 'image', nt('Images'), nt('Créer et retoucher des images, dans le Studio et les conversations.')],
     ['video', 'film', nt('Vidéo'), nt('Monter des vidéos, avec titres, musique et sous-titres.')],
+    ['assistant', 'mic', nt('Assistant vocal'), nt('Une bulle qui écoute, répond et agit dans Seydam (Ctrl+Maj+Espace).')],
     ['equipe', 'users', nt('Plusieurs agents'), nt('Partager un travail entre 2 à 4 agents, dans l\'Atelier et le Studio.')],
     ['voix', 'mic', nt('Voix'), nt('Dictée, conversation à voix haute et apprentissage des langues.')],
     ['taches', 'clock', nt('Tâches programmées'), nt("Demandes lancées seules, à l'heure choisie.")],

@@ -15,6 +15,7 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "design": ("/api/design/",),
     "images": ("/api/images",),
     "video": ("/api/video",),
+    "assistant": ("/api/assistant",),
     "sentinelle": ("/api/sentinelle",),
     "voix": ("/api/voice/",),
     "taches": ("/api/schedule",),

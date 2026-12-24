@@ -187,9 +187,13 @@ $('#micBtn').onclick = () => {
 };
 /** Langue de départ de la dictée : la dernière reconnue, sinon celle des réglages (Réglages → Voix), sinon celle de l'interface */
 const dictLang = () => DICT.lastLang || S.status?.voice?.lang || I18N.lang;
-async function dictStart(src = null) {
-  if (DICT.on) return;
-  const t = $('#input');
+// opt : écoute pour une autre zone que la saisie (assistant vocal) : {cible, voir(texte provisoire), pause, attente, fin(texte)}
+const dictChamp = () => (DICT.opt ? DICT.opt.champ : $('#input'));
+async function dictStart(src = null, opt = null) {
+  if (DICT.on) { opt?.fin(''); return; }
+  if (opt) opt.champ = { value: '', placeholder: '' };
+  DICT.opt = opt; DICT.cible = opt?.cible || null;
+  const t = dictChamp();
   Object.assign(DICT, { on: true, finishing: false, U: null, pre: [], onset: 0, speech: 0, silence: 0, idle: 0, lat: null, feed: !!src,
     base: t.value, ph: t.placeholder });
   t.readOnly = true;
@@ -212,6 +216,7 @@ async function dictBeat() {
   clearTimeout(DICT.beat); DICT.beat = setTimeout(dictBeat, 20000);
 }
 function dictUi(state) {
+  if (DICT.opt) return;
   const b = $('#micBtn'), st = $('#dictState'), box = $('#input').closest('.box');
   b.classList.toggle('rec', state !== 'off');
   b.title = state === 'off' ? tr('Dicter (le texte s\'écrit pendant que tu parles)') : tr('Terminer la dictée');
@@ -231,15 +236,16 @@ function dictStopMic() {
 function dictClose() {
   dictStopMic(); clearTimeout(DICT.beat);
   DICT.on = DICT.finishing = false; DICT.U = null;
-  const t = $('#input'); t.readOnly = false; if (DICT.ph) t.placeholder = DICT.ph;
+  const t = dictChamp(), opt = DICT.opt; t.readOnly = false; if (DICT.ph) t.placeholder = DICT.ph;
   dictUi('off');
+  DICT.opt = DICT.cible = null; opt?.fin(opt.texte || '');
 }
 function dictAsr(wav, U, mode = 'chunk') {
   const q = new URLSearchParams({ lang: dictLang(), [mode]: '1' });
   // Finale : whisper rapide, comme en conversation. Essayé : le modèle de dictée (large) pour la finale coûtait 1,1 à 3,6 s
   // de plus sur processeur pour un gain de précision faible ; la finale anticipée (0,45 s de silence) est prête à 1,2 s.
   // contexte : les deux derniers messages de la conversation et ce qui est déjà écrit (noms propres, vocabulaire)
-  const ctx = VoiceLogic.asrContext([...(S.conv?.messages || []).slice(-2).map((m) => speechText(m.content || '')), DICT.base], 600);
+  const ctx = VoiceLogic.asrContext([...(S.conv?.messages || []).slice(-2).map((m) => speechText(m.content || '')), DICT.base, DICT.opt?.contexte || ''], 600);
   if (ctx) q.set('ctx', ctx);
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
   // finale : langue reconnue automatiquement parmi tes langues, jamais forcée (pas de traduction involontaire)
@@ -250,7 +256,9 @@ function dictAsr(wav, U, mode = 'chunk') {
 const dictWav = (U, from, to) => encodeWav(U.frames.slice(from, to), U.rate);
 function dictShow(U) {
   if (DICT.U !== U || U.final) return;
-  const t = $('#input'); t.value = VoiceLogic.joinDictation(DICT.base, U.text, U.interim); autosize();
+  const t = dictChamp(); t.value = VoiceLogic.joinDictation(DICT.base, U.text, U.interim);
+  if (DICT.opt) { DICT.opt.voir?.(t.value); return; }
+  autosize();
   t.scrollTop = t.scrollHeight;
 }
 // Morceau terminé (pause) : transcrit dans l'ordre, ajouté au texte définitif
@@ -288,6 +296,7 @@ function dictAudio(raw, band) {
         Object.assign(DICT, { speech: DICT.onset, silence: 0 }); dictUi('hearing');
       }
     } else { DICT.onset = 0; DICT.floor = e < DICT.floor ? DICT.floor * 0.9 + e * 0.1 : DICT.floor * 0.995 + e * 0.005; }
+    if (DICT.opt && DICT.idle > DICT.opt.attente) { dictClose(); return; }
     if (DICT.idle > 20) { toast(tr("Je n'ai rien entendu : dictée arrêtée.")); dictClose(); }
     return;
   }
@@ -297,7 +306,7 @@ function dictAudio(raw, band) {
   if (DICT.silence >= 0.35 && U.voicedSinceCut >= 1.2) dictCommit(U, U.frames.length);
   else if (U.voicedSinceCut >= 6) dictCommit(U, U.frames.length);   // longue phrase sans pause
   else if (!DICT.silence) dictInterim(U);
-  const endSil = VoiceLogic.dictEndSilence(VPREF.dictPause, U.text + ' ' + (U.interim || ''), dictLang());
+  const endSil = VoiceLogic.dictEndSilence(DICT.opt?.pause || VPREF.dictPause, U.text + ' ' + (U.interim || ''), dictLang());
   // transcription finale anticipée dès 0,45 s de silence : elle est prête quand la fin de dictée est confirmée
   if (DICT.silence >= 0.45 && !U.specP && DICT.speech >= VAD.minSpeech && U.frames.length * 1024 / U.rate <= DICT_FINAL_MAX) {
     U.specAt = DICT.speech; U.specP = dictAsr(dictWav(U, 0, U.frames.length), U, 'final').catch(() => null);
@@ -330,6 +339,7 @@ async function dictFinish(reason) {
       if (!text) { await U.chain; text = U.text; }   // rien de sûr dans la finale : on garde les morceaux
     } else { dictCommit(U, U.frames.length); await U.chain; text = U.text; }
   } catch (e) { toast(e.message, { error: true }); await U.chain.catch(() => {}); text = U.text; }
+  if (DICT.opt) { DICT.opt.texte = text; dictClose(); return; }
   const t = $('#input');
   t.value = VoiceLogic.joinDictation(DICT.base, text, ''); autosize();
   const lat = { kind: 'dict', reason, final, dur: Math.round(dur * 10) / 10, text: Math.round(performance.now() - t0), asr };
@@ -1045,5 +1055,10 @@ window.Voice = {
     ac.close();
     return { lat: DICT.lat, text: $('#input').value };
   },
+  /** écoute une phrase et rend son texte ('' : rien entendu, ou arrêt) */
+  dicter: ({ src = null, ...opt }) => new Promise((fin) => dictStart(src, { ...opt, fin })),
+  dicterFin: () => dictFinish('click'),
+  dicterArret: () => { if (DICT.opt) { DICT.opt.voir = null; dictClose(); } },
+  speak: (t) => { if (Player.busy) Player.stop(); speak(t); },
   splitSentences, detectLang, Player, VM, DICT,
 };

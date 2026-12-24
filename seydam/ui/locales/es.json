@@ -3083,5 +3083,22 @@
  "Écris pendant que Seydam travaille…": "Escribe mientras Seydam trabaja…",
  "error.queue.owner_only": "Solo quien inició esta respuesta puede escribirle mientras trabaja.",
  "error.queue.already_read": "Este mensaje ya se ha leído.",
- "error.queue.full": "Demasiados mensajes en espera ({n} como máximo)."
+ "error.queue.full": "Demasiados mensajes en espera ({n} como máximo).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "Varios agentes: el trabajo se reparte entre 2 y 4 agentes, cada uno en su copia de la carpeta",
+ "Plusieurs agents": "Varios agentes",
+ "Reprendre les fichiers de l'équipe": "Incorporar los archivos del equipo",
+ "attend son tour": "espera su turno",
+ "travaille": "trabajando",
+ "attend ton accord": "espera tu aprobación",
+ "terminé": "terminado",
+ "échec": "error",
+ "{n} fichiers repris": {
+  "one": "{n} archivo incorporado",
+  "other": "{n} archivos incorporados"
+ },
+ "{n} à trancher": "{n} por decidir",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "{n} a la vez en este motor: los demás esperan su turno.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "Cada uno trabaja en su copia. Tu carpeta solo cambia al final.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "Seydam repartirá el trabajo entre varios agentes cuando se pueda dividir.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "Repartir un trabajo entre 2 y 4 agentes, en el Taller y el Studio."
 }

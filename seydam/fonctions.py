@@ -18,6 +18,7 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "taches": ("/api/schedule",),
     "terminal": ("/api/terminal/",),
     "navigateur": ("/api/navigateur/",),
+    "equipe": (),       # plusieurs agents en parallèle : vérifié à l'envoi (agent.py)
 }
 
 

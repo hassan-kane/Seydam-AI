@@ -3083,5 +3083,22 @@
  "Écris pendant que Seydam travaille…": "Seydam çalışırken yaz…",
  "error.queue.owner_only": "Yalnızca bu yanıtı başlatan kişi, çalışırken ona yazabilir.",
  "error.queue.already_read": "Bu mesaj zaten okundu.",
- "error.queue.full": "Çok fazla bekleyen mesaj var (en fazla {n})."
+ "error.queue.full": "Çok fazla bekleyen mesaj var (en fazla {n}).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "Birden çok ajan: iş, her biri klasörün kendi kopyasında çalışan 2-4 ajan arasında paylaşılır",
+ "Plusieurs agents": "Birden çok ajan",
+ "Reprendre les fichiers de l'équipe": "Ekibin dosyalarını al",
+ "attend son tour": "sırasını bekliyor",
+ "travaille": "çalışıyor",
+ "attend ton accord": "onayını bekliyor",
+ "terminé": "bitti",
+ "échec": "başarısız",
+ "{n} fichiers repris": {
+  "one": "{n} dosya alındı",
+  "other": "{n} dosya alındı"
+ },
+ "{n} à trancher": "{n} karar bekliyor",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "Bu motorda aynı anda {n}: diğerleri sırasını bekliyor.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "Her biri kendi kopyasında çalışır. Klasörün yalnızca sonunda değişir.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "Seydam, iş bölünebildiğinde onu birden çok ajan arasında paylaştıracak.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "Bir işi 2-4 ajan arasında paylaştır: Atölye ve Studio."
 }

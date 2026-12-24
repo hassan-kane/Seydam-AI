@@ -3169,5 +3169,24 @@
  "Écris pendant que Seydam travaille…": "Пиши, пока Seydam работает…",
  "error.queue.owner_only": "Писать во время работы может только тот, кто запустил этот ответ.",
  "error.queue.already_read": "Это сообщение уже прочитано.",
- "error.queue.full": "Слишком много сообщений в очереди (не больше {n})."
+ "error.queue.full": "Слишком много сообщений в очереди (не больше {n}).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "Несколько агентов: работа делится между 2–4 агентами, каждый в своей копии папки",
+ "Plusieurs agents": "Несколько агентов",
+ "Reprendre les fichiers de l'équipe": "Взять файлы команды",
+ "attend son tour": "ждёт очереди",
+ "travaille": "работает",
+ "attend ton accord": "ждёт твоего согласия",
+ "terminé": "готово",
+ "échec": "ошибка",
+ "{n} fichiers repris": {
+  "one": "Взято файлов: {n}",
+  "few": "Взято файлов: {n}",
+  "many": "Взято файлов: {n}",
+  "other": "Взято файлов: {n}"
+ },
+ "{n} à trancher": "Нужно решить: {n}",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "На этом движке одновременно: {n}. Остальные ждут очереди.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "Каждый работает в своей копии. Твоя папка изменится только в конце.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "Seydam разделит работу между несколькими агентами, если её можно разбить.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "Разделить работу между 2–4 агентами: Мастерская и Studio."
 }

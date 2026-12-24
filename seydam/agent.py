@@ -7,6 +7,7 @@ import base64
 import datetime as dt
 import json
 import re
+from contextlib import aclosing
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -15,7 +16,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import courrier as courriermod, documents, fonctions, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
+from . import courrier as courriermod, documents, equipe, fonctions, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -560,7 +561,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         if text2 != last_msg.get("content"):
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "content": text2}]}
     # document ouvert à côté de la conversation : son texte numéroté est joint à la consigne
-    docs_ok = bool(conv.get("id")) and not (conv.get("sentinelle") or settings.get("studio") or settings.get("unattended") or settings.get("voice"))
+    docs_ok = bool(conv.get("id")) and not (settings.get("equipier") or conv.get("sentinelle") or settings.get("studio") or settings.get("unattended") or settings.get("voice"))
     doc, limite = None, int(min(runtime["ctx"] * 1.2, 60000))
     if docs_ok:
         doc, joint = await asyncio.to_thread(_document_ouvert, conv, settings.get("document"))
@@ -601,7 +602,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             ctx["collectionsOnly"] = cols
         yield {"type": "skill", "skill": {"id": skill["id"], "name": skill["name"], "slug": skill["slug"], "auto": bool(settings.get("skillAuto")),
                                           "icon": skill.get("icon") or "sparkles"}}
-    if not settings.get("voice"):
+    if not settings.get("voice") and not settings.get("equipier"):
         from . import office
         tools.append(office.outil())  # créer un document Word, Markdown ou Excel
         if docs_ok:
@@ -661,7 +662,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 machine = await asyncio.to_thread(profile.build, state)
                 messages[0]["content"] += await asyncio.to_thread(studio.prompt, ws.root, smeta, machine)
                 yield {"type": "studio", "step": smeta["step"], "mode": "libre" if libre else "projet"}
-        if fonctions.active("navigateur", state) and not settings.get("unattended") and policy != "readonly" and navigateur.disponible():
+        if (fonctions.active("equipe", state) and policy != "readonly" and not (plan_only or settings.get("unattended") or settings.get("equipier"))
+                and (settings.get("equipe") or equipe.demandee(_last_user_text(conv))) and (not smeta or smeta.get("mode") == "libre" or smeta["step"] == "construction")):
+            tools = tools + [equipe.OUTIL]
+            messages[0]["content"] += equipe.CONSIGNE
+        if fonctions.active("navigateur", state) and not settings.get("equipier") and not settings.get("unattended") and policy != "readonly" and navigateur.disponible():
             tools = tools + [navigateur.OUTIL]
             messages[0]["content"] += CONSIGNE_NAVIGATEUR
         # « !commande » : l'utilisateur exécute lui-même une commande dans le dossier (pas d'appel au modèle)
@@ -921,6 +926,16 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 out, ev = item
                             else:
                                 yield item
+                    elif ws and name == equipe.NOM:
+                        out, ev = REFUSED
+                        if any(t["function"]["name"] == name for t in tools):
+                            async with aclosing(equipe.lancer(args, ws, conv, state, runtime, settings, policy, PENDING)) as suite:
+                                async for item in suite:
+                                    if isinstance(item, tuple):
+                                        out, ev = item
+                                    else:
+                                        yield item
+                            wrote = wrote or bool(ev.get("changes"))
                     elif name == modes.PLAN_NAME:
                         out, ev = modes.plan_result(args)
                         plan_items = ev.get("plan") or plan_items

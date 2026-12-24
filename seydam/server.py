@@ -1499,9 +1499,11 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                 elif k == "sources":
                     msg["sources"] = ev["sources"]
                 elif k == "tool_end":
-                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")})
+                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "stdout", "stderr", "command", "exitCode", "refused")}
+                                        | ({"equipe": ev["equipe"]} if ev.get("equipe") else {}))
                     if ev.get("change"):
                         msg["changes"].append(ev["change"])
+                    msg["changes"] += ev.get("changes") or []
                     if ev.get("plan"):  # mode libre : dernière version de la liste de tâches
                         msg["plan"] = ev["plan"]
                     msg["charts"] += ev.get("charts") or []

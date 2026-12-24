@@ -3169,5 +3169,24 @@
  "Écris pendant que Seydam travaille…": "Pisz, gdy Seydam pracuje…",
  "error.queue.owner_only": "Tylko osoba, która uruchomiła tę odpowiedź, może do niej pisać w trakcie pracy.",
  "error.queue.already_read": "Ta wiadomość została już przeczytana.",
- "error.queue.full": "Za dużo oczekujących wiadomości (maksymalnie {n})."
+ "error.queue.full": "Za dużo oczekujących wiadomości (maksymalnie {n}).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "Kilku agentów: praca jest dzielona między 2 a 4 agentów, każdy we własnej kopii folderu",
+ "Plusieurs agents": "Kilku agentów",
+ "Reprendre les fichiers de l'équipe": "Przejmij pliki zespołu",
+ "attend son tour": "czeka na swoją kolej",
+ "travaille": "pracuje",
+ "attend ton accord": "czeka na twoją zgodę",
+ "terminé": "gotowe",
+ "échec": "niepowodzenie",
+ "{n} fichiers repris": {
+  "one": "Przejęte pliki: {n}",
+  "few": "Przejęte pliki: {n}",
+  "many": "Przejęte pliki: {n}",
+  "other": "Przejęte pliki: {n}"
+ },
+ "{n} à trancher": "Do rozstrzygnięcia: {n}",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "Na tym silniku naraz: {n}. Pozostali czekają na swoją kolej.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "Każdy pracuje w swojej kopii. Twój folder zmieni się dopiero na końcu.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "Seydam podzieli pracę między kilku agentów, gdy da się ją rozdzielić.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "Podziel pracę między 2 a 4 agentów: Warsztat i Studio."
 }

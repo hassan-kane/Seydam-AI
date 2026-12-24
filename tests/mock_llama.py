@@ -81,6 +81,19 @@ class H(BaseHTTPRequestHandler):
             reply = f"SENTINELLE note={m.group(1) if m else '?'} outils={','.join(sorted(tools)) or 'aucun'}"
             chunk(self.wfile, {"choices": [{"delta": {"content": reply}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif "[outils]" in text:  # suite d'appels d'outils écrite dans le message lui-même : [outils] [["write_file", {...}], …]
+            suite, _fin = json.JSONDecoder().raw_decode(text.split("[outils]", 1)[1].strip())
+            i = max(k for k, m in enumerate(msgs) if m["role"] == "user")
+            n = sum(1 for m in msgs[i:] if m["role"] == "tool")
+            if n < len(suite):
+                if suite[n][0] == "attendre":
+                    time.sleep(suite[n][1]); suite[n] = ["list_files", {}]
+                chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": f"o{n}", "function": {"name": suite[n][0], "arguments": json.dumps(suite[n][1])}}]}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+            else:
+                recu = last["content"] if last["role"] == "tool" else ""
+                chunk(self.wfile, {"choices": [{"delta": {"content": ("Vu : " + recu[:3000]) if "L'équipe a terminé" in recu else "Partie faite."}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and "envoyé pendant que tu travailles" in text:  # message lu entre deux étapes (courrier.py)
             chunk(self.wfile, {"choices": [{"delta": {"content": "Bien reçu : " + text.split("\n\n")[1]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})

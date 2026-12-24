@@ -16,7 +16,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import courrier as courriermod, documents, equipe, fonctions, images, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
+from . import courrier as courriermod, documents, equipe, fonctions, images, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -37,6 +37,14 @@ TOOLS = {
              "Tout fichier écrit dans le dossier courant (ex. df.to_excel('resultat.xlsx'), CSV, PNG) est proposé au téléchargement. "
              "Utilise print() pour les résultats ; l'état n'est pas conservé entre deux appels (relis les fichiers).",
              "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}},
+    "labo": {"type": "function", "function": {"name": "run_code", "description":
+             "Laboratoire : exécute un programme dans un bac à sable sans réseau (60 s max), en {langues}. Sers-t'en pour calculer, simuler ou vérifier plutôt que d'affirmer : "
+             "calcul formel et équations (python avec sympy), simulations physiques et numériques (python : numpy, scipy, matplotlib, astropy.units), statistiques, graphes (networkx), "
+             "apprentissage automatique (sklearn), biologie (Bio), cryptographie (hashlib, Crypto). Langage « smiles » : une molécule ou une réaction A.B>>C par ligne, suivie de son nom, "
+             "dessinée avec sa formule et sa masse. Python : la dernière expression est affichée (formules mises en forme, tableaux). Prolog : questions écrites « ?- but. ». SQL : SQLite, "
+             "chaque CSV joint est une table. Les figures et fichiers produits sont montrés à l'utilisateur. L'état n'est pas conservé entre deux appels.",
+             "parameters": {"type": "object", "properties": {"language": {"type": "string", "enum": []}, "code": {"type": "string"},
+                            "input": {"type": "string", "description": "texte donné à l'entrée standard (facultatif)"}}, "required": ["language", "code"]}}},
     "data": {"type": "function", "function": {"name": "make_chart", "description": "Affiche un graphique dans la conversation à partir de valeurs déjà connues.",
              "parameters": {"type": "object", "properties": {
                  "type": {"type": "string", "enum": ["bar", "line", "pie", "scatter"]}, "title": {"type": "string"},
@@ -521,6 +529,26 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             out += f"\nFichier(s) proposé(s) au téléchargement : {', '.join(other)}."
         summary = ("exécuté" if r["ok"] else "erreur") + (f" · {len(outputs)} fichier{'s' if len(outputs) > 1 else ''}" if outputs else "")
         return out, {"summary": summary, "code": args.get("code", ""), "stdout": r["stdout"], "stderr": r["stderr"], "charts": r["charts"], "outputs": outputs}
+    if name == "run_code":
+        try:
+            r = await asyncio.to_thread(labo.executer, args.get("language", ""), args.get("code", ""), str(args.get("input") or ""),
+                                        [{"nom": n, "data": d} for n, d in ctx["files"].items()], labo.DUREE, "outil:" + (ctx.get("owner") or "local"))
+        except labo.LaboError as e:
+            return f"Non exécuté : {e}", {"summary": f"erreur : {e}", "code": args.get("code", ""), "language": args.get("language", "")}
+        ctx["kits"].add("code")
+        bruts = []
+        for i, e in enumerate(r["elements"]):
+            if e["t"] == "image":
+                bruts.append({"name": f"figure_{i + 1}.{'svg' if 'svg' in e['mime'] else 'png'}", "data": base64.b64decode(e["data"])})
+            elif e["t"] == "fichier":
+                bruts.append({"name": e["nom"], "data": base64.b64decode(e["data"])})
+        outputs = await asyncio.to_thread(_save_outputs, bruts)
+        for o, raw in zip(outputs, bruts):
+            ctx["files"][o["name"]] = raw["data"]
+        return "Sortie (à recopier exactement) :\n" + labo.texte(r), {
+            "summary": f"{labo.LANGUES[r['langue']]} · {'exécuté' if r['ok'] else 'erreur'}", "code": args.get("code", ""), "language": r["langue"], "outputs": outputs,
+            "stdout": labo.texte({**r, "elements": [e for e in r["elements"] if e["t"] in ("out", "table", "latex")]}) if any(e["t"] in ("out", "table", "latex") for e in r["elements"]) else "",
+            "stderr": "\n".join(e["x"] for e in r["elements"] if e["t"] == "err")[-3000:]}
     if name == "create_document":
         from . import office
         try:
@@ -691,6 +719,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime,
                                             {doc["name"]} if doc else set(), al["morceau"])
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
+    if kits.get("code") and fonctions.active("labo", state) and (pretes := await asyncio.to_thread(labo.langues_pretes)):
+        t = json.loads(json.dumps(TOOLS["labo"]))
+        t["function"]["description"] = t["function"]["description"].replace("{langues}", ", ".join(labo.LANGUES[l] for l in pretes))
+        t["function"]["parameters"]["properties"]["language"]["enum"] = pretes
+        tools.append(t)
     if kits.get("knowledge"):  # encyclopédie : seulement si des paquets sont installés (ceux de la compétence s'il y en a)
         from . import knowledge
         zim_refs = [r[4:] for r in (skill or {}).get("sources") or [] if r.startswith("zim:")] or None

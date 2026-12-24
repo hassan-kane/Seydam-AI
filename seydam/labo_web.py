@@ -1,0 +1,63 @@
+"""Routes du laboratoire (/api/labo) : langages installés, installation, un essai à la fois par personne."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+
+from fastapi import APIRouter, HTTPException, Request
+
+from . import auth_web, errors, labo
+
+router = APIRouter()
+
+
+def _srv():
+    from . import server
+    return server
+
+
+@router.get("/api/labo")
+def etat():
+    j = max((j for j in _srv().JOBS.values() if j["kind"] == "labo"), key=lambda j: j["started"], default=None)
+    pourquoi = labo.impossible()
+    return {"langues": [{"id": k, "nom": n, "prete": labo.prete(k), "paquet": labo.paquet(k)} for k, n in labo.LANGUES.items()], "paquets": labo.catalogue(),
+            "impossible": pourquoi, "impossibleCode": errors.classify(pourquoi)[0], "peutInstaller": auth_web.can("reglages.admin"),
+            "installation": j and {**{k: j[k] for k in ("id", "status", "done", "total", "file", "error")}, "errorCode": errors.classify(j["error"])[0]}}
+
+
+@router.post("/api/labo/installer")
+def installer(b: dict):
+    voulus = [k for k in b.get("paquets") or [] if k in labo.PAQUETS]
+    if (why := labo.impossible()):
+        raise HTTPException(400, why)
+    s = _srv()
+    return next((j for j in s.JOBS.values() if j["kind"] == "labo" and j["status"] == "running"), None) \
+        or s.job("labo", "Laboratoire", lambda progress, _j: labo.installer(voulus, progress))
+
+
+@router.delete("/api/labo/installer")
+def retirer(paquet: str | None = None):
+    labo.retirer(paquet)
+    return {"ok": True}
+
+
+@router.post("/api/labo/executer")
+async def executer(req: Request):
+    b = await req.json()
+    fichiers = []
+    for f in (b.get("fichiers") if isinstance(b.get("fichiers"), list) else [])[:10]:
+        try:
+            fichiers.append({"nom": str(f["nom"])[:120], "data": base64.b64decode(f["data"], validate=True)})
+        except (KeyError, TypeError, binascii.Error) as e:
+            raise HTTPException(400, "Fichier illisible.") from e
+    try:
+        return await asyncio.to_thread(labo.executer, str(b.get("langue") or ""), str(b.get("code") or ""), str(b.get("entree") or ""), fichiers,
+                                       int(b.get("duree") or labo.DUREE), auth_web.owner_id() or "local")
+    except labo.LaboError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.post("/api/labo/arreter")
+def arreter():
+    return {"ok": labo.arreter(auth_web.owner_id() or "local")}

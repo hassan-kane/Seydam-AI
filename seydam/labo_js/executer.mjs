@@ -1,0 +1,208 @@
+// Laboratoire : exécute UN essai puis s'arrête. Lancé par seydam/labo.py dans Deno sans aucun droit (ni réseau, ni écriture, ni
+// programme), sauf la lecture du dossier des langages. Entrée : un JSON sur l'entrée standard. Sortie : un objet JSON par ligne.
+import * as fs from 'node:fs'; import * as path from 'node:path'; import * as url from 'node:url'; import * as crypto from 'node:crypto'; import * as mod from 'node:module';
+
+const RACINE = Deno.args[0], ici = (p) => RACINE + '/' + p, lien = (p) => url.pathToFileURL(ici(p)).href, octets = (p) => Deno.readFileSync(ici(p));
+const enc = new TextEncoder(), dec = new TextDecoder();
+function dire(o) { const b = enc.encode(JSON.stringify(o) + '\n'); for (let n = 0; n < b.length;) n += Deno.stdout.writeSync(b.subarray(n)); }
+const out = (x) => dire({ t: 'out', x: String(x) }), err = (x) => dire({ t: 'err', x: String(x) });
+const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+const deb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const SVG = 'image/svg+xml', image = (mime, u) => dire({ t: 'image', mime, data: typeof u === 'string' ? b64(enc.encode(u)) : b64(u) });
+const fichier = (nom, u) => dire({ t: 'fichier', nom, data: b64(u) });
+const vers = (f) => (...a) => f(a.map((x) => (typeof x === 'string' ? x : Deno.inspect(x, { depth: 6, colors: false }))).join(' ').replace(/\n$/, ''));
+/** bibliothèque au format CommonJS, avec les seuls modules internes utiles (soumis aux mêmes interdictions) */
+function commun(p) {
+  const N = { fs, path, url, crypto, module: mod }, f = path.resolve(ici(p)), m = { exports: {} };
+  new Function('module', 'exports', 'require', '__filename', '__dirname', Deno.readTextFileSync(f))(m, m.exports, (n) => { const x = N[n.replace('node:', '')]; if (!x) throw Error('module ' + n); return x.default ?? x; }, f, path.dirname(f));
+  return m.exports;
+}
+
+const LANGUES = {
+  async python(D) {
+    const { loadPyodide } = await import(lien('python/pyodide.mjs'));
+    const lignes = (D.entree || '').split('\n'); let i = 0;
+    const p = await loadPyodide({ indexURL: ici('python/'), env: { MPLBACKEND: 'AGG', HOME: '/home/pyodide' }, stdout: out, stderr: err, stdin: () => (i < lignes.length ? lignes[i++] : null) });
+    for (const f of D.fichiers) p.FS.writeFile('/home/pyodide/' + f.nom, deb64(f.data));
+    const sql = D.langue === 'sql', muet = { messageCallback() {}, errorCallback() {} };
+    await p.loadPackagesFromImports(sql ? 'import sqlite3' : D.code, muet);
+    p.registerJsModule('_seydam', { table: (c, l, n) => dire({ t: 'table', cols: JSON.parse(c), lignes: JSON.parse(l), total: n }), latex: (x) => dire({ t: 'latex', x }), out, image: (d) => dire({ t: 'image', mime: 'image/png', data: d }) });
+    p.globals.set('_code', D.code);
+    await p.runPythonAsync(sql ? PY_SQL : PY_ESSAI);
+    const donnes = new Map(D.fichiers.map((f) => [f.nom, f.data]));
+    for (const n of p.FS.readdir('/home/pyodide')) {
+      if (n.startsWith('.')) continue; const st = p.FS.stat('/home/pyodide/' + n); if (p.FS.isDir(st.mode)) continue;
+      const u = p.FS.readFile('/home/pyodide/' + n); if (donnes.get(n) !== b64(u)) fichier(n, u);
+    }
+    return p.globals.get('_ok');
+  },
+  sql: (D) => LANGUES.python(D),
+  async r(D) {
+    const { WebR } = await import(lien('r/dist/webr.mjs'));
+    const w = new WebR({ baseUrl: ici('r/dist/'), interactive: false }); await w.init();
+    for (const f of D.fichiers) await w.FS.writeFile('/home/web_user/' + f.nom, deb64(f.data));
+    const s = await new w.Shelter(), dessins = async () => { for (const n of Object.keys((await w.FS.lookupPath('/tmp/dessins')).contents || {}).sort()) image(SVG, dec.decode(await w.FS.readFile('/tmp/dessins/' + n))); };
+    await w.evalRVoid('dir.create("/tmp/dessins"); options(device=function(...) svg("/tmp/dessins/g%03d.svg", width=7, height=4.6, onefile=FALSE), width=100, warn=1)');
+    let ok = true;
+    try {
+      const r = await s.captureR(D.code, { withAutoprint: true, captureGraphics: false, captureConditions: false });
+      for (const o of r.output) { if (o.type === 'stderr' && /^Error( in |:)/.test(o.data)) ok = false; (o.type === 'stderr' ? err : out)(o.data); }
+    } catch (e) { ok = false; err(String(e.message ?? e)); }
+    await w.evalRVoid('graphics.off()'); await dessins().catch(() => {});
+    return ok;
+  },
+  async ruby(D) {
+    const m = commun('ruby/dist/browser.umd.js'), { vm } = await m.DefaultRubyVM(await WebAssembly.compile(octets('ruby/dist/ruby+stdlib.wasm')));
+    try { vm.eval(D.code + '\n$stdout.flush'); return true; } catch (e) { try { vm.eval('$stdout.flush'); } catch { /* déjà arrêté */ } err(String(e.message ?? e)); return false; }
+  },
+  async lua(D) {
+    const m = commun('lua/dist/index.js'), f = path.resolve(ici('lua/dist/glue.wasm'));
+    const L = await new m.LuaFactory(f).createEngine();
+    try { await L.doString(D.code); return true; } catch (e) { err(String(e.message ?? e)); return false; }
+  },
+  async prolog(D) {
+    const g = commun('prolog/dist/swipl/swipl-bundle.js'), S = await (g.default || g)({ arguments: ['-q'], print: out, printErr: err });
+    const questions = [], code = D.code.replace(/^[ \t]*\?-\s*([\s\S]*?)\.[ \t]*(?:%.*)?$/gm, (_, q) => { questions.push(q); return ''; });
+    let ok = true; const montre = (v) => (v && typeof v === 'object' && v.$tag ? S.prolog.toString?.(v) ?? JSON.stringify(v) : typeof v === 'object' ? JSON.stringify(v) : String(v));
+    try { await S.prolog.load_string(code, 'essai.pl'); } catch (e) { err(String(e.message ?? e)); ok = false; }
+    for (const q of questions) {
+      out('?- ' + q + '.');
+      try {
+        const it = S.prolog.query(q); let n = 0;
+        for (let r = it.next(); r.value; r = it.next()) {
+          const v = Object.entries(r.value).filter(([k]) => !/^(\$tag|success|_.*)$/.test(k));
+          if (r.value.success === false) break;
+          out('   ' + (v.map(([k, x]) => `${k} = ${montre(x)}`).join(', ') || 'true')); n++;
+          if (r.done) break; if (n >= 50) { out('   …'); it.close(); break; }
+        }
+        if (!n) out('   false');
+      } catch (e) { err(String(e.message ?? e)); ok = false; }
+    }
+    return ok;
+  },
+  async cpp(D) {
+    const { runClang } = await import(lien('c/gen/bundle.js')), { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory } = await import(lien('wasi/dist/index.js'));
+    const cpp = D.langue === 'cpp', nom = cpp ? 'essai.cpp' : 'essai.c'; let messages = '', bin;
+    const garde = { ...console }; for (const k of ['log', 'info', 'debug', 'warn', 'error']) console[k] = () => {};   // avancement du compilateur
+    try {
+      const r = await runClang([cpp ? 'clang++' : 'clang', nom, '-o', 'essai.wasm', '-O1', '-Wall', cpp ? '-std=c++20' : '-std=c17', ...(cpp ? ['-fno-exceptions'] : [])], { [nom]: D.code },
+        { stdout() {}, stderr: (b) => { if (b) messages += dec.decode(b, { stream: true }); }, fetchProgress() {} });
+      bin = r['essai.wasm'];
+    } catch { /* erreur de compilation : dans les messages */ }
+    Object.assign(console, garde);
+    if (messages.trim()) err(messages.trim());
+    if (!bin) return false;
+    const lignes = (f) => { const d = new TextDecoder(); let t = ''; return { voie: new ConsoleStdout((u) => { t += d.decode(u, { stream: true }); const i = t.lastIndexOf('\n'); if (i >= 0) { f(t.slice(0, i)); t = t.slice(i + 1); } }), fin: () => t && f(t) }; };
+    const sortie = lignes(out), plainte = lignes(err);
+    const dir = new PreopenDirectory('.', new Map(D.fichiers.map((f) => [f.nom, new File(deb64(f.data))])));
+    const w = new WASI(['essai'], [], [new OpenFile(new File(enc.encode(D.entree || ''))), sortie.voie, plainte.voie, dir], { debug: false });
+    let code; try { code = w.start((await WebAssembly.instantiate(bin, { wasi_snapshot_preview1: w.wasiImport })).instance); }
+    catch (e) { err(String(e.message ?? e)); code = 1; }
+    sortie.fin(); plainte.fin();   // dernière ligne sans retour
+    const donnes = new Set(D.fichiers.map((f) => f.nom)); for (const [n, f] of dir.dir.contents) if (!donnes.has(n) && f.data) fichier(n, f.data);
+    if (code) err('exit ' + code);
+    return !code;
+  },
+  c: (D) => LANGUES.cpp(D),
+  async js(D) {
+    const type = D.langue === 'ts' ? 'application/typescript' : 'text/javascript';
+    globalThis.addEventListener('unhandledrejection', (e) => { e.preventDefault(); err(String(e.reason?.stack ?? e.reason)); dire({ t: 'fin', ok: false }); Deno.exit(0); });
+    try { await import(`data:${type};charset=utf-8;base64,${b64(enc.encode(D.code + '\nexport {};'))}`); return true; }
+    catch (e) { err(String(e.stack ?? e).replace(/data:[^\s)]{60,}?(:\d+:\d+)/g, 'essai$1').split('\n').slice(0, 6).join('\n')); return false; }
+  },
+  ts: (D) => LANGUES.js(D),
+  /** une molécule (ou une réaction « A.B>>C ») par ligne, en notation SMILES, suivie si l'on veut de son nom */
+  async smiles(D) {
+    const K = await commun('chimie/dist/RDKit_minimal.js')({ wasmBinary: octets('chimie/dist/RDKit_minimal.wasm'), print() {}, printErr() {} }), T = []; let ok = true;
+    for (const l of D.code.split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#')).slice(0, 40)) {
+      const [s, ...n] = l.split(/\s+/), nom = n.join(' ') || s;
+      if (s.includes('>>')) { const r = K.get_rxn(s, JSON.stringify({ useSmiles: true })); if (r) { image(SVG, r.get_svg(680, 200)); r.delete(); } else { ok = false; err('? ' + s); } continue; }
+      const m = K.get_mol(s); if (!m?.is_valid()) { ok = false; err('? ' + s); m?.delete(); continue; }
+      const d = JSON.parse(m.get_descriptors()), f = (m.get_inchi().split('/')[1] || '');
+      image(SVG, m.get_svg(300, 220)); T.push([nom, f, +d.amw.toFixed(3), +d.CrippenClogP.toFixed(2), d.NumHBD, d.NumHBA, d.NumRings]); m.delete();
+    }
+    if (T.length) dire({ t: 'table', cols: ['Molécule', 'Formule', 'g/mol', 'logP', 'Donneurs H', 'Accepteurs H', 'Cycles'], lignes: T, total: T.length });
+    return ok;
+  },
+};
+
+const PY_ESSAI = `
+import sys, ast, traceback, json, base64, io
+import _seydam as _s
+def _table(df, n=200):
+    x = df.head(n).reset_index() if df.index.name or type(df.index).__name__ != "RangeIndex" else df.head(n)
+    _s.table(json.dumps([str(c) for c in x.columns]), json.dumps([[v if isinstance(v, (int, float, str)) and v == v else str(v) for v in r] for r in x.astype(object).values.tolist()], default=str), len(df))
+def _montrer(v):
+    if v is None: return
+    t = type(v)
+    if t.__module__.split(".")[0] == "pandas" and hasattr(v, "columns"): return _table(v)
+    if t.__module__.startswith("pandas") and hasattr(v, "to_frame"): return _table(v.to_frame())
+    if t.__module__.split(".")[0] == "matplotlib" or (isinstance(v, list) and v and type(v[0]).__module__.startswith("matplotlib")): return
+    if "sympy" in sys.modules:
+        import sympy
+        try: x = sympy.sympify(v) if isinstance(v, (sympy.Basic, sympy.MatrixBase)) else v
+        except Exception: x = v
+        if isinstance(x, (sympy.Basic, sympy.MatrixBase)) or (isinstance(v, (list, tuple, dict, set)) and "sympy" in repr([type(i) for i in (v if not isinstance(v, dict) else [*v, *v.values()])])):
+            return _s.latex(sympy.latex(v))
+    print(repr(v))
+def _essai(code):
+    g = {"__name__": "__main__", "show": _montrer}
+    try:
+        arbre = ast.parse(code, "essai.py")
+        fin = ast.Expression(arbre.body.pop().value) if arbre.body and isinstance(arbre.body[-1], ast.Expr) else None
+        exec(compile(arbre, "essai.py", "exec"), g)
+        if fin is not None: _montrer(eval(compile(fin, "essai.py", "eval"), g))
+        ok = True
+    except SystemExit as e: ok = not e.code
+    except BaseException as e:
+        tb = e.__traceback__
+        while tb and tb.tb_frame.f_code.co_filename != "essai.py": tb = tb.tb_next
+        L = code.splitlines()
+        for f in traceback.extract_tb(tb)[:12]:
+            if f.filename == "essai.py": print(f"essai.py:{f.lineno}  {L[f.lineno - 1].strip() if f.lineno <= len(L) else ''}", file=sys.stderr)
+        print("".join(traceback.format_exception_only(e)).strip(), file=sys.stderr); ok = False
+    if "matplotlib.pyplot" in sys.modules:
+        import matplotlib.pyplot as plt
+        import warnings; warnings.simplefilter("ignore")
+        for n in plt.get_fignums()[:12]:
+            b = io.BytesIO(); plt.figure(n).savefig(b, dpi=120, bbox_inches="tight"); _s.image(base64.b64encode(b.getvalue()).decode())
+    sys.stdout.flush(); sys.stderr.flush()
+    return ok
+_ok = _essai(_code)
+`;
+const PY_SQL = `
+import sqlite3, json, csv, glob, os, sys
+import _seydam as _s
+def _sql(code):
+    c = sqlite3.connect(":memory:")
+    for f in glob.glob("/home/pyodide/*.csv"):   # chaque CSV joint devient une table
+        with open(f, newline="", encoding="utf-8-sig") as h:
+            t = h.read(4096); h.seek(0)
+            L = list(csv.reader(h, csv.Sniffer().sniff(t, ",;\\t|") if t else csv.excel))
+        if L:
+            q = lambda x: '"' + x.replace('"', '""') + '"'
+            c.execute(f"create table {q(os.path.basename(f)[:-4])} ({', '.join(q(x) + ' numeric' for x in L[0])})")
+            c.executemany(f"insert into {q(os.path.basename(f)[:-4])} values ({','.join('?' * len(L[0]))})", [(r + [None] * len(L[0]))[:len(L[0])] for r in L[1:]])
+    reste, req = code, ""
+    try:
+        for l in code.splitlines(keepends=True) + [";"]:
+            req += l
+            if not sqlite3.complete_statement(req): continue
+            if req.strip(" ;\\n\\t"):
+                k = c.execute(req)
+                if k.description:
+                    R = k.fetchall(); _s.table(json.dumps([d[0] for d in k.description]), json.dumps(R[:200], default=str), len(R))
+            req = ""
+    except (sqlite3.Error, sqlite3.Warning) as e:
+        print(e, file=sys.stderr); return False
+    return True
+_ok = _sql(_code)
+`;
+
+const D = JSON.parse(await new Response(Deno.stdin.readable).text());
+D.fichiers ||= [];
+Object.assign(console, { log: vers(out), info: vers(out), debug: vers(out), table: vers(out), warn: vers(err), error: vers(err) });
+let ok = false;
+dire({ t: 'pret' });
+try { ok = !!(await LANGUES[D.langue](D)); } catch (e) { err(String(e?.message ?? e)); }
+dire({ t: 'fin', ok }); Deno.exit(0);

@@ -13,7 +13,7 @@
 
   const V = { tab: 'competences', view: 'list', skills: [], tools: {}, criteria: {}, know: null, kits: null, mcp: [], draft: null, learned: [],
     evalRun: null, preview: null, pollT: 0, uninstall: null, openColl: null, zimSearch: null, remote: null };
-  const TABS = [['competences', 'sparkles', nt('Compétences')], ['connaissances', 'book', nt('Connaissances')], ['kits', 'package', nt('Kits')]];
+  const TABS = [['competences', 'sparkles', nt('Compétences')], ['connaissances', 'book', nt('Connaissances')], ['kits', 'package', nt('Kits')], ['progres', 'grad', nt('Progrès')]];
   // « 3 fichiers » : formes plurielles de chaque langue (catalogues), le mot français sert de repère
   const PL = { fichier: nt('{n} fichiers'), exemple: nt('{n} exemples'), test: nt('{n} tests'), correction: nt('{n} corrections'), source: nt('{n} sources'),
     article: nt('{n} articles'), 'compétence': nt('{n} compétences'), collection: nt('{n} collections'), 'outil connecté': nt('{n} outils connectés'), paquet: nt('{n} paquets') };
@@ -53,12 +53,14 @@
 
   async function open(tab = 'competences', view = 'list') {
     modal.hidden = false; V.view = view;
+    $('#svTabs [data-tab="progres"]').hidden = !(window.Fonctions?.active('progres') ?? true);
     await show(tab);
   }
   function close() { modal.hidden = true; clearTimeout(V.pollT); V.preview = null; refreshStatus?.(); }
   async function show(tab) {
     V.tab = tab;
     $$('#svTabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    $('#svTabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     $('#svTitle').textContent = tr(TABS.find((t) => t[0] === tab)[2]);
     try { await load(tab); } catch (e) { err(e); }
     render();
@@ -79,6 +81,7 @@
       return renderSkills(body);
     }
     if (V.tab === 'connaissances') return renderKnowledge(body);
+    if (V.tab === 'progres') return window.Progres.rendre(body);
     return renderKits(body);
   }
 

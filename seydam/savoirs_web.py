@@ -293,7 +293,7 @@ def skill_delete(sid: str):
 def skill_learned(sid: str):
     from .kits import learn
     _skill(sid)
-    return {"items": learn.for_skill(sid)}
+    return {"items": learn.for_skill(sid, auth_web.owner_id())}
 
 
 async def _judge(port, prompt: str) -> str:

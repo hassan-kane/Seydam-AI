@@ -66,6 +66,11 @@ class H(BaseHTTPRequestHandler):
             prompt = last["content"] if isinstance(last["content"], str) else ""
             # juge des tests de compétence : OUI si la réponse évaluée contient un tableau
             content = ("OUI" if "| a | b |" in prompt else "NON") if "Réponds uniquement OUI ou NON" in prompt else "Titre de test"
+            if "learn from its user's corrections" in (msgs[0].get("content") or ""):  # progrès : une habitude tirée des corrections
+                content = json.dumps({"progres": [{"titre": "Réponses en trois points", "pourquoi": "Tu as demandé trois points à chaque fois.", "competence": None, "description": "Questions sur les contrats et les baux", "consignes": "Réponds toujours en trois points courts.", "cas": [1, 2]}]})
+            if "Réponds par un seul mot : A, B ou EGAL" in prompt:  # essai d'un progrès : la réponse avec compétence est la meilleure
+                a_b = prompt.split("Réponse A :", 1)[-1].split("Réponse B :", 1)
+                content = "A" if "ompétence" in a_b[0] else "B" if "ompétence" in a_b[-1] else "EGAL"
             if "voice assistant" in (msgs[0].get("content") or ""):  # assistant vocal : « [assistant] {json} » rend ce JSON
                 content = prompt.split("[assistant]", 1)[-1].strip() if "[assistant]" in prompt else '{"dire": "Bonjour.", "action": null}'
             if "moteur de design de Seydam" in (msgs[0].get("content") or ""):  # espace Design : toile JSON, SVG, sortie cassée

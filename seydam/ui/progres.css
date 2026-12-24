@@ -1,0 +1,13 @@
+/* Progrès : propositions, essais, veille */
+.pg-barre { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 12px; } .pg-barre small, .pg-ligne small, .pg-carte small, .pg-veille small { color: var(--muted); font-size: 12px; }
+.pg-note { margin: 8px 0; font-size: 13px; color: var(--ink-2); } .pg-note.bad { color: var(--danger); }
+.pg-carte { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 14px 16px; margin-bottom: 12px; display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); font-size: 13.5px; }
+.pg-carte header, .pg-carte footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .pg-carte header b { font-size: 15px; } .pg-carte p { margin: 0; }
+.pg-carte summary { cursor: pointer; color: var(--ink-2); padding-block: 3px; } .pg-carte pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; margin: 4px 0 8px; padding: 9px 11px; background: var(--soft); border-radius: 10px; max-height: 260px; overflow: auto; }
+.pg-carte blockquote { margin: 6px 0; padding-inline-start: 11px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; } .pg-carte blockquote small { display: block; }
+.pg-comp { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 4px 12px; margin-top: 8px; } .pg-comp > b { grid-column: 1 / -1; overflow-wrap: anywhere; } .pg-comp > div { min-width: 0; } .pg-comp svg.i { width: 13px; height: 13px; vertical-align: -2px; }
+.pg-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 9px; border-block-end: 1px solid var(--line); } .pg-ligne > div { min-width: 0; display: grid; } .pg-ligne .btn { flex: none; }
+.pg-veille { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13.5px; } .pg-veille h3 { margin: 0 0 4px; } .pg-coche { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.pg-veille ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 7px; } .pg-veille li { overflow-wrap: anywhere; } .pg-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 6px 24px; margin-bottom: 8px; }
+@media (max-width: 560px) { .pg-veille .sv-head { flex-direction: column; } }
+.pg-carte summary { list-style: none; display: flex; align-items: center; gap: 7px; } .pg-carte summary::before { content: ''; width: 6px; height: 6px; border-block-end: 2px solid; border-inline-end: 2px solid; transform: rotate(45deg); flex: none; margin-block-end: 3px; } .pg-carte details[open] > summary::before { transform: rotate(225deg); margin-block-end: -3px; }

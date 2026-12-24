@@ -92,6 +92,8 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/video/installer", True, None, ("reglages.admin",)),
     ("/api/video", False, None, ("chat.use",)),
     ("/api/assistant", False, None, ("chat.use",)),
+    ("/api/progres/veille", False, None, ("reglages.admin",)),
+    ("/api/progres", False, None, ("savoirs.read",)),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),
     ("/api/approve", False, None, ("atelier.use", "studio.use")),
     *((p, True, None, ("studio.use",)) for p in ("/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta",

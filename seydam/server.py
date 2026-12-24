@@ -332,6 +332,8 @@ from . import video, video_web  # noqa: E402
 app.include_router(video_web.router)  # montage vidéo
 from . import assistant  # noqa: E402
 app.include_router(assistant.router)  # assistant vocal
+from . import progres, progres_web  # noqa: E402
+app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, sous contrôle
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
@@ -1782,16 +1784,16 @@ async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente
 @app.post("/api/feedback")
 async def feedback(req: Request):
     b = await req.json()
-    c = store.get(b["conversationId"])
+    c = auth_web.conv_access(store.get(b["conversationId"]), "edit")
     i = int(b["index"])
-    if not c or i >= len(c["messages"]) or c["messages"][i]["role"] != "assistant":
+    if i < 0 or i >= len(c["messages"]) or c["messages"][i]["role"] != "assistant":
         raise HTTPException(404)
     q = next((m["content"] for m in reversed(c["messages"][:i]) if m["role"] == "user"), "")
     m = c["messages"][i]
     m["feedback"] = {"rating": b.get("rating"), "correction": b.get("correction")}
     store.save(c)
     await asyncio.to_thread(learn.record, c["id"], i, q, agent.strip_think(m["content"]), b.get("rating"), b.get("correction"),
-                            (m.get("skill") or {}).get("id"))
+                            (m.get("skill") or {}).get("id"), auth_web.owner_id())
     return learn.stats(store.count())
 
 
@@ -2051,6 +2053,7 @@ def schedule_history(tid: str):
 async def _sched_start():
     from . import modelwatch
     scheduler.SCHED.add_system("model-watch", "Veille des modèles", lambda now: modelwatch.due(now), hub_web.watch_job)
+    scheduler.SCHED.add_system("progres-veille", "Veille de sécurité", lambda now: fonctions.active("progres") and progres.veille_due(now), progres.lancer_veille)
     # rétention (gouvernance) : purge quotidienne, seulement si un administrateur a réglé une durée ; jamais une
     # conversation dont une réponse est en cours
     scheduler.SCHED.add_system("retention", "Rétention des données", gouvernance.purge_due,

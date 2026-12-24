@@ -14,6 +14,7 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "studio": ("/api/studio/",),
     "design": ("/api/design/",),
     "images": ("/api/images",),
+    "video": ("/api/video",),
     "sentinelle": ("/api/sentinelle",),
     "voix": ("/api/voice/",),
     "taches": ("/api/schedule",),
@@ -68,6 +69,9 @@ def _arreter(nom: str) -> None:
         elif nom == "images":
             from . import images
             images.arreter()
+        elif nom == "video":
+            from . import video
+            video.arreter_tout()
         elif nom == "studio":
             from . import studio
             studio.stop_all()

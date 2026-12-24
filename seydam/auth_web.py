@@ -89,6 +89,8 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/navigateur/", False, None, ("atelier.use", "studio.use")),
     ("/api/images/installer", True, None, ("reglages.admin",)),   # plusieurs Go sur la machine hôte
     ("/api/images", False, None, ("chat.use",)),
+    ("/api/video/installer", True, None, ("reglages.admin",)),
+    ("/api/video", False, None, ("chat.use",)),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),
     ("/api/approve", False, None, ("atelier.use", "studio.use")),
     *((p, True, None, ("studio.use",)) for p in ("/api/studio/create", "/api/studio/validate", "/api/studio/back", "/api/studio/meta",

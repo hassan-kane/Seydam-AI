@@ -93,7 +93,7 @@
     }
     I.travail = null; dessiner();
     if (t.etat === 'erreur') toast(I18N.err(t.erreurCode, null, t.erreur) || tr('Création interrompue.'), { error: true });
-    else if (t.etat === 'fini' && !boite()) toast(tr('Ton image est prête (Studio → Images).'));
+    else if (t.etat === 'fini' && !boite()) toast(tr('Ton image est prête (Studio → Image et vidéo).'));
   }
   async function importer(f) {
     const fd = new FormData(); fd.append('file', f);
@@ -114,6 +114,7 @@
         ${m.prompt && m.prompt !== m.demande ? `<details><summary>${tr('Description envoyée au modèle')}</summary><p>${esc(m.prompt)}</p></details>` : ''}
         <div class="im-vue-act">${I.etat.installee ? `<button type="button" class="btn primary" data-im="retoucher">${icon('pencil')} ${tr('Retoucher')}</button>` : ''}
           ${m.modele && I.etat.installee ? `<button type="button" class="btn" data-im="variante">${icon('refresh')} ${tr('Une autre version')}</button>` : ''}
+          ${window.Video && (window.Fonctions?.active('video') ?? true) ? `<button type="button" class="btn" data-im="monter">${icon('film')} ${tr('Ajouter à une vidéo')}</button>` : ''}
           <a class="btn" href="${url(id)}" download="${esc(nom)}.png">${icon('download')} ${tr('Télécharger')}</a>
           <button type="button" class="btn ghost danger" data-im="supprimer">${icon('trash')} ${tr('Supprimer')}</button></div></aside>`;
     if (!d.open) d.showModal();
@@ -133,6 +134,7 @@
     else if (a === 'oter') { I.sources = I.sources.filter((x) => x !== id); dessiner(); }
     else if (a === 'voir') voir(id);
     else if (a === 'fermer') $('#imVue').close();
+    else if (a === 'monter') { $('#imVue').close(); Video.depuisImage(id); }
     else if (a === 'retoucher') { $('#imVue').close(); I.sources = [id]; I.format = ''; dessiner(); $('#imTexte').value = ''; $('#imTexte').focus(); $('.im-form')?.scrollIntoView({ block: 'nearest' }); }
     else if (a === 'variante') { const m = trouver(id); $('#imVue').close(); I.sources = (m.sources || []).filter(trouver); I.format = m.format || ''; dessiner(); $('#imTexte').value = m.demande || ''; if (!I.travail) creer(); }
     else if (a === 'supprimer') {

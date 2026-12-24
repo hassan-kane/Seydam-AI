@@ -137,3 +137,14 @@ def test_garde(home):
         assert c.get("/login", headers={"User-Agent": f"X {v.MARQUE}"}).status_code == 403
         assert c.get("/login").status_code == 200
     assert auth_web.rule_for("/api/navigateur/ws", "GET") == ("atelier.use", "studio.use")
+
+
+def test_page_de_connexion_complete_sans_etre_connecte():
+    """Tout ce que la page de connexion charge doit être servi avant la connexion."""
+    import re
+    from pathlib import Path
+
+    from seydam import auth_web
+    html = (Path(auth_web.__file__).parent / "ui" / "login.html").read_text(encoding="utf-8")
+    fichiers = re.findall(r'(?:src|href)="(/ui/[^"?]+)', html)
+    assert "/ui/reseau.js" in fichiers and not [f for f in fichiers if f not in auth_web.PUBLIC_UI and not f.startswith(auth_web.PUBLIC_PREFIX)]

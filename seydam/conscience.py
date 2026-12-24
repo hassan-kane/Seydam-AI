@@ -69,7 +69,7 @@ CAPACITES = [
     ("video", "monter des vidéos", "Studio → Image et vidéo", "video", None, "studio.use", _video),
     ("atelier", "travailler dans un dossier de l'ordinateur : lire, écrire, lancer des commandes, avec accord", "Atelier", "atelier", None, "atelier.use", None),
     ("studio", "construire des applications", "Studio", "studio", None, "studio.use", None),
-    ("design", "dessiner affiches, logos et maquettes", "Studio → Design", "design", None, "studio.use", None),
+    ("design", "dessiner affiches, logos et maquettes, y compris plusieurs écrans reliés à essayer comme une application", "Studio → Design", "design", None, "studio.use", None),
     ("navigateur", "ouvrir et vérifier une page dans un navigateur", "Atelier et Studio", "navigateur", None, "atelier.use", _nav),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
     ("taches", "lancer des demandes à heure fixe", "Tâches programmées", "taches", None, None, None),

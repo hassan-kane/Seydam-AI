@@ -41,6 +41,10 @@
 .dz-main { display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; min-height: 0; }
 .dz-main.has-split { grid-template-columns: 220px minmax(0, 1fr) minmax(280px, .8fr) 300px; }
 @media (max-width: 1100px) { .dz-main { grid-template-columns: 180px minmax(0, 1fr) 260px; } .dz-main.has-split { grid-template-columns: 0 minmax(0, 1fr) minmax(240px, .8fr) 260px; } .dz-main.has-split .dz-left { display: none; } }
+@media (max-width: 760px) {   /* étroit : la toile d'abord, le panneau dessous, les calques à la demande */
+  .dz-main, .dz-main.has-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 46%) minmax(0, 1fr); } .dz-main .dz-left { display: none; } .dz-main .dz-right { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .dz-main.has-split { grid-template-rows: minmax(140px, 1fr) minmax(140px, 1fr) minmax(0, 1fr); } .dz-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .dz-bar > * { flex: none; } .dz-bar .spacer, .dz-bar .dz-saved { display: none; } #dzLancer { order: -1; }
+}
 .dz-left, .dz-right { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--panel); }
 .dz-left { border-right: 1px solid var(--line); } .dz-right { border-left: 1px solid var(--line); }
 .dz-tabs { display: flex; gap: 2px; padding: 4px 6px 0; border-bottom: 1px solid var(--line); }

@@ -3083,5 +3083,22 @@
  "Écris pendant que Seydam travaille…": "Write while Seydam works…",
  "error.queue.owner_only": "Only the person who started this answer can write to it while it works.",
  "error.queue.already_read": "This message has already been read.",
- "error.queue.full": "Too many messages waiting ({n} at most)."
+ "error.queue.full": "Too many messages waiting ({n} at most).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "Several agents: the work is shared between 2 to 4 agents, each in its own copy of the folder",
+ "Plusieurs agents": "Several agents",
+ "Reprendre les fichiers de l'équipe": "Bring in the team's files",
+ "attend son tour": "waiting its turn",
+ "travaille": "working",
+ "attend ton accord": "waiting for your approval",
+ "terminé": "done",
+ "échec": "failed",
+ "{n} fichiers repris": {
+  "one": "{n} file brought in",
+  "other": "{n} files brought in"
+ },
+ "{n} à trancher": "{n} to settle",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "{n} at a time on this engine: the others wait their turn.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "Each one works in its own copy. Your folder only changes at the end.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "Seydam will share the work between several agents when it can be split.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "Share a job between 2 to 4 agents, in the Workshop and the Studio."
 }

@@ -283,6 +283,7 @@
   }
   function renderTop() {
     const st = ST.cur, m = st.meta, cur = m.step;
+    renderEquipe();
     const items = st.steps.map((s, i) => {
       const cls = s.id === cur ? 'cur' : m.review?.includes(s.id) ? 'review' : m.done.includes(s.id) ? 'done' : 'todo';
       const mark = cls === 'done' ? icon('check') : cls === 'review' ? '!' : i + 1;

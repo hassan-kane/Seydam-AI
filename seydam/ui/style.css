@@ -415,6 +415,16 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .hint { font-size: 11.5px; color: var(--faint); text-align: center; margin-top: 8px; }
 .attachments { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 2px 4px; }
 .attachments:empty { display: none; }
+/* plusieurs agents en parallèle */
+.app:not(.mode-atelier):not(.mode-studio) #equipeBtn, #equipeBtn[hidden] { display: none; }
+.equipe { margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.eq-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .eq-h svg.i { width: 18px; height: 18px; } .eq-h small, .eq-carte small { color: var(--muted); overflow-wrap: anywhere; }
+.equipe ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px; }
+.eq-carte { min-width: 0; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-content: start; }
+.eq-tete { display: flex; align-items: center; gap: 8px; min-width: 0; } .eq-tete b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .eq-tete svg.i { width: 16px; height: 16px; flex: none; }
+.eq-carte.e-travail, .eq-carte.e-accord { border-color: var(--accent); } .eq-carte.e-attente { opacity: .7; } .eq-carte .tag { justify-self: start; } .eq-carte .tag, .ap-head .tag { font-size: 12px; padding: 1px 8px; border-radius: var(--r-full); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.eq-carte details { font-size: 13px; } .eq-carte summary { cursor: pointer; display: flex; align-items: center; gap: 4px; color: var(--muted); } .eq-carte details p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .eq-carte details code { display: block; overflow-wrap: anywhere; }
+@media (max-width: 720px) { #equipeBtn .lbl { display: none; } }
 /* messages écrits pendant que Seydam travaille */
 .attente { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 2px 2px 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line); max-height: 30vh; overflow-y: auto; }
 .attente[hidden], .send[hidden] { display: none; }

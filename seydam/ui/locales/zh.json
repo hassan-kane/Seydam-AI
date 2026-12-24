@@ -3040,5 +3040,21 @@
  "Écris pendant que Seydam travaille…": "Seydam 工作时也可以输入…",
  "error.queue.owner_only": "只有启动此回答的人才能在其工作时发送消息。",
  "error.queue.already_read": "此消息已被读取。",
- "error.queue.full": "等待中的消息过多（最多 {n} 条）。"
+ "error.queue.full": "等待中的消息过多（最多 {n} 条）。",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "多个智能体：工作由 2 到 4 个智能体分担，各自在文件夹的副本中进行",
+ "Plusieurs agents": "多个智能体",
+ "Reprendre les fichiers de l'équipe": "采用团队的文件",
+ "attend son tour": "等待中",
+ "travaille": "工作中",
+ "attend ton accord": "等待你的同意",
+ "terminé": "已完成",
+ "échec": "失败",
+ "{n} fichiers repris": {
+  "other": "已采用 {n} 个文件"
+ },
+ "{n} à trancher": "{n} 项待决定",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "此引擎一次运行 {n} 个，其余等待。",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "每个都在自己的副本中工作。你的文件夹只在最后更改。",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "当工作可以拆分时，Seydam 会分配给多个智能体。",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "让 2 到 4 个智能体分担工作：工坊和 Studio。"
 }

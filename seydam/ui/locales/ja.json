@@ -3040,5 +3040,21 @@
  "Écris pendant que Seydam travaille…": "Seydam の作業中も入力できます…",
  "error.queue.owner_only": "作業中に書き込めるのは、この回答を開始した人だけです。",
  "error.queue.already_read": "このメッセージはすでに読まれています。",
- "error.queue.full": "待機中のメッセージが多すぎます（最大 {n} 件）。"
+ "error.queue.full": "待機中のメッセージが多すぎます（最大 {n} 件）。",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "複数エージェント：2〜4 のエージェントがそれぞれフォルダーのコピーで作業を分担します",
+ "Plusieurs agents": "複数エージェント",
+ "Reprendre les fichiers de l'équipe": "チームのファイルを取り込む",
+ "attend son tour": "順番待ち",
+ "travaille": "作業中",
+ "attend ton accord": "承認待ち",
+ "terminé": "完了",
+ "échec": "失敗",
+ "{n} fichiers repris": {
+  "other": "{n} 個のファイルを取り込み済み"
+ },
+ "{n} à trancher": "要判断：{n}",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "このエンジンでは同時に {n} つ。ほかは順番待ちです。",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "それぞれが自分のコピーで作業します。フォルダーは最後にだけ変わります。",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "作業を分割できるとき、Seydam は複数のエージェントに分担させます。",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "2〜4 のエージェントで作業を分担：ワークショップと Studio。"
 }

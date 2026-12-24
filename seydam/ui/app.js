@@ -44,6 +44,7 @@ const ICONS = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   hammer: '<path d="m15 12-8.4 8.4a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15 22 10.6 18.4 7l-1.1 1.1-2.2-2.2.8-.8A4 4 0 0 0 10.2 3L9 4.2l5.6 5.6L15 9.4l2.2 2.2-1.1 1.1z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   terminal: '<path d="m4 17 6-5-6-5M12 19h8"/>',
@@ -314,7 +315,7 @@ const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], resea
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
   delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
-  navigateur: ['globe', nt('Navigateur')], plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
+  navigateur: ['globe', nt('Navigateur')], equipe: ['users', nt('Plusieurs agents')], plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
 const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
@@ -385,17 +386,17 @@ function assistantHTML(m, idx, live = false) {
     ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}${m.interrupted ? `<span class="tag" title="${tr("Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.")}">${tr('interrompue')}</span>` : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
   const plan = window.Atelier?.planHTML(m, live) || '';
-  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
+  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${(m.tools || []).filter((t) => t.equipe).map(equipeHTML).join('')}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
 }
 // ── Mode agent : accords et modifications ─────────────────────────────────────
 function diffHTML(d) {
   return (d || '').split('\n').map((l) => {
     const c = l.startsWith('+++') || l.startsWith('---') ? 'd-file' : l.startsWith('@@') ? 'd-hunk' : l.startsWith('+') ? 'd-add' : l.startsWith('-') ? 'd-del' : '';
     return `<span class="${c}">${esc(l) || ' '}</span>`;
-  }).join('\n');
+  }).join('');
 }
 const APPROVE_TXT = { write_file: ['pencil', nt('Écrire le fichier')], edit_file: ['pencil', nt('Modifier le fichier')], move_path: ['folder', nt('Déplacer')],
-  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')], navigateur: ['globe', nt('Agir dans le navigateur')] };
+  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')], navigateur: ['globe', nt('Agir dans le navigateur')], equipe: ['users', nt("Reprendre les fichiers de l'équipe")] };
 function approvalHTML(a) {
   if (window.MCPUI?.isConnected(a.name)) return MCPUI.approvalHTML(a);
   const [ic, label0] = APPROVE_TXT[a.name] || ['shield', a.name], label = tr(label0);
@@ -404,11 +405,26 @@ function approvalHTML(a) {
   const target = cmd ? `<pre class="ap-cmd"><code>${R.highlight(p.target || '', 'shell')}</code></pre>` : `<code class="ap-target">${esc(p.target || '')}</code>${p.new ? `<span class="tag">${tr('nouveau')}</span>` : ''}`;
   const diff = p.diff ? `<pre class="diff"><code>${diffHTML(p.diff)}</code></pre>` : '';
   const always = a.name === 'navigateur' && !cmd ? tr('Autoriser le navigateur') : cmd ? tr('Autoriser toutes les commandes') : tr('Autoriser toutes les modifications');
-  return `<div class="approval" data-ap="${a.id}"><div class="ap-head"><span class="ap-ic">${icon(ic)}</span><b>${label}</b> ${target}</div>
+  return `<div class="approval" data-ap="${a.id}"><div class="ap-head"><span class="ap-ic">${icon(ic)}</span><b>${label}</b>${a.agent ? `<span class="tag">${esc(a.agent)}</span>` : ''} ${target}</div>
     ${p.error ? `<div class="ap-err">${esc(p.error)}</div>` : ''}${diff}
     <div class="ap-actions"><button type="button" class="btn primary" data-ok="1">${tr('Autoriser')}</button>
-    <button type="button" class="btn" data-ok="1" data-always="1" title="${tr('Pour la suite de cette réponse')}">${always}</button>
+    ${a.name === 'equipe' ? '' : `<button type="button" class="btn" data-ok="1" data-always="1" title="${tr('Pour la suite de cette réponse')}">${always}</button>`}
     <button type="button" class="btn ghost" data-ok="0">${tr('Refuser')}</button></div></div>`;
+}
+// ── Plusieurs agents en parallèle : une carte par agent, en direct puis gardée avec la réponse ──
+const EQUIPE_ETAT = { attente: nt('attend son tour'), travail: nt('travaille'), accord: nt('attend ton accord'), fini: nt('terminé'), erreur: nt('échec') };
+function equipeHTML(t) {
+  const l = t.equipe; if (!l?.length) return '';
+  const carte = (a) => {
+    const enCours = t.running && (a.etat === 'travail' || a.etat === 'accord');
+    const fait = a.etat === 'fini' || a.etat === 'erreur';
+    const sous = enCours && a.action ? `${esc(toolLabel(a.action)[1])}${a.cible ? ` <code>${esc(a.cible)}</code>` : ''}` : a.fichiers?.length ? tr('{n} fichiers repris', { n: a.fichiers.length }) : tr('{n} étapes', { n: a.etapes || 0 });
+    const detail = fait && (a.resume || a.fichiers?.length) ? `<details><summary>${tr('Détails')}${CHEV()}</summary><p>${esc(a.resume || '')}</p>${(a.fichiers || []).map((f) => `<code>${esc(f)}</code>`).join('')}</details>` : '';
+    return `<li class="eq-carte e-${a.etat}"><div class="eq-tete">${enCours && a.etat === 'travail' ? '<span class="spin"></span>' : icon(a.etat === 'fini' ? 'check' : a.etat === 'erreur' ? 'x' : a.etat === 'accord' ? 'shield' : 'clock')}<b>${esc(a.titre)}</b></div>
+      <small>${tr(EQUIPE_ETAT[a.etat] || 'travaille')} · ${sous}</small>${a.conflits?.length ? `<span class="tag">${tr('{n} à trancher', { n: a.conflits.length })}</span>` : ''}${detail}</li>`;
+  };
+  const note = t.running ? (t.places && t.places < l.length ? tr('{n} à la fois sur ce moteur : les autres attendent leur tour.', { n: t.places }) : tr('Chacun travaille dans sa copie. Ton dossier ne change qu\'à la fin.')) : l.some((a) => a.fichiers?.length) ? tr('{n} fichiers repris', { n: new Set(l.flatMap((a) => a.fichiers || [])).size }) : '';
+  return `<section class="equipe"><div class="eq-h">${icon('users')}<b>${tr('Plusieurs agents')}</b><small>${esc(note)}</small></div><ul>${l.map(carte).join('')}</ul></section>`;
 }
 const CHANGE_TXT = { create: nt('créé'), modify: nt('modifié'), delete: nt('à la corbeille'), move: nt('déplacé') };
 function changesHTML(m, live) {
@@ -603,7 +619,7 @@ async function send({ regenerate = false, message = null, clavier = false } = {}
   renderMessages();
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
-    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: reflexion(), system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
+    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: reflexion(), system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, equipe: equipeActive(), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
       workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide', ...(S.ws.autres?.length ? { autres: S.ws.autres.map((f) => f.path) } : {}) } : { path: null } } });
   await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
@@ -767,6 +783,7 @@ function applyEvent(ev, m, live, sp) {
       m.tools.push({ name: ev.name, args: ev.args, running: true }); break;
     case 'reasoning': m.waiting = ''; m.reasoning += ev.text; sp.n++; if (!replaying) liveSpeed(sp.n, sp.t0); break;
     case 'replace': m.content = ev.text; break;
+    case 'equipe': { const t = m.tools.findLast((x) => x.running && x.name === 'equipe'); if (t) { t.equipe = ev.agents; t.places = ev.places; } break; }
     case 'attente': if (!replaying) poserAttente(conv, ev.liste); break;
     case 'round': if (m.content && !m.content.endsWith('\n\n')) m.content += '\n\n'; break;
     case 'kits': m.kits = ev.kits; break;
@@ -780,8 +797,10 @@ function applyEvent(ev, m, live, sp) {
       const t = m.tools.find((x) => x.running && x.name === ev.name) || {};
       Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change });
       if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
+      if (ev.equipe) t.equipe = ev.equipe;
       if (ev.change) m.changes.push(ev.change);
-      if (S.mode === 'studio' && !replaying && (ev.change || ev.studio)) Studio.onChange(ev.change);
+      if (ev.changes) m.changes.push(...ev.changes);
+      if (S.mode === 'studio' && !replaying && (ev.change || ev.studio || ev.changes?.length)) Studio.onChange(ev.change || ev.changes?.[0]);
       if (ev.name === 'navigateur' && ev.url && !replaying) window.Navigateur?.agent();
       if (ev.charts) m.charts.push(...ev.charts);
       if (ev.outputs) m.outputs.push(...ev.outputs);
@@ -1009,6 +1028,7 @@ function setMode(mode, { keep = false } = {}) {
   if (!keep) { S.conv = null; rememberConv(); renderMessages(); }
   renderConvs();
   if (mode === 'atelier' && !S.ws) $('#input').placeholder = tr("Choisis d'abord un dossier de travail");
+  if (S.equipe !== undefined) renderEquipe();  // (pas encore défini au tout premier affichage)
 }
 for (const b of $$('.mode-switch [data-mode]')) b.onclick = () => { if (S.mode !== b.dataset.mode) setMode(b.dataset.mode); };
 setMode(S.mode, { keep: true });
@@ -1028,11 +1048,27 @@ function notifyApproval() {
 // ── Recherche approfondie ───────────────────────────────────────────────────────
 S.deep = false;
 function renderDeep() {
+  renderEquipe();
   const b = $('#deepBtn'), web = !!S.status?.kits?.web;
   b.classList.toggle('on', S.deep && web); b.setAttribute('aria-pressed', String(S.deep && web)); b.disabled = !web;
   b.title = web ? tr('Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé') : tr('Active la capacité Recherche web pour utiliser la recherche approfondie');
   if (!S.ws && S.mode !== 'studio' && S.mode !== 'sentinelle') $('#input').placeholder = S.mode === 'atelier' ? tr("Choisis d'abord un dossier de travail") : S.deep && web ? tr('Quel sujet veux-tu explorer en profondeur ?') : tr('Pose ta question à Seydam AI');
 }
+// plusieurs agents : seulement quand Seydam travaille dans un dossier (Atelier, Studio)
+S.equipe = false;
+const equipePossible = () => {
+  if (!(window.Fonctions?.active('equipe') ?? true)) return false;
+  if (S.mode === 'atelier') return S.ws?.policy !== 'readonly';
+  const m = S.mode === 'studio' && window.Studio?.cur?.meta;  // projet guidé : seulement à l'étape où l'on code
+  return !!m && (m.mode === 'libre' || m.step === 'construction');
+};
+const equipeActive = () => S.equipe && !VM.on && equipePossible();
+function renderEquipe() {
+  const b = $('#equipeBtn'), on = equipeActive();
+  b.hidden = !equipePossible();
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+}
+$('#equipeBtn').onclick = () => { S.equipe = !S.equipe; renderEquipe(); if (S.equipe) toast(tr('Seydam partagera le travail entre plusieurs agents quand il peut se découper.')); $('#input').focus(); };
 $('#deepBtn').onclick = () => { S.deep = !S.deep; renderDeep(); $('#input').focus(); };
 
 // ── Sélecteur de modèle (barre de saisie) ─────────────────────────────────────

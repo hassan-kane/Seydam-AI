@@ -3255,5 +3255,26 @@
  "Écris pendant que Seydam travaille…": "اكتب بينما يعمل Seydam…",
  "error.queue.owner_only": "لا يمكن الكتابة أثناء العمل إلا لمن بدأ هذا الرد.",
  "error.queue.already_read": "تمت قراءة هذه الرسالة بالفعل.",
- "error.queue.full": "رسائل كثيرة في الانتظار (الحد الأقصى {n})."
+ "error.queue.full": "رسائل كثيرة في الانتظار (الحد الأقصى {n}).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "عدة وكلاء: يوزع العمل على 2 إلى 4 وكلاء، كل منهم في نسخته من المجلد",
+ "Plusieurs agents": "عدة وكلاء",
+ "Reprendre les fichiers de l'équipe": "اعتماد ملفات الفريق",
+ "attend son tour": "ينتظر دوره",
+ "travaille": "يعمل",
+ "attend ton accord": "ينتظر موافقتك",
+ "terminé": "انتهى",
+ "échec": "فشل",
+ "{n} fichiers repris": {
+  "zero": "الملفات المعتمدة: {n}",
+  "one": "الملفات المعتمدة: {n}",
+  "two": "الملفات المعتمدة: {n}",
+  "few": "الملفات المعتمدة: {n}",
+  "many": "الملفات المعتمدة: {n}",
+  "other": "الملفات المعتمدة: {n}"
+ },
+ "{n} à trancher": "بحاجة إلى قرار: {n}",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "على هذا المحرك في الوقت نفسه: {n}. البقية تنتظر دورها.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "يعمل كل منهم في نسخته. لا يتغير مجلدك إلا في النهاية.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "سيوزع Seydam العمل على عدة وكلاء عندما يمكن تقسيمه.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "توزيع العمل على 2 إلى 4 وكلاء: الورشة وStudio."
 }

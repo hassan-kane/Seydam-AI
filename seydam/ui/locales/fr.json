@@ -3083,5 +3083,22 @@
  "Écris pendant que Seydam travaille…": "Écris pendant que Seydam travaille…",
  "error.queue.owner_only": "Seule la personne qui a lancé cette réponse peut lui écrire pendant qu'elle travaille.",
  "error.queue.already_read": "Ce message a déjà été lu.",
- "error.queue.full": "Trop de messages en attente ({n} au plus)."
+ "error.queue.full": "Trop de messages en attente ({n} au plus).",
+ "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier": "Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier",
+ "Plusieurs agents": "Plusieurs agents",
+ "Reprendre les fichiers de l'équipe": "Reprendre les fichiers de l'équipe",
+ "attend son tour": "attend son tour",
+ "travaille": "travaille",
+ "attend ton accord": "attend ton accord",
+ "terminé": "terminé",
+ "échec": "échec",
+ "{n} fichiers repris": {
+  "one": "{n} fichier repris",
+  "other": "{n} fichiers repris"
+ },
+ "{n} à trancher": "{n} à trancher",
+ "{n} à la fois sur ce moteur : les autres attendent leur tour.": "{n} à la fois sur ce moteur : les autres attendent leur tour.",
+ "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.": "Chacun travaille dans sa copie. Ton dossier ne change qu'à la fin.",
+ "Seydam partagera le travail entre plusieurs agents quand il peut se découper.": "Seydam partagera le travail entre plusieurs agents quand il peut se découper.",
+ "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio.": "Partager un travail entre 2 à 4 agents, dans l'Atelier et le Studio."
 }

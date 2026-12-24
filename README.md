@@ -246,6 +246,9 @@ essayer, ce qui marche sur cette machine et les limites. Il se propose une seule
   dans `Seydam`, dans ton dossier personnel ; variable `SEYDAM_PROJETS` pour un autre endroit) et le mode **Projet** suit les étapes.
 - **Écrire pendant que Seydam travaille** : un message envoyé en cours de réponse n'interrompt rien. Seydam le lit à sa prochaine étape, ou juste après sa réponse. Tant qu'il n'est pas lu, tu peux le
   modifier ou le retirer. Après un arrêt, il n'est jamais envoyé tout seul.
+- **Plusieurs agents en parallèle** (Atelier et Studio, bouton « Plusieurs agents », ou en le demandant) : Seydam découpe le travail entre 2 à 4 agents. Chacun a sa copie du dossier ; le vrai dossier ne
+  change qu'à la fin, avec ton accord selon le niveau choisi. Si deux agents ont modifié le même endroit, rien n'est écrasé : Seydam compare et tranche. Un moteur local qui n'a qu'une place les fait
+  passer l'un après l'autre ; le gain de temps vient avec un modèle distant, ou une carte qui a plusieurs places.
 - **Navigateur intégré** (Studio et Atelier) : la page du projet s'ouvre dans Seydam, y compris depuis un téléphone. Seydam voit la même page que toi : il lance le projet, lit les
   erreurs, clique et écrit pour vérifier son travail. Il utilise Edge, Chrome ou Chromium déjà installé, avec un profil à part (jamais tes onglets ni tes comptes). Ouvrir un site
   extérieur ou y agir demande ton accord ; Seydam ne peut pas s'y ouvrir lui-même et aucun fichier n'y est téléchargé.

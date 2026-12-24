@@ -410,6 +410,19 @@ class Workspace:
         verb = "créé" if backup is None else "remplacé"
         return f"Fichier {verb} : {self.rel(p)} ({len(content.splitlines())} lignes).", {"summary": f"{self.rel(p)} {verb}", "change": _public(ch)}
 
+    def poser(self, rel: str, contenu: bytes | None) -> dict:
+        """Fichier rassemblé après un travail en équipe (None : supprimé) : sauvegardé et annulable comme une écriture ordinaire."""
+        p = self.resolve(rel)
+        lire = lambda b: "(fichier binaire)" if b"\0" in b[:8000] else b.decode("utf-8", "replace")  # noqa: E731
+        avant = lire(p.read_bytes()) if p.is_file() else ""
+        backup = self._backup(p)
+        if contenu is None:
+            os.remove(p)
+            return _public(self._record("delete", p, backup))
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(contenu)
+        return _public(self._record("create" if backup is None else "modify", p, backup, {"diff": _diff(avant, lire(contenu), self.rel(p))}))
+
     def t_edit_file(self, path: str, old_text: str, new_text: str) -> tuple[str, dict]:
         p = self.resolve(path, must_exist=True)
         text = self._read_text(p)

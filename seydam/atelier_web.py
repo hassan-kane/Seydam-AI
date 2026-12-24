@@ -26,7 +26,8 @@ def _conv(cid: str) -> tuple[dict, object]:
     auth_web.conv_access(c, "edit")
     if not (c.get("workspace") or {}).get("path"):
         raise HTTPException(404, "conversation sans dossier de travail")
-    return c, _root(c["workspace"]["path"])
+    _root(c["workspace"]["path"])
+    return c, workspace.racines(c["workspace"])
 
 
 @router.get("/api/atelier/commands")
@@ -51,7 +52,11 @@ async def atelier_mode(req: Request):
 async def atelier_files(req: Request):
     b = await req.json()
     root = _root(b.get("path"))
-    return {"files": await asyncio.to_thread(modes.list_files, root, str(b.get("q") or ""), int(b.get("limit") or 60))}
+    try:
+        autres = workspace.autres_dossiers(root, b.get("autres"))
+    except workspace.WorkspaceError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"files": await asyncio.to_thread(modes.list_files, root, str(b.get("q") or ""), int(b.get("limit") or 60), autres)}
 
 
 def _changes(c: dict) -> list[dict]:
@@ -75,7 +80,7 @@ async def atelier_diff(req: Request):
 async def atelier_undo_last(req: Request):
     """Annule la dernière modification encore en place de la conversation (même mécanisme que le bouton « annuler »)."""
     b = await req.json()
-    c, root = _conv(b.get("conversationId"))
+    c, dossiers = _conv(b.get("conversationId"))
     todo = [x for x in _changes(c) if not x.get("undone")]
     if not todo:
         raise HTTPException(404, "Aucune modification à annuler dans cette conversation.")
@@ -84,7 +89,7 @@ async def atelier_undo_last(req: Request):
     if not ch:
         raise HTTPException(404, "modification introuvable")
     try:
-        msg = await asyncio.to_thread(workspace.undo_change, root, ch)
+        msg = await asyncio.to_thread(workspace.undo_change, dossiers, ch)
     except (workspace.WorkspaceError, OSError) as e:
         raise HTTPException(400, str(e)) from e
     for m in c["messages"]:

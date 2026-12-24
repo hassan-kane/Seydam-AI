@@ -232,6 +232,7 @@ essayer, ce qui marche sur cette machine et les limites. Il se propose une seule
 
 - **Discussion** : la conversation habituelle (documents, web, code, mémoire, voix, recherche approfondie).
 - **Atelier** : Seydam travaille dans un dossier que tu choisis : il lit, crée et modifie des fichiers et lance des commandes, uniquement dans ce dossier. Chaque écriture ou commande attend ton accord (réglable), est sauvegardée et peut être annulée.
+  - **Plusieurs dossiers à la fois** : le bouton « + » de l'en-tête ouvre d'autres dossiers (site et API, par exemple). Seydam cherche dans tous, lit et modifie leurs fichiers (`@nom/chemin`) et peut lancer une commande dans chacun. Un clic sur un dossier le montre dans l'éditeur et le terminal. La règle de confidentialité la plus stricte des dossiers ouverts s'applique.
   - **Deux façons de travailler**, au choix dans l'en-tête de l'Atelier et modifiables à tout moment (mémorisées pour chaque dossier) :
     - **Guidé** : suggestions de départ, méthode pas à pas, cartes d'accord.
     - **Libre**, en autonomie : une simple discussion sur le dossier. Seydam explore, tient une **liste de tâches** affichée et mise à jour en direct, lit, modifie, lance les commandes et les tests, et itère jusqu'au résultat ; il ne pose de question que si c'est nécessaire et termine par un résumé. Les actions s'affichent de façon compacte (outils repliables, diffs, sorties de commandes).

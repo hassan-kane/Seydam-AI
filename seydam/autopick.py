@@ -137,9 +137,9 @@ def _why(state: dict, entry: dict, role: str, m: dict, quick: float, best_qualit
 
 def compute(state: dict) -> dict:
     """Choix automatique, sans tenir compte des choix manuels : {"default": {...}, "roles": {rôle: {...}}}."""
-    from .providers import entries
+    from .providers import entries, evite
     # modèles de cette machine et modèles distants permis au choix automatique par l'administrateur
-    installed = list(state.get("models") or []) + entries(state, auto=True)
+    installed = list(state.get("models") or []) + [e for e in entries(state, auto=True) if not evite(state, e)]
     load_s = {k: p.get("loadS") for k, p in (state.get("plans") or {}).items() if any(m["id"] == k for m in installed)}
     quick = quick_load_s(load_s)
     usable = [(e, m) for e in installed for m in [metrics(state, e)] if m]

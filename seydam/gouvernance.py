@@ -228,7 +228,10 @@ def etiquette_conversation(c: dict | None, cfg: dict | None = None, d: dict | No
     cfg = cfg or charger()
     c = c or {}
     lab = c.get("label") if c.get("label") in RANK else defaut_utilisateur(c.get("owner"), cfg, d)
-    return plus_stricte(lab, etiquette_espace((c.get("workspace") or {}).get("path"), cfg)) or cfg["defaut"]
+    w = c.get("workspace") or {}
+    for p in [w.get("path"), *(w.get("autres") or [])]:      # plusieurs dossiers ouverts : le plus sensible décide
+        lab = plus_stricte(lab, etiquette_espace(p, cfg))
+    return lab or cfg["defaut"]
 
 
 def peut_poser(uid_or_user, label: str, conv: dict | None = None, cfg: dict | None = None) -> bool:

@@ -3199,5 +3199,12 @@
  "error.voice.gpu_update": "حدث المحرك المحلي لاستخدام هذا الصوت.",
  "error.voice.gpu_busy": "ذاكرة بطاقة الرسوميات مشغولة بالنموذج المحلي: سيعود الصوت العربي عندما تتحرر.",
  "error.voice.gpu_failed": "تعذر تشغيل الصوت العربي.",
- "error.voice.gpu_mute": "لم يستجب الصوت العربي."
+ "error.voice.gpu_mute": "لم يستجب الصوت العربي.",
+ "Ouvrir un dossier de plus…": "فتح مجلد آخر…",
+ "Fermer tous les dossiers": "إغلاق كل المجلدات",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "المجلد «{name}» مفتوح أيضا: يمكن لـ Seydam العمل فيه. اذكر ملفاته بـ @{name}/…",
+ "Dossiers ouverts": "المجلدات المفتوحة",
+ "Fermer {name}": "إغلاق {name}",
+ "error.workspace.already": "هذا المجلد مفتوح بالفعل أو موجود داخل مجلد مفتوح.",
+ "error.workspace.too_many": "مجلدات مفتوحة كثيرة جدا: أغلق واحدا أولا."
 }

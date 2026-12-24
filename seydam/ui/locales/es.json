@@ -3027,5 +3027,12 @@
  "error.voice.gpu_update": "Actualiza el motor local para usar esta voz.",
  "error.voice.gpu_busy": "La memoria de la tarjeta gráfica está ocupada por el modelo local: la voz árabe volverá cuando quede libre.",
  "error.voice.gpu_failed": "La voz árabe no ha podido iniciarse.",
- "error.voice.gpu_mute": "La voz árabe no ha respondido."
+ "error.voice.gpu_mute": "La voz árabe no ha respondido.",
+ "Ouvrir un dossier de plus…": "Abrir otra carpeta…",
+ "Fermer tous les dossiers": "Cerrar todas las carpetas",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "«{name}» también está abierta: Seydam puede trabajar en ella. Cita sus archivos con @{name}/…",
+ "Dossiers ouverts": "Carpetas abiertas",
+ "Fermer {name}": "Cerrar {name}",
+ "error.workspace.already": "Esta carpeta ya está abierta o dentro de una carpeta abierta.",
+ "error.workspace.too_many": "Demasiadas carpetas abiertas: cierra una primero."
 }

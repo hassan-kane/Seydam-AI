@@ -3027,5 +3027,12 @@
  "error.voice.gpu_update": "Aktualisiere die lokale Engine, um diese Stimme zu nutzen.",
  "error.voice.gpu_busy": "Der Grafikspeicher ist vom lokalen Modell belegt: Die arabische Stimme spricht weiter, sobald er frei ist.",
  "error.voice.gpu_failed": "Die arabische Stimme konnte nicht starten.",
- "error.voice.gpu_mute": "Die arabische Stimme hat nicht geantwortet."
+ "error.voice.gpu_mute": "Die arabische Stimme hat nicht geantwortet.",
+ "Ouvrir un dossier de plus…": "Weiteren Ordner öffnen…",
+ "Fermer tous les dossiers": "Alle Ordner schließen",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "„{name}“ ist ebenfalls geöffnet: Seydam kann darin arbeiten. Nenne seine Dateien mit @{name}/…",
+ "Dossiers ouverts": "Geöffnete Ordner",
+ "Fermer {name}": "{name} schließen",
+ "error.workspace.already": "Dieser Ordner ist bereits geöffnet oder liegt in einem geöffneten Ordner.",
+ "error.workspace.too_many": "Zu viele geöffnete Ordner: Schließe zuerst einen."
 }

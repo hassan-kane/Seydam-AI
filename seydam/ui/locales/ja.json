@@ -2984,5 +2984,12 @@
  "error.voice.gpu_update": "この音声を使うにはローカルエンジンを更新してください。",
  "error.voice.gpu_busy": "グラフィックメモリはローカルモデルが使用中です。空き次第、アラビア語の音声が再開します。",
  "error.voice.gpu_failed": "アラビア語の音声を起動できませんでした。",
- "error.voice.gpu_mute": "アラビア語の音声が応答しませんでした。"
+ "error.voice.gpu_mute": "アラビア語の音声が応答しませんでした。",
+ "Ouvrir un dossier de plus…": "フォルダーをもう一つ開く…",
+ "Fermer tous les dossiers": "すべてのフォルダーを閉じる",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "「{name}」も開きました。Seydam が作業できます。ファイルは @{name}/… で指定します",
+ "Dossiers ouverts": "開いているフォルダー",
+ "Fermer {name}": "{name} を閉じる",
+ "error.workspace.already": "このフォルダーはすでに開いているか、開いているフォルダーの中にあります。",
+ "error.workspace.too_many": "開いているフォルダーが多すぎます。先に一つ閉じてください。"
 }

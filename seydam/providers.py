@@ -307,7 +307,7 @@ def auto_models(state: dict, keep: str | None = None) -> list[dict]:
     ch = state.get("choice") or {}
     manual = {c.get("id") for c in [ch.get("default"), *(ch.get("roles") or {}).values()] if c and c.get("manual")}
     manual.add(keep)
-    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or (auto_ok(server(state, e["provider"])) and not is_down(e["id"]))]
+    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or (auto_ok(server(state, e["provider"])) and not evite(state, e))]
 
 
 def lookup(state: dict, mid: str) -> tuple[dict | None, dict | None]:
@@ -402,10 +402,16 @@ def request(target, body: dict, path: str = "chat/completions", state: dict | No
     return f"http://127.0.0.1:{port}/v1/{path.lstrip('/')}", {}, body
 
 
-def timeout_for(target) -> httpx.Timeout:
+SILENCE_S = (45.0, 120.0)       # API externe muette : sans réflexion, avec réflexion
+
+
+def timeout_for(target, reflexion: bool = True) -> httpx.Timeout:
     if isinstance(target, dict) and target.get("remote"):
         srv = server(config.load(), target["remote"]) or {}
-        return httpx.Timeout(float(srv.get("timeout") or 300), connect=CONNECT_S)
+        attente = float(srv.get("timeout") or 300)
+        if srv.get("kind") == "external":
+            attente = min(attente, SILENCE_S[bool(reflexion)])
+        return httpx.Timeout(attente, connect=CONNECT_S)
     return httpx.Timeout(600, connect=10)
 
 
@@ -493,13 +499,28 @@ def mark_down(pid: str, why: str, duree: float = DOWN_TTL_S) -> None:
 
 def ecarter(mid: str, status: int, detail: str, why: str) -> None:
     """Ce modèle distant ne répond pas alors que son serveur, lui, répond. Saturé : évité une minute. Hors quota, retiré ou
-    réservé à une autre offre : évité une heure, et le choix automatique en prend un autre."""
+    réservé à une autre offre : évité une heure (puis quatre, puis un jour s'il refuse encore), même après un redémarrage, et le
+    choix automatique en prend un autre."""
     long = status == 404 or (status == 429 and re.search(r"quota|billing", detail, re.I))
-    mark_down(mid, why, 3600.0 if long else 60.0)
-    if long:
-        st = config.load()
-        _apply_choice(st)
-        config.save(st)
+    if not long:
+        return mark_down(mid, why, 60.0)
+    st, now = config.load(), time.time()
+    ecartes = conf(st).setdefault("ecartes", {})
+    avant = ecartes.get(mid) or {}
+    n = int(avant.get("n") or 0) + 1 if now < float(avant.get("jusqua") or 0) + 86400 else 1
+    duree = (3600.0, 14400.0, 86400.0)[min(n, 3) - 1]
+    ecartes[mid] = {"jusqua": now + duree, "pourquoi": why, "n": n}
+    mark_down(mid, why, duree)
+    _apply_choice(st)
+    config.save(st)
+
+
+def restaurer(state: dict) -> None:
+    """Au démarrage : les modèles encore hors quota le restent, sans perdre le premier message à le redécouvrir."""
+    for mid, e in (conf(state).get("ecartes") or {}).items():
+        reste = float((e or {}).get("jusqua") or 0) - time.time()
+        if reste > 0:
+            mark_down(mid, str(e.get("pourquoi") or ""), min(reste, 86400.0))
 
 
 def mark_up(pid: str) -> None:
@@ -512,6 +533,16 @@ def is_down(pid: str) -> str | None:
     with _LOCK:
         d = _DOWN.get(pid)
     return d[1] if d and time.time() < d[0] else None
+
+
+def evite(state: dict, e: dict) -> bool:
+    """Le choix automatique laisse ce modèle de côté : il ne répond pas, ou un modèle de la même gamme du même serveur est
+    hors quota (les quotas vont par gamme ; essayer ses voisins un à un ferait attendre l'utilisateur à chaque fois)."""
+    if is_down(e["id"]):
+        return True
+    g = gamme(e["upstream"]) if e.get("kind") == "external" else None
+    return bool(g) and any(split(mid)[0] == e["provider"] and gamme(split(mid)[1]) == g and float((x or {}).get("jusqua") or 0) > time.time()
+                           for mid, x in (conf(state).get("ecartes") or {}).items())
 
 
 def reachable(state: dict, pid: str) -> tuple[bool, str | None]:

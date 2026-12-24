@@ -3027,5 +3027,12 @@
  "error.voice.gpu_update": "Aggiorna il motore locale per usare questa voce.",
  "error.voice.gpu_busy": "La memoria della scheda grafica è occupata dal modello locale: la voce araba riprenderà quando sarà libera.",
  "error.voice.gpu_failed": "La voce araba non è riuscita ad avviarsi.",
- "error.voice.gpu_mute": "La voce araba non ha risposto."
+ "error.voice.gpu_mute": "La voce araba non ha risposto.",
+ "Ouvrir un dossier de plus…": "Apri un'altra cartella…",
+ "Fermer tous les dossiers": "Chiudi tutte le cartelle",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "Anche “{name}” è aperta: Seydam può lavorarci. Cita i suoi file con @{name}/…",
+ "Dossiers ouverts": "Cartelle aperte",
+ "Fermer {name}": "Chiudi {name}",
+ "error.workspace.already": "Questa cartella è già aperta o contenuta in una cartella aperta.",
+ "error.workspace.too_many": "Troppe cartelle aperte: chiudine prima una."
 }

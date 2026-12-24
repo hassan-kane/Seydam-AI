@@ -10,8 +10,10 @@ Garde-fous :
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import fnmatch
+import itertools
 import json
 import os
 import re
@@ -175,9 +177,38 @@ def explorer(path: str | None, limite: int = 500) -> dict:
             "tronque": len(noms) > limite, "choisissable": ok, "personnel": str(Path.home()), "disques": _disques()}
 
 
+AUTRES_MAX = 8
+
+
+def _dedans(p: Path, racines) -> bool:
+    return any(p == r or r in p.parents for r in racines)
+
+
+def autres_dossiers(root: Path, chemins) -> dict[str, Path]:
+    """Dossiers ouverts en plus du principal : {nom affiché: chemin}. Un dossier déjà couvert par un autre est ignoré ;
+    deux dossiers du même nom sont distingués (« api », « api 2 »)."""
+    out: dict[str, Path] = {}
+    for c in list(chemins or [])[:AUTRES_MAX]:
+        p = validate_root(c if isinstance(c, str) else "")
+        if _dedans(p, [root, *out.values()]):
+            continue
+        nom, n, pris = p.name, 2, {x.lower() for x in out} | {root.name.lower()}
+        while nom.lower() in pris:
+            nom, n = f"{p.name} {n}", n + 1
+        out[nom] = p
+    return out
+
+
+def racines(w: dict | None) -> list[Path]:
+    """Tous les dossiers ouverts dans une conversation, le principal d'abord."""
+    root = validate_root((w or {}).get("path") or "")
+    return [root, *autres_dossiers(root, (w or {}).get("autres")).values()]
+
+
 class Workspace:
-    def __init__(self, root: str, conv_id: str = "default"):
+    def __init__(self, root: str, conv_id: str = "default", autres=None):
         self.root = validate_root(root)
+        self.autres = autres_dossiers(self.root, autres)
         self.conv_id = re.sub(r"[^\w-]", "", conv_id) or "default"
         self.changes: list[dict] = []
         self.guard = None  # Studio : fonction (chemin relatif, outil) -> refus ou None
@@ -203,14 +234,46 @@ class Workspace:
     def resolve(self, rel: str, must_exist: bool = False) -> Path:
         rel = (rel or ".").strip().strip('"').strip("'")
         p = Path(rel)
+        tete = p.parts[0] if p.parts else ""
+        autre = None if p.is_absolute() else next((d for n, d in self.autres.items() if n.lower() == tete.removeprefix("@").lower()), None)
+        if autre and (tete.startswith("@") or not (self.root / tete).exists()):     # « @api/src/x.py » : dans un autre dossier ouvert
+            p = autre.joinpath(*p.parts[1:]).resolve()
+            if not _dedans(p, [autre]):
+                raise WorkspaceError(f"Chemin hors du dossier de travail refusé : {rel}")
         p = (p if p.is_absolute() else self.root / p).resolve()
-        if p != self.root and self.root not in p.parents:
+        if not _dedans(p, self.racines):
             raise WorkspaceError(f"Chemin hors du dossier de travail refusé : {rel}")
         if must_exist and not p.exists():
             raise WorkspaceError(f"Introuvable : {rel}")
         return p
 
+    @property
+    def racines(self) -> list[Path]:
+        return [self.root, *self.autres.values()]
+
+    def tools(self) -> list[dict]:
+        """Outils proposés au modèle ; avec plusieurs dossiers ouverts, run_command peut viser l'un d'eux."""
+        if not self.autres:
+            return TOOLS
+        out = copy.deepcopy(TOOLS)
+        for t in out:
+            if t["function"]["name"] == "run_command":
+                t["function"]["parameters"]["properties"]["path"] = {"type": "string", "description": "dossier où lancer la commande, ex. '@"
+                                                                     + next(iter(self.autres)) + "' ; '.' (dossier principal) par défaut"}
+        return out
+
+    def consigne(self) -> str:
+        """À ajouter au prompt quand plusieurs dossiers sont ouverts."""
+        if not self.autres:
+            return ""
+        return ("\n\nAutres dossiers ouverts par l'utilisateur, en plus du dossier principal :\n" + "\n".join(f"- @{n} : {p}" for n, p in self.autres.items())
+                + "\nUn chemin qui commence par @nom désigne un fichier de ce dossier (ex. @" + next(iter(self.autres)) + "/README.md) ; sans @nom, c'est le "
+                  "dossier principal. search_files cherche dans tous les dossiers. Pour lancer une commande ailleurs que dans le dossier principal, donne path.")
+
     def rel(self, p: Path) -> str:
+        for n, d in self.autres.items():
+            if _dedans(p, [d]):
+                return f"@{n}/{p.relative_to(d).as_posix()}" if p != d else f"@{n}"
         return p.relative_to(self.root).as_posix() if p != self.root else "."
 
     def _walk(self, base: Path, recursive: bool):
@@ -233,7 +296,7 @@ class Workspace:
         return str(dst)
 
     def _record(self, kind: str, path: Path, backup: str | None, extra: dict | None = None) -> dict:
-        ch = {"id": uuid.uuid4().hex[:10], "kind": kind, "path": self.rel(path), "abs": str(path), "backup": backup, "ts": time.time(), **(extra or {})}
+        ch = {"id": uuid.uuid4().hex[:10], "kind": kind, "path": self.rel(path), "abs": str(path), "root": str(next((r for r in self.racines if _dedans(path, [r])), self.root)), "backup": backup, "ts": time.time(), **(extra or {})}
         self.changes.append(ch)
         log = P.home / "agent-backups" / self.conv_id / "changes.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -259,7 +322,7 @@ class Workspace:
             if name == "delete_path":
                 return {"target": args.get("path")}
             if name == "run_command":
-                return {"target": args.get("command", ""), "cwd": str(self.root)}
+                return {"target": args.get("command", ""), "cwd": str(self.resolve(args.get("path") or ".", must_exist=True))}
         except WorkspaceError as e:
             return {"target": str(args), "error": str(e)}
         return {}
@@ -300,6 +363,8 @@ class Workspace:
             if n > 500:
                 lines.append("… (liste tronquée à 500 entrées)"); break
             lines.append(f"{self.rel(p)}/" if p.is_dir() else f"{self.rel(p)}  ({_size(p.stat().st_size)})")
+        if base == self.root and not pattern:
+            lines += [f"@{x}/  (autre dossier ouvert)" for x in self.autres]
         return ("\n".join(lines) or "(dossier vide)"), {"summary": f"{min(n, 500)} élément{'s' if n > 1 else ''}"}
 
     def t_read_file(self, path: str, start_line: int | None = None, end_line: int | None = None) -> tuple[str, dict]:
@@ -320,7 +385,7 @@ class Workspace:
         except re.error as e:
             raise WorkspaceError(f"Expression régulière invalide : {e}")
         hits = []
-        for p in self._walk(self.root, True):
+        for p in itertools.chain.from_iterable(self._walk(r, True) for r in self.racines):
             if (glob and not fnmatch.fnmatch(p.name, glob)) or p.suffix.lower() in TEXT_EXT_DENY or p.stat().st_size > 2_000_000:
                 continue
             try:
@@ -373,14 +438,17 @@ class Workspace:
 
     def t_delete_path(self, path: str) -> tuple[str, dict]:
         p = self.resolve(path, must_exist=True)
-        if p == self.root:
+        if p in self.racines:
             raise WorkspaceError("Impossible de supprimer le dossier de travail lui-même.")
         backup = self._backup(p)  # la sauvegarde EST la corbeille
         (shutil.rmtree if p.is_dir() else os.remove)(p)
         ch = self._record("delete", p, backup)
         return f"Mis à la corbeille de Seydam : {self.rel(p)} (récupérable).", {"summary": f"{self.rel(p)} à la corbeille", "change": _public(ch)}
 
-    def t_run_command(self, command: str) -> tuple[str, dict]:
+    def t_run_command(self, command: str, path: str = ".") -> tuple[str, dict]:
+        cwd = self.resolve(path, must_exist=True)
+        if not cwd.is_dir():
+            raise WorkspaceError(f"Ce n'est pas un dossier : {path}")
         if sys.platform == "win32":
             # « python » n'est souvent qu'un raccourci du Microsoft Store (code 9009) : on utilise l'interpréteur qui marche vraiment
             from .profile import python_cmd
@@ -392,7 +460,7 @@ class Workspace:
             cmd = posix_shell(command)
         t0 = time.time()
         try:
-            r = subprocess.run(cmd, cwd=self.root, capture_output=True, timeout=120, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+            r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=120, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
             out = (r.stdout + r.stderr).decode("utf-8", "replace"); code = r.returncode
         except subprocess.TimeoutExpired as e:
             out = ((e.stdout or b"") + (e.stderr or b"")).decode("utf-8", "replace") + "\n(arrêtée : plus de 120 s)"; code = -1
@@ -406,12 +474,15 @@ class Workspace:
         ch = next((c for c in reversed(self.changes) if c["id"] == change_id), None)
         if not ch:
             raise WorkspaceError("Modification introuvable.")
-        return undo_change(self.root, ch)
+        return undo_change(self.racines, ch)
 
 
-def undo_change(root: Path, ch: dict) -> str:
+def undo_change(dossiers: list[Path], ch: dict) -> str:
+    """dossiers : ceux de la conversation. Celui où la modification a été faite compte aussi, même refermé depuis."""
     p = Path(ch["abs"])
-    if root != p and root not in p.parents:
+    if ch.get("root"):
+        dossiers = [*dossiers, validate_root(ch["root"])]
+    if not _dedans(p, dossiers):
         raise WorkspaceError("Chemin hors du dossier de travail.")
     if ch["kind"] == "create":
         if p.exists():
@@ -428,7 +499,7 @@ def undo_change(root: Path, ch: dict) -> str:
         return f"Version précédente restaurée : {ch['path']}"
     if ch["kind"] == "move":
         src = Path(ch["fromAbs"])
-        if root != src and root not in src.parents:
+        if not _dedans(src, dossiers):
             raise WorkspaceError("Chemin hors du dossier de travail.")
         shutil.move(str(p), str(src))
         return f"Déplacement annulé : {ch['path']} → {ch['from']}"

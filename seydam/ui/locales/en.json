@@ -3027,5 +3027,12 @@
  "error.voice.gpu_update": "Update the local engine to use this voice.",
  "error.voice.gpu_busy": "The graphics card's memory is taken by the local model: the Arabic voice will resume when it is free.",
  "error.voice.gpu_failed": "The Arabic voice could not start.",
- "error.voice.gpu_mute": "The Arabic voice did not respond."
+ "error.voice.gpu_mute": "The Arabic voice did not respond.",
+ "Ouvrir un dossier de plus…": "Open another folder…",
+ "Fermer tous les dossiers": "Close all folders",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "“{name}” is open too: Seydam can work in it. Mention its files with @{name}/…",
+ "Dossiers ouverts": "Open folders",
+ "Fermer {name}": "Close {name}",
+ "error.workspace.already": "This folder is already open, or inside an open folder.",
+ "error.workspace.too_many": "Too many open folders: close one first."
 }

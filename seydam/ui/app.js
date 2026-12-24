@@ -286,7 +286,12 @@ async function openConv(id) {
   detachLive();
   S.conv = c; rememberConv();
   setMode(S.conv.sentinelle ? 'sentinelle' : S.conv.studio ? 'studio' : S.conv.workspace?.path ? 'atelier' : 'chat', { keep: true });
-  if (!S.conv.studio && S.conv.workspace?.path) setWorkspace({ ...S.conv.workspace, name: S.conv.workspace.path.split(/[\\/]/).pop() });
+  if (!S.conv.studio && S.conv.workspace?.path) {
+    const nom = (p) => p.split(/[\\/]/).pop(), ws = { ...S.conv.workspace, name: nom(S.conv.workspace.path), autres: (S.conv.workspace.autres || []).map((path) => ({ path, name: nom(path) })) };
+    setWorkspace(ws);
+    // noms exacts des autres dossiers, et ceux qui ont disparu depuis sont retirés
+    if (ws.autres.length) verifierDossiers(ws).then((r) => { if (S.ws === ws) { ws.autres = r.autres; window.Atelier?.sync(); } }).catch(() => {});
+  }
   window.Documents?.quitter(c);
   renderConvs(); renderMessages(true); closeOverlays();
   if (taskActive(S.conv.liveTask)) attachTask(S.conv.liveTask);  // réponse encore en cours : elle se réaffiche et continue
@@ -424,7 +429,7 @@ const ATELIER_SUG = () => [
 ];
 function recentFolders() { try { return JSON.parse(localStorage.getItem('seydam.folders') || '[]'); } catch { return []; } }
 function rememberFolder(ws) {
-  const list = [{ path: ws.path, name: ws.name }, ...recentFolders().filter((f) => f.path !== ws.path)].slice(0, 5);
+  const list = [{ path: ws.path, name: ws.name, ...(ws.autres?.length ? { autres: ws.autres } : {}) }, ...recentFolders().filter((f) => f.path !== ws.path)].slice(0, 5);
   localStorage.setItem('seydam.folders', JSON.stringify(list));
 }
 function atelierHome() {
@@ -435,7 +440,7 @@ function atelierHome() {
     <p class="empty-sub">${tr('Seydam lit, crée et modifie des fichiers et lance des commandes, <b>uniquement dans le dossier que tu choisis</b>.')}</p>
     <div class="ws-hero"><button type="button" class="btn primary big" data-home="pick">${icon('folder')} ${tr('Choisir un dossier de travail')}</button>
       <small>${tr('Chaque modification est sauvegardée et peut être annulée · rien ne quitte ta machine')}</small></div>
-    ${recent.length ? `<div class="recent"><div class="recent-h">${icon('clock')} ${tr('Dossiers récents')}</div>${recent.map((f) => `<button type="button" class="recent-row" data-folder="${esc(f.path)}">${icon('folder')}<span><b>${esc(f.name)}</b><small>${esc(f.path)}</small></span></button>`).join('')}</div>` : ''}</div>`;
+    ${recent.length ? `<div class="recent"><div class="recent-h">${icon('clock')} ${tr('Dossiers récents')}</div>${recent.map((f) => `<button type="button" class="recent-row" data-folder="${esc(f.path)}">${icon('folder')}<span><b>${esc([f.name, ...(f.autres || []).map((x) => x.name)].join(' + '))}</b><small>${esc(f.path)}</small></span></button>`).join('')}</div>` : ''}</div>`;
   const files = (ws.preview || []).slice(0, 8);
   return `<div class="empty atelier"><h2>${tr('Que fait-on dans « {name} » ?', { name: esc(ws.name) })}</h2>
     <div class="ws-card"><div class="ws-card-h">${icon('folder')}<span><b>${esc(ws.name)}</b><small>${esc(ws.path)}</small></span>
@@ -497,7 +502,7 @@ $('#messages').addEventListener('click', async (e) => {
   const home = e.target.closest('[data-home="pick"]');
   if (home) { pickFolder(home); return; }
   const rec = e.target.closest('[data-folder]');
-  if (rec) { useFolder(rec.dataset.folder); return; }
+  if (rec) { useFolder(rec.dataset.folder, (recentFolders().find((f) => f.path === rec.dataset.folder)?.autres || []).map((f) => f.path)); return; }
   const sug = e.target.closest('.suggestions button');
   if (sug) { $('#input').value = sug.dataset.p; autosize(); $('#input').focus(); return; }
   const cp = e.target.closest('.codeblock .copy');
@@ -592,7 +597,7 @@ async function send({ regenerate = false } = {}) {
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
     settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: reflexion(), system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
-      workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide' } : { path: null } } });
+      workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide', ...(S.ws.autres?.length ? { autres: S.ws.autres.map((f) => f.path) } : {}) } : { path: null } } });
   await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
     if (!(await waitServer(m, paint, live.ctrl))) throw new Error(tr('Seydam ne répond plus. Vérifie que le serveur tourne, puis renvoie ton message.'));
@@ -826,20 +831,46 @@ function renderWsMenu() {
   const ws = S.ws;
   $('#wsMenu').innerHTML = `<div class="mm-title">${tr('Atelier · dossier de travail')}</div>
     ${ws ? `<div class="ws-current">${icon('folder')}<span><b>${esc(ws.name)}</b><small>${esc(ws.path)}</small></span></div>` : `<p class="ws-intro">${tr('Seydam lit, crée et modifie des fichiers et lance des commandes <b>uniquement dans ce dossier</b>. Chaque modification est sauvegardée et peut être annulée.')}</p>`}
+    ${(ws?.autres || []).map((f) => `<div class="ws-current ws-autre">${icon('folder')}<span><b>${esc(f.name)}</b><small>${esc(f.path)}</small></span><button type="button" class="icon-btn" data-ws="fermer" data-path="${esc(f.path)}" title="${tr('Fermer ce dossier')}" aria-label="${tr('Fermer ce dossier')}">${icon('x')}</button></div>`).join('')}
+    ${ws ? `<button type="button" class="mm-link" data-ws="ajouter">${icon('plus')} ${tr('Ouvrir un dossier de plus…')}</button>` : ''}
     <button type="button" class="mm-link" data-ws="pick">${icon('folder')} ${ws ? tr('Changer de dossier…') : tr('Choisir un dossier…')}</button>
     <div class="ws-path"><input type="text" placeholder="${esc(tr('ou colle un chemin, ex. {path}', { path: 'C:\\Users\\toi\\Documents\\projet' }))}" value="" aria-label="${tr('Chemin du dossier')}"><button type="button" class="btn" data-ws="use">${tr('Utiliser')}</button></div>
     ${ws ? `<div class="mm-sep"></div><div class="mm-title">${tr('Autorisations')}</div>${WS_POLICY.map(([k, t, s]) => `<label class="mm-row"><input type="radio" name="wsPolicy" value="${k}" ${ws.policy === k ? 'checked' : ''}><span class="txt">${tr(t)}<small>${tr(s)}</small></span></label>`).join('')}
-    <div class="mm-sep"></div><button type="button" class="mm-link danger" data-ws="leave">${icon('x')} ${tr('Fermer ce dossier')}</button>` : ''}`;
+    <div class="mm-sep"></div><button type="button" class="mm-link danger" data-ws="leave">${icon('x')} ${ws.autres?.length ? tr('Fermer tous les dossiers') : tr('Fermer ce dossier')}</button>` : ''}`;
 }
+// Plusieurs dossiers ouverts : un principal, et d'autres que Seydam lit et modifie aussi (« @nom/… »)
+async function verifierDossiers(ws, ajouter = null) {
+  return api('/api/workspace/check', { json: { path: ws.path, autres: (ws.autres || []).map((f) => f.path), ajouter } });
+}
+async function ajouterDossier(path) {
+  const ws = S.ws; if (!ws) return useFolder(path);
+  try {
+    const r = await verifierDossiers(ws, path);
+    const neuf = r.autres.at(-1);
+    setWorkspace({ ...ws, autres: r.autres, vue: neuf?.path }); rememberFolder(S.ws); toggleWsMenu(false);
+    if (!S.conv?.messages?.length) renderMessages();
+    toast(tr('« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…', { name: neuf?.name || '' }), { ms: 6000 });
+  } catch (err) { toast(err.message, { error: true }); }
+}
+function fermerDossier(path) {
+  const ws = S.ws; if (!ws) return;
+  setWorkspace({ ...ws, autres: (ws.autres || []).filter((f) => f.path !== path), vue: ws.vue === path ? null : ws.vue });
+  rememberFolder(S.ws); if (!S.conv?.messages?.length) renderMessages();
+}
+/** dossier montré dans l'éditeur et le terminal */
+function voirDossier(path) { if (S.ws) { S.ws.vue = path === S.ws.path ? null : path; window.IDE?.onWorkspace(S.ws); window.Atelier?.sync(); } }
+const dossiersOuverts = () => (S.ws ? [{ path: S.ws.path, name: S.ws.name }, ...(S.ws.autres || [])] : []);
+const dossierVu = () => (S.ws ? S.ws.vue || S.ws.path : null);
+Object.assign(window, { ajouterDossier, fermerDossier, voirDossier, dossiersOuverts, dossierVu });
 function toggleWsMenu(open = $('#wsMenu').hidden) {
   $('#wsMenu').hidden = !open; $('#wsBtn').setAttribute('aria-expanded', String(open));
   if (open) { if (typeof toggleModelMenu === 'function') toggleModelMenu(false); renderWsMenu(); }
 }
-async function useFolder(path) {
+async function useFolder(path, autres = []) {
   try {
-    const r = await api('/api/workspace/check', { method: 'POST', body: JSON.stringify({ path }) });
+    const r = await api('/api/workspace/check', { json: { path, autres } });
     if (S.mode !== 'atelier') setMode('atelier');
-    setWorkspace({ path: r.path, name: r.name, preview: r.preview, policy: S.ws?.policy || 'ask' }); rememberFolder(S.ws); toggleWsMenu(false);
+    setWorkspace({ path: r.path, name: r.name, autres: r.autres, preview: r.preview, policy: S.ws?.policy || 'ask' }); rememberFolder(S.ws); toggleWsMenu(false);
     if (!S.conv?.messages?.length) renderMessages();
     toast(tr('Atelier ouvert dans « {name} » : décris ce que je dois faire.', { name: r.name })); $('#input').focus();
   } catch (err) { toast(err.message, { error: true }); }
@@ -850,11 +881,12 @@ $('#wsMenu').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-ws]'); if (!b) return;
   if (b.dataset.ws === 'use') { const v = $('#wsMenu .ws-path input').value.trim(); if (v) useFolder(v); return; }
   if (b.dataset.ws === 'leave') { setWorkspace(null); toggleWsMenu(false); toast(tr('Dossier fermé.')); return; }
-  if (b.dataset.ws === 'pick') pickFolder(b);
+  if (b.dataset.ws === 'fermer') { fermerDossier(b.dataset.path); renderWsMenu(); return; }
+  if (b.dataset.ws === 'pick' || b.dataset.ws === 'ajouter') pickFolder(b, b.dataset.ws === 'ajouter');
 });
-async function pickFolder(b) {
+async function pickFolder(b, enPlus = false) {
   b.disabled = true;
-  try { const p = await Telephone.choisirDossier(S.ws?.path); if (p) await useFolder(p); }
+  try { const p = await Telephone.choisirDossier(S.ws?.path); if (p) await (enPlus ? ajouterDossier(p) : useFolder(p)); }
   catch (err) { toast(err.message, { error: true }); } finally { b.disabled = false; }
 }
 $('#messages').addEventListener('change', (e) => {

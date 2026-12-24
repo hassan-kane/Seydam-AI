@@ -2984,5 +2984,12 @@
  "error.voice.gpu_update": "请更新本地引擎以使用此语音。",
  "error.voice.gpu_busy": "显存正被本地模型占用：释放后阿拉伯语语音将恢复。",
  "error.voice.gpu_failed": "阿拉伯语语音无法启动。",
- "error.voice.gpu_mute": "阿拉伯语语音没有响应。"
+ "error.voice.gpu_mute": "阿拉伯语语音没有响应。",
+ "Ouvrir un dossier de plus…": "再打开一个文件夹…",
+ "Fermer tous les dossiers": "关闭所有文件夹",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "“{name}”也已打开：Seydam 可以在其中工作。用 @{name}/… 引用其文件",
+ "Dossiers ouverts": "已打开的文件夹",
+ "Fermer {name}": "关闭 {name}",
+ "error.workspace.already": "此文件夹已打开，或位于已打开的文件夹中。",
+ "error.workspace.too_many": "打开的文件夹过多：请先关闭一个。"
 }

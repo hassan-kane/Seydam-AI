@@ -3027,5 +3027,12 @@
  "error.voice.gpu_update": "Bu sesi kullanmak için yerel motoru güncelle.",
  "error.voice.gpu_busy": "Ekran kartının belleği yerel model tarafından kullanılıyor: boşalınca Arapça ses devam edecek.",
  "error.voice.gpu_failed": "Arapça ses başlatılamadı.",
- "error.voice.gpu_mute": "Arapça ses yanıt vermedi."
+ "error.voice.gpu_mute": "Arapça ses yanıt vermedi.",
+ "Ouvrir un dossier de plus…": "Bir klasör daha aç…",
+ "Fermer tous les dossiers": "Tüm klasörleri kapat",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "“{name}” de açık: Seydam orada çalışabilir. Dosyalarını @{name}/… ile an.",
+ "Dossiers ouverts": "Açık klasörler",
+ "Fermer {name}": "{name} klasörünü kapat",
+ "error.workspace.already": "Bu klasör zaten açık veya açık bir klasörün içinde.",
+ "error.workspace.too_many": "Çok fazla açık klasör: önce birini kapat."
 }

@@ -3027,5 +3027,12 @@
  "error.voice.gpu_update": "Werk de lokale engine bij om deze stem te gebruiken.",
  "error.voice.gpu_busy": "Het geheugen van de grafische kaart is bezet door het lokale model: de Arabische stem gaat verder zodra het vrij is.",
  "error.voice.gpu_failed": "De Arabische stem kon niet starten.",
- "error.voice.gpu_mute": "De Arabische stem reageerde niet."
+ "error.voice.gpu_mute": "De Arabische stem reageerde niet.",
+ "Ouvrir un dossier de plus…": "Nog een map openen…",
+ "Fermer tous les dossiers": "Alle mappen sluiten",
+ "« {name} » est ouvert aussi : Seydam peut y travailler. Cite ses fichiers avec @{name}/…": "“{name}” is ook geopend: Seydam kan erin werken. Noem de bestanden met @{name}/…",
+ "Dossiers ouverts": "Geopende mappen",
+ "Fermer {name}": "{name} sluiten",
+ "error.workspace.already": "Deze map is al geopend of zit in een geopende map.",
+ "error.workspace.too_many": "Te veel geopende mappen: sluit er eerst een."
 }

@@ -438,7 +438,7 @@ def test_parcours_ajout_et_discussion_distante(stack):
     ev = chat(base, "Bonjour")
     text = "".join(e["text"] for e in of(ev, "delta"))
     assert text == "Réponse du serveur distant." and of(ev, "done")[0]["timings"]["predicted_n"] == 9
-    sent = [x for x in remote.seen if x["body"].get("stream") and x["body"]["messages"][-1].get("content") == "Bonjour"][-1]["body"]
+    sent = [x for x in remote.seen if x["body"].get("stream") and x["body"]["messages"][-1].get("content", "").startswith("Bonjour\n\n[2")][-1]["body"]
     assert sent["model"] == "grand-modele-70b" and sent["messages"][0]["role"] == "system"
     # appel d'outil (code Python exécuté ici), puis réponse finale du serveur distant
     ev = chat(base, "Fais un graphique")

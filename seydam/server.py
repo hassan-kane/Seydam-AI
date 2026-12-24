@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 import sys
@@ -259,6 +260,29 @@ class Runtime:
 
 
 RT = Runtime()
+
+
+@contextlib.contextmanager
+def moteur_a_soi(attendre: bool = True):
+    """Moteur local réservé le temps de le recharger ou de l'arrêter : les réponses en cours finissent d'abord (attendre=True),
+    ou rien n'est fait (attendre=False, la valeur rendue est alors fausse). Une réponse n'est jamais coupée par un chargement."""
+    mot = taches.TACHES.moteur
+    pris = mot.reserver_ou_attendre() if attendre else mot.reserver()
+    if attendre and not pris:
+        raise RuntimeError("Le moteur local sert encore des réponses : réessaie dans un instant.")
+    try:
+        yield pris
+    finally:
+        if pris:
+            mot.rendre(True)
+
+
+def _charger(mid: str, remember: bool = True, attendre: bool = True) -> bool | None:
+    """Charge un modèle sans couper personne. None : moteur occupé, rien n'a été fait."""
+    if providers.is_remote(mid) or mid == RT.loaded_local():
+        return RT.launch(mid, remember)
+    with moteur_a_soi(attendre) as pris:
+        return RT.launch(mid, remember) if pris else None
 JOBS: dict[str, dict] = {}
 taches.TACHES.moteur.capacite = RT.slots  # file d'attente du moteur local : autant d'emplacements que --parallel
 
@@ -595,7 +619,11 @@ async def switch_model(req: Request):
         if _loaded_conflict(mid):  # recharger le moteur couperait les réponses en cours : chargé à son tour, au prochain message
             _set_user_default(me, mid)
             return {"ok": True, "queued": True, "error": None}
-        if not await asyncio.to_thread(RT.launch, mid, solo):
+        fait = await asyncio.to_thread(_charger, mid, solo, False)
+        if fait is None:  # une réponse vient de commencer : chargé à son tour, au prochain message
+            _set_user_default(me, mid)
+            return {"ok": True, "queued": True, "error": None}
+        if not fait:
             return {"ok": False, "error": RT.last_error or RT.info["error"]}
     elif solo:
         await asyncio.to_thread(RT.launch, mid, True)
@@ -677,7 +705,7 @@ def _prewarm_role(meta: dict | None) -> None:
         cur = (RT.info["model"] or {}).get("id")
         to, _ = router.choose("", False, providers.auto_models(st, cur), cur, want=role, **_route_kw(st))
         if to and not _loaded_conflict(to):  # jamais pendant que des réponses utilisent le modèle chargé
-            threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
+            threading.Thread(target=_charger, args=(to, True, False), daemon=True).start()
     except Exception:  # noqa: BLE001 - le préchargement ne doit jamais gêner l'ouverture du projet
         pass
 
@@ -694,7 +722,7 @@ async def prewarm(req: Request):
     if to and _loaded_conflict(to):  # des réponses utilisent le modèle chargé : pas de préchargement d'un autre
         to, why = None, ""
     if to:
-        threading.Thread(target=RT.launch, args=(to,), daemon=True).start()
+        threading.Thread(target=_charger, args=(to, True, False), daemon=True).start()
     return {"switch": to, "why": why}
 
 
@@ -739,11 +767,12 @@ async def tune(req: Request):
 
     def work(progress, j):
         from .__main__ import tune_installed
-        RT.shutdown()
-        s = config.load()
-        e = next(x for x in s["models"] if x["id"] == mid)
-        tune_installed(s, e)
-        RT.launch(mid)
+        with moteur_a_soi():
+            RT.shutdown()
+            s = config.load()
+            e = next(x for x in s["models"] if x["id"] == mid)
+            tune_installed(s, e)
+            RT.launch(mid)
     return job("tune", "Optimisation mesurée (rechargements successifs)", work)
 
 
@@ -1277,11 +1306,11 @@ def _fallback_sync(failed: str, allowed: set | None = None, instance: bool = Tru
     cands = [m for m in providers.fallback_order(st, failed, loaded) if (allowed is None or m in allowed) and not _loaded_conflict(m)]
     for mid in cands[:FALLBACK_TRIES]:
         if instance:
-            ok = RT.launch(mid)
+            ok = _charger(mid, True, False)
         elif providers.is_remote(mid):
             ok = providers.reachable(st, providers.split(mid)[0])[0]
         else:
-            ok = RT.launch(mid, remember=False)
+            ok = _charger(mid, False, False)
         if ok:
             return mid, names.get(mid, mid)
     return None, ""
@@ -1298,15 +1327,17 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
             retry, err_ev = True, {"type": "error", "error": down, "unreachable": True}
         else:
             gen = agent.run(c, st, rt, settings)
+            replie = attempt == 1 and not rt.get("remote")  # repli sur le moteur local : sa place compte comme une autre
             try:
-                async for ev in gen:
-                    t = ev["type"]
-                    if t == "error" and ev.get("unreachable") and rt.get("remote") and attempt == 0 and not produced:
-                        retry, err_ev = True, ev
-                        break
-                    if t in ("delta", "reasoning", "tool_start", "tool_end"):
-                        produced = True
-                    yield ev
+                with taches.TACHES.moteur.compter() if replie else contextlib.nullcontext():
+                    async for ev in gen:
+                        t = ev["type"]
+                        if t == "error" and ev.get("unreachable") and rt.get("remote") and attempt == 0 and not produced:
+                            retry, err_ev = True, ev
+                            break
+                        if t in ("delta", "reasoning", "tool_start", "tool_end"):
+                            produced = True
+                        yield ev
             finally:
                 await gen.aclose()
         if not retry:
@@ -1341,7 +1372,7 @@ def _loaded_conflict(to: str | None) -> bool:
     return bool(to) and not providers.is_remote(to) and to != RT.loaded_local() and taches.TACHES.moteur.occupe()
 
 
-def _persist(cid: str, msg: dict, tid: str | None, final: bool, interrupted: bool = False) -> bool:
+def _persist(cid: str, msg: dict, tid: str | None, final: bool, interrupted: bool = False, arretee: bool = False) -> bool:
     """Enregistre la réponse dans la conversation relue sur le disque (un renommage, une note ou une annulation faits
     pendant la réponse ne sont pas écrasés). La version en cours porte l'identifiant de sa tâche (`partial`) : elle est
     remplacée à chaque enregistrement, et marquée interrompue si le serveur s'arrête avant la fin."""
@@ -1354,6 +1385,8 @@ def _persist(cid: str, msg: dict, tid: str | None, final: bool, interrupted: boo
         m["partial"] = tid
     if interrupted:
         m["interrupted"] = True
+    if arretee:  # arrêt demandé, ou réponse coupée malgré les reprises : dit sous la réponse, avec « Continuer »
+        m["coupee"] = True
     if m["content"] or m["tools"] or (not final and m.get("reasoning")):
         msgs.append(m)
     fresh["messages"] = msgs
@@ -1477,6 +1510,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
         msg = neuf()
         # toujours posé ici, jamais repris de ce qu'envoie le navigateur
         settings = {**settings, "courrier": (lambda: _courrier_direct(c["id"], t.uid)) if t else None}
+        coupee = False
         saved = 0.0  # premier enregistrement dès le premier événement, puis au plus toutes les SAVE_EVERY_S
         try:
             async for ev in _agent_events(c, st, rt, settings):
@@ -1519,7 +1553,10 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                     msg["charts"] += ev.get("charts") or []
                     msg["outputs"] += ev.get("outputs") or []
                     msg["sources"] = msg["sources"] + [s for s in ev.get("sources") or [] if s["n"] not in {x["n"] for x in msg["sources"]}]
+                elif k == "error":
+                    coupee = True
                 elif k == "done":
+                    coupee = bool(ev.get("coupee"))
                     tm = ev.get("timings") or {}
                     msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
                     msg["kits"], msg["sources"] = ev["kits"], ev["sources"] or msg["sources"]
@@ -1528,9 +1565,11 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                 if t and (msg["content"] or msg["tools"] or msg["reasoning"]) and (k in ("tool_end", "approval", "round") or time.time() - saved > SAVE_EVERY_S):
                     _persist(c["id"], msg, tid, final=False); saved = time.time()
         except (httpx.HTTPError, OSError, providers.ProviderError) as e:
+            coupee = True
             yield {"type": "error", "error": f"Moteur injoignable : {providers.redact(e)}"}
         finally:  # même arrêtée par l'utilisateur, la réponse partielle est gardée
-            _persist(c["id"], msg, tid, final=True, interrupted=bool(t and t.shutdown))
+            _persist(c["id"], msg, tid, final=True, interrupted=bool(t and t.shutdown),
+                     arretee=bool(msg["content"]) and (coupee or bool(t and t.stopping and not t.shutdown)))
         if smeta:  # une tâche du plan vient d'être cochée : point de restauration
             done = [x for x in studio.parse_tasks(sroot) if x["done"] and x["id"] not in tasks_before]
             if done:
@@ -1932,7 +1971,7 @@ async def _run_scheduled(task: dict) -> dict:
         heavy = not providers.is_remote(want) and ((st["plans"].get(want) or {}).get("loadS") or 99) > router.quick_load_s(_route_kw(st)["load_s"])
         if heavy and time.time() - ACTIVE["last"] < 600:  # l'utilisateur est actif : pas de long changement de modèle
             want, note = cur, "modèle actuel conservé (utilisateur actif)"
-        elif not await asyncio.to_thread(RT.launch, want, False):  # le modèle par défaut de l'instance ne change pas
+        elif not await asyncio.to_thread(_charger, want, False):  # le modèle par défaut de l'instance ne change pas
             return {"status": scheduler.STATUS_FAIL, "error": "changement de modèle impossible : " + (RT.info["error"] or "?")}
     # pilotage : quota du propriétaire ; gouvernance : étiquette de la tâche (ou défaut de son équipe, ou du dossier)
     try:
@@ -1948,7 +1987,7 @@ async def _run_scheduled(task: dict) -> dict:
             srv = providers.server(st, providers.split(want)[0]) if providers.is_remote(want) else None
             return {"status": scheduler.STATUS_FAIL, "error": gouvernance.message_refus(glabel, gouvernance.destination_modele(st, want),
                                                                                          (srv or {}).get("name") or want)}
-        if alt != RT.loaded_local() and not providers.is_remote(alt) and not await asyncio.to_thread(RT.launch, alt, False):
+        if alt != RT.loaded_local() and not providers.is_remote(alt) and not await asyncio.to_thread(_charger, alt, False):
             return {"status": scheduler.STATUS_FAIL, "error": "changement de modèle impossible : " + (RT.info["error"] or "?")}
         want, note = alt, f"règle de gouvernance : données « {glabel} »"
     c = store.new(f"[Tâche] {task['name']} — {time.strftime('%d/%m/%Y %H:%M')}")
@@ -1965,10 +2004,11 @@ async def _run_scheduled(task: dict) -> dict:
     rt = RT.ctx_for(want) or RT.ctx()
     gouvernance.attacher(rt, glabel, task.get("owner"), "tache", c["id"])
     try:
-        async for ev in _agent_events(c, st2, rt, settings):
-            if ev["type"] == "error":
-                err = ev["error"]
-            _sched_apply(msg, ev)
+        with contextlib.nullcontext() if rt.get("remote") else taches.TACHES.moteur.compter():
+            async for ev in _agent_events(c, st2, rt, settings):
+                if ev["type"] == "error":
+                    err = ev["error"]
+                _sched_apply(msg, ev)
     except (httpx.HTTPError, OSError, providers.ProviderError) as e:
         err = f"moteur injoignable : {providers.redact(e)}"
     finally:

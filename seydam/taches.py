@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import threading
 import time
 import uuid
 from typing import AsyncIterator, Callable
@@ -95,6 +97,7 @@ class Moteur:
         self.used = 0
         self.excl = False
         self.file: list[Tache] = []
+        self.verrou = threading.Lock()  # vérifier puis prendre, d'un seul geste
 
     def occupe(self) -> bool:
         return self.used > 0 or self.excl or bool(self.file)
@@ -125,7 +128,7 @@ class Moteur:
             if not self._peut(t, exclusive):
                 t.status = "waiting"
                 self._positions()
-            while not self._peut(t, exclusive):  # revérifié souvent : la capacité peut aussi changer (modèle rechargé)
+            while not self._saisir(t, exclusive):  # revérifié souvent : la capacité peut aussi changer (modèle rechargé)
                 await asyncio.sleep(0.1)
         except BaseException:  # arrêt pendant l'attente : on libère sa place dans la file
             if t in self.file:
@@ -133,27 +136,63 @@ class Moteur:
             t.position = 0
             self._positions(); self._wake()
             raise
-        self.file.remove(t)
-        if exclusive:
-            self.excl = True
-        else:
-            self.used += 1
         if t.status == "waiting":
             t.status, t.position = "running", 0
             t.push({"type": "started"})
         self._positions(); self._wake()
 
+    def _saisir(self, t: Tache, exclusive: bool) -> bool:
+        with self.verrou:
+            if not self._peut(t, exclusive):
+                return False
+            self.file.remove(t)
+            if exclusive:
+                self.excl = True
+            else:
+                self.used += 1
+            return True
+
+    def reserver(self) -> bool:
+        """Moteur entier, tout de suite, s'il ne sert à personne (préchargement, réglages). Sinon False : on ne coupe
+        jamais une réponse. À rendre avec rendre(True)."""
+        with self.verrou:
+            if self.occupe():
+                return False
+            self.excl = True
+            return True
+
+    def reserver_ou_attendre(self, timeout: float = 900) -> bool:
+        """Comme reserver(), en attendant la fin des réponses en cours. Pour un fil de travail, jamais la boucle du serveur."""
+        fin = time.time() + timeout
+        while not self.reserver():
+            if time.time() > fin:
+                return False
+            time.sleep(0.2)
+        return True
+
+    @contextlib.contextmanager
+    def compter(self):
+        """Une réponse sans tâche (planifiée, ou repli en cours de route) : le moteur n'est pas rechargé pendant ce temps."""
+        with self.verrou:
+            self.used += 1
+        try:
+            yield
+        finally:
+            self.rendre()
+
     def degrader(self) -> None:
         """Fin du changement de modèle : l'emplacement exclusif devient un emplacement ordinaire."""
-        self.excl = False
-        self.used += 1
+        with self.verrou:
+            self.excl = False
+            self.used += 1
         self._wake()
 
     def rendre(self, exclusive: bool = False) -> None:
         if exclusive:
             self.excl = False
         else:
-            self.used = max(0, self.used - 1)
+            with self.verrou:
+                self.used = max(0, self.used - 1)
         self._wake()
 
 

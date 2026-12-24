@@ -3477,5 +3477,9 @@
  "Dessin du diagramme…": "Rysowanie diagramu…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Ten diagram zawiera błąd i nie udało się go narysować. Poproś Seydam o poprawienie.",
  "Diagramme": "Diagram",
- "Réduire": "Pomniejsz"
+ "Réduire": "Pomniejsz",
+ "incomplète": "niepełna",
+ "Continuer": "Kontynuuj",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Kontynuuj odpowiedź dokładnie tam, gdzie się zatrzymała.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Naciśnij Esc jeszcze raz, aby zatrzymać odpowiedź"
 }

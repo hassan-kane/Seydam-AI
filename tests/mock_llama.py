@@ -88,6 +88,23 @@ class H(BaseHTTPRequestHandler):
             reply = f"SENTINELLE note={m.group(1) if m else '?'} outils={','.join(sorted(tools)) or 'aucun'}"
             chunk(self.wfile, {"choices": [{"delta": {"content": reply}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif (coupe := next((re.search(r"\[coupe (\w+)\]", str(m.get("content"))) for m in msgs if m["role"] == "user" and "[coupe " in str(m.get("content"))), None)):
+            # réponse coupée en route : limite atteinte, suite répétée, connexion perdue, réflexion trop longue
+            cas, texte = coupe[1], " ".join(f"mot{i:03d}" for i in range(120))
+            faits = "".join(m["content"] or "" for m in msgs if m["role"] == "assistant")
+            debut = len(faits)
+            if cas == "pense" and body["max_tokens"] <= 4096:
+                chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Je réfléchis trop."}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "length"}]})
+            else:
+                fin = len(texte) if cas == "pense" else debut + (20 if cas == "toujours" else 500)
+                if cas == "repete" and debut:
+                    debut -= 30
+                chunk(self.wfile, {"choices": [{"delta": {"content": texte[debut:fin]}}]})
+                if fin < len(texte) and cas == "chute":
+                    self.wfile.flush(); self.close_connection = True
+                    return
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "length" if fin < len(texte) else "stop"}]})
         elif "[outils]" in text:  # suite d'appels d'outils écrite dans le message lui-même : [outils] [["write_file", {...}], …]
             suite, _fin = json.JSONDecoder().raw_decode(text.split("[outils]", 1)[1].strip())
             i = max(k for k, m in enumerate(msgs) if m["role"] == "user")

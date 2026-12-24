@@ -3345,5 +3345,9 @@
  "Dessin du diagramme…": "図を描画中…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "この図にはエラーがあり、描画できませんでした。Seydam に修正を頼んでください。",
  "Diagramme": "図",
- "Réduire": "縮小"
+ "Réduire": "縮小",
+ "incomplète": "未完",
+ "Continuer": "続ける",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "回答を止まったところからそのまま続けてください。",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "もう一度 Esc を押すと回答を停止します"
 }

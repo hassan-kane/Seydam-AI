@@ -3389,5 +3389,9 @@
  "Dessin du diagramme…": "Diagramm wird gezeichnet…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Dieses Diagramm enthält einen Fehler und konnte nicht gezeichnet werden. Bitte Seydam, es zu korrigieren.",
  "Diagramme": "Diagramm",
- "Réduire": "Verkleinern"
+ "Réduire": "Verkleinern",
+ "incomplète": "unvollständig",
+ "Continuer": "Fortsetzen",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Setze deine Antwort genau dort fort, wo sie aufgehört hat.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Drücke noch einmal Esc, um die Antwort anzuhalten"
 }

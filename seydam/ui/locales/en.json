@@ -3389,5 +3389,9 @@
  "Dessin du diagramme…": "Drawing the diagram…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "This diagram contains an error and could not be drawn. Ask Seydam to fix it.",
  "Diagramme": "Diagram",
- "Réduire": "Zoom out"
+ "Réduire": "Zoom out",
+ "incomplète": "incomplete",
+ "Continuer": "Continue",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Continue your answer exactly where it stopped.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Press Esc again to stop the answer"
 }

@@ -670,16 +670,17 @@ def measure_some(pid: str, limit: int = 3) -> None:
 # ── Repli ─────────────────────────────────────────────────────────────────────
 def fallback_order(state: dict, failed: str, loaded_local: str | None = None) -> list[str]:
     """Modèles à essayer quand le serveur distant de `failed` ne répond plus : le modèle local déjà chargé (immédiat),
-    les modèles des autres serveurs distants permis au choix automatique, puis le modèle local par défaut et les autres
-    modèles locaux. Un serveur que l'administrateur n'a pas permis au choix automatique ne sert jamais de repli."""
+    les modèles des autres serveurs distants permis au choix automatique, puis les modèles locaux, du plus rapide à charger au plus
+    lent (mesuré). Un serveur que l'administrateur n'a pas permis au choix automatique ne sert jamais de repli."""
     bad = split(failed)[0] if is_remote(failed) else None
     choice = ((state.get("choice") or {}).get("default") or {}).get("id")
-    local = [m["id"] for m in state.get("models") or []]
+    plans = state.get("plans") or {}  # aucun modèle local chargé : d'abord celui qui se charge le plus vite, la personne attend
+    local = sorted((m["id"] for m in state.get("models") or []), key=lambda i: (plans.get(i) or {}).get("loadS") or 1e9)
     sature = bool(is_down(failed)) and not is_down(bad or "")   # ce modèle seul est saturé : le serveur, lui, répond
     libres = [e for e in entries(state, auto=True) if (e["provider"] != bad or sature) and not is_down(e["provider"]) and not is_down(e["id"])]
     voisins = sorted((e for e in libres if e["provider"] == bad), key=lambda e: -metrics(state, e)["tps"])
     remote = [e["id"] for e in libres if e["provider"] != bad]
-    order = [e["id"] for e in voisins[:2]] + ([loaded_local] if loaded_local in local else []) + remote + ([choice] if choice in local else []) + local
+    order = [e["id"] for e in voisins[:2]] + ([loaded_local] if loaded_local in local else []) + remote + ([choice] if choice in local and not any((plans.get(i) or {}).get("loadS") for i in local) else []) + local
     return [x for x in dict.fromkeys(order) if x and x != failed]
 
 

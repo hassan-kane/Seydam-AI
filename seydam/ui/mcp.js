@@ -7,7 +7,7 @@
   const split = (n) => { const m = /^(mcp|api)__([A-Za-z0-9_-]+?)__(.+)$/.exec(n || ''); return m ? { kind: m[1], source: m[2], tool: m[3] } : null; };
 
   // Libellé d'un appel d'outil connecté dans la liste des étapes : « source · outil »
-  function label(n) { const p = split(n); return p ? ['plug', `${p.source} · ${p.tool}`] : null; }
+  function label(n) { const p = split(n); return p ? ['plug', `${p.source.replace(/^compte-/, '')} · ${p.tool}`] : null; }
 
   // Carte d'accord avant d'utiliser un outil connecté
   function approvalHTML(a) {
@@ -75,7 +75,7 @@
   function paint(B) {
     const v = view || { sources: [] }, admin = isAdmin();
     if (!admin) adding = null;
-    B.innerHTML = `<h3>${tr('Outils connectés')}</h3>
+    B.innerHTML = `<h3>${tr('Outils connectés')}</h3><section class="cx" id="cxZone"></section>${window.Connecteurs ? `<h4>${tr('Outils communs')}</h4>` : ''}
       <p class="sub">${tr('Seydam peut agir dans tes applications via le protocole MCP (Model Context Protocol) ou une API décrite par OpenAPI. Les outils actifs sont proposés au modèle (les {n} plus pertinents à chaque message). Avant chaque action, ton accord est demandé selon le niveau choisi.', { n: v.maxTools || 12 })}</p>
       ${admin ? `<div class="ap-actions"><button class="btn primary" data-add="mcp">${icon('plus')} ${tr('Serveur MCP')}</button>
         <button class="btn" data-add="import">${icon('upload')} ${tr('Importer une config')}</button>
@@ -84,6 +84,7 @@
       ${formHTML()}
       ${v.sources.length ? v.sources.map(sourceHTML).join('') : `<p class="fine" style="margin-top:16px">${tr("Aucun outil connecté pour l'instant.")}</p>`}
       <p class="fine" style="margin-top:16px">${tr("Un serveur MCP local est un programme qui s'exécute sur ta machine avec tes droits : n'ajoute que des serveurs de confiance. Les secrets sont stockés à part dans ton dossier Seydam et n'apparaissent jamais dans les journaux.")}</p>`;
+    window.Connecteurs?.monter($('#cxZone', B));
   }
 
   async function act(B, fn) {

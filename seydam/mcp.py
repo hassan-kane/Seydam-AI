@@ -140,6 +140,8 @@ def _check_server(e: dict) -> dict:
 def save_server(name: str, entry: dict, kind: str = "mcp") -> str:
     """Ajoute ou remplace une source (kind « mcp » ou « openapi »). Les secrets partent dans mcp-secrets.json."""
     name = safe_name(name)
+    if name.startswith("compte-"):   # réservé aux comptes personnels (connecteurs.py)
+        raise MCPError("Nom de source invalide.")
     c, s = load_config(), load_secrets()
     section = "mcpServers" if kind == "mcp" else "openapi"
     entry, secret = _split_secrets(entry, s.get(f"{kind}:{name}", {}))
@@ -732,6 +734,18 @@ class Manager:
         self.lock = threading.RLock()
         self.echecs: dict[str, float] = {}       # "kind:nom" → moment du dernier échec (pas de nouvel essai à chaque message)
 
+    # configuration et secrets : communs ici, ceux d'une personne dans connecteurs.Gerant
+    def _config(self) -> dict:
+        return load_config()
+
+    def _secrets(self) -> dict:
+        return load_secrets()
+
+    def _cachees(self, kind: str, name: str) -> list[str]:
+        s = self._secrets().get(f"{kind}:{name}", {})
+        vals = [str(v) for sec in s.values() if isinstance(sec, dict) for v in sec.values()]
+        return [x for v in vals for x in dict.fromkeys((v, v.removeprefix("Bearer "))) if len(x) >= 4]
+
     # connexions
     def _client(self, name: str) -> _Base:
         key = f"mcp:{name}"
@@ -739,15 +753,15 @@ class Manager:
             c = self.clients.get(key)
             if c and c.alive():
                 return c
-            entry = load_config()["mcpServers"].get(name)
+            entry = self._config()["mcpServers"].get(name)
             if not entry:
                 raise MCPError(f"Serveur MCP inconnu : {name}")
-            secret = load_secrets().get(key, {})
+            secret = self._secrets().get(key, {})
             try:
                 c = connect(name, entry, secret)
             except MCPError as e:
                 self.status[key] = {"state": "erreur", "error": str(e)}
-                _log("mcp", name, f"échec de connexion : {e}", _secret_values("mcp", name))
+                _log("mcp", name, f"échec de connexion : {e}", self._cachees("mcp", name))
                 raise
             self.clients[key] = c
             self.status[key] = {"state": "connecté", "error": None, "server": c.server_info}
@@ -807,7 +821,7 @@ class Manager:
 
     def prechauffer(self) -> None:
         """Connecte les sources activées en arrière-plan, au démarrage : le premier message ne les attend pas."""
-        c = load_config()
+        c = self._config()
         for kind, section in (("mcp", "mcpServers"), ("openapi", "openapi")):
             for name, e in c[section].items():
                 if not e.get("disabled") and f"{kind}:{name}" not in self.tools:
@@ -815,7 +829,7 @@ class Manager:
 
     # outils proposés au modèle
     def tools_for(self, text: str = "", limit: int | None = None) -> list[dict]:
-        c = load_config()
+        c = self._config()
         limit = int(limit or c.get("maxTools") or MAX_TOOLS)
         cands = []  # (score, ordre, spec)
         order = 0
@@ -846,7 +860,7 @@ class Manager:
         words = _words(text)
         scored = []
         for _, o, spec, blob, src in cands:
-            s = len(words & _words(blob)) + (3 if src.lower() in text.lower() else 0)
+            s = len(words & _words(blob)) + (3 if src.lower().removeprefix("compte-") in text.lower() else 0)
             scored.append((-s, o, spec))
         scored.sort(key=lambda x: (x[0], x[1]))
         return [x[2] for x in scored[:limit]]
@@ -863,7 +877,7 @@ class Manager:
 
     def needs_approval(self, fname: str) -> bool:
         kind, name, tool = self.lookup(fname)
-        e = load_config()["mcpServers" if kind == "mcp" else "openapi"].get(name) or {}
+        e = self._config()["mcpServers" if kind == "mcp" else "openapi"].get(name) or {}
         level = e.get("approval") or "ask"
         if level == "all":
             return False
@@ -885,10 +899,10 @@ class Manager:
             kind, name, tool = self.lookup(fname)
         except MCPError as e:
             return f"Erreur : {e}", {"summary": str(e)}
-        e = load_config()["mcpServers" if kind == "mcp" else "openapi"].get(name) or {}
+        e = self._config()["mcpServers" if kind == "mcp" else "openapi"].get(name) or {}
         if e.get("disabled") or tool in (e.get("disabledTools") or []):
             return "Erreur : cet outil est désactivé dans les Réglages.", {"summary": "outil désactivé", "refused": True}
-        secrets = _secret_values(kind, name)
+        secrets = self._cachees(kind, name)
         t0 = time.time()
         try:
             if kind == "mcp":
@@ -912,7 +926,7 @@ class Manager:
                 op = self._tool(kind, name, tool) or {}
                 if not op:
                     self.refresh(kind, name); op = self._tool(kind, name, tool)
-                out, err = call_openapi(entry, load_secrets().get(f"openapi:{name}", {}), op, args or {})
+                out, err = call_openapi(entry, self._secrets().get(f"openapi:{name}", {}), op, args or {})
         except MCPError as ex:
             _log(kind, name, f"{tool} : échec ({ex})", secrets)
             return f"Erreur de l'outil connecté : {ex}", {"summary": f"erreur : {ex}"}

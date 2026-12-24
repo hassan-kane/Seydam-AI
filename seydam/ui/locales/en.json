@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Not enough disk space: {besoin} GB needed, {libre} GB free.",
  "error.knowledge.sciences_done": "These sources are already installed.",
  "error.knowledge.sciences_running": "An installation is already running: wait for it to finish or pause it.",
- "error.knowledge.sciences_job": "Science knowledge"
+ "error.knowledge.sciences_job": "Science knowledge",
+ "Je pars de zéro": "Starting from scratch",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Let's start from the beginning: teach me my first words.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Computed by the graphics card: it only speaks when 7 GB of its memory are free.",
+ "error.voice.gpu_small": "This voice needs a graphics card with at least 8 GB.",
+ "error.voice.gpu_engine": "This voice needs the local engine with a graphics card: install a local model first.",
+ "error.voice.gpu_update": "Update the local engine to use this voice.",
+ "error.voice.gpu_busy": "The graphics card's memory is taken by the local model: the Arabic voice will resume when it is free.",
+ "error.voice.gpu_failed": "The Arabic voice could not start.",
+ "error.voice.gpu_mute": "The Arabic voice did not respond."
 }

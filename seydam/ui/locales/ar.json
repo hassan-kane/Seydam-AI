@@ -3190,5 +3190,14 @@
  "error.knowledge.no_space": "لا توجد مساحة كافية على القرص: المطلوب {besoin} غيغابايت، والمتاح {libre} غيغابايت.",
  "error.knowledge.sciences_done": "هذه المصادر مثبتة بالفعل.",
  "error.knowledge.sciences_running": "هناك تثبيت جار بالفعل: انتظر انتهاءه أو أوقفه مؤقتا.",
- "error.knowledge.sciences_job": "المعارف العلمية"
+ "error.knowledge.sciences_job": "المعارف العلمية",
+ "Je pars de zéro": "أبدأ من الصفر",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "لنبدأ من البداية: علمني كلماتي الأولى.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "تحسبه بطاقة الرسوميات: لا يتكلم إلا إذا كان 7 غيغابايت من ذاكرتها متاحا.",
+ "error.voice.gpu_small": "يتطلب هذا الصوت بطاقة رسوميات بسعة 8 غيغابايت على الأقل.",
+ "error.voice.gpu_engine": "يتطلب هذا الصوت المحرك المحلي مع بطاقة رسوميات: ثبت نموذجا محليا أولا.",
+ "error.voice.gpu_update": "حدث المحرك المحلي لاستخدام هذا الصوت.",
+ "error.voice.gpu_busy": "ذاكرة بطاقة الرسوميات مشغولة بالنموذج المحلي: سيعود الصوت العربي عندما تتحرر.",
+ "error.voice.gpu_failed": "تعذر تشغيل الصوت العربي.",
+ "error.voice.gpu_mute": "لم يستجب الصوت العربي."
 }

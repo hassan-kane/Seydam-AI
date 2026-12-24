@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Espaço em disco insuficiente: são precisos {besoin} GB, há {libre} GB livres.",
  "error.knowledge.sciences_done": "Estas fontes já estão instaladas.",
  "error.knowledge.sciences_running": "Já há uma instalação em curso: espera que termine ou coloca-a em pausa.",
- "error.knowledge.sciences_job": "Conhecimentos científicos"
+ "error.knowledge.sciences_job": "Conhecimentos científicos",
+ "Je pars de zéro": "Começo do zero",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Vamos começar do início: ensina-me as minhas primeiras palavras.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Calculada pela placa gráfica: só fala se houver 7 GB da sua memória livres.",
+ "error.voice.gpu_small": "Esta voz precisa de uma placa gráfica com pelo menos 8 GB.",
+ "error.voice.gpu_engine": "Esta voz precisa do motor local com placa gráfica: instala primeiro um modelo local.",
+ "error.voice.gpu_update": "Atualiza o motor local para usar esta voz.",
+ "error.voice.gpu_busy": "A memória da placa gráfica está ocupada pelo modelo local: a voz árabe voltará quando ficar livre.",
+ "error.voice.gpu_failed": "A voz árabe não conseguiu iniciar.",
+ "error.voice.gpu_mute": "A voz árabe não respondeu."
 }

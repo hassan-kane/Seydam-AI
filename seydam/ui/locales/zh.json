@@ -2975,5 +2975,14 @@
  "error.knowledge.no_space": "磁盘空间不足：需要 {besoin} GB，剩余 {libre} GB。",
  "error.knowledge.sciences_done": "这些来源已安装。",
  "error.knowledge.sciences_running": "已有安装正在进行：请等待完成或将其暂停。",
- "error.knowledge.sciences_job": "科学知识"
+ "error.knowledge.sciences_job": "科学知识",
+ "Je pars de zéro": "从零开始",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "我们从头开始吧：教我第一批单词。",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "由显卡计算：仅在有 7 GB 空闲显存时才能朗读。",
+ "error.voice.gpu_small": "此语音需要至少 8 GB 的显卡。",
+ "error.voice.gpu_engine": "此语音需要带显卡的本地引擎：请先安装本地模型。",
+ "error.voice.gpu_update": "请更新本地引擎以使用此语音。",
+ "error.voice.gpu_busy": "显存正被本地模型占用：释放后阿拉伯语语音将恢复。",
+ "error.voice.gpu_failed": "阿拉伯语语音无法启动。",
+ "error.voice.gpu_mute": "阿拉伯语语音没有响应。"
 }

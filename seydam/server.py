@@ -108,6 +108,8 @@ class Runtime:
                 self._remember_active(entry["id"])
                 return True
             stop(self.proc); self.proc = None; self.local = None
+            from .kits import voix_gpu
+            voix_gpu.ceder()
             try:
                 plan = self.plan_for(state, entry)
             except RuntimeError as e:
@@ -2241,5 +2243,6 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
+        from .kits import voix_gpu; voix_gpu.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all()

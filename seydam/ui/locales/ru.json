@@ -3104,5 +3104,14 @@
  "error.knowledge.no_space": "Недостаточно места на диске: нужно {besoin} ГБ, свободно {libre} ГБ.",
  "error.knowledge.sciences_done": "Эти источники уже установлены.",
  "error.knowledge.sciences_running": "Установка уже идёт: дождись её окончания или приостанови.",
- "error.knowledge.sciences_job": "Научные знания"
+ "error.knowledge.sciences_job": "Научные знания",
+ "Je pars de zéro": "Начинаю с нуля",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Начнём с самого начала: научи меня первым словам.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Вычисляется видеокартой: говорит, только если свободно 7 ГБ её памяти.",
+ "error.voice.gpu_small": "Для этого голоса нужна видеокарта с памятью не менее 8 ГБ.",
+ "error.voice.gpu_engine": "Для этого голоса нужен локальный движок с видеокартой: сначала установи локальную модель.",
+ "error.voice.gpu_update": "Обнови локальный движок, чтобы использовать этот голос.",
+ "error.voice.gpu_busy": "Память видеокарты занята локальной моделью: арабский голос вернётся, когда она освободится.",
+ "error.voice.gpu_failed": "Арабский голос не удалось запустить.",
+ "error.voice.gpu_mute": "Арабский голос не ответил."
 }

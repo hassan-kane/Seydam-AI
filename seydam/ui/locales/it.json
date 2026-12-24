@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Spazio su disco insufficiente: servono {besoin} GB, {libre} GB liberi.",
  "error.knowledge.sciences_done": "Queste fonti sono già installate.",
  "error.knowledge.sciences_running": "Un'installazione è già in corso: attendi che finisca o mettila in pausa.",
- "error.knowledge.sciences_job": "Conoscenze scientifiche"
+ "error.knowledge.sciences_job": "Conoscenze scientifiche",
+ "Je pars de zéro": "Parto da zero",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Cominciamo dall'inizio: insegnami le mie prime parole.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Calcolata dalla scheda grafica: parla solo se 7 GB della sua memoria sono liberi.",
+ "error.voice.gpu_small": "Questa voce richiede una scheda grafica di almeno 8 GB.",
+ "error.voice.gpu_engine": "Questa voce richiede il motore locale con scheda grafica: installa prima un modello locale.",
+ "error.voice.gpu_update": "Aggiorna il motore locale per usare questa voce.",
+ "error.voice.gpu_busy": "La memoria della scheda grafica è occupata dal modello locale: la voce araba riprenderà quando sarà libera.",
+ "error.voice.gpu_failed": "La voce araba non è riuscita ad avviarsi.",
+ "error.voice.gpu_mute": "La voce araba non ha risposto."
 }

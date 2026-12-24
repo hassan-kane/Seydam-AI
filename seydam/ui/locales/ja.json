@@ -2975,5 +2975,14 @@
  "error.knowledge.no_space": "ディスクの空き容量が足りません。{besoin} GB 必要、空き {libre} GB。",
  "error.knowledge.sciences_done": "これらのソースはインストール済みです。",
  "error.knowledge.sciences_running": "すでにインストール中です。完了を待つか、一時停止してください。",
- "error.knowledge.sciences_job": "科学の知識"
+ "error.knowledge.sciences_job": "科学の知識",
+ "Je pars de zéro": "ゼロから始める",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "最初から始めましょう。最初の単語を教えてください。",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "グラフィックカードで計算します。メモリが 7 GB 空いているときだけ話せます。",
+ "error.voice.gpu_small": "この音声には 8 GB 以上のグラフィックカードが必要です。",
+ "error.voice.gpu_engine": "この音声にはグラフィックカード対応のローカルエンジンが必要です。先にローカルモデルをインストールしてください。",
+ "error.voice.gpu_update": "この音声を使うにはローカルエンジンを更新してください。",
+ "error.voice.gpu_busy": "グラフィックメモリはローカルモデルが使用中です。空き次第、アラビア語の音声が再開します。",
+ "error.voice.gpu_failed": "アラビア語の音声を起動できませんでした。",
+ "error.voice.gpu_mute": "アラビア語の音声が応答しませんでした。"
 }

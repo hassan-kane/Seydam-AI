@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Onvoldoende schijfruimte: {besoin} GB nodig, {libre} GB vrij.",
  "error.knowledge.sciences_done": "Deze bronnen zijn al geïnstalleerd.",
  "error.knowledge.sciences_running": "Er loopt al een installatie: wacht tot die klaar is of pauzeer die.",
- "error.knowledge.sciences_job": "Wetenschappelijke kennis"
+ "error.knowledge.sciences_job": "Wetenschappelijke kennis",
+ "Je pars de zéro": "Ik begin vanaf nul",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Laten we bij het begin beginnen: leer me mijn eerste woorden.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Berekend door de grafische kaart: ze spreekt alleen als 7 GB van het geheugen vrij is.",
+ "error.voice.gpu_small": "Deze stem heeft een grafische kaart van minstens 8 GB nodig.",
+ "error.voice.gpu_engine": "Deze stem heeft de lokale engine met grafische kaart nodig: installeer eerst een lokaal model.",
+ "error.voice.gpu_update": "Werk de lokale engine bij om deze stem te gebruiken.",
+ "error.voice.gpu_busy": "Het geheugen van de grafische kaart is bezet door het lokale model: de Arabische stem gaat verder zodra het vrij is.",
+ "error.voice.gpu_failed": "De Arabische stem kon niet starten.",
+ "error.voice.gpu_mute": "De Arabische stem reageerde niet."
 }

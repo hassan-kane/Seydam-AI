@@ -27,7 +27,7 @@ from pathlib import Path
 
 from ..config import P, load, save
 from ..util import NO_WINDOW, download
-from . import g2p
+from . import g2p, voix_gpu
 
 HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 DEPS = {"onnxruntime": "onnxruntime>=1.20", "polyg2p": f"polyg2p=={g2p.VERSION}"}  # dossier installé → paquet (version testée, figée)
@@ -39,6 +39,8 @@ VOICES = {
     "de": {"id": "de_DE-thorsten-medium", "path": "de/de_DE/thorsten/medium", "name": "Thorsten (allemand)", "license": "CC0", "mb": 63},
     "it": {"id": "it_IT-paola-medium", "path": "it/it_IT/paola/medium", "name": "Paola (italien)", "license": "CC0", "mb": 63},
     "pt": {"id": "pt_BR-faber-medium", "path": "pt/pt_BR/faber/medium", "name": "Faber (portugais BR)", "license": "CC0", "mb": 63},
+    # pas de voix Piper arabe à licence libre : modèle multilingue sur la carte graphique (voir voix_gpu.py)
+    "ar": {"id": "voxcpm2-ar", "name": "VoxCPM2 (arabe)", "license": "Apache-2.0", "mb": voix_gpu.MO, "gpu": True},
 }
 LANG_NAMES = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "pt": "portugais", "ar": "arabe"}
 
@@ -71,7 +73,7 @@ def installed_langs() -> list[str]:
     if fake():
         return list(VOICES)
     d = voices_dir()
-    return [k for k, v in VOICES.items() if (d / f"{v['id']}.onnx").exists() and (d / f"{v['id']}.onnx.json").exists()]
+    return [k for k, v in VOICES.items() if (voix_gpu.installee() if v.get("gpu") else (d / f"{v['id']}.onnx").exists() and (d / f"{v['id']}.onnx.json").exists())]
 
 
 def voice_for(lang: str | None, available: list[str] | None = None) -> str | None:
@@ -94,7 +96,8 @@ _SETS = {k: set(v.split()) for k, v in _WORDS.items()}
 
 def detect_lang(text: str) -> str | None:
     """Langue probable d'une phrase (mots courants + lettres propres) ; None si trop court ou ambigu."""
-    if sum(1 for ch in text if "؀" <= ch <= "ۿ") > max(3, len(text) * 0.25):
+    arabes, lettres = sum("\u0620" <= ch <= "\u06d3" for ch in text), sum(ch.isalpha() for ch in text)
+    if arabes >= 2 and arabes > lettres * 0.4:
         return "ar"
     words = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text.lower())
     if len(words) < 2:
@@ -179,6 +182,9 @@ def install(langs: list[str] | None = None, on_progress=None) -> dict:
             shutil.rmtree(x, ignore_errors=True)
     for lang in langs:
         v = VOICES[lang]
+        if v.get("gpu"):
+            voix_gpu.installer(on_progress)
+            continue
         for ext in (".onnx.json", ".onnx"):
             download(f"{HF}/{v['path']}/{v['id']}{ext}", voices_dir() / f"{v['id']}{ext}", f"Voix {v['name']}", on_progress)
     st = load()
@@ -189,6 +195,9 @@ def install(langs: list[str] | None = None, on_progress=None) -> dict:
 
 def remove(lang: str) -> None:
     v = VOICES.get(lang)
+    if v and v.get("gpu"):
+        _VOICE_CACHE.pop(lang, None)
+        return voix_gpu.retirer()
     if v:
         _VOICE_CACHE.pop(lang, None)  # libère la session ONNX avant d'effacer le fichier (Windows le verrouille)
         import gc
@@ -204,10 +213,18 @@ def remove(lang: str) -> None:
                     time.sleep(0.2)
 
 
+def _raison() -> dict | None:
+    """Pourquoi la voix sur carte graphique ne peut pas tourner ici (message et code, pour la traduction)."""
+    from .. import errors
+    why = voix_gpu.impossible()
+    return errors.body(why) if why else None
+
+
 def status() -> dict:
     inst = installed_langs() if deps_ok() else []
     return {"engine": "fake" if fake() else "piper", "ready": bool(inst), "deps": deps_ok(), "installed": inst,
-            "voices": [{"lang": k, "id": v["id"], "name": v["name"], "license": v["license"], "mb": v["mb"], "installed": k in inst}
+            "voices": [{"lang": k, "id": v["id"], "name": v["name"], "license": v["license"], "mb": v["mb"], "installed": k in inst,
+                        "why": _raison() if v.get("gpu") and not fake() else None}
                        for k, v in VOICES.items()],
             "loaded": sorted(_VOICE_CACHE)}
 
@@ -259,6 +276,16 @@ class Voice:
         return (np.clip(audio, -1, 1) * 32767).astype(np.int16), self.rate
 
 
+class VoixGpu:
+    """Voix calculée par la carte graphique (même interface que Voice)."""
+
+    def __init__(self, lang: str):
+        self.lang, self.id = lang, VOICES[lang]["id"]
+
+    def synth(self, text: str, speed: float = 1.0):
+        return voix_gpu.dire(text, speed)
+
+
 class FakeVoice:
     """Synthétiseur factice pour les tests : un bip dont la durée suit la longueur du texte."""
 
@@ -268,12 +295,12 @@ class FakeVoice:
     def synth(self, text: str, speed: float = 1.0):
         import numpy as np
         n = int(self.rate * min(4.0, 0.05 * len(text) / speed + 0.1))
-        f = {"fr": 440, "en": 523, "es": 587, "de": 659, "it": 698, "pt": 784}.get(self.lang, 400)
+        f = {"fr": 440, "en": 523, "es": 587, "de": 659, "it": 698, "pt": 784, "ar": 494}.get(self.lang, 400)
         t = np.arange(n) / self.rate
         return (np.sin(2 * math.pi * f * t) * 8000).astype(np.int16), self.rate
 
 
-_VOICE_CACHE: dict[str, Voice | FakeVoice] = {}
+_VOICE_CACHE: dict[str, Voice | VoixGpu | FakeVoice] = {}
 _load_lock = threading.Lock()
 
 
@@ -283,16 +310,22 @@ def get_voice(lang: str):
         return v
     with _load_lock:
         if lang not in _VOICE_CACHE:
-            _VOICE_CACHE[lang] = FakeVoice(lang) if fake() else Voice(lang)
+            _VOICE_CACHE[lang] = FakeVoice(lang) if fake() else VoixGpu(lang) if VOICES[lang].get("gpu") else Voice(lang)
         return _VOICE_CACHE[lang]
 
 
 def preload(langs: list[str] | None = None) -> list[str]:
     """Charge les voix et la prononciation à l'avance : la première phrase ne paie pas le chargement."""
     done = []
-    for lang in langs or installed_langs():
+    # une voix sur la carte graphique n'est chargée d'avance que si on la demande : elle prend plusieurs gigaoctets
+    for lang in langs or [x for x in installed_langs() if not VOICES[x].get("gpu")]:
         if voice_for(lang):
             try:
+                if VOICES[lang].get("gpu") and not fake():
+                    voix_gpu.demarrer()
+                    voix_gpu._reference()
+                    done.append(lang)
+                    continue
                 v = get_voice(lang)
                 v.synth("ok")  # premier passage : onnxruntime alloue ses tampons
                 done.append(lang)

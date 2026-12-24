@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Diskte yeterli yer yok: {besoin} GB gerekli, {libre} GB boş.",
  "error.knowledge.sciences_done": "Bu kaynaklar zaten kurulu.",
  "error.knowledge.sciences_running": "Zaten bir kurulum sürüyor: bitmesini bekle veya duraklat.",
- "error.knowledge.sciences_job": "Bilimsel bilgiler"
+ "error.knowledge.sciences_job": "Bilimsel bilgiler",
+ "Je pars de zéro": "Sıfırdan başlıyorum",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "En baştan başlayalım: bana ilk kelimelerimi öğret.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Ekran kartında hesaplanır: yalnızca 7 GB belleği boşsa konuşur.",
+ "error.voice.gpu_small": "Bu ses en az 8 GB'lık bir ekran kartı gerektirir.",
+ "error.voice.gpu_engine": "Bu ses, ekran kartlı yerel motoru gerektirir: önce yerel bir model kur.",
+ "error.voice.gpu_update": "Bu sesi kullanmak için yerel motoru güncelle.",
+ "error.voice.gpu_busy": "Ekran kartının belleği yerel model tarafından kullanılıyor: boşalınca Arapça ses devam edecek.",
+ "error.voice.gpu_failed": "Arapça ses başlatılamadı.",
+ "error.voice.gpu_mute": "Arapça ses yanıt vermedi."
 }

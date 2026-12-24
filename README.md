@@ -193,6 +193,9 @@ Voix neuronales (installées d'office à la première ouverture du mode vocal po
 | Allemand | de_DE-thorsten-medium | CC0 |
 | Italien | it_IT-paola-medium | CC0 |
 | Portugais | pt_BR-faber-medium | CC0 |
+| Arabe | VoxCPM2 (carte graphique) | Apache-2.0 |
+
+L'arabe n'a pas de voix Piper à licence libre : Seydam utilise VoxCPM2 (3,4 Go à télécharger) sur le moteur llama.cpp déjà installé. Il faut une carte graphique d'au moins 8 Go, dont 7 Go libres au moment de parler ; un modèle local passe toujours avant, et la carte est libérée après trois minutes sans parole. Premier son en un quart de seconde sur une RTX 5070 Ti Laptop. Les nombres, heures et sommes sont écrits en toutes lettres avant la lecture. Niveau « Je pars de zéro » dans « Apprendre une langue » : la leçon se fait dans ta langue, les mots nouveaux sont dits avec la voix de la langue apprise.
 
 Pourquoi Piper plutôt que Kokoro-82M (Apache-2.0, plus expressif) : Kokoro n'a pas d'allemand et son modèle unique est plus lourd sur processeur ; Piper synthétise une phrase en 40 à 100 ms, ce qui permet un premier son en moins d'une seconde et demie.
 

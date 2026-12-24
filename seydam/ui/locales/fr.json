@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Pas assez de place sur le disque : {besoin} Go nécessaires, {libre} Go libres.",
  "error.knowledge.sciences_done": "Ces sources sont déjà installées.",
  "error.knowledge.sciences_running": "Une installation est déjà en cours : attends qu'elle se termine ou mets-la en pause.",
- "error.knowledge.sciences_job": "Connaissances scientifiques"
+ "error.knowledge.sciences_job": "Connaissances scientifiques",
+ "Je pars de zéro": "Je pars de zéro",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Commençons depuis le début : apprends-moi mes premiers mots.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.",
+ "error.voice.gpu_small": "Cette voix demande une carte graphique d'au moins 8 Go.",
+ "error.voice.gpu_engine": "Cette voix demande le moteur local, avec carte graphique : installe un modèle local d'abord.",
+ "error.voice.gpu_update": "Mets à jour le moteur local pour utiliser cette voix.",
+ "error.voice.gpu_busy": "La mémoire de la carte graphique est occupée par le modèle local : la voix arabe reprendra quand elle sera libre.",
+ "error.voice.gpu_failed": "La voix arabe n'a pas pu démarrer.",
+ "error.voice.gpu_mute": "La voix arabe n'a pas répondu."
 }

@@ -3018,5 +3018,14 @@
  "error.knowledge.no_space": "Nicht genug Speicherplatz: {besoin} GB nötig, {libre} GB frei.",
  "error.knowledge.sciences_done": "Diese Quellen sind bereits installiert.",
  "error.knowledge.sciences_running": "Eine Installation läuft bereits: Warte, bis sie fertig ist, oder pausiere sie.",
- "error.knowledge.sciences_job": "Wissenschaftliches Wissen"
+ "error.knowledge.sciences_job": "Wissenschaftliches Wissen",
+ "Je pars de zéro": "Ich fange bei null an",
+ "Commençons depuis le début : apprends-moi mes premiers mots.": "Fangen wir ganz von vorne an: Bring mir meine ersten Wörter bei.",
+ "Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.": "Von der Grafikkarte berechnet: Sie spricht nur, wenn 7 GB Grafikspeicher frei sind.",
+ "error.voice.gpu_small": "Diese Stimme benötigt eine Grafikkarte mit mindestens 8 GB.",
+ "error.voice.gpu_engine": "Diese Stimme benötigt die lokale Engine mit Grafikkarte: Installiere zuerst ein lokales Modell.",
+ "error.voice.gpu_update": "Aktualisiere die lokale Engine, um diese Stimme zu nutzen.",
+ "error.voice.gpu_busy": "Der Grafikspeicher ist vom lokalen Modell belegt: Die arabische Stimme spricht weiter, sobald er frei ist.",
+ "error.voice.gpu_failed": "Die arabische Stimme konnte nicht starten.",
+ "error.voice.gpu_mute": "Die arabische Stimme hat nicht geantwortet."
 }

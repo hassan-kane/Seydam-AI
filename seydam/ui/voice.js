@@ -8,8 +8,8 @@
    Accroches utilisées par app.js : VM, vmFeed, vmState, speak, startVoiceMode, stopVoiceMode, encodeWav, Voice.* */
 
 const VOICE_LANGS = { fr: 'Français', en: 'English', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português', ar: 'العربية' };
-const LEARN_LANGS = ['en', 'es', 'de', 'it', 'pt', 'fr'];
-const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const LEARN_LANGS = ['en', 'es', 'de', 'it', 'pt', 'fr', 'ar'];
+const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 // langMode : 'auto' (par défaut : Seydam reconnaît à chaque tour la langue parlée, parmi « spoken ») ou 'fixed' (langue forcée : lang)
 // spoken : langues que l'utilisateur parle (défaut : interface, anglais, langues du navigateur)
 // dictPause : silence (s) qui termine la dictée ; patience : temps de réflexion laissé en conversation (court, normal, long) ; dictSend : envoyer le message à la fin ; debug : afficher les latences
@@ -43,8 +43,8 @@ const LANG_WORDS = {
 };
 const LANG_SETS = Object.fromEntries(Object.entries(LANG_WORDS).map(([k, v]) => [k, new Set(v.split(' '))]));
 function detectLang(t) {
-  const ar = (t.match(/[؀-ۿ]/g) || []).length;
-  if (ar > 3 && ar > t.length * 0.25) return 'ar';
+  const ar = (t.match(/[\u0620-\u06d3]/g) || []).length;
+  if (ar >= 2 && ar > (t.match(/\p{L}/gu) || []).length * 0.4) return 'ar';
   const words = t.toLowerCase().match(/\p{L}+(?:'\p{L}+)?/gu) || [];
   if (words.length < 2) return null;
   const sc = Object.fromEntries(Object.keys(LANG_SETS).map((k) => [k, 0]));
@@ -120,7 +120,8 @@ const Player = {
       try {
         const r = await fetch('/api/voice/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: item.ctrl.signal,
           body: JSON.stringify({ text: item.text, lang: item.lang, speed: VPREF.speed }) });
-        if (r.ok) { item.synthMs = +r.headers.get('X-Synth-Ms'); item.voice = r.headers.get('X-Voice'); return { buf: await this.audio().decodeAudioData(await r.arrayBuffer()) }; }
+        if (r.status === 404 && item.lang === 'ar' && !missingVoice.has('gpu')) { missingVoice.add('gpu'); r.json().then((j) => toast(I18N.err(j.code, j.vars, j.detail) || j.detail, { ms: 8000 })).catch(() => {}); }
+        if (r.ok) { missingVoice.delete('gpu'); item.synthMs = +r.headers.get('X-Synth-Ms'); item.voice = r.headers.get('X-Voice'); return { buf: await this.audio().decodeAudioData(await r.arrayBuffer()) }; }
       } catch (e) { if (e.name === 'AbortError') return null; }
     }
     return { system: true };
@@ -384,7 +385,7 @@ function vmState(phase, label) {
 function vmRender() {
   const el = $('#voiceMode');
   el.setAttribute('data-i18n-skip', '');
-  const langOpts = `<option value="auto" ${vmFixed() ? '' : 'selected'}>${vmAutoLabel()}</option>` + Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar')
+  const langOpts = `<option value="auto" ${vmFixed() ? '' : 'selected'}>${vmAutoLabel()}</option>` + Object.entries(VOICE_LANGS)
     .map(([v, l]) => `<option value="${v}" ${vmFixed() && VPREF.lang === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
   el.innerHTML = `
     <div class="vm-top">
@@ -433,7 +434,7 @@ function vmRender() {
 const vmAutoLabel = () => esc(tr('Automatique')) + (VM.convLang && VOICE_LANGS[VM.convLang] ? ' · ' + esc(VOICE_LANGS[VM.convLang]) : '');
 function vmHeader() {
   if (!$('#vmBadge')) return;
-  $('#vmBadge').textContent = VM.learn ? tr('Apprentissage · {lang} {level}', { lang: VOICE_LANGS[VM.learn.lang], level: VM.learn.level }) : tr('Mode conversation');
+  $('#vmBadge').textContent = VM.learn ? tr('Apprentissage · {lang} {level}', { lang: VOICE_LANGS[VM.learn.lang], level: VM.learn.level === 'A0' ? '' : VM.learn.level }) : tr('Mode conversation');
   $('#vmModel').textContent = S.status?.model?.name || '';
   $('#vmLearnBtn').querySelector('span').textContent = VM.learn ? tr('Terminer la séance') : tr('Apprendre une langue');
   $('#vmLang').hidden = !!VM.learn;
@@ -817,8 +818,9 @@ function vmFeed(m, final = false) {
     const say = speechText(s); if (!say) continue;
     // en apprentissage (explications dans la langue maternelle) et en langue automatique (le modèle n'a pas suivi la langue du
     // tour) : chaque phrase est lue avec la voix de SA langue, parmi les langues parlées
-    const d = VM.learn || !vmFixed() ? detectLang(say) : null;
-    const lang = d && vmAllowed().includes(d) ? d : VM.replyLang || vmBaseLang();
+    const d = VM.learn || !vmFixed() ? detectLang(say) : null, zero = VM.learn?.level === 'A0';
+    // grand débutant : les mots enseignés sont entre « », seuls sur leur ligne ; le reste est dans sa langue
+    const lang = zero && /^[«"“]/.test(s.trim()) ? VM.learn.lang : d && vmAllowed().includes(d) ? d : zero ? VM.learn.native : VM.replyLang || vmBaseLang();
     Player.enqueue(say, lang);
   }
   if (final && answer) VM.log.push({ who: 'seydam', text: speechText(answer) });
@@ -846,7 +848,7 @@ async function vmLearnSetup() {
     sh.innerHTML = `<div class="vm-card"><h3>${tr('Apprendre une langue')}</h3>
       <p class="sub">${tr('Seydam converse avec toi dans la langue choisie, à ton niveau, et note les corrections à côté sans couper la conversation.')}</p>
       <label>${tr('Langue à pratiquer')}<select id="lnLang">${LEARN_LANGS.filter((l) => l !== I18N.lang).map((l) => `<option value="${l}" ${VPREF.learnLang === l ? 'selected' : ''}>${VOICE_LANGS[l]}</option>`).join('')}</select></label>
-      <label>${tr('Niveau')}<select id="lnLevel">${LEVELS.map((l) => `<option ${VPREF.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>${tr('Niveau')}<select id="lnLevel">${LEVELS.map((l) => `<option value="${l}" ${VPREF.level === l ? 'selected' : ''}>${l === 'A0' ? tr('Je pars de zéro') : l}</option>`).join('')}</select></label>
       <label>${tr('Débit de lecture')} <b id="lnSpeedV">${I18N.number(VPREF.speed)}×</b><input type="range" id="lnSpeed" min="0.6" max="1.3" step="0.05" value="${VPREF.speed}"></label>
       ${(S.status?.voice?.tts || []).includes(VPREF.learnLang) ? '' : `<p class="warn">${tr('Aucune voix neuronale pour cette langue : la voix du système sera utilisée. Installe-la dans Réglages → Voix.')}</p>`}
       <div class="vm-card-actions"><button class="btn" id="lnCancel">${tr('Annuler')}</button>
@@ -872,7 +874,8 @@ function vmLearnStart(review) {
   VM.notes = { errors: [], words: [], translations: [] };
   vmHeader(); vmSide(); vmBeat();
   const hello = { en: 'Hi! Shall we chat a little? How are you today?', es: '¡Hola! ¿Charlamos un poco? ¿Qué tal estás hoy?', de: 'Hallo! Wollen wir ein bisschen plaudern? Wie geht es dir heute?',
-    it: 'Ciao! Facciamo due chiacchiere? Come stai oggi?', pt: 'Olá! Vamos conversar um pouco? Como você está hoje?', fr: 'Bonjour ! On discute un peu ? Comment vas-tu aujourd\'hui ?' }[VM.learn.lang];
+    ar: 'مرحبا! هل نتحدث قليلا؟ كيف حالك اليوم؟', it: 'Ciao! Facciamo due chiacchiere? Come stai oggi?', pt: 'Olá! Vamos conversar um pouco? Como você está hoje?', fr: 'Bonjour ! On discute un peu ? Comment vas-tu aujourd\'hui ?' }[VM.learn.lang];
+  if (VM.learn.level === 'A0') return vmAsk(tr('Commençons depuis le début : apprends-moi mes premiers mots.'), VM.learn.native);
   if (hello) { VM.replyLang = VM.learn.lang; $('#vmReply').textContent = hello; vmSay(hello, VM.learn.lang); }
 }
 function parseNotes(content, complete = true) {
@@ -950,13 +953,13 @@ async function renderVoiceSettings(B, s) {
     <div class="field"><label class="sub" style="align-self:center;margin:0" for="vtPatience">${tr('En conversation, temps laissé pour réfléchir')}</label><select id="vtPatience" style="flex:1">${[['court', tr('Court : réponses rapides')], ['normal', tr('Normal')], ['long', tr('Long : je prends mon temps')]].map(([v, l]) => `<option value="${v}" ${VPREF.patience === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="switch-row"><span class="switch"><input type="checkbox" id="vtDictSend" ${VPREF.dictSend ? 'checked' : ''}><i></i></span> ${tr('Envoyer automatiquement le message à la fin de la dictée')}</label>
     <p class="sub">${tr('En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu\'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.')}</p>
-    <div class="vt-spoken"><span class="sub">${tr('Langues que je parle')}</span>${Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar').map(([k, n]) =>
+    <div class="vt-spoken"><span class="sub">${tr('Langues que je parle')}</span>${Object.entries(VOICE_LANGS).map(([k, n]) =>
       `<label class="chk"><input type="checkbox" data-spoken="${k}" ${(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken()).includes(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
     <h3 style="margin-top:18px">${tr('Voix neuronales')}</h3>
     <p class="sub">${tr('Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.')}</p>
     ${jobBar(jobFor('tts'))}
-    <div class="vt-list">${(st?.voices || []).map((v) => `<div class="vt-row"><span class="vt-lang">${VOICE_LANGS[v.lang] || v.lang}</span><span class="grow"><b>${esc(v.name)}</b><small>${esc(v.license)}</small></span>
-      ${v.installed ? `<button class="btn" data-tts-test="${v.lang}">${icon('volume')}${tr('Tester')}</button><button class="icon-btn" data-tts-del="${v.lang}" title="${tr('Supprimer')}">${icon('trash')}</button>`
+    <div class="vt-list">${(st?.voices || []).map((v) => `<div class="vt-row"><span class="vt-lang">${VOICE_LANGS[v.lang] || v.lang}</span><span class="grow"><b>${esc(v.name)}</b><small>${esc(v.license)} · ${I18N.size(v.mb * 1e6)}</small>${v.lang === 'ar' ? `<small>${v.why ? esc(I18N.err(v.why.code, v.why.vars, v.why.detail)) : tr('Calculée par la carte graphique : elle ne parle que si 7 Go de sa mémoire sont libres.')}</small>` : ''}</span>
+      ${v.why && !v.installed ? '' : v.installed ? `<button class="btn" data-tts-test="${v.lang}">${icon('volume')}${tr('Tester')}</button><button class="icon-btn" data-tts-del="${v.lang}" title="${tr('Supprimer')}">${icon('trash')}</button>`
         : `<button class="btn" data-tts-inst="${v.lang}">${tr('Installer')}</button>`}</div>`).join('') || `<p class="sub">${tr('Moteur de voix indisponible.')}</p>`}</div>
     ${inst.length ? '' : `<button class="btn primary" id="ttsInstAll">${tr('Installer les voix français, anglais, espagnol et allemand')}</button>`}
     <h3 style="margin-top:18px">${tr('Lecture')}</h3>
@@ -980,7 +983,7 @@ async function renderVoiceSettings(B, s) {
     if (t.dataset.ttsTest) {
       const hello = { fr: 'Bonjour, je suis Seydam. Je parle avec une voix calculée sur ton ordinateur.', en: 'Hello, I am Seydam. This voice runs entirely on your computer.',
         es: 'Hola, soy Seydam. Esta voz funciona en tu ordenador.', de: 'Hallo, ich bin Seydam. Diese Stimme läuft auf deinem Computer.',
-        it: 'Ciao, sono Seydam. Questa voce funziona sul tuo computer.', pt: 'Olá, eu sou o Seydam. Esta voz funciona no seu computador.' }[t.dataset.ttsTest];
+        it: 'Ciao, sono Seydam. Questa voce funziona sul tuo computer.', pt: 'Olá, eu sou o Seydam. Esta voz funciona no seu computador.', ar: 'مرحبا، أنا سيدام. هذا الصوت يعمل بالكامل على حاسوبك.' }[t.dataset.ttsTest];
       Player.stop(); Player.enqueue(hello, t.dataset.ttsTest);
     }
     if (t.dataset.ttsDel) { await api('/api/voice/tts/' + t.dataset.ttsDel, { method: 'DELETE' }); refreshStatus(); renderTab(); }

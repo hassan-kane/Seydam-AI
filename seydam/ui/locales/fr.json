@@ -3389,5 +3389,9 @@
  "Dessin du diagramme…": "Dessin du diagramme…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.",
  "Diagramme": "Diagramme",
- "Réduire": "Réduire"
+ "Réduire": "Réduire",
+ "incomplète": "incomplète",
+ "Continuer": "Continuer",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Continue ta réponse exactement là où elle s'est arrêtée.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Appuie encore une fois sur Échap pour arrêter la réponse"
 }

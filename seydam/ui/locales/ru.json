@@ -3477,5 +3477,9 @@
  "Dessin du diagramme…": "Рисую диаграмму…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "В этой диаграмме ошибка, и её не удалось нарисовать. Попроси Seydam исправить её.",
  "Diagramme": "Диаграмма",
- "Réduire": "Уменьшить"
+ "Réduire": "Уменьшить",
+ "incomplète": "неполный",
+ "Continuer": "Продолжить",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Продолжи ответ ровно с того места, где он остановился.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Нажми Esc ещё раз, чтобы остановить ответ"
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 
 import httpx
@@ -124,7 +125,10 @@ async def model_uninstall(mid: str):
     if not any(m["id"] == mid for m in st["models"]):
         raise HTTPException(404, "modèle non installé")
     if (S.RT.info.get("model") or {}).get("id") == mid:
-        await asyncio.to_thread(S.RT.shutdown)  # le moteur tient le fichier ouvert
+        def arret():
+            with S.moteur_a_soi():
+                S.RT.shutdown()
+        await asyncio.to_thread(arret)  # le moteur tient le fichier ouvert ; les réponses en cours finissent d'abord
         S.RT.info.update(model=None, plan=None)
     try:
         res = await asyncio.to_thread(uninstall, st, mid)
@@ -160,10 +164,11 @@ async def model_measure(mid: str):
         from . import autopick
         from .autotune import _measure
         prev = (S.RT.info.get("model") or {}).get("id")
-        if not S.RT.launch(mid):
-            raise RuntimeError(S.RT.info.get("error") or "chargement impossible")
-        st = config.load()
-        r = _measure(st["server"]["enginePort"])
+        with S.moteur_a_soi():
+            if not S.RT.launch(mid):
+                raise RuntimeError(S.RT.info.get("error") or "chargement impossible")
+            st = config.load()
+            r = _measure(st["server"]["enginePort"])
         st = config.load()
         p = st["plans"].setdefault(mid, {})
         p["measured"] = {**(p.get("measured") or {}), "tg": round(r["tg"], 1), "pp": round(r["pp"], 1), "quick": True}
@@ -172,7 +177,7 @@ async def model_measure(mid: str):
         _label(j, f"{r['tg']:.0f} tok/s mesurés")
         j["result"] = {"tg": round(r["tg"], 1), "pp": round(r["pp"], 1)}
         if prev and prev != mid:
-            threading.Thread(target=S.RT.launch, args=(prev,), daemon=True).start()
+            threading.Thread(target=S._charger, args=(prev, True, False), daemon=True).start()
     return S.job("measure", "Mesure de vitesse", work)
 
 
@@ -190,15 +195,18 @@ async def engine_update():
         if not r["updated"]:
             _label(j, f"Moteur déjà à jour ({r['build']})")
             return
-        S.RT.shutdown()
-        config.save(st)
-        if active and not S.RT.launch(active):
-            st = config.load()
-            st["engine"] = st.pop("enginePrevious")
-            if st["engine"].get("wsl"):
-                st["engineWsl"] = st["engine"]
+        with S.moteur_a_soi():
+            S.RT.shutdown()
             config.save(st)
-            S.RT.launch(active)
+            charge = not active or S.RT.launch(active)
+            if not charge:
+                st = config.load()
+                st["engine"] = st.pop("enginePrevious")
+                if st["engine"].get("wsl"):
+                    st["engineWsl"] = st["engine"]
+                config.save(st)
+                S.RT.launch(active)
+        if not charge:
             raise RuntimeError(f"llama.cpp {r['build']} ne charge pas le modèle actif : retour à {r['previous']}")
         _label(j, f"Moteur mis à jour : llama.cpp {r['build']}")
     return S.job("engine", "Mise à jour du moteur llama.cpp", work)
@@ -240,9 +248,10 @@ async def engine_mode(req: Request):
         if not changed:
             _label(j, "Moteur inchangé")
             return
-        S.RT.shutdown()
-        if active:
-            S.RT.launch(active)
+        with S.moteur_a_soi():
+            S.RT.shutdown()
+            if active:
+                S.RT.launch(active)
         _label(j, "Moteur WSL actif" if st["engine"].get("wsl") else "Moteur natif actif")
     return S.job("engine", "Changement de moteur", work)
 
@@ -267,9 +276,10 @@ async def engine_migrate(req: Request):
         st = config.load()
         active = (S.RT.info.get("model") or {}).get("id")
         moving = {c["id"] for c in migrate.candidates(st) if ids is None or c["id"] in ids}
-        if action == "move" and active in moving:
-            S.RT.shutdown()  # le fichier ouvert par le moteur ne peut pas être retiré
-        r = migrate.run(st, action, ids, progress)
+        with S.moteur_a_soi() if action == "move" and active in moving else contextlib.nullcontext(False) as arrete:
+            if arrete:
+                S.RT.shutdown()  # le fichier ouvert par le moteur ne peut pas être retiré
+            r = migrate.run(st, action, ids, progress)
         config.save(st)
         j["result"] = r
         if r.get("errors"):

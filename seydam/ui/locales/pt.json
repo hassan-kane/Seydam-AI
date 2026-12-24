@@ -3389,5 +3389,9 @@
  "Dessin du diagramme…": "A desenhar o diagrama…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Este diagrama contém um erro e não pôde ser desenhado. Pede ao Seydam que o corrija.",
  "Diagramme": "Diagrama",
- "Réduire": "Reduzir"
+ "Réduire": "Reduzir",
+ "incomplète": "incompleta",
+ "Continuer": "Continuar",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Continue sua resposta exatamente de onde ela parou.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Pressione Esc novamente para parar a resposta"
 }

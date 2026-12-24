@@ -81,10 +81,12 @@ def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, 
             runtime: dict | None = None) -> str:
     from . import identite
     rt = runtime or {}
-    now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
+    # la date seulement : tout ce qui change ici fait relire au moteur local l'ensemble des consignes et des outils
+    # (plusieurs secondes). L'heure voyage donc avec le dernier message, voir build_messages.
+    now = dt.datetime.now().strftime("%A %d %B %Y")
     parts = [
         identite.texte(rt.get("name") or rt.get("upstream") or rt.get("model"), (rt.get("providerName") or str(rt["remote"])) if rt.get("remote") else None),
-        f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). Si un schéma aide vraiment, écris-le dans un bloc ```mermaid : Seydam le dessine. " + _lang_rule(lang) + " "
+        f"Nous sommes le {now} ; l'heure du dernier message est notée à sa fin, entre crochets, par Seydam (n'en parle que si c'est utile). Réponds de façon exacte, claire et structurée (Markdown). Si un schéma aide vraiment, écris-le dans un bloc ```mermaid : Seydam le dessine. " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
     ]
@@ -210,7 +212,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
         else:
             t = docs.read_bytes(a["name"], p.read_bytes()) or ""
             extra += "\n\n" + _attachment_text(a, p, t, q, limit=int(min(ctx_tokens * 1.6, 60000)))
-    text = preface + q + extra
+    text = preface + q + extra + f"\n\n[{dt.datetime.now():%Y-%m-%d %H:%M}]"  # neutre : ne change pas la langue de la réponse
     last = {"role": "user", "content": ([{"type": "text", "text": text}] + parts) if parts else text}
 
     system = {"role": "system", "content": _system(kits, mems, corr, vision, custom, lang, runtime)}
@@ -233,6 +235,22 @@ def _loads_args(raw: str | None) -> dict | None:
             except ValueError:
                 pass
     return None
+
+
+SUITES = 4          # reprises automatiques d'une réponse coupée, au plus
+SUITE = ("Ta réponse a été coupée. Continue-la exactement à l'endroit où elle s'arrête, au caractère près : ne répète rien, n'annonce rien, "
+         "ne t'excuse pas. Si un bloc de code était ouvert, continue le code directement, sans le rouvrir.")
+RACCORD = 160       # début de la suite relu avant affichage, pour retirer ce qui serait répété
+
+
+def raccorder(avant: str, suite: str) -> str:
+    """Début d'une suite, sans ce qu'il répète de la fin déjà écrite, et sans rouvrir un bloc de code resté ouvert."""
+    if len(re.findall(r"^\s*```", avant, re.M)) % 2:
+        suite = re.sub(r"^\s*```[\w+#.-]*[ \t]*\n", "", suite, count=1)
+    for n in range(min(len(suite), len(avant), RACCORD), 7, -1):  # en dessous de 8 caractères, ce peut être un hasard
+        if avant.endswith(suite[:n]):
+            return suite[n:]
+    return suite
 
 
 async def _wait_engine(port, timeout: float = 120, attempt: int = 0, retry_after: float | None = None) -> None:
@@ -817,9 +835,13 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if ws:
         temperature = min(temperature, 0.3)
         reflechir = reflechir or bool(remote)
+    coupee = False
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
     async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir)) as client:
-        for etape in range(rounds):
+        suites, avant, amorce = 0, None, ""  # reprises faites ; fin déjà écrite et début de la suite, le temps du raccord
+        for etape in range(rounds + SUITES):
+            if etape - suites >= rounds:
+                break
             for m in courrier() if etape and courrier else ():  # écrit pendant le travail : lu entre deux étapes
                 propre = _citations(answer, ctx["sources"])
                 if propre != answer:
@@ -835,7 +857,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                     "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), reflechir)}
             if tools:
                 body["tools"] = tools
-            content, reasoning, calls, finish = "", "", {}, None
+            content, reasoning, calls, finish, clos = "", "", {}, None, False
             attempt = 0
             round_tm, round_u, round_n = None, None, 0
             while True:  # fiabilité : le moteur peut être en train de (re)charger, couper la connexion ou être surchargé (3 essais)
@@ -889,6 +911,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             return
                         async for line in r.aiter_lines():
                             if not line.startswith("data: ") or line.strip() == "data: [DONE]":
+                                clos = clos or line.strip() == "data: [DONE]"
                                 continue
                             try:
                                 j = json.loads(line[6:])
@@ -908,6 +931,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             if d.get("reasoning") and not d.get("reasoning_content"):  # autre nom du raisonnement (certains serveurs)
                                 d["reasoning_content"] = d["reasoning"]
                             txt = rc(d["content"]) if d.get("content") else ""
+                            if txt and avant is not None:  # début d'une suite : retenu, le temps de voir ce qu'il répète
+                                amorce += txt
+                                txt = ""
+                                if len(amorce) >= RACCORD:
+                                    txt, avant, amorce = raccorder(avant, amorce), None, ""
                             if txt:
                                 content += txt; answer += txt
                                 yield {"type": "delta", "text": txt}
@@ -920,6 +948,10 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             finish = ch.get("finish_reason") or finish
                     break
                 except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectTimeout) as e:
+                    if content and not calls and suites < SUITES:  # connexion perdue en pleine réponse : la suite est demandée
+                        await _wait_engine(runtime if remote else runtime["port"], timeout=40)
+                        clos = False
+                        break
                     if remote:
                         msg = providers.error_text({"name": rname}, None, providers._describe(e))
                         if content or reasoning or calls or attempt >= 1:  # distant : 2 essais, puis repli (server._agent_events)
@@ -944,6 +976,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         return
                     raise
             tail, rtail = rc.fin(), rr.fin()  # fin d'un jeton retenu en bout de flux
+            if avant is not None:
+                tail, avant, amorce = raccorder(avant, amorce + (tail or "")), None, ""
             if tail:
                 content += tail; answer += tail
                 yield {"type": "delta", "text": tail}
@@ -959,6 +993,19 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             if remote:
                 gouvernance.completer(runtime, round_u)  # jetons réels de l'envoi journalisé
             tool_calls = list(calls.values()) or _parse_inline_tool_calls(content)
+            coupee = finish == "length" or (not finish and not clos and bool(content or reasoning))
+            if coupee and calls:
+                max_tokens = max(max_tokens, min(max_tokens * 2, runtime["ctx"] // 3))  # l'appel d'outil sera redemandé, avec plus de place
+            if coupee and not tool_calls and suites < SUITES and not settings.get("voice") and max_tokens >= 4096:
+                suites += 1
+                max_tokens = max(max_tokens, min(max_tokens * 2, runtime["ctx"] // 3))
+                if content:
+                    messages.append({"role": "assistant", "content": content})
+                    messages.append({"role": "user", "content": SUITE})
+                    avant = answer[-4000:] if len(re.findall(r"^\s*```", answer, re.M)) % 2 == len(re.findall(r"^\s*```", answer[-4000:], re.M)) % 2 else answer
+                else:
+                    reflechir = False  # toute la place est partie en réflexion : la réponse, directement
+                continue
             if not tool_calls:
                 shown = re.search(r"```(?:html|css|js|javascript|ts|typescript|python|py|json|gd|cs|lua|md|markdown)?\s*\n.{80,}?```", content, re.S)
                 # construction : une tâche « terminée » sans aucun outil appelé n'a en réalité rien produit
@@ -1178,7 +1225,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         n = int((clock["usage"] or {}).get("completion_tokens") or clock["n"])
         timings = {"predicted_per_second": round((n - 1) / max(clock["last"] - clock["first"], 1e-3), 1), "predicted_n": n}
     await _pilotage(state, runtime, conv, settings, use, clock)
-    yield {"type": "done", "timings": timings, "kits": [KIT_LABEL[k] for k in ctx["kits"]], "sources": ctx["sources"]}
+    yield {"type": "done", "timings": timings, "kits": [KIT_LABEL[k] for k in ctx["kits"]], "sources": ctx["sources"],
+           **({"coupee": True} if coupee else {})}
 
 
 async def _pilotage(state: dict, runtime: dict, conv: dict, settings: dict, use: dict, clock: dict) -> None:

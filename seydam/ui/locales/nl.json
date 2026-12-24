@@ -3389,5 +3389,9 @@
  "Dessin du diagramme…": "Diagram tekenen…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Dit diagram bevat een fout en kon niet worden getekend. Vraag Seydam om het te herstellen.",
  "Diagramme": "Diagram",
- "Réduire": "Verkleinen"
+ "Réduire": "Verkleinen",
+ "incomplète": "onvolledig",
+ "Continuer": "Doorgaan",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "Ga verder met je antwoord, precies waar het stopte.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "Druk nog een keer op Esc om het antwoord te stoppen"
 }

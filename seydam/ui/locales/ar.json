@@ -3565,5 +3565,9 @@
  "Dessin du diagramme…": "جار رسم المخطط…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "يحتوي هذا المخطط على خطأ وتعذر رسمه. اطلب من Seydam تصحيحه.",
  "Diagramme": "مخطط",
- "Réduire": "تصغير"
+ "Réduire": "تصغير",
+ "incomplète": "غير مكتملة",
+ "Continuer": "متابعة",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "تابع إجابتك من حيث توقفت تماما.",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "اضغط Esc مرة أخرى لإيقاف الإجابة"
 }

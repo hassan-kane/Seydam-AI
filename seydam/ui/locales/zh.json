@@ -3345,5 +3345,9 @@
  "Dessin du diagramme…": "正在绘制图表…",
  "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "此图表包含错误，无法绘制。请让 Seydam 修正。",
  "Diagramme": "图表",
- "Réduire": "缩小"
+ "Réduire": "缩小",
+ "incomplète": "不完整",
+ "Continuer": "继续",
+ "Continue ta réponse exactement là où elle s'est arrêtée.": "请从中断处继续你的回答。",
+ "Appuie encore une fois sur Échap pour arrêter la réponse": "再按一次 Esc 即可停止回答"
 }

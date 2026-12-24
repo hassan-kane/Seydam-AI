@@ -23,7 +23,7 @@
     ['terminal', 'Mod+`', nt('Modes'), nt('Terminal (Atelier et Studio)'), () => { if (S.mode !== 'chat') window.Term?.toggle?.(); }, true],
     ['focus', 'Shift+Escape', nt('Conversation'), nt('Aller au champ de saisie'), () => $('#input').focus(), true],
     ['attach', 'Mod+U', nt('Conversation'), nt('Joindre un fichier'), click('#attachBtn'), true],
-    ['stop', 'Escape', nt('Conversation'), nt('Arrêter la réponse en cours'), () => S.streaming?.abort(), true],
+    ['stop', 'Escape', nt('Conversation'), nt('Arrêter la réponse en cours'), () => arretDoux(), true],
     ['regen', 'Alt+R', nt('Conversation'), nt('Régénérer la dernière réponse'), () => { if (!S.streaming && S.conv?.messages?.at(-1)?.role === 'assistant') send({ regenerate: true }); }, true],
     ['copy', 'Mod+Shift+C', nt('Conversation'), nt('Copier la dernière réponse'), () => {
       const m = [...(S.conv?.messages || [])].reverse().find((x) => x.role === 'assistant' && x.content);

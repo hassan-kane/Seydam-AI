@@ -387,7 +387,7 @@ function assistantHTML(m, idx, live = false) {
     <button class="icon-btn" data-a="copy" title="${tr('Copier')}">${icon('copy')}</button>
     ${S.status?.kits?.voice ? `<button class="icon-btn" data-a="speak" title="${tr('Lire à voix haute')}">${icon('volume')}</button>` : ''}
     ${idx === S.conv?.messages.length - 1 ? `<button class="icon-btn" data-a="regen" title="${tr('Régénérer')}">${icon('refresh')}</button>` : ''}
-    ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}${m.interrupted ? `<span class="tag" title="${tr("Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.")}">${tr('interrompue')}</span>` : ''}</div>`;
+    ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}${m.interrupted ? `<span class="tag" title="${tr("Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.")}">${tr('interrompue')}</span>` : ''}${m.coupee && !m.interrupted ? `<span class="tag">${tr('incomplète')}</span>` : ''}${(m.coupee || m.interrupted) && !live && idx === S.conv?.messages.length - 1 ? `<button type="button" class="btn sm" data-a="suite">${tr('Continuer')}</button>` : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
   const plan = window.Atelier?.planHTML(m, live) || '';
   return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${(m.tools || []).filter((t) => t.equipe).map(equipeHTML).join('')}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
@@ -544,6 +544,7 @@ $('#messages').addEventListener('click', async (e) => {
   if (a === 'copy') { navigator.clipboard.writeText(splitThink(m.feedback?.correction || m.content).answer); toast(tr('Copié')); }
   else if (a === 'speak') speak(m.feedback?.correction || m.content, btn);
   else if (a === 'regen') send({ regenerate: true });
+  else if (a === 'suite') send({ message: { content: tr('Continue ta réponse exactement là où elle s\'est arrêtée.'), attachments: [] } });
   else if (a === 'up' || a === 'down') {
     const rating = m.feedback?.rating === a ? null : a;
     m.feedback = { ...(m.feedback || {}), rating };
@@ -583,7 +584,7 @@ const newAnswer = () => ({ role: 'assistant', content: '', reasoning: '', kits: 
 const queuedText = (n) => tr("En attente : le moteur répond déjà ailleurs (rang {n} dans la file)…", { n });
 function makeLive(conv, voice) {
   const ctrl = new AbortController();
-  const live = { ctrl, conv, voice, tid: null, n: 0, replay: 0, detached: false, stopWanted: false, fetching: false,
+  const live = { ctrl, conv, voice, tid: null, n: 0, replay: 0, detached: false, stopWanted: false, fetching: false, t0: performance.now(),
     abort() {
       if (live.voice) return ctrl.abort();
       live.stopWanted = true;
@@ -593,6 +594,14 @@ function makeLive(conv, voice) {
     detach() { live.detached = true; ctrl.abort(); } };
   return live;
 }
+// Échap ferme aussi des menus : un seul appui n'arrête jamais une réponse, il en faut deux de suite
+let echapA = 0;
+function arretDoux() {
+  if (!S.streaming) return;
+  if (performance.now() - echapA < 2500) { echapA = 0; S.streaming.abort(); return; }
+  echapA = performance.now(); toast(tr('Appuie encore une fois sur Échap pour arrêter la réponse'));
+}
+window.arretDoux = arretDoux;
 function detachLive() { const l = S.streaming; if (!l) return; S.streaming = null; l.detach(); setSendState(); }
 window.detachLive = detachLive;
 
@@ -601,7 +610,7 @@ async function send({ regenerate = false, message = null, clavier = false } = {}
   if (S.streaming) {
     if (regenerate) return;
     if (!S.streaming.voice && (message || ecrit())) return ecrirePendant(message);
-    if (!clavier) S.streaming.abort();
+    if (!clavier && performance.now() - S.streaming.t0 > 1200) S.streaming.abort();  // double-clic sur Envoyer : pas un arrêt
     return;
   }
   await window.Documents?.pret();
@@ -814,6 +823,7 @@ function applyEvent(ev, m, live, sp) {
       break;
     }
     case 'done': {
+      if (ev.coupee) m.coupee = true;
       const tm = ev.timings || {};
       m.stats = { tps: +(tm.predicted_per_second || 0).toFixed(1), tokens: tm.predicted_n, pps: Math.round(tm.prompt_per_second || 0) };
       m.kits = ev.kits; if (ev.sources?.length) m.sources = ev.sources;
@@ -821,9 +831,9 @@ function applyEvent(ev, m, live, sp) {
       if (tm.prompt_n != null && S.status?.plan) setCtxBar((tm.prompt_n || 0) + (tm.predicted_n || 0) + (tm.cache_n || 0));
       break;
     }
-    case 'error': m.waiting = ''; m.content += `\n\n**${tr('Erreur :')}** ${ev.code ? I18N.err(ev.code, ev.vars, ev.error) : ev.error}`; break;
+    case 'error': m.waiting = ''; if (m.content) m.coupee = true; m.content += `\n\n**${tr('Erreur :')}** ${ev.code ? I18N.err(ev.code, ev.vars, ev.error) : ev.error}`; break;
     case 'notice': toast(ev.code ? I18N.err(ev.code, ev.vars, ev.text) : ev.text, { ms: 6000 }); break;  // masquage, seuil de quota
-    case 'end': m.waiting = ''; break;
+    case 'end': m.waiting = ''; if (ev.status === 'stopped' && m.content) m.coupee = true; break;
   }
 }
 

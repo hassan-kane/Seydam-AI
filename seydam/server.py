@@ -1717,6 +1717,8 @@ async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente
         c["workspace"] = w if w.get("path") else None
     if attente:
         courrier.oter(c, attente)
+    else:
+        courrier.mettre_de_cote(c)
     if b.get("regenerate") and c["messages"] and c["messages"][-1]["role"] == "assistant":
         c["messages"].pop()
     else:

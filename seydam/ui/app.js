@@ -667,12 +667,12 @@ async function retirerAttente(id, quoi) {
   if (quoi === 'modifier') reprendre(r.message); else if (quoi === 'envoyer') send({ message: r.message });
 }
 function renderAttente() {
-  const box = $('#attente'), l = S.conv?.attente || [], actif = !!S.streaming;
+  const box = $('#attente'), l = S.conv?.attente || [], lu = (x) => !!S.streaming && !x.garde;  // garde : reste d'une réponse arrêtée, on décide
   box.hidden = !l.length;
   const bouton = (x, quoi, ic, nom) => `<button type="button" class="icon-btn" data-att="${quoi}" data-id="${esc(x.id)}" title="${nom}" aria-label="${nom}">${icon(ic)}</button>`;
-  box.innerHTML = !l.length ? '' : `<small>${icon('clock')}<span>${actif ? tr('Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.') : tr("Pas envoyé : la réponse s'est arrêtée avant.")}</span></small>`
-    + l.map((x, i) => `<div class="attente-msg"><span class="t">${esc([x.content, ...(x.attachments || []).map((a) => a.name)].filter(Boolean).join(' · '))}</span>${!x.id ? '<span class="spin"></span>'
-      : (!actif && !i ? `<button type="button" class="btn sm" data-att="envoyer" data-id="${esc(x.id)}">${tr('Envoyer')}</button>` : '') + bouton(x, 'modifier', 'pencil', tr('Modifier')) + bouton(x, 'retirer', 'x', tr('Retirer'))}</div>`).join('');
+  box.innerHTML = !l.length ? '' : `<small>${icon('clock')}<span>${l.some(lu) ? tr('Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.') : tr("Pas envoyé : la réponse s'est arrêtée avant.")}</span></small>`
+    + l.map((x) => `<div class="attente-msg"><span class="t">${esc([x.content, ...(x.attachments || []).map((a) => a.name)].filter(Boolean).join(' · '))}</span>${!x.id ? '<span class="spin"></span>'
+      : (!lu(x) ? `<button type="button" class="btn sm" data-att="envoyer" data-id="${esc(x.id)}">${tr('Envoyer')}</button>` : '') + bouton(x, 'modifier', 'pencil', tr('Modifier')) + bouton(x, 'retirer', 'x', tr('Retirer'))}</div>`).join('');
 }
 $('#attente').addEventListener('click', (e) => { const b = e.target.closest('[data-att]'); if (b) { b.disabled = true; retirerAttente(b.dataset.id, b.dataset.att).finally(() => { b.disabled = false; }); } });
 $('#stopBtn').onclick = () => S.streaming?.abort();

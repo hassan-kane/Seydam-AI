@@ -70,6 +70,13 @@ def test_arret_garde_le_message_sans_l_envoyer(srv):
     time.sleep(0.5)
     c = _conv(b, cid)
     assert [m["role"] for m in c["messages"]] == ["user", "assistant"] and [m["content"] for m in c["attente"]] == ["La suite"]
+    # un nouvel envoi ne l'emporte pas avec lui : il attend toujours une décision
+    _e, _c, t2 = _open(b, LONG, conv=cid)
+    _dire(b, cid, "Celui-ci part")
+    assert _wait_done(b, t2)["status"] == "done"
+    c = _conv(b, cid)
+    assert [m["content"] for m in c["messages"] if m["role"] == "user"] == [LONG, LONG, "Celui-ci part"]
+    assert [m["content"] for m in c["attente"]] == ["La suite"]
     assert httpx.delete(f"{b}/api/conversations/{cid}/attente/{mid}").json()["message"]["content"] == "La suite"
     assert "attente" not in _conv(b, cid)
 

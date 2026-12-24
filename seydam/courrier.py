@@ -65,9 +65,14 @@ def oter(c: dict, mid: str) -> None:
 
 
 def premier(cid: str, uid: str) -> dict | None:
-    """Le plus ancien message en attente, s'il vient de la personne qui a lancé la tâche."""
-    m = next(iter(liste(cid)), None)
-    return m if m and m.get("uid") == uid else None
+    """Le plus ancien message en attente de la personne qui a lancé la tâche, hors messages mis de côté."""
+    return next((m for m in liste(cid) if m.get("uid") == uid and not m.get("garde")), None)
+
+
+def mettre_de_cote(c: dict) -> None:
+    """Un nouvel envoi démarre : ce qui restait d'une réponse arrêtée attend toujours une décision (`garde`)."""
+    for m in c.get("attente") or []:
+        m["garde"] = True
 
 
 def direct(m: dict) -> bool:

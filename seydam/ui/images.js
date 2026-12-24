@@ -41,15 +41,36 @@
     if (boite()) I.minuteur = setTimeout(attendreInstallation, 1200);
   }
 
+  // ── choix des modèles : celui qui dessine, et celui qui aide à écrire (partagé avec le montage) ──
+  const lu = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+  const garder = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  function redacteur(etat) {
+    const l = etat?.redacteurs || [], v = lu('seydam.redacteur');
+    const m = l.find((x) => x.id === v) || l.find((x) => x.nom === etat?.redacteur?.nom) || l.find((x) => x.charge) || l[0];
+    return m || null;
+  }
+  function redacteurHTML(etat) {
+    const l = etat?.redacteurs || [], m = redacteur(etat); if (!m) return '';
+    return `<label class="im-choix"><span>${tr('Modèle qui aide')}</span><select data-redacteur>${l.map((x) => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.nom)}${x.distant ? ` · ${tr('distant')}` : x.charge ? '' : ` · ${tr('à charger')}`}</option>`).join('')}</select></label>`;
+  }
+  const dessinateur = () => { const l = I.etat.modeles || []; const p = l.filter((m) => m.installe && (!I.sources.length || m.retouche)); return p.find((m) => m.id === lu('seydam.dessinateur')) || p[0] || l[0]; };
+  function dessinateurHTML() {
+    const l = I.etat.modeles || [], m = dessinateur(), ret = I.sources.length > 0; if (l.length < 2) return '';
+    const autres = l.filter((x) => !x.installe), enCours = I.etat.installation?.status === 'running';
+    return `<div class="im-choix"><label for="imModele">${tr("Modèle d'images")}</label><select id="imModele">${l.filter((x) => x.installe).map((x) => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''} ${ret && !x.retouche ? 'disabled' : ''}>${esc(x.nom)}${ret && !x.retouche ? ` · ${tr('sans retouche')}` : ''}</option>`).join('')}</select></div>
+      ${enCours ? '<div class="im-prog" id="imInst" role="status"></div>' : I.etat.peutInstaller ? autres.map((x) => `<button type="button" class="btn ghost im-ajout" data-im="installer" data-m="${x.id}">${icon('download')} ${tr('Ajouter {name} ({n} Go)', { name: esc(x.nom), n: go(x.octets) })}</button>`).join('') : ''}`;
+  }
+
   // ── formulaire et galerie ──
   function formulaireHTML() {
-    const r = I.etat.redacteur, ret = I.sources.length > 0;
+    const r = redacteur(I.etat), ret = I.sources.length > 0;
     return `<section class="st-card im-form"><div class="st-card-h">${icon('sparkles')}<div><h3>${ret ? tr('Retoucher') : tr('Nouvelle image')}</h3></div></div>
       ${ret ? `<div class="im-sources">${I.sources.map((id) => `<span><img src="${url(id, 'vignette.jpg')}" alt="${esc(trouver(id)?.demande || '')}"><button type="button" class="icon-btn" data-im="oter" data-id="${id}" title="${esc(tr('Retirer'))}">${icon('x')}</button></span>`).join('')}</div>` : ''}
       <label class="fld"><span>${ret ? tr('Que faut-il changer ?') : tr('Décris ton image')}</span><textarea id="imTexte" rows="4" maxlength="4000" placeholder="${esc(ret ? tr('ex. Mets la scène en hiver et garde le reste') : tr('ex. Une boulangerie au petit matin, vitrine chaude, photo réaliste'))}"></textarea></label>
       <div class="fld"><span>${tr('Format')}</span><div class="im-formats" role="radiogroup" aria-label="${esc(tr('Format'))}">${FORMATS.filter(([k]) => k || ret).map(([k, l]) => `<button type="button" role="radio" aria-checked="${actuel() === k}" data-im="format" data-v="${k}"><i class="f-${k || 'auto'}"></i>${tr(l)}</button>`).join('')}</div></div>
       <div class="im-options"><label><span>${tr('Nombre')}</span><select id="imN">${[1, 2, 3, 4].map((n) => `<option ${I.n === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         ${r ? `<label class="im-coche"><input type="checkbox" id="imPreciser" ${I.preciser ? 'checked' : ''}> <span>${tr('Préciser ma description')}<small>${r.distant ? tr('Ta description est envoyée à {name}, un modèle distant.', { name: esc(r.nom) }) : tr('avec {name}, sur cette machine', { name: esc(r.nom) })}</small></span></label>` : ''}</div>
+      <div class="im-modeles">${dessinateurHTML()}${r && I.preciser ? redacteurHTML(I.etat) : ''}</div>
       <div class="im-actions"><button type="button" class="btn primary big" data-im="creer" ${I.travail ? 'disabled' : ''}>${icon('sparkles')} ${ret ? tr('Retoucher') : tr("Créer l'image")}</button>
         <label class="btn">${icon('upload')} ${tr('Partir de ma photo')}<input type="file" id="imFichier" accept="image/*" hidden></label></div>
       <div id="imSuivi" role="status">${suiviHTML()}</div></section>`;
@@ -77,7 +98,7 @@
     if (!texte) { $('#imTexte').focus(); return; }
     I.travail = { etape: 'attente', fait: 0, total: 0, n: I.n, images: [] }; dessiner();
     try {
-      I.travail = await api('/api/images/creer', { json: { prompt: texte, format: actuel() || null, n: I.n, sources: I.sources, preciser: I.preciser } });
+      I.travail = await api('/api/images/creer', { json: { prompt: texte, format: actuel() || null, n: I.n, sources: I.sources, preciser: I.preciser, modele: dessinateur()?.id, redacteur: redacteur(I.etat)?.id } });
       suivre();
     } catch (e) { I.travail = null; dessiner(); toast(e.message, { error: true }); }
   }
@@ -114,7 +135,7 @@
         ${m.prompt && m.prompt !== m.demande ? `<details><summary>${tr('Description envoyée au modèle')}</summary><p>${esc(m.prompt)}</p></details>` : ''}
         <div class="im-vue-act">${I.etat.installee ? `<button type="button" class="btn primary" data-im="retoucher">${icon('pencil')} ${tr('Retoucher')}</button>` : ''}
           ${m.modele && I.etat.installee ? `<button type="button" class="btn" data-im="variante">${icon('refresh')} ${tr('Une autre version')}</button>` : ''}
-          ${window.Video && (window.Fonctions?.active('video') ?? true) ? `<button type="button" class="btn" data-im="monter">${icon('film')} ${tr('Ajouter à une vidéo')}</button>` : ''}
+          ${window.Video && (window.Fonctions?.active('video') ?? true) ? `<button type="button" class="btn" data-im="monter">${icon('film')} ${tr('Ajouter à une vidéo')}</button><button type="button" class="btn" data-im="animer">${icon('play')} ${tr('Animer')}</button>` : ''}
           <a class="btn" href="${url(id)}" download="${esc(nom)}.png">${icon('download')} ${tr('Télécharger')}</a>
           <button type="button" class="btn ghost danger" data-im="supprimer">${icon('trash')} ${tr('Supprimer')}</button></div></aside>`;
     if (!d.open) d.showModal();
@@ -127,7 +148,7 @@
     if (e.target.id === 'imVue') { e.target.close(); return; }
     const b = e.target.closest('[data-im]'); if (!b) return;
     const a = b.dataset.im, id = b.dataset.id || I.ouverte;
-    if (a === 'installer') { b.disabled = true; try { I.etat.installation = await api('/api/images/installer', { method: 'POST' }); dessiner(); attendreInstallation(); } catch (x) { b.disabled = false; toast(x.message, { error: true }); } }
+    if (a === 'installer') { b.disabled = true; try { I.etat.installation = await api(`/api/images/installer?modele=${b.dataset.m || 'flux2-klein-4b'}`, { method: 'POST' }); dessiner(); attendreInstallation(); } catch (x) { b.disabled = false; toast(x.message, { error: true }); } }
     else if (a === 'format') { I.format = b.dataset.v; dessiner(); boite().querySelector(`[data-im=format][data-v="${b.dataset.v}"]`)?.focus(); }
     else if (a === 'creer') creer();
     else if (a === 'arreter') { b.disabled = true; if (I.travail?.id) api(`/api/images/travaux/${I.travail.id}/arreter`, { method: 'POST' }).catch(() => {}); }
@@ -135,6 +156,7 @@
     else if (a === 'voir') voir(id);
     else if (a === 'fermer') $('#imVue').close();
     else if (a === 'monter') { $('#imVue').close(); Video.depuisImage(id); }
+    else if (a === 'animer') { $('#imVue').close(); Video.animer(id); }
     else if (a === 'retoucher') { $('#imVue').close(); I.sources = [id]; I.format = ''; dessiner(); $('#imTexte').value = ''; $('#imTexte').focus(); $('.im-form')?.scrollIntoView({ block: 'nearest' }); }
     else if (a === 'variante') { const m = trouver(id); $('#imVue').close(); I.sources = (m.sources || []).filter(trouver); I.format = m.format || ''; dessiner(); $('#imTexte').value = m.demande || ''; if (!I.travail) creer(); }
     else if (a === 'supprimer') {
@@ -145,12 +167,14 @@
   document.addEventListener('click', (e) => { if (e.target.closest('#stImages')) clic(e); });
   document.addEventListener('change', (e) => {
     if (e.target.id === 'imN') I.n = +e.target.value;
-    else if (e.target.id === 'imPreciser') I.preciser = e.target.checked;
+    else if (e.target.id === 'imModele') garder('seydam.dessinateur', e.target.value);
+    else if (e.target.matches('[data-redacteur]')) { garder('seydam.redacteur', e.target.value); if (boite() && I.etat) dessiner(); window.Video?.redessiner?.(); }
+    else if (e.target.id === 'imPreciser') { I.preciser = e.target.checked; dessiner(); }
     else if (e.target.id === 'imFichier' && e.target.files[0]) importer(e.target.files[0]);
   });
   document.addEventListener('keydown', (e) => { if (e.target.id === 'imTexte' && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !I.travail) { e.preventDefault(); creer(); } });
   let voulue = '';   // demandée par l'assistant vocal : créée dès que la page est prête
   function preparer(texte) { voulue = texte; if ($('#imTexte')) partir(); }
   function partir() { const t = voulue; if (!t || !$('#imTexte')) return; voulue = ''; I.sources = []; dessiner(); $('#imTexte').value = t; if (!I.travail) creer(); }
-  window.Images = { html, monter: () => monter().then(partir), preparer };
+  window.Images = { redacteur, redacteurHTML, html, monter: () => monter().then(partir), preparer };
 })();

@@ -209,14 +209,32 @@ def test_routes(chez, sources, monkeypatch):
     assert c.get(f"/api/video/{pid}/medias/{mid}/projet.json").status_code == 404 and c.get("/api/video/..%2f..").status_code in (400, 404)
     assert len(c.post(f"/api/video/{pid}/silences/{plan['id']}").json()["montage"]["plans"]) == 2
     # demande au modèle
-    monkeypatch.setattr(images_web, "_modele", lambda: None)
+    monkeypatch.setattr(images_web, "_modele", lambda mid=None: None)
     assert c.post(f"/api/video/{pid}/demander", json={"demande": "coupe"}).status_code == 400
 
     async def faux(rt, p, demande):
         return video.comprendre(json.dumps({"montage": {"plans": [{"media": mid, "debut": 1, "fin": 2}]}, "reponse": "Raccourci."}), p["medias"])
-    monkeypatch.setattr(images_web, "_modele", lambda: {"id": "m"}); monkeypatch.setattr(video, "demander", faux)
+    monkeypatch.setattr(images_web, "_modele", lambda mid=None: {"id": "m", "remote": True}); monkeypatch.setattr(video, "demander", faux)
     r = c.post(f"/api/video/{pid}/demander", json={"demande": "une seconde"}).json()
     assert r["reponse"] == "Raccourci." and r["projet"]["montage"]["duree"] == 1
+    # création d'une vidéo : posée à la fin du montage
+    from seydam import images
+    monkeypatch.setattr(images, "installee", lambda *_: False)
+    assert c.post(f"/api/video/{pid}/creer", json={"prompt": "une mer"}).status_code == 400
+    monkeypatch.setattr(images, "installee", lambda *_: True)
+    vu = {}
+    webm = video._fichier(video.trouver(pid, None), mid).read_bytes()
+    monkeypatch.setattr(images, "generer_video", lambda *a, **k: (vu.update(a=a), a[5]("sampling", 3, 3), a[5]("tiling", 1, 2), webm)[-1])
+
+    async def precise(rt, d, r, consigne=None):
+        return "a calm sea"
+    monkeypatch.setattr(images, "preciser", precise)
+    assert c.post(f"/api/video/{pid}/creer", json={"prompt": " "}).status_code == 400
+    assert c.post(f"/api/video/{pid}/creer", json={"prompt": "une mer", "image": "0" * 12}).status_code == 404
+    t = c.post(f"/api/video/{pid}/creer", json={"prompt": "une mer", "secondes": 2}).json(); _fini(video.TRAVAUX[t["id"]])
+    p2 = c.get(f"/api/video/{pid}").json()
+    assert vu["a"][0] == "a calm sea" and vu["a"][2] == 2 and len(p2["montage"]["plans"]) == 2 and p2["medias"][p2["montage"]["plans"][-1]["media"]]["nom"] == "une mer"
+    c.delete(f"/api/video/{pid}/medias/{p2['montage']['plans'][-1]['media']}")
     t = c.post(f"/api/video/{pid}/exporter", json={"hauteur": 720}).json(); _fini(video.TRAVAUX[t["id"]])
     r = c.get(f"/api/video/{pid}/export")
     assert r.status_code == 200 and "Vacances" in r.headers["content-disposition"]

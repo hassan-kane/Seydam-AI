@@ -3159,5 +3159,15 @@
  "Quitter les étapes et continuer en simple conversation": "Выйти из этапов и продолжить как обычный разговор",
  "Passer en libre": "Перейти в свободный",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Запусти этот проект на вкладке <b>Вывод</b>: если у него есть веб-страница, она откроется в <b>Браузер</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Продолжить этот проект в свободном режиме? Этапы исчезнут. Твои файлы и документы останутся."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Продолжить этот проект в свободном режиме? Этапы исчезнут. Твои файлы и документы останутся.",
+ "Cette commande attend la fin de la réponse.": "Эта команда доступна только после окончания ответа.",
+ "Seydam est injoignable pour le moment.": "Seydam сейчас недоступен.",
+ "Ton message n'est pas parti.": "Твоё сообщение не отправлено.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam прочитает твоё сообщение на следующем шаге или сразу после ответа.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Не отправлено: ответ остановился раньше.",
+ "Envoyer sans interrompre Seydam": "Отправить, не прерывая Seydam",
+ "Écris pendant que Seydam travaille…": "Пиши, пока Seydam работает…",
+ "error.queue.owner_only": "Писать во время работы может только тот, кто запустил этот ответ.",
+ "error.queue.already_read": "Это сообщение уже прочитано.",
+ "error.queue.full": "Слишком много сообщений в очереди (не больше {n})."
 }

@@ -904,9 +904,10 @@ def ensure_cert() -> tuple[str, str]:
     d.mkdir(parents=True, exist_ok=True)
     k = ec.generate_private_key(ec.SECP256R1())
     host = socket.gethostname()
-    names = [x509.DNSName("localhost"), x509.DNSName(host), x509.DNSName(f"{host}.local"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+    sur = [x509.DNSName(n) for n in (host, f"{host}.local") if host and n.isascii()]  # un certificat n'accepte que l'ASCII ici
+    names = [x509.DNSName("localhost"), *sur, x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
     names += [x509.IPAddress(ipaddress.ip_address(a)) for a in local_addresses()]
-    subj = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Seydam AI ({host})")])
+    subj = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Seydam AI ({host.encode('ascii', 'replace').decode()[:50]})")])
     now = datetime.datetime.now(datetime.timezone.utc)
     c = (x509.CertificateBuilder().subject_name(subj).issuer_name(subj).public_key(k.public_key()).serial_number(x509.random_serial_number())
          .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=3650))

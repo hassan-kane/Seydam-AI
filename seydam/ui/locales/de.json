@@ -3073,5 +3073,15 @@
  "Quitter les étapes et continuer en simple conversation": "Die Schritte verlassen und als einfaches Gespräch weitermachen",
  "Passer en libre": "Zu Frei wechseln",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Starte dieses Projekt im Reiter <b>Ausgabe</b>: Hat es eine Webseite, öffnet sie sich unter <b>Browser</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Dieses Projekt im freien Modus fortsetzen? Die Schritte verschwinden. Deine Dateien und Dokumente bleiben."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Dieses Projekt im freien Modus fortsetzen? Die Schritte verschwinden. Deine Dateien und Dokumente bleiben.",
+ "Cette commande attend la fin de la réponse.": "Dieser Befehl geht erst nach dem Ende der Antwort.",
+ "Seydam est injoignable pour le moment.": "Seydam ist im Moment nicht erreichbar.",
+ "Ton message n'est pas parti.": "Deine Nachricht wurde nicht gesendet.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam liest deine Nachricht beim nächsten Schritt oder direkt nach der Antwort.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Nicht gesendet: Die Antwort wurde vorher beendet.",
+ "Envoyer sans interrompre Seydam": "Senden, ohne Seydam zu unterbrechen",
+ "Écris pendant que Seydam travaille…": "Schreib, während Seydam arbeitet…",
+ "error.queue.owner_only": "Nur wer diese Antwort gestartet hat, kann ihr während der Arbeit schreiben.",
+ "error.queue.already_read": "Diese Nachricht wurde schon gelesen.",
+ "error.queue.full": "Zu viele wartende Nachrichten (höchstens {n})."
 }

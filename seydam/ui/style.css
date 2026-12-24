@@ -415,6 +415,12 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .hint { font-size: 11.5px; color: var(--faint); text-align: center; margin-top: 8px; }
 .attachments { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 2px 4px; }
 .attachments:empty { display: none; }
+/* messages écrits pendant que Seydam travaille */
+.attente { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 2px 2px 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line); max-height: 30vh; overflow-y: auto; }
+.attente[hidden], .send[hidden] { display: none; }
+.attente small { display: flex; align-items: center; gap: 6px; color: var(--muted); } .attente small svg.i { width: 14px; height: 14px; flex: none; }
+.attente-msg { display: flex; align-items: center; gap: 4px; padding-inline-start: 10px; border-radius: 10px; background: var(--accent-soft); min-height: 36px; }
+.attente-msg .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .attente-msg .spin { margin-inline-end: 10px; } .attente-msg .btn { flex: none; }
 .att { position: relative; display: flex; align-items: center; gap: 9px; border: 1px solid var(--line); background: var(--soft); border-radius: var(--r); padding-block: 6px 6px; padding-inline: 7px 30px; font-size: 13px; max-width: 240px; animation: rise .2s var(--ease) both; }
 .att img { width: 36px; height: 36px; object-fit: cover; border-radius: var(--r-sm); }
 .att > svg.i { width: 36px; height: 36px; padding: 9px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-text); }

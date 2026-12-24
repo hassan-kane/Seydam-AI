@@ -244,6 +244,8 @@ essayer, ce qui marche sur cette machine et les limites. Il se propose une seule
 - **Terminal intégré** (Atelier et Studio, bouton « Terminal » ou Ctrl+`) : les terminaux du système, en onglets, ouverts dans le dossier de travail : PowerShell, invite de commandes, Git Bash, chaque distribution WSL (sous Linux/macOS : les shells de /etc/shells). Accessible uniquement depuis l'interface de Seydam (connexion locale, même origine).
 - **Studio, deux espaces séparés** : **Code** et **Design**. Dans Code, le mode **Libre** est une simple conversation (le dossier est facultatif : Seydam en crée un
   dans `Seydam`, dans ton dossier personnel ; variable `SEYDAM_PROJETS` pour un autre endroit) et le mode **Projet** suit les étapes.
+- **Écrire pendant que Seydam travaille** : un message envoyé en cours de réponse n'interrompt rien. Seydam le lit à sa prochaine étape, ou juste après sa réponse. Tant qu'il n'est pas lu, tu peux le
+  modifier ou le retirer. Après un arrêt, il n'est jamais envoyé tout seul.
 - **Navigateur intégré** (Studio et Atelier) : la page du projet s'ouvre dans Seydam, y compris depuis un téléphone. Seydam voit la même page que toi : il lance le projet, lit les
   erreurs, clique et écrit pour vérifier son travail. Il utilise Edge, Chrome ou Chromium déjà installé, avec un profil à part (jamais tes onglets ni tes comptes). Ouvrir un site
   extérieur ou y agir demande ton accord ; Seydam ne peut pas s'y ouvrir lui-même et aucun fichier n'y est téléchargé.

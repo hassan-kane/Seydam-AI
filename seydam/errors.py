@@ -86,6 +86,9 @@ MESSAGES: dict[str, str] = {
     "schedule.stopped": "planificateur arrêté",
     # ── réponses en arrière-plan (taches.py) ──
     "task.conv_busy": "Une réponse est déjà en cours dans cette conversation.",
+    "queue.owner_only": "Seule la personne qui a lancé cette réponse peut lui écrire pendant qu'elle travaille.",
+    "queue.already_read": "Ce message a déjà été lu.",
+    "queue.full": "Trop de messages en attente ({n} au plus).",
     "task.too_many": "Trop de réponses en cours ({n} au plus) : attends qu'une se termine ou arrête-en une.",
     "task.model_busy": "Des réponses en cours utilisent le modèle chargé : attends qu'elles se terminent, ou arrête-les.",
     "task.not_found": "Tâche introuvable ou terminée depuis longtemps.",

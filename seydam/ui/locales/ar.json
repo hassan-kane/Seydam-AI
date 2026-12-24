@@ -3245,5 +3245,15 @@
  "Quitter les étapes et continuer en simple conversation": "مغادرة المراحل والمتابعة كمحادثة بسيطة",
  "Passer en libre": "الانتقال إلى الحر",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "شغل هذا المشروع من تبويب <b>مخرج</b>: إن كانت له صفحة ويب فستفتح في <b>متصفح</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "هل تريد متابعة هذا المشروع في الوضع الحر؟ تختفي المراحل وتبقى ملفاتك ومستنداتك."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "هل تريد متابعة هذا المشروع في الوضع الحر؟ تختفي المراحل وتبقى ملفاتك ومستنداتك.",
+ "Cette commande attend la fin de la réponse.": "يجب أن ينتظر هذا الأمر انتهاء الرد.",
+ "Seydam est injoignable pour le moment.": "لا يمكن الوصول إلى Seydam حاليا.",
+ "Ton message n'est pas parti.": "لم ترسل رسالتك.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "سيقرأ Seydam رسالتك في خطوته التالية أو بعد رده مباشرة.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "لم ترسل: توقف الرد قبل ذلك.",
+ "Envoyer sans interrompre Seydam": "إرسال دون مقاطعة Seydam",
+ "Écris pendant que Seydam travaille…": "اكتب بينما يعمل Seydam…",
+ "error.queue.owner_only": "لا يمكن الكتابة أثناء العمل إلا لمن بدأ هذا الرد.",
+ "error.queue.already_read": "تمت قراءة هذه الرسالة بالفعل.",
+ "error.queue.full": "رسائل كثيرة في الانتظار (الحد الأقصى {n})."
 }

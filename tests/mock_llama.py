@@ -81,6 +81,9 @@ class H(BaseHTTPRequestHandler):
             reply = f"SENTINELLE note={m.group(1) if m else '?'} outils={','.join(sorted(tools)) or 'aucun'}"
             chunk(self.wfile, {"choices": [{"delta": {"content": reply}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+        elif last["role"] == "user" and "envoyé pendant que tu travailles" in text:  # message lu entre deux étapes (courrier.py)
+            chunk(self.wfile, {"choices": [{"delta": {"content": "Bien reçu : " + text.split("\n\n")[1]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and "graphique" in text and "run_python" in tools:
             code = "print('total', 3)\nchart('bar', ['a','b','c'], {'ventes': [1, 2, 3]}, title='Ventes')"
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "run_python", "arguments": json.dumps({"code": code})}}]}}]})

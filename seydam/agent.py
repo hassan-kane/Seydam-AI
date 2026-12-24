@@ -15,7 +15,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import documents, fonctions, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
+from . import courrier as courriermod, documents, fonctions, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -512,6 +512,11 @@ def _last_user_text(conv: dict) -> str:
     return ""
 
 
+def _citations(texte: str, sources: list) -> str:
+    """Retire les citations [n] qui ne renvoient à aucune source réelle."""
+    return re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(sources) else "", texte)
+
+
 async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIterator[dict]:
     """Événements : meta, delta, reasoning, tool_start, tool_end, replace, done, error."""
     kits = state["kits"]
@@ -708,6 +713,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     timings, answer = None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
     clock = {"first": None, "last": None, "n": 0, "usage": None}  # vitesse mesurée côté client (un serveur distant n'envoie pas « timings »)
     nudged, wrote, used_tool = False, False, False
+    courrier = settings.get("courrier")  # messages écrits pendant le travail (posé par le serveur, voir courrier.py)
     nav_permis = False  # « Autoriser le navigateur » : pour la suite de cette réponse
     plan_items, plan_nudges = None, 0  # mode libre : liste de tâches tenue par le modèle (outil plan_taches)
     smeta_step = smeta["step"] if smeta and smeta.get("mode") != "libre" else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
@@ -722,7 +728,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         reflechir = reflechir or bool(remote)
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
     async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir)) as client:
-        for _ in range(rounds):
+        for etape in range(rounds):
+            for m in courrier() if etape and courrier else ():  # écrit pendant le travail : lu entre deux étapes
+                propre = _citations(answer, ctx["sources"])
+                if propre != answer:
+                    yield {"type": "replace", "text": propre}
+                answer = ""  # la suite est une nouvelle réponse, sous ce message
+                messages.append(courriermod.pour_modele(m))
+                yield {"type": "message", "id": m["id"], "content": m["content"], "attachments": m.get("attachments") or []}
             if contexte.alleger(messages, place, tools) and not abrege:
                 abrege = True
                 yield {"type": "tool_start", "name": "resume_contexte", "args": {}}
@@ -1047,7 +1060,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 answer += "\n\n"
             yield {"type": "round"}  # le texte suivant est une nouvelle étape de réponse
     # garde-fou : une citation [n] doit renvoyer à une source réelle, sinon on la retire de la réponse
-    clean = re.sub(r"\s?\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(ctx["sources"]) else "", answer)
+    clean = _citations(answer, ctx["sources"])
     if clean != answer:
         yield {"type": "replace", "text": clean}
     if not timings and clock["first"] and clock["last"] and clock["n"] > 1:  # serveur sans « timings » : vitesse vue d'ici

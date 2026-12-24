@@ -38,6 +38,7 @@ class Tache:
         self.events: list[dict] = []     # tampon complet : un client qui revient rejoue tout depuis le début
         self.created, self.finished = time.time(), None
         self.task: asyncio.Task | None = None
+        self.depart: int | None = None   # nombre de messages de la conversation au départ : le rejeu recommence là
         self.stopping = False            # arrêt demandé par l'utilisateur
         self.shutdown = False            # arrêt du serveur : la réponse partielle est marquée interrompue
         self.approvals: set[str] = set()  # demandes d'accord sans réponse (Atelier guidé, outils connectés)
@@ -82,7 +83,7 @@ class Tache:
     def public(self) -> dict:
         return {"id": self.id, "conversationId": self.cid, "status": self.status, "position": self.position, "kind": self.kind,
                 "title": self.title, "created": self.created, "finished": self.finished, "events": len(self.events),
-                "approval": bool(self.approvals)}
+                "approval": bool(self.approvals), "depart": self.depart}
 
 
 class Moteur:

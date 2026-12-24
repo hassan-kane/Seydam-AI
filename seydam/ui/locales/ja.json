@@ -1085,7 +1085,6 @@
  "Projet": "プロジェクト",
  "Étapes guidées : brief, cahier des charges, maquettes, plan, livrables.": "ガイド付きステップ：ブリーフ、仕様、モックアップ、計画、納品物。",
  "Mode libre : Seydam peut modifier tous les fichiers du projet (sauvegardes et points de restauration conservés).": "フリーモード：Seydam はプロジェクト内のすべてのファイルを編集できます（バックアップと復元ポイントは保持されます）。",
- "Pas d'étapes imposées : Seydam construit dès ton premier message.": "固定ステップはありません：Seydam は最初のメッセージから構築を開始します。",
  "Mode libre": "フリーモード",
  "Décris ce que tu veux créer ou changer. Seydam construit tout de suite, l'aperçu se met à jour au fil de l'eau, et vous itérez en discutant.": "作成または変更したいことを説明してください。Seydam はすぐに構築し、プレビューは進行に合わせて更新され、議論しながら反復します。",
  "Écran web": "ウェブ画面",

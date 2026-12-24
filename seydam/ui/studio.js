@@ -505,7 +505,6 @@ disposer();
   });
   document.addEventListener('change', (e) => {
     if (e.target.id === 'sdLinkRec' && e.target.value) $('#sdLinkPath').value = e.target.value;
-    if (e.target.name === 'npMode') $('#npModeTxt').textContent = e.target.value === 'libre' ? tr("Pas d'étapes imposées : Seydam construit dès ton premier message.") : tr('Rien ne sera codé avant que le cahier des charges soit validé.');
     if (e.target.name === 'npMode') { localStorage.setItem(FACON, e.target.value); renderHome(); $(`input[name=npMode][value="${e.target.value}"]`)?.focus(); return; }
     if (e.target.id === 'stPolicy') localStorage.setItem('seydam.studioPolicy.' + ST.cur.meta.id, e.target.value);
     if (e.target.id === 'pvMock') { ST.mock = e.target.value || null; renderPanel(); }

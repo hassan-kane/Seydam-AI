@@ -783,7 +783,7 @@ pre.diff .d-hunk { color: var(--t-kw); } pre.diff .d-file { color: var(--muted);
 .st-hero h1 { margin: 0; font-family: var(--font-display); font-size: 28px; letter-spacing: -.03em; }
 .st-hero p { margin: 4px 0 0; color: var(--muted); max-width: 760px; line-height: 1.5; }
 .st-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.st-side { display: grid; gap: 18px; }
+.st-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .st-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow-sm); }
 .st-card-h { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
 .st-card-h > svg.i { width: 20px; height: 20px; color: var(--accent-text); margin-top: 3px; flex: none; }
@@ -906,7 +906,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; color: var(--muted); border: 
 .out-bar input { font-family: var(--mono); font-size: 12.5px; padding: 6px 9px; flex: 1; min-width: 0; }
 pre.out { margin: 0; overflow: auto; padding: 12px 14px; background: var(--code-bg); color: var(--code-ink); font-family: var(--mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
 pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-weight: 600; }
-.np-haut { margin-bottom: 16px; }
+.np-haut { margin-bottom: 16px; } .st-new code { overflow-wrap: anywhere; }
 /* accueil du Studio : espaces Code et Design */
 .st-accueil { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 6px 0 20px; }
 .st-accueil h1 { margin: 0; font-family: var(--font-display); font-size: 28px; letter-spacing: -.03em; }
@@ -919,7 +919,7 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 .st-machine-pli > summary svg.i { width: 18px; height: 18px; color: var(--muted); } .st-machine-pli[open] > summary { margin-bottom: 10px; } .st-machine-pli[open] .chev { transform: rotate(180deg); }
 @media (max-width: 1280px) { .st-body { grid-template-columns: 200px minmax(300px, 1fr) minmax(320px, 1fr); } .st-steps span { display: none; } .st-steps button { padding: 4px; } }
 @media (max-width: 1000px) {
-  .st-cols { grid-template-columns: 1fr; } .types { grid-template-columns: repeat(2, 1fr); }
+  .st-cols { grid-template-columns: minmax(0, 1fr); } .types { grid-template-columns: repeat(2, 1fr); }
   .st-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .st-left { display: none; }
   .st-panel { border-inline-start: 0; border-top: 1px solid var(--line); } .st-proj { display: none; }
 }

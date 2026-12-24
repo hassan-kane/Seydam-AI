@@ -1166,7 +1166,6 @@
  "Projet": "Проект",
  "Étapes guidées : brief, cahier des charges, maquettes, plan, livrables.": "Пошаговое руководство: бриф, техническое задание, макеты, план, сдача",
  "Mode libre : Seydam peut modifier tous les fichiers du projet (sauvegardes et points de restauration conservés).": "Свободный режим: Seydam может изменять все файлы проекта (резервные копии и точки восстановления сохраняются).",
- "Pas d'étapes imposées : Seydam construit dès ton premier message.": "Без фиксированных этапов: Seydam начинает создавать с вашего первого сообщения",
  "Mode libre": "Свободный режим",
  "Décris ce que tu veux créer ou changer. Seydam construit tout de suite, l'aperçu se met à jour au fil de l'eau, et vous itérez en discutant.": "Опишите, что хотите создать или изменить. Seydam сразу начинает, предварительный просмотр обновляется по мере работы, и вы итеративно обсуждаете",
  "Écran web": "Веб-экран",

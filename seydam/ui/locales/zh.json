@@ -1085,7 +1085,6 @@
  "Projet": "项目",
  "Étapes guidées : brief, cahier des charges, maquettes, plan, livrables.": "引导步骤：简报、规范、模型、计划、交付物。",
  "Mode libre : Seydam peut modifier tous les fichiers du projet (sauvegardes et points de restauration conservés).": "自由模式：Seydam 可修改项目中的所有文件（保留备份与还原点）。",
- "Pas d'étapes imposées : Seydam construit dès ton premier message.": "无固定步骤：Seydam 从你第一条消息开始构建。",
  "Mode libre": "自由模式",
  "Décris ce que tu veux créer ou changer. Seydam construit tout de suite, l'aperçu se met à jour au fil de l'eau, et vous itérez en discutant.": "描述你想要创建或更改的内容。Seydam 立即构建，预览随时更新，你通过讨论迭代。",
  "Écran web": "网页屏幕",

@@ -1112,7 +1112,6 @@
  "Projet": "Project",
  "Étapes guidées : brief, cahier des charges, maquettes, plan, livrables.": "Guided steps: brief, specification, mockups, plan, deliverables.",
  "Mode libre : Seydam peut modifier tous les fichiers du projet (sauvegardes et points de restauration conservés).": "Free mode: Seydam may edit every file in the project (backups and restore points are kept).",
- "Pas d'étapes imposées : Seydam construit dès ton premier message.": "No fixed steps: Seydam starts building from your first message.",
  "Mode libre": "Free mode",
  "Décris ce que tu veux créer ou changer. Seydam construit tout de suite, l'aperçu se met à jour au fil de l'eau, et vous itérez en discutant.": "Describe what you want to create or change. Seydam builds right away, the preview updates as you go, and you iterate by talking.",
  "Écran web": "Web screen",

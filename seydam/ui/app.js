@@ -315,7 +315,7 @@ let searchT; $('#search').oninput = () => { clearTimeout(searchT); searchT = set
 const KIT_BADGES = [nt('web'), nt('bibliothèque'), nt('code'), nt('données'), nt('mémoire'), nt('vision'), nt('apprentissage'), nt('encyclopédie')];
 const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad', 'encyclopédie': 'book' };
 const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], research_gaps: ['sparkles', nt('Ce qui manque')], research_rank: ['book', nt('Tri des passages')], switch_model: ['refresh', nt('Changement de modèle')],
-  web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')], run_code: ['flask', nt('Laboratoire')],
+  web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')], run_code: ['flask', nt('Laboratoire')], create_course: ['grad', nt('Plan du cours')], create_exercise: ['grad', nt('Préparation d\'un exercice')],
   make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')],
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
@@ -391,7 +391,7 @@ function assistantHTML(m, idx, live = false) {
     ${m.stats?.tps ? `<span class="stats">${I18N.number(m.stats.tps)} tok/s</span>` : ''}${corrected ? `<span class="tag">${tr('corrigée par toi')}</span>` : ''}${m.interrupted ? `<span class="tag" title="${tr("Seydam s'est arrêté pendant cette réponse : la partie déjà écrite est gardée.")}">${tr('interrompue')}</span>` : ''}${m.coupee && !m.interrupted ? `<span class="tag">${tr('incomplète')}</span>` : ''}${(m.coupee || m.interrupted) && !live && idx === S.conv?.messages.length - 1 ? `<button type="button" class="btn sm" data-a="suite">${tr('Continuer')}</button>` : ''}</div>`;
   const approvals = (m.approvals || []).filter((a) => a.state === 'pending').map(approvalHTML).join('');
   const plan = window.Atelier?.planHTML(m, live) || '';
-  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${(m.tools || []).filter((t) => t.equipe).map(equipeHTML).join('')}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${sources}</div>${actions}`;
+  return `${badges ? `<div class="badges">${badges}</div>` : ''}<div class="card">${thinkHTML}${plan}${tools}${(m.tools || []).filter((t) => t.equipe).map(equipeHTML).join('')}${approvals}${body}${changesHTML(m, live)}${charts}${produced}${window.Cours?.messageHTML(m, live) || ''}${sources}</div>${actions}`;
 }
 // ── Mode agent : accords et modifications ─────────────────────────────────────
 function diffHTML(d) {
@@ -483,7 +483,7 @@ function greeting() { const h = new Date().getHours(); return h < 5 || h >= 18 ?
 function renderMessages(scroll = true) {
   const box = $('#messages');
   const empty = !S.conv || !S.conv.messages.length;
-  window.Atelier?.sync(); renderAttente();
+  window.Atelier?.sync(); renderAttente(); if (empty) window.Cours?.sync();
   $('#chat').classList.toggle('is-empty', empty);
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
@@ -499,7 +499,7 @@ function renderMessages(scroll = true) {
   if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) scroll = true;  // déjà en bas : on y reste
   box.innerHTML = `<div class="thread">${S.conv.messages.map((m, i) => `<div class="msg ${m.role}${i === S.conv.messages.length - 1 ? ' last' : ''}" data-i="${i}">${m.role === 'user' ? userHTML(m) : assistantHTML(m, i)}</div>`).join('')}</div>`;
   if (scroll) box.scrollTop = box.scrollHeight;
-  updateToBottom();
+  updateToBottom(); window.Cours?.sync();
 }
 // Bouton « aller en bas » quand on remonte dans la conversation
 function updateToBottom() { const b = $('#messages'); $('#toBottom').hidden = b.scrollHeight - b.scrollTop - b.clientHeight < 160; }
@@ -634,7 +634,7 @@ async function send({ regenerate = false, message = null, clavier = false } = {}
   renderMessages();
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
-    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: reflexion(), system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, equipe: equipeActive(), deep: S.deep && !VM.on && S.mode === 'chat', studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
+    settings: { uiLang: I18N.lang, temperature: S.gen.temperature, maxTokens: S.gen.maxTokens, thinking: reflexion(), system: S.gen.system, voice: VM.on, ...(VM.on ? Voice.chatSettings() : {}), document: window.Documents?.courant() || undefined, equipe: equipeActive(), deep: S.deep && !VM.on && S.mode === 'chat', ...(window.Cours?.envoi() || {}), studio: S.mode === 'studio', label: window.Gouv?.labelFor(conv),
       workspace: S.mode === 'studio' ? Studio.workspace() : S.mode === 'atelier' && S.ws ? { path: S.ws.path, policy: S.ws.policy, mode: S.ws.mode || 'guide', ...(S.ws.autres?.length ? { autres: S.ws.autres.map((f) => f.path) } : {}) } : { path: null } } });
   await streamInto(live, m, async (paint) => {
     // modèle en cours de chargement ou serveur qui redémarre : on attend au lieu d'afficher une erreur
@@ -811,7 +811,8 @@ function applyEvent(ev, m, live, sp) {
     case 'sources': m.sources = ev.sources; break;
     case 'tool_end': {
       const t = m.tools.find((x) => x.running && x.name === ev.name) || {};
-      Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change });
+      Object.assign(t, { running: false, summary: ev.summary, code: ev.code, stdout: ev.stdout, stderr: ev.stderr, command: ev.command, change: ev.change, cours: ev.cours, exercice: ev.exercice, language: ev.language });
+      if ((ev.cours || ev.exercice) && !replaying) window.Cours?.maj(live.conv);
       if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
       if (ev.equipe) t.equipe = ev.equipe;
       if (ev.change) m.changes.push(ev.change);
@@ -1065,7 +1066,7 @@ function notifyApproval() {
 // ── Recherche approfondie ───────────────────────────────────────────────────────
 S.deep = false;
 function renderDeep() {
-  renderEquipe();
+  renderEquipe(); window.Cours?.bouton();
   const b = $('#deepBtn'), web = !!S.status?.kits?.web;
   b.classList.toggle('on', S.deep && web); b.setAttribute('aria-pressed', String(S.deep && web)); b.disabled = !web;
   b.title = web ? tr('Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé') : tr('Active la capacité Recherche web pour utiliser la recherche approfondie');

@@ -372,6 +372,8 @@ from . import sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
 from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
+from . import cours, cours_web  # noqa: E402
+app.include_router(cours_web.router)  # apprendre dans une discussion : plan, leçons, exercices
 from . import labo, labo_web  # noqa: E402
 app.include_router(labo_web.router)  # laboratoire : code et langages scientifiques en bac à sable
 from . import images, images_web  # noqa: E402
@@ -1273,6 +1275,7 @@ async def delete_conversation(cid: str):
     if t:  # conversation supprimée : sa réponse en cours s'arrête
         taches.TACHES.arreter(t)
     store.delete(cid)
+    cours.supprimer(cid)
     return {"ok": True}
 
 
@@ -1572,7 +1575,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                 elif k == "sources":
                     msg["sources"] = ev["sources"]
                 elif k == "tool_end":
-                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused")}
+                    msg["tools"].append({x: ev.get(x) for x in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused", "cours", "exercice")}
                                         | ({"equipe": ev["equipe"]} if ev.get("equipe") else {}))
                     if ev.get("change"):
                         msg["changes"].append(ev["change"])
@@ -1800,9 +1803,13 @@ async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente
     else:
         courrier.mettre_de_cote(c)
     if b.get("regenerate") and c["messages"] and c["messages"][-1]["role"] == "assistant":
-        c["messages"].pop()
+        cours.oublier_exercices(c["id"], [t["exercice"] for t in c["messages"].pop().get("tools") or [] if t.get("exercice")])
     else:
         c["messages"].append({"role": "user", "content": b.get("content") or "", "attachments": b.get("attachments") or [], "ts": time.time()})
+        if (n := (b.get("settings") or {}).get("lecon")) and cours.ouvrir(c["id"], str(n)):
+            c["messages"][-1]["lecon"] = str(n)   # l'écran retrouve ainsi la leçon dans la conversation
+        if (b.get("settings") or {}).get("exercice"):
+            c["messages"][-1]["exercice"] = True
     store.save(c)
     st = config.load()
     first = len(c["messages"]) == 1
@@ -1970,7 +1977,7 @@ def _sched_apply(msg: dict, ev: dict) -> None:
     elif t == "sources":
         msg["sources"] = ev["sources"]
     elif t == "tool_end":
-        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused")})
+        msg["tools"].append({k: ev.get(k) for k in ("name", "summary", "code", "language", "stdout", "stderr", "command", "exitCode", "refused", "cours", "exercice")})
         if ev.get("change"):
             msg["changes"].append(ev["change"])
         msg["charts"] += ev.get("charts") or []

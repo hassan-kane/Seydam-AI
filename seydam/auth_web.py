@@ -89,6 +89,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/navigateur/", False, None, ("atelier.use", "studio.use")),
     ("/api/images/installer", True, None, ("reglages.admin",)),   # plusieurs Go sur la machine hôte
     ("/api/images", False, None, ("chat.use",)),
+    ("/api/cours", False, None, ("chat.use",)),
     ("/api/labo/installer", True, None, ("reglages.admin",)),
     ("/api/labo", False, None, ("chat.use",)),
     ("/api/video/installer", True, None, ("reglages.admin",)),

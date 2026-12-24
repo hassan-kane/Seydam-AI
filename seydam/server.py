@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, allure, auth, auth_web, config, courrier, ecoute, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, allure, auth, auth_web, config, courrier, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -393,6 +393,7 @@ app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, s
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
 app.include_router(recherche_web.router)  # Réglages → Recherche web : moteur, clé, sources directes
+app.include_router(machines.router)  # prêter son moteur à un autre Seydam, emprunter le sien
 app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
 
 
@@ -1355,7 +1356,8 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
     """agent.run, avec repli : si le serveur distant du modèle actif ne répond pas avant le premier mot (ou vient d'échouer),
     on passe sur un autre modèle disponible et on relance une fois. `rt` est mis à jour sur place."""
     for attempt in (0, 1):
-        retry, produced, err_ev = False, False, None
+        retry, produced, err_ev, outils = False, False, None, False
+        machine = bool(rt.get("remote")) and bool((providers.server(config.load(), rt["remote"]) or {}).get("machine"))
         seul = bool(rt.get("remote") and providers.is_down(rt.get("id") or ""))  # ce modèle est saturé, pas tout le serveur
         down = rt.get("remote") and attempt == 0 and (providers.is_down(rt["remote"]) or providers.is_down(rt.get("id") or ""))
         if down:  # échec il y a quelques secondes : inutile d'attendre un nouveau délai de connexion
@@ -1367,11 +1369,14 @@ async def _agent_events(c: dict, st: dict, rt: dict, settings: dict):
                 with taches.TACHES.moteur.compter() if replie else contextlib.nullcontext():
                     async for ev in gen:
                         t = ev["type"]
-                        if t == "error" and ev.get("unreachable") and rt.get("remote") and attempt == 0 and not produced:
+                        if t == "error" and ev.get("unreachable") and rt.get("remote") and attempt == 0 and (not produced or (machine and not outils)):
                             retry, err_ev = True, ev
+                            if produced:  # machine reliée éteinte en pleine réponse : une autre la reprend depuis le début
+                                yield {"type": "replace", "text": ""}
                             break
                         if t in ("delta", "reasoning", "tool_start", "tool_end"):
                             produced = True
+                            outils = outils or t == "tool_start"
                         yield ev
             finally:
                 await gen.aclose()
@@ -1485,6 +1490,12 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                 return
             switch_to, target, forced = alt, alt, True
             why = f"règle de gouvernance : données « {glabel} »"
+        # machine prévue occupée : la demande part vers une machine reliée, aussi capable, qui a une place maintenant
+        der = next((m for m in reversed(c["messages"]) if m.get("role") == "user"), {})
+        ailleurs = machines.repartir(st, target, RT.loaded_local(), {m["id"] for m in allowed_models(st)}, glabel,
+                                     any(a.get("kind") == "image" for a in der.get("attachments") or []))
+        if ailleurs:
+            switch_to, target, why = ailleurs, ailleurs, "l'autre machine est occupée"
         if switch_to and switch_to != base and local_swap(switch_to) and mot.occupe() and not forced:
             # suggestion du routeur : on n'impose ni attente ni rechargement aux autres réponses en cours
             yield {"type": "tool_start", "name": "switch_model", "args": {"id": switch_to}}
@@ -1836,9 +1847,10 @@ async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
+        # modèle local choisi : le choix automatique n'envoie jamais la demande à une API externe de lui-même
         cur = base  # le modèle du compte ; modèles distants : seulement ceux permis au choix automatique (ou choisis à la main)
         ok_ids = {m["id"] for m in allowed_models(st, me)}
-        switch_to, why = router.choose(last.get("content", ""), has_img, [m for m in providers.auto_models(st, cur) if m["id"] in ok_ids], cur,
+        switch_to, why = router.choose(last.get("content", ""), has_img, [m for m in providers.auto_models(st, cur) if m["id"] in ok_ids and (m.get("kind") != "external" or providers.is_remote(cur))], cur,
                                        want=studio_role, **{**_route_kw(st), "preferred": user_preferred(st, me),
                                                             "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé
@@ -2272,7 +2284,7 @@ async def openai_proxy(path: str, req: Request):
             content = json.dumps(body).encode()
         else:
             target = {"port": port, "id": mid, "gouv": {"uid": uid, "source": "relais"}}
-    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10))
+    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10), verify=providers.tls(target))
     up = client.build_request(req.method, url, content=content,
                               headers={"Content-Type": req.headers.get("content-type", "application/json"), **headers})
     try:
@@ -2524,6 +2536,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     from . import knowledge as _savoirs
     threading.Thread(target=_savoirs.indexer_manquants, daemon=True).start()  # recherche plein texte des encyclopédies
     voice_web.warm_import()  # voix neuronales prêtes avant la première conversation vocale
+    machines.veiller()  # machines reliées : seulement s'il y en a
     sentinelle_web.demarrer()  # relectures régulières, seulement si la surveillance a été activée
     if st["docs"]["folders"] or P.library.exists():
         from . import knowledge

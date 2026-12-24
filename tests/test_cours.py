@@ -174,3 +174,18 @@ def test_routes(monkeypatch):
         raise server.HTTPException(403, "non")
     monkeypatch.setattr(auth_web, "conv_access", refuse)
     assert c.get("/api/cours/c1").status_code == 403 and c.post(f"/api/cours/c1/exercices/{i}", json={"solution": True}, headers=h).status_code == 403
+
+
+def test_notions_a_connaitre_avant(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.P, "home", tmp_path)
+    pre = [{"title": "Vecteurs", "why": "Les données sont des vecteurs."}, "Probabilités", {"title": "vecteurs", "why": "double"}, {"why": "sans titre"}]
+    c = cours.creer("b" * 12, None, {**PLAN, "prerequisites": pre})
+    assert [(p["titre"], p["pourquoi"]) for p in cours.vue(c)["prerequis"]] == [("Vecteurs", "Les données sont des vecteurs."), ("Probabilités", "")]
+    assert "Vecteurs (pas encore vue)" in cours.situation(c)
+    c = cours.prerequis("b" * 12, 0, "revu")
+    assert "Vecteurs (revue)" in cours.situation(c)
+    assert cours.creer("b" * 12, None, {**PLAN, "prerequisites": pre})["prerequis"][0]["etat"] == "revu"      # plan refait : rien n'est perdu
+    with pytest.raises(cours.CoursError):
+        cours.prerequis("b" * 12, 9, "connu")
+    ancien = cours.lire("b" * 12); ancien.pop("prerequis")            # cours créé avant cette version
+    assert cours.vue(ancien)["prerequis"] is None and "Notions préalables" not in cours.situation(ancien)

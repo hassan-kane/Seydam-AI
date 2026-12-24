@@ -715,12 +715,13 @@ async function attachTask(task) {
   const conv = S.conv;
   if (!conv || S.streaming || conv.id !== task.conversationId) return;
   const last = conv.messages.at(-1);
+  if (task.events) renderMessages(true);   // le texte déjà écrit reste à l'écran pendant le rejeu, puis la suite s'y ajoute
   if (task.depart != null) conv.messages.length = Math.min(conv.messages.length, task.depart);  // messages écrits pendant la tâche : rejoués aussi
   else if (last?.role === 'assistant' && last.partial === task.id) conv.messages.pop();  // version enregistrée : remplacée par le rejeu
   const m = newAnswer();
   if (task.status === 'waiting') m.waiting = queuedText(task.position || 1);
   conv.messages.push(m);
-  renderMessages(true);
+  if (!task.events) renderMessages(true);
   const live = makeLive(conv, false); live.tid = task.id; live.replay = task.events || 0; live.suivie = true;
   S.streaming = live; setSendState();
   await streamInto(live, m, () => fetch(`/api/tasks/${task.id}/events?from=0`, { signal: live.ctrl.signal }));
@@ -729,14 +730,15 @@ async function attachTask(task) {
 async function streamInto(live, m, open) {
   const conv = live.conv;
   let el = $('#messages .thread').lastElementChild;
-  let raf = 0;
-  const paint = () => { if (raf || live.detached) return; raf = requestAnimationFrame(() => { raf = 0; if (live.detached) return; const box = $('#messages'); const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  let raf = 0, fini = false, essais = 0, rejeu = live.replay > 0;
+  const paint = () => { if (raf || live.detached || rejeu) return; raf = requestAnimationFrame(() => { raf = 0; if (live.detached) return; const box = $('#messages'); const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     el.innerHTML = assistantHTML(m, conv.messages.length - 1, true); if (stick) box.scrollTop = box.scrollHeight; }); };
   const sp = { t0: performance.now(), n: 0 };
   let streamed = false;
-  try {
+  const lire = async () => {
     const res = await open(paint);
     sp.t0 = performance.now();
+    if (!res.ok && essais) throw new Error('network');   // serveur redémarré : cette réponse n'existe plus là-bas
     if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d.code && I18N.err(d.msgCode || d.code, d.vars, d.detail)) || d.detail || res.statusText); }
     const tid = res.headers.get('X-Task-Id');
     if (tid && !live.tid) { live.tid = tid; if (live.stopWanted) live.abort(); }
@@ -756,12 +758,28 @@ async function streamInto(live, m, open) {
           conv.messages.push({ role: 'user', content: ev.content, attachments: ev.attachments });
           m = newAnswer(); conv.messages.push(m);
           sp.t0 = performance.now(); sp.n = 0;
-          if (S.conv === conv) { renderMessages(false); el = $('#messages .thread').lastElementChild; setSendState(); }
+          if (S.conv === conv && !rejeu) { renderMessages(false); el = $('#messages .thread').lastElementChild; setSendState(); }
         } else applyEvent(ev, m, live, sp);
-        live.n++;
+        live.n++; essais = 0;
+        if (ev.type === 'end') fini = true;
+        if (rejeu && live.n >= live.replay) { rejeu = false; if (S.conv === conv) { renderMessages(true); el = $('#messages .thread').lastElementChild; } }
         paint();
       }
     }
+    if (!fini && live.tid) throw new Error('network');
+  };
+  // Lien coupé un instant (veille, Wi-Fi) : la réponse continue côté serveur, on se rebranche là où l'on en était, sans rien effacer.
+  const relier = async () => {
+    for (;;) {
+      try { return await lire(); } catch (e) {
+        if (!live.tid || live.detached || e.name === 'AbortError' || essais >= 6 || !/network|failed to fetch|load failed/i.test(e.message)) throw e;
+        await new Promise((r) => setTimeout(r, Math.min(400 * 2 ** essais++, 5000)));
+        open = () => fetch(`/api/tasks/${live.tid}/events?from=${live.n}`, { signal: live.ctrl.signal });
+      }
+    }
+  };
+  try {
+    await relier();
   } catch (e) {
     if (e.name !== 'AbortError' && !live.detached) {
       const net = /network|failed to fetch|load failed|networkerror/i.test(e.message);
@@ -1193,23 +1211,28 @@ function renderStats(l) { if (!l) return; $('#stUp').textContent = l.utiles; $('
 function setCtxBar(used) { const ctx = S.status.plan.ctx, pct = Math.min(100, (used / ctx) * 100); $('#ctxBar').style.width = pct + '%'; $('#ctxInfo').textContent = `${I18N.number(used)} / ${I18N.number(ctx)}`; }
 
 // ── Statut et tâches ──────────────────────────────────────────────────────────
-// Mention « 100 % local » honnête : seulement si rien ne sort réellement (aucune API externe autorisée, aucun modèle
+// La mention suit le modèle actif : local → rien ne part ; distant → à qui. Si le choix automatique peut passer par un modèle distant, c'est dit.
+// « 100 % local » : seulement si rien ne sort réellement (aucune API externe autorisée, aucun modèle
 // distant hors de cette machine utilisable). Sinon : à qui partent les conversations (voir providers.egress côté serveur).
 function egressTargets(eg) {
-  const t = eg?.targets || [], ext = t.filter((x) => x.kind === 'external').map((x) => x.name), srv = t.filter((x) => x.kind !== 'external').map((x) => x.name);
+  const t = eg?.targets || [], ext = t.filter((x) => x.kind === 'external').map((x) => x.name), srv = t.filter((x) => x.kind !== 'external' && !x.machine).map((x) => x.name), mach = t.filter((x) => x.machine).map((x) => x.name);
   const parts = [];
+  if (mach.length) parts.push(tr('machine reliée ({names})', { names: mach.join(', ') }));
   if (srv.length) parts.push(tr("serveurs de l'entreprise ({names})", { names: srv.join(', ') }));
   parts.push(...ext);
   if (!parts.length && eg?.allowExternal) parts.push(tr("API externes autorisées par l'administrateur"));
   return parts.join(' · ');
 }
-function renderLocalNote(eg) {
+function renderLocalNote(eg, id = S.status?.model?.id) {
   const el = $('#localNote'); if (!el) return;
   const local = !eg || eg.local;
-  el.innerHTML = local ? `${icon('lock')}<span>${tr('100 % local · rien ne quitte ta machine')}</span>`
-    : `${icon('globe')}<span>${esc(tr('Données envoyées à : {targets}', { targets: egressTargets(eg) }))}</span>`;
-  el.classList.toggle('remote', !local);
-  el.title = local ? '' : tr('Les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) quittent cette machine.');
+  const T = eg?.targets || [], cible = String(id || '').startsWith('@') ? T.filter((t) => t.id === id.slice(1).split('/')[0]) : [];
+  const auto = S.status?.autoModel !== false ? T.filter((t) => t.auto && t.kind !== 'external') : [];   // une API externe n'est jamais prise d'office depuis un modèle local
+  const texte = local ? tr('100 % local · rien ne quitte ta machine') : cible.length ? tr('Données envoyées à : {targets}', { targets: egressTargets({ targets: cible }) })
+    : auto.length ? tr('Modèle local · le choix automatique peut utiliser : {targets}', { targets: egressTargets({ targets: auto }) }) : tr('Modèle local · cette conversation reste sur ta machine');
+  el.innerHTML = `${icon(cible.length ? 'globe' : 'lock')}<span>${esc(texte)}</span>`;
+  el.classList.toggle('remote', cible.length > 0);
+  el.title = local || !(cible.length || auto.length) ? '' : tr('Les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) quittent cette machine.');
 }
 
 async function refreshStatus() {
@@ -1439,6 +1462,8 @@ async function renderTab() {
     window.MCPUI?.render(B);
   } else if (currentTab === 'providers') {
     window.ProvidersUI?.render(B);
+  } else if (currentTab === 'machines') {
+    await Machines.render(B);
   } else if (currentTab === 'machine') {
     B.innerHTML = window.Studio ? Studio.machineHTML(null) : '';
     api('/api/profile').then((p) => { if (currentTab === 'machine') B.innerHTML = Studio.machineHTML(p) + `<p class="fine">${tr('Après un changement de matériel, lance <code>seydam tune</code> pour mesurer à nouveau.')}</p>`; }).catch(() => {});

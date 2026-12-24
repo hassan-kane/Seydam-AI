@@ -1864,7 +1864,7 @@ def merge(doc: dict, result: dict, selection: list[str] | None = None, replace_f
 def _chat(port, messages: list[dict], max_tokens: int, json_mode: bool = True, timeout: float = 900) -> str:
     """`port` : port du moteur local, ou contexte d'exécution du modèle actif (local ou distant, voir providers.request)."""
     import httpx
-    from .providers import request
+    from .providers import request, tls
     body = {"messages": messages, "max_tokens": max_tokens, "temperature": 0.4, "stream": False,
             "chat_template_kwargs": {"enable_thinking": False}}
     if json_mode:
@@ -1873,7 +1873,7 @@ def _chat(port, messages: list[dict], max_tokens: int, json_mode: bool = True, t
     from . import gouvernance, pilotage
     url, headers, body = request(port, body)  # règle de sortie et masquage appliqués (gouvernance)
     t0 = time.monotonic()
-    with httpx.Client(timeout=timeout) as c:
+    with httpx.Client(timeout=timeout, verify=tls(port)) as c:
         r = c.post(url, json=body, headers=headers)
         if r.status_code == 400 and json_mode:  # moteur sans contrainte JSON : on redemande sans
             return _chat(port, messages, max_tokens, False, timeout)

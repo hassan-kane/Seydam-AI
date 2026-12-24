@@ -574,7 +574,9 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             if name == "create_course":
                 c = await asyncio.to_thread(cours.creer, ctx["conv"], ctx.get("owner"), args)
                 n = sum(len(ch["lecons"]) for ch in c["chapitres"])
-                return ("Cours créé, le sommaire est affiché : ne le recopie pas. En deux phrases, dis par quoi on commence et invite à ouvrir la leçon 1.1 ou à demander un changement du plan.",
+                avant = [p["titre"] for p in c["prerequis"] if not p["etat"]]
+                return ("Cours créé, le sommaire est affiché : ne le recopie pas. " + (f"Dis d'abord ce qu'il vaut mieux connaître avant ({', '.join(avant)}) et propose un rappel rapide de ces notions, que la personne peut "
+                        "demander dans le sommaire ou en l'écrivant. Puis, en" if avant else "Dis qu'aucune connaissance préalable n'est nécessaire. En") + " deux phrases, dis par quoi on commence et invite à ouvrir la leçon 1.1 ou à demander un changement du plan.",
                         {"summary": f"{c['matiere']} · {n} leçons", "cours": True})
             e = await asyncio.to_thread(cours.exercice, ctx["conv"], args)
         except (cours.CoursError, labo.LaboError) as x:
@@ -983,7 +985,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         reflechir = reflechir or bool(remote)
     coupee = False
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
-    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir) if remote else httpx.Timeout(allure.patience(al, int(runtime["ctx"] * allure.CAR)), connect=10)) as client:
+    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir) if remote else httpx.Timeout(allure.patience(al, int(runtime["ctx"] * allure.CAR)), connect=10), verify=providers.tls(runtime)) as client:
         suites, avant, amorce = 0, None, ""  # reprises faites ; fin déjà écrite et début de la suite, le temps du raccord
         for etape in range(rounds + SUITES + 2):
             if etape - suites >= rounds:
@@ -1215,8 +1217,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 break
             if "<tool_call>" in content:
                 content = re.sub(r"<tool_call>.*?</tool_call>", "", content, flags=re.S).strip()
-                answer = content
-                yield {"type": "replace", "text": content}
+                answer = re.sub(r"<tool_call>.*?</tool_call>", "", answer, flags=re.S).strip()   # les étapes déjà écrites restent
+                yield {"type": "replace", "text": answer}
             messages.append({"role": "assistant", "content": content or None, "tool_calls": tool_calls})
             photos: list[bytes] = []         # captures du navigateur, montrées au modèle après les réponses des outils
             for i, tc in enumerate(tool_calls):
@@ -1460,7 +1462,7 @@ async def make_title(port, question: str, answer: str) -> str | None:
     try:
         target = gouvernance.pour(port, "titre")  # même règle de sortie et même masquage que la conversation
         t0 = asyncio.get_running_loop().time()
-        async with httpx.AsyncClient(timeout=60) as c:
+        async with httpx.AsyncClient(timeout=60, verify=providers.tls(target)) as c:
             for _ in providers.EFFORTS:
                 url, headers, sent = providers.request(target, body, reflexion=False)
                 r = await c.post(url, json=sent, headers=headers)

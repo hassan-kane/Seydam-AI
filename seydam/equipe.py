@@ -252,10 +252,11 @@ class _Places:
 
 
 async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str, contexte: str, conv: dict, state: dict, runtime: dict,
-                    settings: dict, policy: str, feu: asyncio.Semaphore, fiche: dict, sortie: asyncio.Queue) -> None:
+                    settings: dict, policy: str, feu: asyncio.Semaphore, fiche: dict, sortie: asyncio.Queue, pool: list) -> None:
     """Un agent complet dans sa copie. Sa fiche est tenue à jour ; ses demandes d'accord remontent telles quelles."""
     from . import agent
     async with feu:
+        ici = pool.pop(0) if pool else runtime      # moteur de cette machine, ou d'une machine reliée
         fiche["etat"] = "travail"
         await sortie.put(None)
         autres = " ; ".join(f"« {x['titre']} »" for x in parties if x is not p)
@@ -267,7 +268,7 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
         reg |= {"equipier": True, "noConnectedTools": True, "system": role,
                 "workspace": {"path": str(copie), "policy": "all" if policy == "all" else "edits", "mode": "libre"}}
         kits = {k: bool(v) and k in ("web", "knowledge") for k, v in (state.get("kits") or {}).items()}
-        rt = {**runtime, "gouv": dict(runtime.get("gouv") or {})}  # suivi d'envoi à soi, table de masquage partagée
+        rt = {**ici, "gouv": dict(runtime.get("gouv") or {})}  # suivi d'envoi à soi, table de masquage partagée
         texte, erreur, coupe = "", None, False
 
         async def essais():
@@ -281,9 +282,12 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
                 if not coupe or pause is None:
                     return
                 texte = ""
-                fiche.update(etat="pause", action="", cible="")
-                await sortie.put(None)
-                await asyncio.sleep(pause)
+                if ici is not runtime and rt.get("id") == ici.get("id"):      # machine reliée perdue : il continue ici, tout de suite
+                    g = rt.get("gouv"); rt.clear(); rt.update({**runtime, "gouv": g})
+                else:
+                    fiche.update(etat="pause", action="", cible="")
+                    await sortie.put(None)
+                    await asyncio.sleep(pause)
                 fiche["etat"] = "travail"
                 moi["messages"] = [{"role": "user", "content": _message(p, contexte) + REPRISE}]
                 await sortie.put(None)
@@ -326,6 +330,7 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
             erreur = str(e) or type(e).__name__
         finally:
             await gen.aclose()
+            pool.append(ici)
         fiche.update(etat="erreur" if erreur else "fini", action="", cible="", resume=(erreur or texte.strip())[:4000])
         await sortie.put(None)
 
@@ -342,9 +347,17 @@ async def lancer(args: dict, ws: Workspace, conv: dict, state: dict, runtime: di
     fiches = [{"titre": p["titre"], "etat": "attente", "action": "", "cible": "", "etapes": 0, "resume": "", "fichiers": [], "conflits": []} for p in parties]
     vue = lambda: {"type": "equipe", "places": places.n, "agents": [{**f, "resume": f["resume"][:600]} for f in fiches]}  # noqa: E731
     places = _Places(bool(runtime.get("remote")), len(parties))
+    pool = [runtime] * places.n
+    if len(pool) < len(parties):
+        from . import machines, server
+        for m in machines.libres(state, {x["id"] for x in server.allowed_models(state)}, (runtime.get("gouv") or {}).get("label"), runtime.get("id"),
+                                 minimum=machines._qualite(state, runtime.get("id") or "") - machines.ECART_QUALITE):
+            if rt := server.RT.ctx_for(m["id"]):
+                pool += [rt] * min(m["libre"], len(parties) - len(pool), A_LA_FOIS)
+    places.n = max(places.n, len(pool))
     feu, sortie = asyncio.Semaphore(places.n), asyncio.Queue()
     taches = [asyncio.create_task(_equipier(i, p, parties, copies[i], uid, str(args.get("contexte") or ""), conv, state, runtime, settings,
-                                            policy, feu, fiches[i], sortie)) for i, p in enumerate(parties)]
+                                            policy, feu, fiches[i], sortie, pool)) for i, p in enumerate(parties)]
     fin = asyncio.gather(*taches, return_exceptions=True)
     fin.add_done_callback(lambda _f: sortie.put_nowait(False))
     try:

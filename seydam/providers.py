@@ -140,7 +140,7 @@ def egress(state: dict) -> dict:
     « local » n'est vrai que si aucune API externe n'est autorisée ET qu'aucun modèle distant hors de cette machine
     n'est utilisable (serveur activé, autorisé, avec au moins un modèle activé)."""
     p = conf(state)
-    targets = [{"id": s["id"], "name": s["name"], "kind": s["kind"]} for s in servers(state)
+    targets = [{"id": s["id"], "name": s["name"], "kind": s["kind"], "auto": auto_ok(s), "machine": bool(s.get("machine"))} for s in servers(state)
                if usable(state, s) and not on_this_machine(s) and any(m.get("enabled", True) for m in s.get("models") or [])]
     return {"local": not p["allowExternal"] and not targets, "allowExternal": bool(p["allowExternal"]), "targets": targets}
 
@@ -359,6 +359,29 @@ def headers(srv: dict) -> dict:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
+_TLS: dict[str, object] = {}
+
+
+def contexte_tls(pem: str):
+    """Contexte TLS qui n'accepte que ce certificat, quels que soient le nom ou l'adresse utilisés (machine reliée)."""
+    import ssl
+    if pem not in _TLS:
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.minimum_version, c.check_hostname = ssl.TLSVersion.TLSv1_2, False
+        c.verify_flags = ssl.VERIFY_X509_PARTIAL_CHAIN
+        c.load_verify_locations(cadata=pem)
+        _TLS[pem] = c
+    return _TLS[pem]
+
+
+def tls(x):
+    """Paramètre `verify` de httpx pour un fournisseur ou un contexte d'exécution : certificat épinglé d'une machine reliée, sinon vérification ordinaire."""
+    if isinstance(x, dict) and x.get("remote") and "url" not in x:
+        x = server(config.load(), x["remote"])
+    pem = ((x or {}).get("machine") or {}).get("cert") if isinstance(x, dict) else None
+    return contexte_tls(pem) if pem else True
+
+
 def sanitize(body: dict, srv: dict) -> dict:
     """Corps de requête accepté par le fournisseur : champs propres à llama.cpp retirés pour une API externe,
     paramètres de gabarit vides retirés partout."""
@@ -448,7 +471,7 @@ def _get(srv: dict, path: str, tries: int = 2) -> httpx.Response:
     for i in range(tries):
         try:
             r = httpx.get(f"{srv['url']}/{path}", headers=headers(srv), timeout=httpx.Timeout(LIST_TIMEOUT_S, connect=CONNECT_S),
-                          follow_redirects=False)
+                          follow_redirects=False, verify=tls(srv))
             if r.status_code in RETRY_STATUS and i + 1 < tries:
                 time.sleep(0.5 * (i + 1)); continue
             return r
@@ -611,7 +634,7 @@ def measure(pid: str, model: str, max_tokens: int = 96) -> dict:
         "chat_template_kwargs": {"enable_thinking": False}}, state=st, reflexion=False)
     t0, first, last, n, usage = time.time(), None, None, 0, None
     try:
-        with httpx.stream("POST", url, headers=hdr, json=body, timeout=httpx.Timeout(120, connect=CONNECT_S)) as r:
+        with httpx.stream("POST", url, headers=hdr, json=body, timeout=httpx.Timeout(120, connect=CONNECT_S), verify=tls(srv)) as r:
             if effort_refuse({"remote": pid, "upstream": model}, body, r.status_code):
                 return measure(pid, model, max_tokens)
             if r.status_code != 200:

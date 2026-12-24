@@ -308,7 +308,7 @@ def test_mention_locale_honnete(home, fake):
     other = providers.add(st, "GPU du siège", "http://gpu.entreprise.test:8000/v1")
     other["models"] = [{"id": "grand-70b", "enabled": True, "roles": ["general"]}]
     eg = providers.egress(st)
-    assert not eg["local"] and eg["targets"] == [{"id": other["id"], "name": "GPU du siège", "kind": "server"}]
+    assert not eg["local"] and eg["targets"] == [{"id": other["id"], "name": "GPU du siège", "kind": "server", "auto": False, "machine": False}]
     assert "gpu.entreprise.test" not in json.dumps(eg)  # jamais l'adresse
     # modèle désactivé, puis serveur désactivé : plus rien ne sort
     other["models"][0]["enabled"] = False

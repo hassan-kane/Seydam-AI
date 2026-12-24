@@ -93,3 +93,18 @@ def test_double_clic_lance_seydam(monkeypatch):
     monkeypatch.setattr(m.config, "load", lambda: {"models": [{"id": "m"}]})
     m.main([])
     assert vus and vus[0]["open_browser"] is True
+
+
+@pytest.mark.parametrize("nom", ["sat12-bq147-0f2b1c9e-5a7d-4f7e-9c11-2f0a8b6d3e55.local.reseau-interne.example", "PC-de-Zoé-à-la-maison"])
+def test_certificat_quel_que_soit_le_nom_de_la_machine(tmp_path, monkeypatch, nom):
+    """Nom très long (Mac) ou accentué : le certificat se crée, sinon Seydam ne démarre pas en https."""
+    from cryptography import x509
+
+    from seydam import auth_web, config
+    monkeypatch.setattr(config.P, "home", tmp_path)
+    monkeypatch.setattr(auth_web.socket, "gethostname", lambda: nom)
+    cert, _cle = auth_web.ensure_cert()
+    assert str(tmp_path) in cert
+    c = x509.load_pem_x509_certificate(open(cert, "rb").read())
+    noms = c.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+    assert "localhost" in noms and (nom in noms) == nom.isascii()

@@ -3420,5 +3420,11 @@
  "error.images.video_failed": "Das Video konnte nicht erstellt werden (zu wenig Speicher oder Anfrage von der Engine abgelehnt).",
  "error.images.video_describe": "Beschreib das Video, das erstellt werden soll.",
  "error.images.video_missing": "Die Videoerstellung ist nicht installiert.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Beim Animieren eines Bildes können sich Details ändern: Schrift, Gesichter, Farben."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "Beim Animieren eines Bildes können sich Details ändern: Schrift, Gesichter, Farben.",
+ "Lecture de ta demande : environ {n} secondes": "Deine Anfrage wird gelesen: etwa {n} Sekunden",
+ "Lecture de ta demande : environ {n} minutes": "Deine Anfrage wird gelesen: etwa {n} Minuten",
+ "Dosage des demandes": "Anpassung der Anfragen",
+ "Machine rapide : rien n'est réduit": "Schneller Computer: nichts wird gekürzt",
+ "Machine moyenne : longs documents lus par passages": "Mittlerer Computer: lange Dokumente werden in Auszügen gelesen",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Langsamer Computer: kleine Schritte, lange Dokumente in Auszügen, längere Fristen"
 }

@@ -3420,5 +3420,11 @@
  "error.images.video_failed": "The video couldn't be created (not enough memory, or request refused by the engine).",
  "error.images.video_describe": "Describe the video to create.",
  "error.images.video_missing": "Video creation isn't installed.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "When animating a picture, details may change: written text, faces, colors."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "When animating a picture, details may change: written text, faces, colors.",
+ "Lecture de ta demande : environ {n} secondes": "Reading your request: about {n} seconds",
+ "Lecture de ta demande : environ {n} minutes": "Reading your request: about {n} minutes",
+ "Dosage des demandes": "Request sizing",
+ "Machine rapide : rien n'est réduit": "Fast machine: nothing is reduced",
+ "Machine moyenne : longs documents lus par passages": "Average machine: long documents read in excerpts",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Slow machine: small steps, long documents read in excerpts, longer time limits"
 }

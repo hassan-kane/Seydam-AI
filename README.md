@@ -346,6 +346,7 @@ schtasks /Create /TN "Seydam AI" /SC ONLOGON /RL LIMITED /TR "\"C:\chemin\vers\s
 
 - **Interpréteur de code** : pandas, numpy, matplotlib et openpyxl dans le bac à sable. Les figures s'affichent dans la conversation et les fichiers créés (Excel, CSV, PNG…) sont téléchargeables. Ils restent disponibles pour les questions suivantes.
 - **Recherche approfondie** (bouton dans la barre de saisie) : 4 à 6 recherches, une relance sur ce qui manque, un tri des passages par sens, puis un rapport structuré et sourcé. Les citations qui ne renvoient à aucune source sont retirées automatiquement.
+- **Demandes dosées selon la machine** : Seydam retient la vitesse réelle de chaque modèle local (lecture et écriture) au fil des réponses. Sur une machine rapide, rien n'est réduit. Sur une machine lente, un long document est lu par passages utiles, les gros travaux avancent par petites étapes, les délais s'allongent au lieu de couper, et une lecture de plus de 12 secondes est annoncée. Le niveau retenu est affiché dans Réglages → Système.
 - **Choix automatique du modèle** (menu des modèles) : quand plusieurs modèles sont installés, une image va au modèle vision, le code au modèle code et un problème difficile au modèle qui réfléchit.
 - **Modèles 2025 au catalogue** : gpt-oss 20B (OpenAI), Qwen3 30B-A3B Thinking et Instruct 2507, Qwen3 Coder 30B-A3B.
 

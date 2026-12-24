@@ -23,6 +23,7 @@ import uuid
 from contextlib import aclosing
 from pathlib import Path
 
+from . import allure
 from .config import P
 from .workspace import SKIP_DIRS, Workspace, WorkspaceError, _diff
 
@@ -288,8 +289,9 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
                 await sortie.put(None)
 
         gen = essais()
+        duree = int(DUREE_MAX * allure.facteur(allure.de(state, runtime, True)))  # machine lente : plus de temps, jamais coupé pour ça
         try:
-            async with asyncio.timeout(DUREE_MAX):
+            async with asyncio.timeout(duree):
                 async for ev in gen:
                     k = ev["type"]
                     if k == "delta":
@@ -319,7 +321,7 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
                         continue
                     await sortie.put(None)
         except TimeoutError:
-            erreur = f"arrêté après {DUREE_MAX // 60} minutes"
+            erreur = f"arrêté après {duree // 60} minutes"
         except (OSError, ValueError, KeyError, WorkspaceError) as e:
             erreur = str(e) or type(e).__name__
         finally:

@@ -3376,5 +3376,11 @@
  "error.images.video_failed": "无法创建视频（内存不足，或引擎拒绝了请求）。",
  "error.images.video_describe": "请描述要创建的视频。",
  "error.images.video_missing": "未安装视频创建功能。",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "让图片动起来时，细节可能会变化：文字、面孔、颜色。"
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "让图片动起来时，细节可能会变化：文字、面孔、颜色。",
+ "Lecture de ta demande : environ {n} secondes": "正在读取你的请求：约 {n} 秒",
+ "Lecture de ta demande : environ {n} minutes": "正在读取你的请求：约 {n} 分钟",
+ "Dosage des demandes": "请求调整",
+ "Machine rapide : rien n'est réduit": "电脑速度快：不做任何缩减",
+ "Machine moyenne : longs documents lus par passages": "电脑速度中等：长文档按段落读取",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "电脑速度慢：小步进行，长文档按段落读取，延长时限"
 }

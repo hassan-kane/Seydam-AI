@@ -3508,5 +3508,11 @@
  "error.images.video_failed": "Не удалось создать видео (не хватает памяти или движок отклонил запрос).",
  "error.images.video_describe": "Опиши видео, которое нужно создать.",
  "error.images.video_missing": "Создание видео не установлено.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "При оживлении изображения детали могут измениться: надписи, лица, цвета."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "При оживлении изображения детали могут измениться: надписи, лица, цвета.",
+ "Lecture de ta demande : environ {n} secondes": "Чтение твоего запроса: около {n} с",
+ "Lecture de ta demande : environ {n} minutes": "Чтение твоего запроса: около {n} мин",
+ "Dosage des demandes": "Настройка запросов",
+ "Machine rapide : rien n'est réduit": "Быстрый компьютер: ничего не сокращается",
+ "Machine moyenne : longs documents lus par passages": "Средний компьютер: длинные документы читаются фрагментами",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Медленный компьютер: небольшие шаги, длинные документы фрагментами, увеличенные сроки"
 }

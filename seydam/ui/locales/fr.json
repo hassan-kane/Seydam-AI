@@ -3420,5 +3420,11 @@
  "error.images.video_failed": "La vidéo n'a pas pu être créée (mémoire insuffisante, ou demande refusée par le moteur).",
  "error.images.video_describe": "Décris la vidéo à créer.",
  "error.images.video_missing": "La création de vidéos n'est pas installée.",
- "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs."
+ "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.": "En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.",
+ "Lecture de ta demande : environ {n} secondes": "Lecture de ta demande : environ {n} secondes",
+ "Lecture de ta demande : environ {n} minutes": "Lecture de ta demande : environ {n} minutes",
+ "Dosage des demandes": "Dosage des demandes",
+ "Machine rapide : rien n'est réduit": "Machine rapide : rien n'est réduit",
+ "Machine moyenne : longs documents lus par passages": "Machine moyenne : longs documents lus par passages",
+ "Machine lente : petites étapes, longs documents lus par passages, délais allongés": "Machine lente : petites étapes, longs documents lus par passages, délais allongés"
 }

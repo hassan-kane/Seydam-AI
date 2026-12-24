@@ -163,6 +163,12 @@ MESSAGES: dict[str, str] = {
     "images.job_not_found": "Création introuvable.",
     "images.busy": "Trois créations sont déjà en cours : attends la fin de l'une d'elles.",
     "images.job": "Création d'images",
+    "images.video_failed": "La vidéo n'a pas pu être créée (mémoire insuffisante, ou demande refusée par le moteur).",
+    "images.video_describe": "Décris la vidéo à créer.",
+    "images.video_missing": "La création de vidéos n'est pas installée.",
+    "images.no_edit": "Ce modèle ne sait pas retoucher une image : choisis-en un autre.",
+    "images.engine_busy": "Le moteur local sert une autre réponse : réessaie dans un instant, ou choisis le modèle déjà chargé.",
+    "images.writer_failed": "Ce modèle n'a pas pu démarrer : choisis-en un autre.",
     # ── montage vidéo (video.py) ──
     "video.install_yourself": "Installe ffmpeg sur cet ordinateur, puis rouvre cette page.",
     "video.incomplete": "L'outil vidéo téléchargé est incomplet : réessaie.",

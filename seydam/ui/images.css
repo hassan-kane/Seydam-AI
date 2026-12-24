@@ -26,3 +26,7 @@
 .im-demande { margin: 0; overflow-wrap: anywhere; } .im-vue details { font-size: 13px; color: var(--muted); } .im-vue summary { cursor: pointer; } .im-vue-act { display: grid; gap: 8px; } .im-vue-act .btn { justify-content: center; }
 @container studio (max-width: 760px) { .im-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .im-cols { grid-template-columns: minmax(0, 1fr); } .im-vue[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 96dvh; } .im-vue aside { max-height: 46dvh; } .im-vue-act { grid-template-columns: 1fr 1fr; } }
+.im-modeles { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; font-size: 13.5px; }
+.im-modeles:empty { display: none; }
+.im-choix { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; flex: 1 1 220px; } .im-choix select { flex: 1 1 140px; min-width: 0; max-width: 100%; }
+.im-ajout { white-space: normal; text-align: start; }

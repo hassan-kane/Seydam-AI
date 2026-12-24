@@ -53,7 +53,7 @@
   }
 
   // ── travaux de fond ──
-  const QUOI = { import: nt('Préparation du fichier'), paroles: nt('Écoute des paroles'), export: nt('Fabrication de la vidéo') };
+  const QUOI = { creation: nt('Création de la vidéo'), import: nt('Préparation du fichier'), paroles: nt('Écoute des paroles'), export: nt('Fabrication de la vidéo') };
   async function suivre(tid) {
     let t; try { t = await api(`/api/video/travaux/${tid}`); } catch { t = { ...V.travaux[tid], etat: 'erreur' }; }
     V.travaux[tid] = t;
@@ -64,7 +64,7 @@
       if (boite()) dessiner();
     }
     if (t.etat === 'erreur') toast(I18N.err(t.erreurCode, null, t.erreur) || tr('Travail interrompu.'), { error: true });
-    else if (t.etat === 'fini' && t.quoi === 'export') toast(tr('Ta vidéo est prête.'));
+    else if (t.etat === 'fini' && (t.quoi === 'export' || t.quoi === 'creation')) toast(tr('Ta vidéo est prête.'));
   }
   function suiviHTML() {
     return Object.values(V.travaux).filter((t) => t.projet === V.p?.id).map((t) => `<div class="im-prog"><span class="spin"></span><span>${t.etape === 'attente' ? tr('En attente') : tr(QUOI[t.quoi])}${t.fait ? ` · ${Math.round(t.fait)} %` : ''}</span><button type="button" class="btn ghost" data-vd="arreter" data-id="${t.id}">${tr('Arrêter')}</button></div>`).join('')
@@ -129,6 +129,7 @@
   }
   function listeHTML() {
     return `<div class="vd-liste"><button type="button" class="vd-neuf" data-vd="neuf">${icon('plus')}<b>${tr('Nouveau montage')}</b></button>
+      <button type="button" class="vd-neuf" data-vd="creer">${icon('sparkles')}<b>${tr('Créer une vidéo')}</b><small>${tr("à partir d'une description ou d'une image")}</small></button>
       ${V.liste.map((p) => `<div class="vd-carte"><button type="button" data-vd="ouvrir" data-id="${p.id}"><span class="vd-vig">${p.vignette ? `<img src="/api/video/${p.id}/medias/${p.vignette}/bande.jpg" alt="" loading="lazy">` : icon('film')}</span><b>${esc(p.nom)}</b><small>${heure(p.duree)} · ${tr('Clips : {n}', { n: p.plans })}</small></button>
         <button type="button" class="icon-btn" data-vd="effacer" data-id="${p.id}" title="${esc(tr('Supprimer'))}">${icon('trash')}</button></div>`).join('')}</div>`;
   }
@@ -144,6 +145,7 @@
     return `<button type="button" class="icon-btn" data-vd="fermer" title="${esc(tr('Tous les montages'))}">${icon('chevron')}</button><input id="vdNom" class="vd-nom" value="${esc(V.p.nom)}" maxlength="80" aria-label="${esc(tr('Nom du montage'))}">
       <select id="vdFormat" aria-label="${esc(tr('Format'))}">${F.map(([k, l]) => `<option value="${k}" ${M().format === k ? 'selected' : ''}>${tr(l)}</option>`).join('')}</select>
       <span class="vd-esp"></span>
+      <button type="button" class="btn" data-vd="creer" title="${esc(tr('Créer une vidéo'))}">${icon('sparkles')} <span>${tr('Créer')}</span></button>
       <label class="btn">${icon('plus')} <span>${tr('Ajouter')}</span><input type="file" id="vdFichiers" accept="video/*,image/*,audio/*,.mkv,.avi" multiple hidden></label>
       ${e ? `<a class="btn" href="/api/video/${V.p.id}/export" title="${esc(tr('Dernier export'))}">${icon('download')} <span>${tr('{n} Mo', { n: I18N.number(Math.max(1, Math.round(e.octets / 1e6))) })}</span></a>` : ''}
       <button type="button" class="btn primary" data-vd="exporter" ${M().plans.length && !Object.values(V.travaux).some((t) => t.quoi === 'export') ? '' : 'disabled'}>${icon('film')} ${tr('Exporter')}</button>`;
@@ -194,9 +196,10 @@
       <button type="button" class="btn ${L.length ? '' : 'primary'}" data-vd="paroles" ${parle && !encours ? '' : 'disabled'}>${L.length ? tr('Refaire') : tr('Créer les sous-titres')}</button>`;
   }
   function demanderHTML() {
-    const r = V.etat.redacteur; if (!r) return '<input id="vdDemande" hidden>';
+    const r = Images.redacteur(V.etat); if (!r) return '<input id="vdDemande" hidden>';
     return `<form class="vd-demande" id="vdForm"><input id="vdDemande" maxlength="2000" autocomplete="off" placeholder="${esc(tr('Dis ce que tu veux changer : « raccourcis à 30 secondes », « titre au début »…'))}" aria-label="${esc(tr('Demander une modification'))}" ${V.occupe ? 'disabled' : ''}><button class="btn primary" ${V.occupe || !M().plans.length ? 'disabled' : ''}>${V.occupe ? '<span class="spin"></span>' : icon('sparkles')} ${tr('Modifier')}</button></form>
-      <small class="muted vd-note">${V.reponse ? `<b>${esc(V.reponse)}</b> ` : ''}${r.distant ? tr('Ta demande, les noms des fichiers et les paroles sont envoyés à {name}, un modèle distant. Jamais les images ni le son.', { name: esc(r.nom) }) : tr('avec {name}, sur cette machine', { name: esc(r.nom) })}</small>`;
+      <small class="muted vd-note">${V.reponse ? `<b>${esc(V.reponse)}</b> ` : ''}${r.distant ? tr('Ta demande, les noms des fichiers et les paroles sont envoyés à {name}, un modèle distant. Jamais les images ni le son.', { name: esc(r.nom) }) : tr('avec {name}, sur cette machine', { name: esc(r.nom) })}</small>
+      <div class="im-modeles" id="vdModele">${Images.redacteurHTML(V.etat)}</div>`;
   }
 
   // ── frise ──
@@ -292,7 +295,7 @@
   async function demander() {
     const q = $('#vdDemande').value.trim(); if (!q || V.occupe) return;
     V.occupe = true; V.reponse = ''; jouer(false); dessiner();
-    try { await fixer(); const r = await api(`/api/video/${V.p.id}/demander`, { json: { demande: q } }); memoire(); recevoir(r.projet); V.reponse = r.reponse || tr("C'est fait."); if ($('#vdDemande')) $('#vdDemande').value = ''; }
+    try { await fixer(); const r = await api(`/api/video/${V.p.id}/demander`, { json: { demande: q, redacteur: Images.redacteur(V.etat)?.id } }); memoire(); recevoir(r.projet); V.reponse = r.reponse || tr("C'est fait."); if ($('#vdDemande')) $('#vdDemande').value = ''; }
     catch (e) { erreur(e); }
     V.occupe = false; dessiner(); $('#vdDemande')?.focus();
   }
@@ -300,12 +303,100 @@
     try { V.etat ||= await api('/api/video/etat'); const id = V.p?.id || localStorage.getItem(OUVERT) || (await api('/api/video', { json: { nom: tr('Montage') } })).id; const p = await api(`/api/video/${id}/image/${iid}`, { method: 'POST' }); if (V.p?.id === id) memoire(); recevoir(p); toast(tr('Image ajoutée au montage « {name} ».', { name: p.nom })); }
     catch (e) { erreur(e); }
   }
+
+  // ── créer une vidéo : une description, une image de départ si on veut ──
+  const C = { image: '', secondes: 3, format: '', preciser: true, images: [], texte: '' };
+  const go = (o) => I18N.number(Math.round(o / 1e8) / 10);
+  function creationHTML() {
+    const c = V.etat.creation, tete = `<header class="vd-creer-h"><h3>${tr('Créer une vidéo')}</h3><button type="button" class="icon-btn" data-vc="fermer" title="${esc(tr('Fermer'))}">${icon('x')}</button></header>`;
+    if (c.impossible) return `${tete}<p>${esc(I18N.err(c.impossibleCode, null, c.impossible))}</p>`;
+    if (!V.etat.installe) return `${tete}<p>${tr("Installe d'abord l'outil de montage : ferme cette fenêtre et suis les indications de la page.")}</p>`;
+    if (!c.installe) return `${tete}<p>${tr("Décris une scène, ou donne une image : Seydam en fait une courte vidéo sans son, sur cet ordinateur.")}</p>
+      ${c.lente ? `<p class="im-avis">${icon('clock')} ${tr("Cet ordinateur n'a pas de carte graphique adaptée : la création peut être très longue.")}</p>` : ''}
+      ${C.telecharge ? '<div class="im-prog" id="vcInst" role="status"></div>' : V.etat.peutInstaller ? `<button type="button" class="btn primary big" data-vc="installer">${icon('download')} ${tr('Télécharger ({n} Go)', { n: go(c.octets) })}</button> <small class="muted">${esc(c.nom)} · Apache 2.0</small>` : `<p class="muted">${tr("Demande à un administrateur de l'installer.")}</p>`}`;
+    const r = Images.redacteur(V.etat), F = [['paysage', nt('Paysage')], ['portrait', nt('Portrait')], ['carre', nt('Carré')]], f = C.format || (V.p ? M().format : 'paysage');
+    return `${tete}
+      <label class="fld"><span>${C.image ? tr("Que se passe-t-il à partir de cette image ?") : tr('Décris la scène')}</span><textarea id="vcTexte" rows="3" maxlength="4000" placeholder="${esc(tr('ex. Un voilier avance au coucher du soleil, la caméra le suit lentement'))}">${esc(C.texte)}</textarea></label>
+      <div class="fld"><span>${tr('Image de départ (facultatif)')}</span><div class="vc-images" role="group">
+        ${C.images.map((m) => `<button type="button" data-vc="image" data-id="${m.id}" aria-pressed="${C.image === m.id}" title="${esc(m.demande || tr('Image'))}"><img src="/api/images/${m.id}/vignette.jpg" alt="${esc(m.demande || tr('Image'))}"></button>`).join('')}
+        <label class="vc-photo" title="${esc(tr('Partir de ma photo'))}">${icon('upload')}<input type="file" id="vcPhoto" accept="image/*" aria-label="${esc(tr('Partir de ma photo'))}" hidden></label></div></div>
+      <div class="vc-ligne"><label><span>${tr('Durée')}</span><select id="vcDuree">${c.durees.map((n) => `<option value="${n}" ${n === C.secondes ? 'selected' : ''}>${tr('{n} secondes', { n })}</option>`).join('')}</select></label>
+        <label><span>${tr('Format')}</span><select id="vcFormat">${F.map(([k, l]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${tr(l)}</option>`).join('')}</select></label></div>
+      ${r ? `<label class="im-coche"><input type="checkbox" id="vcPreciser" ${C.preciser ? 'checked' : ''}> <span>${tr('Préciser ma description')}<small>${r.distant ? tr('Ta description est envoyée à {name}, un modèle distant.', { name: esc(r.nom) }) : tr('avec {name}, sur cette machine', { name: esc(r.nom) })}</small></span></label>${C.preciser ? `<div class="im-modeles">${Images.redacteurHTML(V.etat)}</div>` : ''}` : ''}
+      ${c.lente ? `<p class="im-avis">${icon('clock')} ${tr("Cet ordinateur n'a pas de carte graphique adaptée : la création peut être très longue.")}</p>` : `<p class="muted fine">${tr("La vidéo n'a pas de son. Pendant la création, les réponses des modèles de cet ordinateur attendent leur tour.")}</p>`}
+      ${C.image ? `<p class="muted fine">${tr("En animant une image, des détails peuvent changer : textes écrits, visages, couleurs.")}</p>` : ''}
+      <div class="im-actions"><button type="button" class="btn primary big" data-vc="creer" ${C.occupe ? 'disabled' : ''}>${C.occupe ? '<span class="spin"></span>' : icon('sparkles')} ${tr('Créer la vidéo')}</button></div>`;
+  }
+  function creation() {
+    const d = $('#vdCreer'); if (!d) return;
+    const id = d.contains(document.activeElement) ? document.activeElement.id : '';
+    d.innerHTML = creationHTML(); if (id) document.getElementById(id)?.focus();
+  }
+  async function ouvrirCreation(image = '') {
+    try {
+      V.etat = await api('/api/video/etat');
+      const l = (await api('/api/images')).images, voulue = l.find((m) => m.id === image);
+      C.images = [...(voulue ? [voulue] : []), ...l.filter((m) => m !== voulue)].slice(0, 7);
+    } catch (e) { erreur(e); return; }
+    C.image = image; C.occupe = false;
+    let d = $('#vdCreer');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'vdCreer'; d.className = 'vd-creer'; d.setAttribute('aria-label', tr('Créer une vidéo')); document.body.append(d);
+      d.addEventListener('click', clicCreation);
+      d.addEventListener('input', (e) => { if (e.target.id === 'vcTexte') C.texte = e.target.value; });
+      d.addEventListener('change', saisieCreation);
+    }
+    creation(); if (!d.open) d.showModal();
+    $('#vcTexte')?.focus(); attendreCreation();
+  }
+  async function attendreCreation() {
+    if (V.etat.creation.installe) return;
+    let e; try { e = await api('/api/images/etat'); } catch { return; }
+    const j = e.installation, avant = C.telecharge; C.telecharge = j?.status === 'running';
+    if (avant && !C.telecharge) { if (j?.error) toast(I18N.err(j.errorCode, null, j.error), { error: true }); V.etat = await api('/api/video/etat'); creation(); return; }
+    if (!C.telecharge) return;
+    if (!avant) creation();
+    const z = $('#vcInst'), pc = j.total ? Math.round(j.done / j.total * 100) : 0;
+    if (z) z.innerHTML = `<progress max="100" value="${pc}"></progress><small>${tr('Téléchargement')} · ${pc} %</small>`;
+    if ($('#vdCreer')?.open) setTimeout(attendreCreation, 1200);
+  }
+  async function saisieCreation(e) {
+    const x = e.target;
+    if (x.id === 'vcDuree') C.secondes = +x.value;
+    else if (x.id === 'vcFormat') C.format = x.value;
+    else if (x.id === 'vcPreciser') { C.preciser = x.checked; creation(); }
+    else if (x.matches('[data-redacteur]')) setTimeout(creation);
+    else if (x.id === 'vcPhoto' && x.files[0]) {
+      const fd = new FormData(); fd.append('file', x.files[0]);
+      try { const m = await api('/api/images/importer', { method: 'POST', body: fd }); C.images = [m, ...C.images].slice(0, 7); C.image = m.id; creation(); } catch (er) { erreur(er); }
+    }
+  }
+  async function clicCreation(e) {
+    if (e.target.id === 'vdCreer') { e.target.close(); return; }
+    const b = e.target.closest('[data-vc]'); if (!b) return;
+    const a = b.dataset.vc;
+    if (a === 'fermer') $('#vdCreer').close();
+    else if (a === 'image') { C.image = C.image === b.dataset.id ? '' : b.dataset.id; creation(); }
+    else if (a === 'installer') { b.disabled = true; try { await api('/api/images/installer?modele=wan22-rapide', { method: 'POST' }); attendreCreation(); } catch (x) { b.disabled = false; erreur(x); } }
+    else if (a === 'creer') {
+      const texte = C.texte.trim(); if (!texte) { $('#vcTexte').focus(); return; }
+      C.occupe = true; creation();
+      try {
+        if (V.p) await fixer();
+        else recevoir(await api('/api/video', { json: { nom: texte.slice(0, 40) } }));
+        const t = await api(`/api/video/${V.p.id}/creer`, { json: { prompt: texte, image: C.image, secondes: C.secondes, format: $('#vcFormat').value, preciser: C.preciser, redacteur: Images.redacteur(V.etat)?.id } });
+        V.travaux[t.id] = t; suivre(t.id); C.texte = ''; $('#vdCreer').close(); if (boite()) dessiner(); toast(tr('La vidéo rejoindra ton montage dès qu\'elle sera prête.'));
+      } catch (x) { erreur(x); }
+      C.occupe = false; creation();
+    }
+  }
   async function clic(e) {
     const al = e.target.closest('[data-aller]'); if (al) { aller(+al.dataset.aller); return; }
     const b = e.target.closest('[data-vd]'); if (!b) return;
     const k = b.dataset.vd, id = b.dataset.id, v = b.dataset.v, pl = plan();
     if (k === 'installer') { b.disabled = true; try { V.etat.installation = await api('/api/video/installer', { method: 'POST' }); dessiner(); attendre(); } catch (x) { b.disabled = false; erreur(x); } }
     else if (k === 'neuf') { try { recevoir(await api('/api/video', { json: { nom: tr('Montage') } })); dessiner(); } catch (x) { erreur(x); } }
+    else if (k === 'creer') ouvrirCreation();
     else if (k === 'ouvrir') { try { recevoir(await api(`/api/video/${id}`)); dessiner(); } catch (x) { erreur(x); } }
     else if (k === 'effacer') { if (!confirm(tr('Supprimer ce montage et ses copies de fichiers ? Tes fichiers d\'origine ne sont pas touchés.'))) return; try { await api(`/api/video/${id}`, { method: 'DELETE' }); V.liste = V.liste.filter((p) => p.id !== id); dessiner(); } catch (x) { erreur(x); } }
     else if (k === 'fermer') { jouer(false); try { await fixer(); } catch (x) { erreur(x); } V.p = null; localStorage.removeItem(OUVERT); boite().innerHTML = ''; monter(); }
@@ -398,5 +489,5 @@
     e.preventDefault();
   });
   let taille; addEventListener('resize', () => { clearTimeout(taille); taille = setTimeout(() => { if (V.p && $('#vdFrise')) frise(); }, 150); });
-  window.Video = { html, monter, depuisImage };
+  window.Video = { html, monter, depuisImage, animer: ouvrirCreation, redessiner: () => { if (V.p && boite()) dessiner(); } };
 })();

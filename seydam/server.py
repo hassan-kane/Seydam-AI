@@ -277,6 +277,28 @@ def moteur_a_soi(attendre: bool = True):
             mot.rendre(True)
 
 
+@contextlib.contextmanager
+def carte_libre(besoin_mib: int = 10300):
+    """Un travail lourd (création de vidéo) a besoin de la carte graphique. Si le modèle de discussion l'occupe, il finit ses
+    réponses, rend la carte, et revient tout seul après ; les demandes arrivées entre-temps attendent leur tour."""
+    from . import hardware, images
+    mid, libre = RT.loaded_local(), hardware.free_vram_mib()
+    if not mid or libre is None or libre >= besoin_mib:
+        yield
+        return
+    with moteur_a_soi(True):
+        actif = (RT.info.get("model") or {}).get("id")
+        RT.shutdown()
+        RT.info["status"] = "ready" if providers.is_remote(actif) else "loading"
+        try:
+            yield
+        finally:
+            images.arreter()   # la mémoire graphique est rendue avant le retour du modèle
+            RT.launch(mid, False)
+            if actif and actif != mid and providers.is_remote(actif):
+                RT.launch(actif, False)
+
+
 def _charger(mid: str, remember: bool = True, attendre: bool = True) -> bool | None:
     """Charge un modèle sans couper personne. None : moteur occupé, rien n'a été fait."""
     if providers.is_remote(mid) or mid == RT.loaded_local():

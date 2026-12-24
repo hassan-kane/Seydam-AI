@@ -10,7 +10,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 
-from . import auth_web, config, errors, gouvernance, images_web, video
+from . import auth_web, config, errors, images, images_web, video
 
 router = APIRouter()
 _qui, _srv = images_web._qui, images_web._srv
@@ -52,8 +52,10 @@ def etat():
     b, m = video.binaire(), images_web._modele()
     return {"installe": video.installe(), "octets": b[1] if b else None, "peutInstaller": auth_web.can("reglages.admin"), "texte": video.capacites()["texte"],
             "dictee": bool(config.load()["voice"].get("installed")),
+            "creation": {"installe": images.installee(images.VIDEO), "octets": images.taille(images.VIDEO), "lente": images.lente(), "impossible": (pq := images.impossible()),
+                         "impossibleCode": errors.classify(pq)[0], "nom": images.MODELES[images.VIDEO]["nom"], "durees": list(images.DUREES_VIDEO)},
             "installation": j and {**{k: j[k] for k in ("id", "status", "done", "total", "error")}, "errorCode": errors.classify(j["error"])[0]},
-            "redacteur": m and {"nom": m.get("name"), "distant": bool(m.get("remote"))}}
+            "redacteurs": images_web.redacteurs(), "redacteur": m and {"nom": m.get("name"), "distant": bool(m.get("remote"))}}
 
 
 @router.post("/api/video/installer")
@@ -213,14 +215,14 @@ async def corriger(pid: str, mid: str, req: Request):
 @router.post("/api/video/{pid}/demander")
 async def demander(pid: str, req: Request):
     """« Raccourcis à 30 secondes », « ajoute un titre au début »… : le modèle propose, la page montre et sait annuler."""
-    p, demande = _projet(pid), str((await req.json()).get("demande") or "").strip()
-    m = images_web._modele()
+    b = await req.json()
+    p, demande = _projet(pid), str(b.get("demande") or "").strip()
+    m = images_web._modele(b.get("redacteur"))
     if not demande:
         raise HTTPException(400, "Dis ce qu'il faut changer.")
     if not m:
         raise HTTPException(400, "Aucun modèle n'est prêt : choisis-en un, puis réessaie.")
-    s = _srv()
-    rt = gouvernance.attacher(s.RT.ctx_for(m["id"]) or s.RT.ctx(), None, _qui(), "discussion")
+    rt = await images_web.contexte(m)
     p["montage"] = video.valider(p["montage"], p["medias"])
     try:
         nouveau, reponse = await video.demander(rt, p, demande)
@@ -228,6 +230,47 @@ async def demander(pid: str, req: Request):
         raise HTTPException(502, str(e)) from e
     q = await asyncio.to_thread(_faire, video.changer, pid, _qui(), lambda q: q.update(montage=video.valider(nouveau, q["medias"])))
     return {"projet": _public(q), "reponse": reponse}
+
+
+@router.post("/api/video/{pid}/creer")
+async def creer_clip(pid: str, req: Request):
+    """Une courte vidéo créée d'après une description (et une image de la galerie, si elle est donnée), posée à la fin du montage."""
+    b = await req.json()
+    p, demande = _projet(pid), str(b.get("prompt") or "").strip()
+    if not demande:
+        raise HTTPException(400, "Décris la vidéo à créer.")
+    if not images.installee(images.VIDEO):
+        raise HTTPException(400, "La création de vidéos n'est pas installée.")
+    if not video.installe():
+        raise HTTPException(400, "L'outil vidéo n'est pas installé.")
+    image = None
+    if b.get("image"):
+        try:
+            image = (images.trouver(b["image"], _qui())[0] / "image.png").read_bytes()
+        except (LookupError, OSError) as e:
+            raise HTTPException(404, "Image introuvable.") from e
+    prompt = demande
+    if b.get("preciser", True) and (m := images_web._modele(b.get("redacteur"))):
+        prompt = await images.preciser(await images_web.contexte(m), demande, False, images.CONSIGNE_VIDEO) or demande
+    fmt = b.get("format") if b.get("format") in images.FORMATS_VIDEO else p["montage"].get("format")
+    s, sec = _srv(), b.get("secondes")
+
+    def fn(t):
+        def suivi(etape, fait, total):  # le calcul compte pour un quart du temps, la finition pour le reste
+            part = fait / total if total else 0
+            t["fait"] = max(t["fait"], {"sampling": 5 + 20 * part, "tiling": 25 + 68 * part if t["fait"] >= 20 else 0, "encoding": 95}.get(etape, 0))
+        try:
+            with s.carte_libre():
+                data = images.generer_video(prompt, fmt, sec, image, None, suivi, lambda: t["arret"])
+        except (images.ImageError, RuntimeError) as e:
+            raise video.VideoError(str(e)) from e
+        f = video.racine() / pid / f"creation-{t['id']}.webm"
+        f.write_bytes(data)
+        try:
+            return video.ajouter(p, f, demande[:60], t)
+        finally:
+            f.unlink(missing_ok=True)
+    return _travail(_faire(video.lancer, "creation", p, fn))
 
 
 @router.post("/api/video/{pid}/exporter")

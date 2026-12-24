@@ -41,6 +41,7 @@ class Moteur(http.server.BaseHTTPRequestHandler):
         if t.get("annule"): return self._dire({"status": "cancelled"})
         if "panne" in p: return self._dire({"status": "failed", "error": {"message": "x"}})
         if "lente" in p or t["n"] < 2: return self._dire({"status": "generating", "progress": {"stage": "sampling", "completed": t["n"], "total": 4}})
+        if "video_frames" in t["r"]: return self._dire({"status": "completed", "result": {"b64_json": base64.b64encode(b"video").decode()}})
         self._dire({"status": "completed", "result": {"images": [{"b64_json": base64.b64encode(png(t["r"]["width"] // 16, t["r"]["height"] // 16, "blue")).decode()}]}})
 
 
@@ -48,8 +49,8 @@ class Moteur(http.server.BaseHTTPRequestHandler):
 def moteur(monkeypatch, tmp_path):
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Moteur); threading.Thread(target=s.serve_forever, daemon=True).start()
     Moteur.recu.clear(); Moteur.travaux.clear(); images.TRAVAUX.clear()
-    monkeypatch.setattr(images, "PORT", s.server_port); monkeypatch.setattr(images, "demarrer", lambda: None)
-    monkeypatch.setattr(images, "installee", lambda: True); monkeypatch.setattr(images, "_cle", "k")
+    monkeypatch.setattr(images, "PORT", s.server_port); monkeypatch.setattr(images, "demarrer", lambda *_: None)
+    monkeypatch.setattr(images, "installee", lambda *_: True); monkeypatch.setattr(images, "_cle", "k")
     monkeypatch.setattr(images, "galerie", lambda: tmp_path / "galerie")
     yield Moteur
     s.shutdown()
@@ -103,7 +104,7 @@ def test_photo_sans_metadonnees():
 
 
 def test_chaque_systeme(monkeypatch):
-    assert all(len(sha) == 64 and nom.endswith(".zip") for nom, sha in images.BINAIRES.values()) and all(len(f[4]) == 64 for f in images.FICHIERS.values())
+    assert all(len(sha) == 64 and nom.endswith(".zip") for nom, sha in images.BINAIRES.values()) and all(len(f[4]) == 64 for d in images.MODELES.values() for f in d["fichiers"].values())
     st = {"hardware": {"ram": {"total": 32 * 1024 ** 3}, "gpus": [{"vram": 12 * 10 ** 9, "integrated": False}]}}
     monkeypatch.setattr(images, "binaire", lambda: ("x.zip", "y")); monkeypatch.setattr(images.platforms, "os_name", lambda: "linux")
     assert images.impossible(st) is None and not images.lente(st) and images.lente({"hardware": {"gpus": []}})
@@ -128,7 +129,7 @@ def client(moteur, monkeypatch, tmp_path):
     if hasattr(config, "CONFIG"):
         monkeypatch.setattr(config, "CONFIG", home / "config.json")
     from seydam import images_web, server
-    monkeypatch.setattr(images_web, "_modele", lambda: None)
+    monkeypatch.setattr(images_web, "_modele", lambda mid=None: None)
     return TestClient(server.app, client=("127.0.0.1", 5000), base_url="http://localhost")
 
 
@@ -179,3 +180,82 @@ def test_outil_dans_une_conversation(moteur, monkeypatch, tmp_path):
     asyncio.run(jouer({"description": "plus bleu", "a_partir_de": o["name"]}, "all", conv=conv))
     assert len(moteur.recu[-1]["ref_images"]) == 1
     assert "introuvable" in asyncio.run(jouer({"description": "x", "a_partir_de": "rien.png"}, "all"))[-1][0]
+
+
+def test_choix_du_modele(monkeypatch, tmp_path):
+    """Plusieurs modèles : le lecteur commun n'existe qu'une fois et n'est pas effacé tant qu'un modèle s'en sert."""
+    monkeypatch.setattr(config.P, "models", tmp_path / "models", raising=False)
+    monkeypatch.setattr(images, "serveur", lambda: tmp_path / "sd")
+    monkeypatch.setattr(images, "dossier_moteur", lambda: tmp_path / "moteur")
+    f, z = images.chemins("flux2-klein-4b"), images.chemins("z-image-turbo")
+    assert f["texte"] == z["texte"] and f["diffusion"] != z["diffusion"]
+    assert images.modele(None) == images.DEFAUT and not images.installee()
+    for p in z.values():
+        p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(b"x")
+    assert images.installee() and images.installee("z-image-turbo") and not images.installee("flux2-klein-4b")
+    assert images.modele(None) == "z-image-turbo" and images.modele(None, True) == images.DEFAUT  # lui seul sait retoucher
+    assert images.taille("flux2-klein-4b") == sum(x[3] for r, x in images.MODELES["flux2-klein-4b"]["fichiers"].items() if r != "texte")
+    for p in f.values():
+        p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(b"x")
+    images.retirer("flux2-klein-4b")
+    assert images.installee("z-image-turbo") and not images.installee("flux2-klein-4b")
+    c = images._commande(tmp_path / "cle", "z-image-turbo")
+    assert str(z["diffusion"]) in c and str(z["texte"]) in c
+    images.retirer("z-image-turbo")
+    assert not images.installee()
+
+
+def test_modele_demande_et_retouche(moteur):
+    t = _attendre(images.lancer("a red cat", "carre", [], 1, "ana", 5, "un chat", "z-image-turbo"))
+    assert moteur.recu[-1]["sample_params"]["sample_steps"] == 8 and t["images"][0]["modele"] == "Z-Image Turbo"
+    with pytest.raises(images.ImageError, match="retoucher"):
+        images.generer("winter", (512, 512), [png()], mid="z-image-turbo")
+
+
+def test_routes_choix(client, moteur, monkeypatch):
+    from seydam import images_web, server
+    e = client.get("/api/images/etat").json()
+    assert [m["id"] for m in e["modeles"]] == images.IMAGES and isinstance(e["redacteurs"], list)
+    assert client.post("/api/images/installer?modele=inconnu").status_code == 404
+    iid = client.post("/api/images/importer", files={"file": ("a.png", png(), "image/png")}).json()["id"]
+    r = client.post("/api/images/creer", json={"prompt": "hiver", "sources": [iid], "modele": "z-image-turbo", "preciser": False})
+    assert r.status_code == 400 and "retoucher" in r.text
+    # modèle qui aide : un modèle local occupé par une réponse n'est jamais coupé, la personne est prévenue
+    monkeypatch.setattr(images_web, "_modele", lambda mid=None: {"id": "autre", "name": "Autre"})
+    monkeypatch.setattr(server, "_charger", lambda *a: None)
+    r = client.post("/api/images/creer", json={"prompt": "un chat", "redacteur": "autre"})
+    assert r.status_code == 409 and "autre réponse" in r.text
+
+
+def test_creer_une_video(moteur, monkeypatch):
+    """Demande au moteur : trois passes, finition par petits morceaux (sinon la carte graphique décroche), image de départ recadrée."""
+    data = images.generer_video("a sailboat", "portrait", 5, png(300, 200), 7)
+    r = moteur.recu[-1]
+    assert (r["width"], r["height"], r["video_frames"], r["fps"], r["output_format"]) == (480, 832, 81, 16, "webm") and data == b"video"
+    assert r["sample_params"]["sample_method"] == "lcm" and len(r["sample_params"]["custom_sigmas"]) == 4
+    assert r["vae_tiling_params"]["enabled"] and r["vae_tiling_params"]["temporal_tiling"]
+    assert Image.open(io.BytesIO(base64.b64decode(r["init_image"]))).size == (480, 832)
+    assert all((n - 1) % 4 == 0 for n in images.DUREES_VIDEO.values()) and all(v % 32 == 0 for t in images.FORMATS_VIDEO.values() for v in t)
+    with pytest.raises(images.ImageError, match="vidéo"):
+        images.generer_video("panne", None, 2)
+    assert images.VIDEO not in [m["id"] for m in images.catalogue()] and images.modele(images.VIDEO) != images.VIDEO  # jamais proposé pour une image
+    c = images._commande(Path("cle"), images.VIDEO)
+    assert "--t5xxl" in c and "--llm" not in c and "auto,vae=on" in c
+
+
+def test_carte_graphique_partagee(monkeypatch):
+    """Le modèle de discussion rend la carte pendant la vidéo, puis revient, même si la création échoue ; un modèle distant reste actif."""
+    from seydam import hardware, server
+    fait = []
+    monkeypatch.setattr(server.RT, "loaded_local", lambda: "local"); monkeypatch.setattr(server.RT, "shutdown", lambda: fait.append("rend"))
+    monkeypatch.setattr(server.RT, "launch", lambda m, r=True: fait.append((m, r)) or True); monkeypatch.setattr(images, "arreter", lambda: fait.append("moteur"))
+    monkeypatch.setitem(server.RT.info, "model", {"id": "local"}); monkeypatch.setitem(server.RT.info, "status", "ready")
+    monkeypatch.setattr(hardware, "free_vram_mib", lambda: 11000)
+    with server.carte_libre():
+        fait.append("video")
+    assert fait == ["video"]; fait.clear()   # assez de place : rien ne bouge
+    monkeypatch.setattr(hardware, "free_vram_mib", lambda: 900)
+    with pytest.raises(ValueError), server.carte_libre():
+        assert server.taches.TACHES.moteur.excl  # personne d'autre ne prend le moteur pendant ce temps
+        raise ValueError
+    assert fait == ["rend", "moteur", ("local", False)] and not server.taches.TACHES.moteur.excl

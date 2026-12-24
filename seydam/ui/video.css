@@ -43,3 +43,13 @@
 .im-quoi { display: inline-flex; gap: 4px; margin-block-end: 16px; } .im-quoi button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--muted); padding: 7px 14px; border-radius: var(--r-full); cursor: pointer; } .im-quoi [aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
 @media (max-width: 900px) { .vd-corps { grid-template-columns: minmax(0, 1fr); } .vd-panneau { max-height: none; } .vd-cadre { height: min(38vh, 320px); } .vd-g { width: 18px; } }
 @media (max-width: 560px) { .vd-nom { width: 0; flex: 1 1 120px; } .vd-haut .vd-esp { display: none; } .vd-outils .icon-btn { min-width: 38px; min-height: 38px; } .st-espaces button { padding: 0 12px; font-size: 13px; white-space: nowrap; } .st-espaces svg.i { display: none; } }
+/* créer une vidéo */
+.vd-creer { width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--text); }
+.vd-creer::backdrop { background: rgb(0 0 0 / .5); }
+.vd-creer-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 10px; } .vd-creer-h h3 { margin: 0; }
+.vd-creer textarea { width: 100%; } .vd-creer .im-modeles, .vd-creer .im-actions { margin-block-start: 10px; }
+.vc-images { display: flex; flex-wrap: wrap; gap: 8px; } .vc-images > * { width: 62px; height: 62px; padding: 0; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); cursor: pointer; }
+.vc-images img { width: 100%; height: 100%; object-fit: cover; display: block; } .vc-images [aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.vc-photo { display: grid; place-items: center; border-style: dashed !important; color: var(--muted); }
+.vc-ligne { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-block: 10px; } .vc-ligne label { display: flex; align-items: center; gap: 8px; }
+.vd-neuf small { color: var(--muted); padding-inline: 12px; text-align: center; }

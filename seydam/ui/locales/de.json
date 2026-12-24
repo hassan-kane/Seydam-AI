@@ -3534,7 +3534,6 @@
  "Ce que le programme lira au clavier": "Was das Programm von der Tastatur liest",
  "Ajouter un fichier": "Datei hinzufügen",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "Abgeschottet: kein Internet, kein Zugriff auf deine Dateien. Nach dem Versuch bleibt nichts gespeichert.",
- "Ajouter des langages": "Sprachen hinzufügen",
  "Exécuter": "Ausführen",
  "Exécution…": "Wird ausgeführt…",
  "Me l'expliquer": "Erkläre es mir",
@@ -3733,5 +3732,15 @@
  "Mémoire vidée": "Speicher geleert",
  "Source ajoutée": "Quelle hinzugefügt",
  "Recherche en cours…": "Suche läuft…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Diese Website verlangt eine Anti-Roboter-Prüfung: Seydam führt sie nicht durch. Öffne die Seite selbst."
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Diese Website verlangt eine Anti-Roboter-Prüfung: Seydam führt sie nicht durch. Öffne die Seite selbst.",
+ "Ressort amorti avec Octave": "Gedämpfte Feder mit Octave",
+ "Des formes et leur aire": "Formen und ihre Fläche",
+ "Travailler à plusieurs avec Go": "Parallel arbeiten mit Go",
+ "Compter des mots en Rust": "Wörter zählen in Rust",
+ "Trier une liste en PHP": "Eine Liste sortieren in PHP",
+ "Chercher des dates avec Perl": "Datumsangaben finden mit Perl",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave (numerisches Rechnen, ähnlich wie MATLAB)",
+ "Déjà installés": "Bereits installiert",
+ "Confirmer le retrait": "Entfernen bestätigen",
+ "Ajouter ou retirer des langages": "Sprachen hinzufügen oder entfernen"
 }

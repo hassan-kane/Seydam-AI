@@ -3534,7 +3534,6 @@
  "Ce que le programme lira au clavier": "Ce que le programme lira au clavier",
  "Ajouter un fichier": "Ajouter un fichier",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.",
- "Ajouter des langages": "Ajouter des langages",
  "Exécuter": "Exécuter",
  "Exécution…": "Exécution…",
  "Me l'expliquer": "Me l'expliquer",
@@ -3733,5 +3732,15 @@
  "Mémoire vidée": "Mémoire vidée",
  "Source ajoutée": "Source ajoutée",
  "Recherche en cours…": "Recherche en cours…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même."
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.",
+ "Ressort amorti avec Octave": "Ressort amorti avec Octave",
+ "Des formes et leur aire": "Des formes et leur aire",
+ "Travailler à plusieurs avec Go": "Travailler à plusieurs avec Go",
+ "Compter des mots en Rust": "Compter des mots en Rust",
+ "Trier une liste en PHP": "Trier une liste en PHP",
+ "Chercher des dates avec Perl": "Chercher des dates avec Perl",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave (calcul numérique, proche de MATLAB)",
+ "Déjà installés": "Déjà installés",
+ "Confirmer le retrait": "Confirmer le retrait",
+ "Ajouter ou retirer des langages": "Ajouter ou retirer des langages"
 }

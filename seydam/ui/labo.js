@@ -5,9 +5,9 @@
   const L = { etat: null, editeur: null, fichiers: [], occupe: false, resultat: null, zone: null, ...lu() };
   L.codes ||= {}; L.langue ||= 'python';
   const garder = () => { try { localStorage.setItem(K, JSON.stringify({ langue: L.langue, codes: L.codes, entree: L.entree })); } catch { /* mémoire pleine : rien de grave */ } };
-  const EXT = { python: 'py', sql: 'sql', r: 'r', c: 'c', cpp: 'cpp', js: 'js', ts: 'ts', ruby: 'rb', lua: 'lua', prolog: 'pl', smiles: 'txt' };
-  const ALIAS = { py: 'python', python3: 'python', sqlite: 'sql', 'c++': 'cpp', cc: 'cpp', javascript: 'js', typescript: 'ts', rb: 'ruby' };
-  const nom = (id) => L.etat?.langues.find((x) => x.id === id)?.nom || { python: 'Python', sql: 'SQL', r: 'R', c: 'C', cpp: 'C++', js: 'JavaScript', ts: 'TypeScript', ruby: 'Ruby', lua: 'Lua', prolog: 'Prolog', smiles: 'SMILES' }[id] || id;
+  const EXT = { python: 'py', sql: 'sql', r: 'r', c: 'c', cpp: 'cpp', js: 'js', ts: 'ts', ruby: 'rb', lua: 'lua', prolog: 'pl', smiles: 'txt', octave: 'm', java: 'java', go: 'go', rust: 'rs', php: 'php', perl: 'perl' };
+  const ALIAS = { py: 'python', python3: 'python', sqlite: 'sql', 'c++': 'cpp', cc: 'cpp', javascript: 'js', typescript: 'ts', rb: 'ruby', matlab: 'octave', golang: 'go', rs: 'rust', pl: 'perl' };
+  const nom = (id) => L.etat?.langues.find((x) => x.id === id)?.nom || { python: 'Python', sql: 'SQL', r: 'R', c: 'C', cpp: 'C++', js: 'JavaScript', ts: 'TypeScript', ruby: 'Ruby', lua: 'Lua', prolog: 'Prolog', smiles: 'SMILES', octave: 'Octave', java: 'Java', go: 'Go', rust: 'Rust', php: 'PHP', perl: 'Perl' }[id] || id;
   const EXEMPLES = [
     [nt('Mathématiques'), nt('Dériver, intégrer, résoudre'), 'python', 'from sympy import *\nx = symbols("x")\nf = x**2 * exp(-x)\nshow(diff(f, x))\nshow(integrate(f, (x, 0, oo)))\nsolve(x**3 - 6*x**2 + 11*x - 6, x)'],
     [nt('Physique'), nt('Pendule réel et pendule idéal'), 'python', 'import numpy as np\nimport matplotlib.pyplot as plt\nfrom scipy.integrate import solve_ivp\n\ng, l, angle = 9.81, 1.0, 1.2\nt = np.linspace(0, 10, 500)\ns = solve_ivp(lambda t, y: [y[1], -g / l * np.sin(y[0])], (0, 10), [angle, 0], t_eval=t)\nplt.plot(t, s.y[0], label="θ″ = −g/l · sin θ")\nplt.plot(t, angle * np.cos(np.sqrt(g / l) * t), "--", label="θ″ = −g/l · θ")\nplt.xlabel("t (s)"); plt.ylabel("θ (rad)"); plt.legend()'],
@@ -20,9 +20,15 @@
     [nt('Logique'), nt('Une famille en Prolog'), 'prolog', 'parent(awa, moussa).\nparent(moussa, fatou).\nparent(moussa, ibrahim).\nancetre(X, Y) :- parent(X, Y).\nancetre(X, Y) :- parent(X, Z), ancetre(Z, Y).\n\n?- ancetre(awa, Qui).\n?- parent(P, fatou).'],
     [nt('Informatique'), nt("Crible d'Ératosthène"), 'cpp', '#include <iostream>\n#include <vector>\n\nint main() {\n    const int n = 100;\n    std::vector<bool> premier(n + 1, true);\n    for (int i = 2; i * i <= n; ++i)\n        if (premier[i])\n            for (int j = i * i; j <= n; j += i) premier[j] = false;\n    for (int i = 2; i <= n; ++i)\n        if (premier[i]) std::cout << i << \' \';\n}'],
     [nt('Informatique'), nt('Interroger une base de données'), 'sql', "CREATE TABLE ventes (ville TEXT, mois INT, total REAL);\nINSERT INTO ventes VALUES ('Bamako', 1, 120), ('Bamako', 2, 150), ('Paris', 1, 90), ('Paris', 2, 200);\nSELECT ville, SUM(total) AS total, AVG(total) AS moyenne FROM ventes GROUP BY ville ORDER BY total DESC;"],
+    [nt('Physique'), nt('Ressort amorti avec Octave'), 'octave', 'm = 1; k = 20; c = 0.6;\nf = @(t, y) [y(2); -(k * y(1) + c * y(2)) / m];\n[t, y] = ode45(f, [0 10], [1; 0]);\nplot(t, y(:, 1), "b", t, exp(-c * t / (2 * m)), "k--");\nxlabel("t (s)"); ylabel("x (m)"); legend("x(t)", "exp(-ct/2m)");\nA = [4 1; 2 3];\n[V, D] = eig(A)'],
+    [nt('Informatique'), nt('Des formes et leur aire'), 'java', 'import java.util.List;\n\npublic class Main {\n    sealed interface Forme permits Cercle, Rectangle {}\n    record Cercle(double r) implements Forme {}\n    record Rectangle(double l, double h) implements Forme {}\n\n    static double aire(Forme f) {\n        return switch (f) {\n            case Cercle c -> Math.PI * c.r() * c.r();\n            case Rectangle r -> r.l() * r.h();\n        };\n    }\n\n    public static void main(String[] args) {\n        for (Forme f : List.of(new Cercle(1), new Rectangle(2, 3)))\n            System.out.printf("%s : %.2f%n", f, aire(f));\n    }\n}'],
+    [nt('Informatique'), nt('Travailler à plusieurs avec Go'), 'go', 'package main\n\nimport (\n\t"fmt"\n\t"sync"\n)\n\nfunc main() {\n\tresultats := make(chan int, 5)\n\tvar attente sync.WaitGroup\n\tfor i := 1; i <= 5; i++ {\n\t\tattente.Add(1)\n\t\tgo func(n int) {\n\t\t\tdefer attente.Done()\n\t\t\tresultats <- n * n\n\t\t}(i)\n\t}\n\tattente.Wait()\n\tclose(resultats)\n\tsomme := 0\n\tfor r := range resultats {\n\t\tsomme += r\n\t}\n\tfmt.Println(somme)\n}'],
+    [nt('Informatique'), nt('Compter des mots en Rust'), 'rust', 'use std::collections::BTreeMap;\n\nfn main() {\n    let texte = "un pas puis un autre pas";\n    let mut compte: BTreeMap<&str, u32> = BTreeMap::new();\n    for mot in texte.split_whitespace() {\n        *compte.entry(mot).or_insert(0) += 1;\n    }\n    for (mot, n) in &compte {\n        println!("{mot} : {n}");\n    }\n}'],
+    [nt('Informatique'), nt('Trier une liste en PHP'), 'php', '<?php\n$villes = ["Bamako" => 2.8, "Paris" => 2.1, "Dakar" => 1.2];\narsort($villes);\nforeach ($villes as $nom => $millions) {\n    printf("%-8s %.1f M\\n", $nom, $millions);\n}'],
+    [nt('Informatique'), nt('Chercher des dates avec Perl'), 'perl', 'use strict;\nuse warnings;\n\nmy $texte = "Du 24/12/2026 au 01/01/2027.";\nwhile ($texte =~ m{(\\d{2})/(\\d{2})/(\\d{4})}g) {\n    print "$3-$2-$1\\n";\n}'],
   ];
   const prete = (id) => (L.etat ? L.etat.langues.some((x) => x.id === id && x.prete) : (S.status?.labo || []).includes(id));
-  const PAQUETS = [nt('Python scientifique et SQL'), nt('Chimie (SMILES)'), nt('C et C++'), nt('R (statistiques)'), nt('Bibliothèques scientifiques')]; void PAQUETS;   // noms donnés par le serveur, à traduire
+  const PAQUETS = [nt('Python scientifique et SQL'), nt('Chimie (SMILES)'), nt('C et C++'), nt('R (statistiques)'), nt('Octave (calcul numérique, proche de MATLAB)'), nt('Bibliothèques scientifiques')]; void PAQUETS;   // noms donnés par le serveur, à traduire
   const mo = (o) => tr('{n} Mo', { n: Math.max(1, Math.round(o / 1e6)) });
 
   // ── résultat (écran et conversations) ──
@@ -59,11 +65,13 @@
     const e = L.etat, reste = e.paquets.filter((p) => !p.installe), j = e.installation;
     if (e.impossible) return `<p class="fine">${esc(I18N.err(e.impossibleCode, null, e.impossible))}</p>`;
     if (j?.status === 'running') return `<div id="lbProg" role="status"></div>`;
-    if (!reste.length) return premiere ? '' : `<p class="fine">${tr('Tous les langages sont installés.')}</p>`;
+    const la = premiere || !e.peutInstaller ? [] : e.paquets.filter((p) => p.installe);
+    const retirables = la.length ? `<h4>${tr('Déjà installés')}</h4><ul class="lb-paquets">${la.map((p) => `<li><b>${esc(tr(p.nom))}</b><button type="button" class="btn sm" data-lb="retirer" data-p="${p.id}">${L.aRetirer === p.id ? tr('Confirmer le retrait') : tr('Retirer')}</button></li>`).join('')}</ul>` : '';
+    if (!reste.length) return premiere ? '' : `<p class="fine">${tr('Tous les langages sont installés.')}</p>${retirables}`;
     if (!e.peutInstaller) return `<p class="fine">${tr("Demande à un administrateur de l'installer.")}</p>`;
     const base = reste.filter((p) => p.essentiel), moteur = e.paquets.some((p) => p.installe) ? 0 : Math.max(0, ...base.map((p) => p.octets)) && 44e6;
     return `${premiere && base.length ? `<button type="button" class="btn primary big" data-lb="installer" data-p="${base.map((p) => p.id).join(',')}">${icon('download')} ${tr("Installer l'essentiel ({n})", { n: mo(base.reduce((s, p) => s + p.octets, 0) - moteur * (base.length - 1)) })}</button><p class="fine">${tr('Python scientifique, SQL, chimie, Prolog, Lua et JavaScript.')}</p>` : ''}
-      <ul class="lb-paquets">${reste.map((p) => `<li><div><b>${esc(tr(p.nom))}</b><small>${mo(p.octets)} · ${esc(p.licence)}</small></div><button type="button" class="btn sm" data-lb="installer" data-p="${p.id}">${icon('download')} ${tr('Installer')}</button></li>`).join('')}</ul>`;
+      <ul class="lb-paquets">${reste.map((p) => `<li><div><b>${esc(tr(p.nom))}</b><small>${mo(p.octets)} · ${esc(p.licence)}</small></div><button type="button" class="btn sm" data-lb="installer" data-p="${p.id}">${icon('download')} ${tr('Installer')}</button></li>`).join('')}</ul>${retirables}`;
   }
   function dessiner() {
     const z = L.zone; if (!z?.isConnected || !L.etat) return;
@@ -81,7 +89,7 @@
           <label class="fld"><span>${tr("Ce que le programme lira au clavier")}</span><textarea id="lbEntree" rows="2" data-sans-voix>${esc(L.entree || '')}</textarea></label>
           <div class="lb-fichiers">${L.fichiers.map((f, i) => `<span class="chip">${esc(f.nom)}<button type="button" class="x" data-lb="oter" data-i="${i}" aria-label="${tr('Retirer')}">${icon('x')}</button></span>`).join('')}<label class="btn sm">${icon('paperclip')} ${tr('Ajouter un fichier')}<input type="file" id="lbFichier" multiple hidden></label></div></details></section>
       <section class="st-card lb-res"><div class="st-card-h">${icon('flask')}<div><h3>${tr('Résultat')}</h3><small>${tr('Enfermé : ni Internet, ni tes fichiers. Rien n\'est gardé après l\'essai.')}</small></div></div><div id="lbRes" aria-live="polite"></div></section>
-      <details class="st-card lb-langs"><summary>${tr('Ajouter des langages')}</summary>${installerHTML(false)}</details></div>`;
+      <details class="st-card lb-langs" ${L.aRetirer !== undefined ? 'open' : ''}><summary>${tr('Ajouter ou retirer des langages')}</summary>${installerHTML(false)}</details></div>`;
     editeur(); boutons(); montrer(); avancement();
   }
   function editeur() {
@@ -123,6 +131,10 @@
     if (g === 'demander') return demander();
     if (g === 'fichier') return telecharger(L.resultat.elements[+b.dataset.i]);
     if (g === 'oter') { L.fichiers.splice(+b.dataset.i, 1); L.entree = $('#lbEntree').value; return dessiner(); }
+    if (g === 'retirer') {   // deux appuis : le premier demande confirmation
+      const p = b.dataset.p; if (L.aRetirer !== p) { L.aRetirer = p; return dessiner(); }
+      L.aRetirer = null; try { await api('/api/labo/installer?paquet=' + p, { method: 'DELETE' }); } catch (x) { toast(x.message, { error: true }); } return suivre();
+    }
     if (g === 'installer') { try { await api('/api/labo/installer', { json: { paquets: b.dataset.p.split(',') } }); L.etat = await api('/api/labo'); dessiner(); suivre(); } catch (x) { toast(x.message, { error: true }); } }
   }
   function change(e) {

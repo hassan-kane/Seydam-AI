@@ -3534,7 +3534,6 @@
  "Ce que le programme lira au clavier": "Wat het programma van het toetsenbord leest",
  "Ajouter un fichier": "Bestand toevoegen",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "Afgesloten: geen internet, geen toegang tot je bestanden. Na de proef wordt niets bewaard.",
- "Ajouter des langages": "Talen toevoegen",
  "Exécuter": "Uitvoeren",
  "Exécution…": "Bezig met uitvoeren…",
  "Me l'expliquer": "Leg het me uit",
@@ -3733,5 +3732,15 @@
  "Mémoire vidée": "Geheugen gewist",
  "Source ajoutée": "Bron toegevoegd",
  "Recherche en cours…": "Bezig met zoeken…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Deze site vraagt een antirobotcontrole: Seydam doet die niet. Open de pagina zelf."
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Deze site vraagt een antirobotcontrole: Seydam doet die niet. Open de pagina zelf.",
+ "Ressort amorti avec Octave": "Gedempte veer met Octave",
+ "Des formes et leur aire": "Vormen en hun oppervlakte",
+ "Travailler à plusieurs avec Go": "Parallel werken met Go",
+ "Compter des mots en Rust": "Woorden tellen in Rust",
+ "Trier une liste en PHP": "Een lijst sorteren in PHP",
+ "Chercher des dates avec Perl": "Datums zoeken met Perl",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave (numeriek rekenen, vergelijkbaar met MATLAB)",
+ "Déjà installés": "Al geïnstalleerd",
+ "Confirmer le retrait": "Verwijderen bevestigen",
+ "Ajouter ou retirer des langages": "Talen toevoegen of verwijderen"
 }

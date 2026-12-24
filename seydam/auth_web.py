@@ -38,7 +38,7 @@ PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/
           "/manifest.webmanifest", "/sw.js"}
 # /scim/v2/ : provisionnement, authentifié par son propre jeton porteur (voir scim.py), jamais par cookie
 PUBLIC_PREFIX = ("/api/auth/invite/", "/ui/brand/", "/ui/fonts/", "/ui/locales/", "/scim/v2/")  # polices et traductions : page de connexion
-PUBLIC_UI = {"/ui/login.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
+PUBLIC_UI = {"/ui/login.js", "/ui/reseau.js", "/ui/webauthn.js", "/ui/style.css", "/ui/i18n.js"}
 # Règles d'accès par chemin : (chemin, exact ?, méthodes, permissions — l'une suffit). La première règle qui correspond
 # décide (les plus précises d'abord). Méthodes : None = toutes, WRITE = celles qui modifient. Tout le reste : compte connecté.
 WRITE = "write"

@@ -354,6 +354,8 @@ def job(kind: str, label: str, fn) -> dict:
 app = FastAPI(title="Seydam AI", docs_url=None, redoc_url=None)
 from . import ide as _ide  # éditeur de code intégré et « Ouvrir dans… »
 app.include_router(_ide.router)
+from . import depot  # noqa: E402
+app.include_router(depot.router)  # Git jusqu'à la demande de fusion, consignes et actions du dossier
 auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
 from . import savoirs_web  # noqa: E402
 app.include_router(savoirs_web.router)  # connaissances, compétences, kits installables

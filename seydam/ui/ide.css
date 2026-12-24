@@ -16,6 +16,11 @@
 .main.ide-wide > .chat { display: none; }
 .main.ide-wide > .ide-dock { border-inline-start: 0; }
 .app:not(.mode-atelier) .ide-dock { display: none; }
+/* petite fenêtre : l'éditeur ou le navigateur prend toute la place ; son bouton, en haut, ramène à la conversation */
+@media (max-width: 860px) {
+  .main.ide-split { grid-template-columns: 0 minmax(0, 1fr); }
+  .app.mode-atelier .main.ide-split > .chat { display: none; }
+}
 
 .ide-top { display: inline-flex; gap: 6px; }
 .ide-top .tb-btn { white-space: nowrap; }
@@ -29,7 +34,8 @@
 .ide.side-off { grid-template-columns: 44px 0 minmax(0, 1fr); }
 .ide.side-off .ide-side { display: none; }
 @container (max-width: 820px) { .ide { grid-template-columns: 40px 200px minmax(0, 1fr); } .ide-tbtn span { display: none; } }
-@container (max-width: 560px) { .ide { grid-template-columns: 40px 0 minmax(0, 1fr); } .ide .ide-side { display: none; } }
+/* étroit : le panneau latéral passe par-dessus le code, et se referme quand un fichier s'ouvre (ide.js) */
+@container (max-width: 560px) { .ide { grid-template-columns: 40px 0 minmax(0, 1fr); } .ide:not(.side-off) .ide-side { position: absolute; z-index: 6; inset-block: 0 24px; inset-inline: 40px 0; border-inline-end: 0; } }
 .ide button { font: inherit; color: inherit; cursor: pointer; }
 .ide .spacer { flex: 1; }
 .ide svg.i { width: 16px; height: 16px; flex: none; }
@@ -244,3 +250,30 @@
 .ide-menu .mm-link.danger, .ide-menu .mm-link.danger svg.i { color: var(--danger); }
 .ide-menu .mm-link small { color: var(--muted); font-weight: 400; }
 .ide-menu .ide-note { margin: 6px 8px 8px; }
+
+/* Git jusqu'à la demande de fusion ; consignes et actions du projet */
+.ide-branche { display: flex; align-items: center; gap: 4px; padding: 2px 10px 8px; }
+.ide-branche select { flex: 1; min-width: 0; }
+.ide-deux { display: flex; flex-wrap: wrap; gap: 6px; }
+.ide-deux .btn { flex: 1 1 96px; min-width: 0; justify-content: center; }
+.ide-envoi { padding: 0 10px 8px; }
+.ide-side .ide-glist .btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-pr { display: grid; gap: 8px; }
+.ide-alerte { color: var(--danger); }
+.ide-cm { display: flex; align-items: center; gap: 8px; padding: 3px 12px; font-size: 12.5px; }
+.ide-cm i { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.ide-cm i.local { background: var(--accent); border-color: var(--accent); }
+.ide-cm span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-cm small { flex: none; color: var(--muted); }
+.ide-consignes { max-height: 150px; overflow: auto; margin: 0 0 8px; padding: 8px 10px; border-radius: var(--r-sm, 8px); background: var(--soft); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ide-action { position: relative; padding: 6px 0; padding-inline-end: 30px; border-bottom: 1px solid var(--line); }
+.ide-action label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.ide-action code, .ide-idee code { overflow-wrap: anywhere; font-size: 12px; }
+.ide-action small { display: block; color: var(--muted); padding-inline-start: 24px; }
+.ide-action .ide-ib { position: absolute; inset-inline-end: 0; top: 4px; }
+.ide-idee { height: auto; max-width: 100%; margin: 0 0 6px; padding: 6px 10px; text-align: start; white-space: normal; }
+.ide-idee small { color: var(--muted); }
+.ide-side select { width: 100%; }
+.ide-tourne { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: ide-tourne .8s linear infinite; }
+@keyframes ide-tourne { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ide-tourne { animation-duration: 3s; } }

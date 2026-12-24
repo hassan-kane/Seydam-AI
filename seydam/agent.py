@@ -876,11 +876,13 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             return
         policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all", "readonly") else "ask"
         tools = tools + ws.tools()
+        from . import depot
         if not settings.get("studio"):  # Atelier : « Guidé » (méthode pas à pas) ou « Libre » (autonome)
             free = (wcfg.get("mode") if wcfg.get("mode") in modes.ATELIER_MODES else await asyncio.to_thread(modes.get_mode, str(ws.root))) == "libre"
         messages[0]["content"] += "\n\n" + (await asyncio.to_thread(modes.free_system, ws.root) if free else wsmod.SYSTEM.format(root=ws.root))
         try:  # langages, outils présents dans le PATH et commandes de test/build/lint du dossier
             messages[0]["content"] += await asyncio.to_thread(modes.project_prompt, ws.root)
+            messages[0]["content"] += await asyncio.to_thread(depot.consignes_prompt, ws.root)
             messages[0]["content"] += ws.consigne()
             for nom, d in list(ws.autres.items())[:3]:
                 if projet := await asyncio.to_thread(modes.project_prompt, d):
@@ -967,6 +969,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     nudged, wrote, used_tool, vides = False, False, False, 0
     courrier = settings.get("courrier")  # messages écrits pendant le travail (posé par le serveur, voir courrier.py)
     nav_permis = False  # « Autoriser le navigateur » : pour la suite de cette réponse
+    a_controler, relances = False, 0  # actions automatiques de fin de tâche (depot.py)
     plan_items, plan_nudges = None, 0  # mode libre : liste de tâches tenue par le modèle (outil plan_taches)
     smeta_step = smeta["step"] if smeta and smeta.get("mode") != "libre" else None  # Studio : relance unique si le modèle « montre » un fichier au lieu de l'écrire
     mcp_always: set[str] = set()  # outils connectés autorisés « pour la suite de cette réponse »
@@ -1193,6 +1196,22 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                     messages.append({"role": "user", "content": modes.NUDGE.format(left=" ; ".join(left[:5]))})
                     yield {"type": "round"}
                     continue
+                if a_controler and ws and policy != "readonly" and not plan_only:   # actions choisies par la personne pour ce dossier
+                    from . import depot
+                    a_controler, rates = False, []
+                    if [a for a in await asyncio.to_thread(depot.actions, ws.root) if a["quand"] == "fin" and a["active"]]:
+                        yield {"type": "tool_start", "name": "actions_auto", "args": {}}
+                        faites = await asyncio.to_thread(depot.lancer, ws, "fin")
+                        rates = [r for r in faites if r["code"]]
+                        yield {"type": "tool_end", "name": "actions_auto", "summary": f"{len(faites) - len(rates)}/{len(faites)} réussies", "command": " ; ".join(r["commande"] for r in faites),
+                               "stdout": depot.compte_rendu(faites), "code": rates[0]["code"] if rates else 0}
+                    if rates and relances < 2:
+                        relances += 1
+                        messages.append({"role": "assistant", "content": content})
+                        messages.append({"role": "user", "content": "Contrôle automatique du projet, lancé après tes modifications :\n" + depot.compte_rendu(rates) +
+                                         "\n\nSi l'échec vient de tes modifications, corrige-le. Sinon, ne touche à rien et dis en une phrase d'où il vient."})
+                        yield {"type": "round"}
+                        continue
                 break
             if "<tool_call>" in content:
                 content = re.sub(r"<tool_call>.*?</tool_call>", "", content, flags=re.S).strip()
@@ -1371,7 +1390,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 ev = {**ev, "summary": f"{', '.join(newly)} décochée(s) : aperçu en erreur"}
                 except Exception as e:  # noqa: BLE001
                     out, ev = f"Erreur de l'outil : {e}", {"summary": f"erreur : {e}"}
-                wrote = wrote or (name in ("write_file", "edit_file") and not ev.get("refused"))
+                ecrit = name in ("write_file", "edit_file") and not ev.get("refused")
+                wrote = wrote or ecrit
+                a_controler = a_controler or bool(ev.get("changes") or (ecrit and ev.get("change")))   # « changes » : travail d'une équipe repris
+                if ecrit and ws and ev.get("change"):
+                    from . import depot
+                    if faites := await asyncio.to_thread(depot.lancer, ws, "fichier", str(ev["change"]["path"])):
+                        out += "\n\n" + depot.compte_rendu(faites) + ("\nCes actions ont pu modifier le fichier : relis-le avant de le modifier encore." if any(r["code"] == 0 for r in faites) else "")
+                        ev = {**ev, "summary": f"{ev.get('summary') or ''} · {len(faites)} action(s) automatique(s)"}
                 used_tool = True
                 yield {"type": "tool_end", "name": name, **ev}
                 yield {"type": "kits", "kits": [KIT_LABEL[k] for k in ctx["kits"]]}

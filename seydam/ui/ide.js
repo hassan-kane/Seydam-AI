@@ -153,6 +153,7 @@
           <button type="button" data-view="search" title="Rechercher dans les fichiers (${MOD}+Maj+F)">${ic('search')}</button>
           <button type="button" data-view="git" title="Contrôle de code source, Git (${MOD}+Maj+G)">${ic('git')}<em class="ide-badge" hidden></em></button>
           <button type="button" data-view="run" title="Exécuter">${ic('play')}</button>
+          <button type="button" data-view="projet" title="${tr('Projet : consignes et actions automatiques')}">${icon('sliders')}</button>
           <span class="spacer"></span>
           <button type="button" data-act="panel" title="Panneau du bas : sortie, problèmes">${ic('panel')}</button>
         </nav>
@@ -341,7 +342,7 @@
     }
     for (let p = parentOf(t.path); p; p = parentOf(p)) I.expanded.add(p);
     I.sel = t.path;
-    showTab(t.path);
+    showTab(t.path); degager();
     if (line && I.editor && t.model) {
       const range = new window.monaco.Range(line, col || 1, line, (col || 1) + (len || 0));
       I.editor.setSelection(range); I.editor.revealRangeInCenter(range); if (!preview) I.editor.focus();
@@ -360,8 +361,10 @@
       t = { path: key, file: path, diff: true, orig: monaco.editor.createModel(r.original, languageId), mod: monaco.editor.createModel(r.modified, languageId) };
       I.tabs.push(t);
     }
-    showTab(key);
+    showTab(key); degager();
   }
+  /** éditeur étroit : le panneau latéral couvre le code, on le referme pour montrer le fichier ouvert */
+  function degager() { if (I.el && I.el.clientWidth <= 560) { I.el.classList.add('side-off'); renderAct(); } }
   function showTab(path) {
     const prev = activeTab();
     if (prev && I.editor && !prev.diff && prev.path !== path && I.editor.getModel() === prev.model) prev.view = I.editor.saveViewState();
@@ -438,10 +441,12 @@
   }
   function renderSide() {
     const S = I.el && q('#ideSide', I.el); if (!S) return;
+    S.onclick = S.onchange = null;
     if (I.view === 'files') renderFiles(S);
     else if (I.view === 'search') renderSearch(S);
     else if (I.view === 'git') renderGit(S);
     else if (I.view === 'run') renderRun(S);
+    else if (I.view === 'projet') renderProjet(S);
     renderAct();
   }
   function renderTabs() {
@@ -568,35 +573,13 @@
   // ── Git ──
   async function refreshGit() {
     if (!I.root) return;
-    try { I.git = await call('git'); } catch { I.git = null; }
+    try { I.git = await call('depot'); } catch { I.git = null; }
     renderAct(); renderStatus();
     if (I.view === 'git' || I.view === 'files') renderSide();
   }
-  function renderGit(S) {
-    const g = I.git;
-    const head = `<div class="ide-sh"><span>Contrôle de code source</span><span class="spacer"></span><button type="button" class="ide-ib" data-act="git-refresh" title="Actualiser">${icon('refresh')}</button></div>`;
-    if (!g) { S.innerHTML = head + '<p class="ide-note">Lecture de l\'état Git…</p>'; return; }
-    if (!g.available) { S.innerHTML = head + `<p class="ide-note">${esc(g.reason || 'Git n\'est pas disponible.')} Installe Git pour suivre les versions de ton code.</p>`; return; }
-    if (!g.repo) { S.innerHTML = head + `<p class="ide-note">Ce dossier n'est pas encore suivi par Git.</p><div class="ide-pad"><button type="button" class="btn primary sm" data-act="git-init">${ic('git')} Initialiser un dépôt</button></div>`; return; }
-    const draft = I.gitMsg || '';
-    S.innerHTML = head + `<div class="ide-commit"><textarea id="ideMsg" rows="3" placeholder="Message du commit (${MOD}+Entrée pour valider sur « ${esc(g.branch)} »)">${esc(draft)}</textarea>
-        <button type="button" class="btn primary sm" data-act="commit" ${g.files.length ? '' : 'disabled'}>${icon('check')} Valider${g.files.length ? ` (${g.files.length})` : ''}</button></div>
-      <div class="ide-gh">Modifications <em>${g.files.length}</em></div>
-      <div class="ide-glist">${g.files.length ? g.files.map((f) => `<div class="ide-grow g-${f.code === '?' ? 'u' : esc(f.code)}" data-gfile="${esc(f.path)}" title="${esc(f.path)} · ${esc(f.label)}${f.from ? ` (depuis ${esc(f.from)})` : ''} · cliquer pour comparer">
-          <span class="fi ext-${extCls(f.path)}"></span><span class="nm">${esc(base(f.path))}</span><small>${esc(parentOf(f.path))}</small>
-          <button type="button" class="ide-ib" data-gopen="${esc(f.path)}" title="Ouvrir le fichier">${icon('file')}</button><b class="gs">${f.code === '?' ? 'U' : esc(f.code)}</b></div>`).join('')
-        : '<p class="ide-note">Aucune modification depuis le dernier commit.</p>'}</div>`;
-    const ta = q('#ideMsg', S);
-    ta.oninput = () => { I.gitMsg = ta.value; };
-    ta.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); commit(); } };
-  }
-  async function commit() {
-    const msg = (I.gitMsg || '').trim();
-    if (!msg) { toast('Écris un message de commit.', { error: true }); q('#ideMsg', I.el)?.focus(); return; }
-    if (I.tabs.some(isDirty) && confirm('Des fichiers ouverts ne sont pas enregistrés. Les enregistrer avant le commit ?')) await saveAll();
-    try { const r = await call('git/commit', { message: msg }); I.git = r; I.gitMsg = ''; toast(`Commit ${r.commit} créé.`); renderSide(); renderStatus(); reloadClean(); }
-    catch (e) { toast(e.message, { error: true, ms: 7000 }); }
-  }
+  const outilsVue = { I, call, ic, base, parentOf, extCls, isDirty, saveAll, openFile, loadTree, renderSide, renderStatus, refreshGit, reloadClean };
+  const renderGit = (S) => window.GitVue.rendre(S, outilsVue);
+  const renderProjet = (S) => window.GitVue.rendreProjet(S, outilsVue);
 
   // ── exécution ──
   function renderRun(S) {
@@ -913,8 +896,6 @@
         collapse: () => { I.expanded.clear(); renderSide(); },
         'toggle-rep': () => { I.search.showRep = !I.search.showRep; renderSide(); q(I.search.showRep ? '#ideR' : '#ideQ', el)?.focus(); },
         'replace-all': () => replaceIn(null), 'search-refresh': () => runSearch(true),
-        'git-refresh': () => refreshGit(), 'git-init': async () => { try { I.git = await call('git/init'); renderSide(); renderStatus(); toast('Dépôt Git initialisé.'); } catch (err) { toast(err.message, { error: true }); } },
-        commit: () => commit(),
         run: () => runStudio(), 'run-stop': async () => { try { await studioCall('stop'); } catch {} }, 'run-term': () => runInTerminal(), 'run-ask': () => runAsk(),
         'run-fix': () => toChat(`Le programme (commande : ${I.run.command}) s'est terminé avec le code ${I.run.code}. Voici la fin de sa sortie, corrige le problème :\n\n\`\`\`\n${(I.run.lines || []).slice(-40).join('\n')}\n\`\`\``),
         ask: () => askMenu(b), openin: () => openInMenu(b), wide: () => setWide(!I.wide), close: () => closeAtelier(),

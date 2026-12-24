@@ -63,6 +63,8 @@
     stopPoll();
     ST.cur = null; renderConvs();
   }
+  /** la conversation est abritée hors du Studio avant tout nouvel affichage : sinon elle serait effacée avec lui */
+  function abriterChat() { const c = $('#chat'); if ($('#studio').contains(c)) $('.main').append(c); }
   function mountChat() { const slot = $('#stChat'); if (slot && $('#chat').parentElement !== slot) slot.append($('#chat')); placeholder(); }
   const isFree = () => ST.cur?.meta?.mode === 'libre';  // « Libre » : on décrit et on itère, sans étapes imposées
   function placeholder() { if (S.mode === 'studio' && ST.cur) $('#input').placeholder = isFree() ? tr('Décris ce que tu veux, ou ce qu\'il faut changer…') : tr(HINT[ST.cur.meta.step] || 'Écris à Seydam…'); }
@@ -100,6 +102,7 @@
   }
   const renderHome = () => garder(dessinerAccueil);
   function dessinerAccueil() {
+    abriterChat();
     const esp = espace(), box = $('#studio');
     box.className = 'studio home';
     box.innerHTML = `<div class="st-home"><header class="st-accueil"><h1>${tr('Studio')}</h1>
@@ -168,7 +171,7 @@
     if (!d) return;
     if (window.Design?.mounted) Design.unmount();
     ST.solo = d;
-    $('#studio').className = 'studio solo';
+    abriterChat(); $('#studio').className = 'studio solo';
     $('#studio').innerHTML = `<div class="st-top st-solo-top" id="stSoloTop"></div><div class="st-solo-body st-pbody" id="stSoloBody"></div>`;
     renderSoloTop();
     Design.mount($('#stSoloBody'), { design: d.id, file: d.file, solo: d, path: d.project && !d.broken ? d.project : null, meta: { mode: d.mode },
@@ -251,7 +254,7 @@
     ST.cur = st; ST.errors = []; ST.file = null; ST.mock = null; ST.tab = st.preview ? 'preview' : st.meta.mode === 'libre' ? 'code' : 'docs';
     ST.gauche = st.meta.mode !== 'libre'; ST.panneau = st.meta.mode !== 'libre' || !!st.preview; ST.panneauFerme = false;
     remember(st);
-    $('#studio').className = 'studio project'; disposer();
+    abriterChat(); $('#studio').className = 'studio project'; disposer();
     $('#studio').innerHTML = `<div class="st-top" id="stTop"></div><div class="st-body"><aside class="st-left" id="stLeft"></aside>
       <div class="st-chat" id="stChat"></div><section class="st-panel"><nav class="st-tabs" id="stTabs"></nav><div class="st-pbody" id="stPanel"></div></section></div>`;
     mountChat();
@@ -318,7 +321,7 @@
   // ── panneau de droite ──
   const TABS = [['preview', 'eye', nt('Aperçu')], ['nav', 'globe', nt('Navigateur')], ['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
   function renderTabs() {
-    $('#stTabs').innerHTML = TABS.filter(([k]) => (k !== 'nav' || (window.Fonctions?.active('navigateur') ?? true)) && (k !== 'design' || (avecDesign() && (ST.cur.designs || ST.tab === 'design'))) && (k !== 'docs' || !isFree() || Object.values(ST.cur.docs).some(Boolean))).map(([k, ic, l]) => `<button type="button" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
+    $('#stTabs').innerHTML = TABS.filter(([k]) => (k !== 'nav' || (window.Fonctions?.active('navigateur') ?? true)) && (k !== 'design' || (avecDesign() && (ST.cur.designs || ST.tab === 'design'))) && (k !== 'docs' || !isFree() || Object.values(ST.cur.docs).some(Boolean))).map(([k, ic, l]) => `<button type="button" data-tab="${k}" title="${tr(l)}" aria-label="${tr(l)}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
   }
   function pvBarHTML() {
     const st = ST.cur, mocks = st.mockups || [];

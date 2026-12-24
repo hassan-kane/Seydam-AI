@@ -935,6 +935,22 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
   .studio.sans-panneau .st-body { grid-template-rows: minmax(0, 1fr); } #stGauche { display: none; }
 }
 
+/* place réelle du Studio : le panneau des capacités et la barre latérale la réduisent, quelle que soit la taille de l'écran */
+.studio.project { container: studio / inline-size; }
+@container studio (max-width: 1000px) {
+  .st-body { grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1.1fr); } .st-steps span { display: none; } .st-steps button { padding: 4px; }
+  .studio.sans-gauche .st-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .studio.sans-panneau .st-body { grid-template-columns: 200px minmax(0, 1fr); }
+  .studio.sans-gauche.sans-panneau .st-body { grid-template-columns: minmax(0, 1fr); }
+  .st-tabs { overflow-x: auto; scrollbar-width: none; } .st-tabs button { padding: 8px 9px; flex: none; }
+}
+@container studio (max-width: 860px) { .st-tabs button:not(.on) span { display: none; } }
+@container studio (max-width: 700px) {
+  .st-body, .studio.sans-gauche .st-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .st-left, #stGauche { display: none; }
+  .studio.sans-panneau .st-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .st-panel { border-inline-start: 0; border-top: 1px solid var(--line); }
+}
+
 /* ── Terminal intégré ───────────────────────────────────────────────────────── */
 .main { grid-template-rows: auto minmax(0, 1fr) auto; }
 .main > .chat, .main > .studio { grid-row: 2; }

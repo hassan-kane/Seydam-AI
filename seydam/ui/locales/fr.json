@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "Ce service se relie avec ton compte, sans clé.",
  "error.connecteur.bad_key": "Cette clé n'a pas la bonne forme.",
  "error.connecteur.again": "Relie de nouveau ce compte dans les connecteurs.",
- "error.connecteur.not_linked": "Ce compte n'est pas relié."
+ "error.connecteur.not_linked": "Ce compte n'est pas relié.",
+ "Agrandir": "Agrandir",
+ "Télécharger le diagramme": "Télécharger le diagramme",
+ "Voir le code": "Voir le code",
+ "Dessin du diagramme…": "Dessin du diagramme…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.",
+ "Diagramme": "Diagramme",
+ "Réduire": "Réduire"
 }

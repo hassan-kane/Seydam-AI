@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "Este servicio se vincula con tu cuenta, sin clave.",
  "error.connecteur.bad_key": "Esta clave no tiene el formato correcto.",
  "error.connecteur.again": "Vuelve a vincular esta cuenta en los conectores.",
- "error.connecteur.not_linked": "Esta cuenta no está vinculada."
+ "error.connecteur.not_linked": "Esta cuenta no está vinculada.",
+ "Agrandir": "Ampliar",
+ "Télécharger le diagramme": "Descargar el diagrama",
+ "Voir le code": "Ver el código",
+ "Dessin du diagramme…": "Dibujando el diagrama…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Este diagrama contiene un error y no se ha podido dibujar. Pide a Seydam que lo corrija.",
+ "Diagramme": "Diagrama",
+ "Réduire": "Reducir"
 }

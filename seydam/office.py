@@ -258,7 +258,7 @@ PRESENTATION = ("PowerPoint : slides = liste de {layout (title pour l'ouverture,
 TOOL = {"type": "function", "function": {
     "name": "create_document",
     "description": "Crée un fichier Word (.docx), PowerPoint (.pptx), Markdown (.md) ou Excel (.xlsx). Il s'ouvre à côté de la conversation. "
-                   "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. "
+                   "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. Markdown seulement : {type: code, lang, text} ; lang « mermaid » pour un diagramme dessiné. "
                    + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, formats? (un par colonne : text, integer, number, currency, percent, date), charts? ([{range, type: column|bar|line|pie|doughnut|area|scatter, title, cell}])} ; les en-têtes occupent la ligne 1, les données commencent ligne 2 ; une cellule qui commence par « = » est une formule en anglais (=SUM(B2:B10)) : calcule ainsi totaux et pourcentages, jamais à la main ; une différence se soustrait (recettes en B, charges en C à E : =B2-SUM(C2:E2)) ; la plage d'un graphique comprend la colonne des noms et les en-têtes.",
     "parameters": {"type": "object", "properties": {
         "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .pptx, .md ou .xlsx"},

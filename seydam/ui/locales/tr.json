@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "Bu hizmet anahtarsız, hesabınla bağlanır.",
  "error.connecteur.bad_key": "Bu anahtarın biçimi doğru değil.",
  "error.connecteur.again": "Bu hesabı bağlayıcılarda yeniden bağla.",
- "error.connecteur.not_linked": "Bu hesap bağlı değil."
+ "error.connecteur.not_linked": "Bu hesap bağlı değil.",
+ "Agrandir": "Büyüt",
+ "Télécharger le diagramme": "Diyagramı indir",
+ "Voir le code": "Kodu göster",
+ "Dessin du diagramme…": "Diyagram çiziliyor…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Bu diyagramda bir hata var ve çizilemedi. Seydam'dan düzeltmesini iste.",
+ "Diagramme": "Diyagram",
+ "Réduire": "Küçült"
 }

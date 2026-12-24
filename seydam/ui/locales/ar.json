@@ -3558,5 +3558,12 @@
  "error.connecteur.no_key": "ترتبط هذه الخدمة بحسابك دون مفتاح.",
  "error.connecteur.bad_key": "صيغة هذا المفتاح غير صحيحة.",
  "error.connecteur.again": "أعد ربط هذا الحساب في الموصلات.",
- "error.connecteur.not_linked": "هذا الحساب غير مرتبط."
+ "error.connecteur.not_linked": "هذا الحساب غير مرتبط.",
+ "Agrandir": "تكبير",
+ "Télécharger le diagramme": "تنزيل المخطط",
+ "Voir le code": "عرض الشيفرة",
+ "Dessin du diagramme…": "جار رسم المخطط…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "يحتوي هذا المخطط على خطأ وتعذر رسمه. اطلب من Seydam تصحيحه.",
+ "Diagramme": "مخطط",
+ "Réduire": "تصغير"
 }

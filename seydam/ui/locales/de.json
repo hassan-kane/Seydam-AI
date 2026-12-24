@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "Dieser Dienst wird mit deinem Konto verknüpft, ohne Schlüssel.",
  "error.connecteur.bad_key": "Dieser Schlüssel hat nicht das richtige Format.",
  "error.connecteur.again": "Verknüpfe dieses Konto in den Konnektoren erneut.",
- "error.connecteur.not_linked": "Dieses Konto ist nicht verknüpft."
+ "error.connecteur.not_linked": "Dieses Konto ist nicht verknüpft.",
+ "Agrandir": "Vergrößern",
+ "Télécharger le diagramme": "Diagramm herunterladen",
+ "Voir le code": "Code anzeigen",
+ "Dessin du diagramme…": "Diagramm wird gezeichnet…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Dieses Diagramm enthält einen Fehler und konnte nicht gezeichnet werden. Bitte Seydam, es zu korrigieren.",
+ "Diagramme": "Diagramm",
+ "Réduire": "Verkleinern"
 }

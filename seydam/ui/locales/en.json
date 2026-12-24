@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "This service is linked with your account, without a key.",
  "error.connecteur.bad_key": "This key does not have the right format.",
  "error.connecteur.again": "Link this account again in the connectors.",
- "error.connecteur.not_linked": "This account is not linked."
+ "error.connecteur.not_linked": "This account is not linked.",
+ "Agrandir": "Enlarge",
+ "Télécharger le diagramme": "Download the diagram",
+ "Voir le code": "View code",
+ "Dessin du diagramme…": "Drawing the diagram…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "This diagram contains an error and could not be drawn. Ask Seydam to fix it.",
+ "Diagramme": "Diagram",
+ "Réduire": "Zoom out"
 }

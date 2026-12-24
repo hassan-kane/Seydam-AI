@@ -3470,5 +3470,12 @@
  "error.connecteur.no_key": "Этот сервис подключается через твой аккаунт, без ключа.",
  "error.connecteur.bad_key": "У этого ключа неверный формат.",
  "error.connecteur.again": "Подключи этот аккаунт заново в коннекторах.",
- "error.connecteur.not_linked": "Этот аккаунт не подключён."
+ "error.connecteur.not_linked": "Этот аккаунт не подключён.",
+ "Agrandir": "Увеличить",
+ "Télécharger le diagramme": "Скачать диаграмму",
+ "Voir le code": "Показать код",
+ "Dessin du diagramme…": "Рисую диаграмму…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "В этой диаграмме ошибка, и её не удалось нарисовать. Попроси Seydam исправить её.",
+ "Diagramme": "Диаграмма",
+ "Réduire": "Уменьшить"
 }

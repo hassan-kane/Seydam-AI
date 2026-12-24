@@ -84,7 +84,7 @@ def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, 
     now = dt.datetime.now().strftime("%A %d %B %Y, %H:%M")
     parts = [
         identite.texte(rt.get("name") or rt.get("upstream") or rt.get("model"), (rt.get("providerName") or str(rt["remote"])) if rt.get("remote") else None),
-        f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). " + _lang_rule(lang) + " "
+        f"Nous sommes le {now}. Réponds de façon exacte, claire et structurée (Markdown). Si un schéma aide vraiment, écris-le dans un bloc ```mermaid : Seydam le dessine. " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
     ]

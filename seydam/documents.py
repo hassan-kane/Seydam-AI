@@ -1021,7 +1021,7 @@ def ouvrir_octets(ext: str, data: bytes):
         from .pdf import Pdf
         return Pdf(data)
     if ext not in FORMATS:
-        raise DocumentError("Seuls les documents Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF (.pdf) et Markdown (.md) s'ouvrent ici pour l'instant.")
+        raise DocumentError("Seuls les documents Word (.docx), Excel (.xlsx), PowerPoint (.pptx), OpenDocument (.odt, .ods, .odp), PDF (.pdf) et Markdown (.md) s'ouvrent ici pour l'instant.")
     return FORMATS[ext](data)
 
 
@@ -1029,6 +1029,12 @@ def convertir(ext: str, data: bytes, vers: str) -> bytes:
     """Même contenu dans l'autre format (mise en forme simple : titres, listes, tableaux, gras, italique)."""
     if ext == vers:
         return data
+    from . import opendocument
+    if vers in opendocument.VERS:
+        inter = opendocument.VERS[vers]
+        if ext != inter and inter != ".docx":
+            raise DocumentError("Cette conversion n'existe pas : demande plutôt à Seydam de créer ce document.")
+        return opendocument.exporter(inter, convertir(ext, data, inter))
     if vers not in FORMATS:
         raise DocumentError("Cette conversion n'existe pas : demande plutôt à Seydam de créer ce document.")
     if ext in (".pptx", ".xlsx", ".pdf"):
@@ -1091,7 +1097,7 @@ def _garder(f: dict) -> None:
 
 def nom_sur(nom: str, ext: str) -> str:
     n = re.sub(r'[<>:"|?*\\/\x00-\x1f]', "_", str(nom or "").strip()).strip(". ")
-    tige = n[:-len(Path(n).suffix)] if Path(n).suffix.lower() in (".docx", ".md", ".markdown", ".xlsx", ".pptx", ".pdf") else n
+    tige = n[:-len(Path(n).suffix)] if Path(n).suffix.lower() in (".docx", ".md", ".markdown", ".xlsx", ".pptx", ".pdf", ".odt", ".ods", ".odp") else n
     return (tige[:100] or "document") + ext
 
 
@@ -1099,9 +1105,15 @@ def creer(cid: str, nom: str, data: bytes, source: str | None = None, par: str =
     ext = {".markdown": ".md"}.get(Path(nom).suffix.lower(), Path(nom).suffix.lower())
     if len(data) > MAX_BYTES:
         raise DocumentError("Document trop volumineux (50 Mo max).")
+    from . import opendocument
+    origine = None
+    if ext in opendocument.VERS:          # copie de travail Word, Excel ou PowerPoint ; le fichier reçu n'est pas touché
+        origine = {"ext": ext}
+        ext, data, origine["perdu"] = opendocument.importer(ext, data)
     d = ouvrir_octets(ext, data)
     f = {"id": uuid.uuid4().hex[:12], "conv": _sur(cid), "name": nom_sur(nom, ext), "ext": ext, "source": source, "alertes": d.alertes(),
-         "rev": 1, "cur": 1, "versions": [{"n": 1, "ts": time.time(), "par": par, "quoi": "cree" if par == "seydam" else "ouvert"}], "ts": time.time()}
+         "rev": 1, "cur": 1, "versions": [{"n": 1, "ts": time.time(), "par": par, "quoi": "cree" if par == "seydam" else "ouvert"}], "ts": time.time(),
+         **({"origine": origine} if origine else {})}
     p = _dossier(cid, f["id"])
     p.mkdir(parents=True)
     _ecrire(p / f"v1{ext}", data)
@@ -1152,7 +1164,7 @@ def public(f: dict, n: int | None = None) -> dict:
         page = {"feuilles": d.feuilles()}
     elif f["ext"] == ".pdf":
         page = d.vue()
-    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "n": n or f["cur"], "blocs": d.blocs(), "page": page,
+    return {**{k: f[k] for k in ("id", "name", "ext", "rev", "cur", "versions", "alertes")}, "origine": f.get("origine"), "n": n or f["cur"], "blocs": d.blocs(), "page": page,
             "pdf": f["ext"] == ".pdf" or rendu.moteur(f["ext"]) is not None}
 
 

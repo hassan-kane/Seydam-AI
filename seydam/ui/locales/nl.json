@@ -3825,5 +3825,11 @@
  "error.git.modele": "Er is geen model klaar: kies er een en probeer het opnieuw.",
  "error.git.silence": "Het model antwoordde niet: probeer het zo opnieuw.",
  "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.": "Bestanden met conflict: {n}. Los ze op, of vraag het aan Seydam, vóór de commit.",
- "Commits récupérés : {n}": "Opgehaalde commits: {n}"
+ "Commits récupérés : {n}": "Opgehaalde commits: {n}",
+ "des notes de bas de page": "voetnoten",
+ "les dernières lignes, trop nombreuses": "de laatste rijen, te veel",
+ "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.": "Werkkopie van een OpenDocument-bestand, dat onaangeroerd blijft. Opslaan in dat formaat: Downloaden en dan OpenDocument.",
+ "Dans cette copie, sont absents ou simplifiés : {quoi}.": "In deze kopie ontbreken of zijn vereenvoudigd: {quoi}.",
+ "error.odf.abime": "Onleesbaar document: het bestand is beschadigd of geen {ext}-document.",
+ "error.odf.mot_de_passe": "Dit document is beveiligd met een wachtwoord: verwijder het en open het opnieuw."
 }

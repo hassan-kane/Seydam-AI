@@ -160,6 +160,8 @@ MESSAGES: dict[str, str] = {
     "cours.lecon": "Cette leçon n'existe pas.",
     "cours.exercice": "Cet exercice n'existe pas.",
     "cours.reponse": "Écris d'abord ta réponse.",
+    "odf.abime": "Document illisible : le fichier est abîmé ou n'est pas un document {ext}.",
+    "odf.mot_de_passe": "Ce document est protégé par un mot de passe : enlève-le, puis rouvre-le.",
     # ── Git (depot.py) ──
     "git.lent": "Git met trop de temps à répondre : vérifie ta connexion, puis réessaie.",
     "git.retard": "Le dépôt distant a des commits que tu n'as pas encore : récupère-les d'abord.",

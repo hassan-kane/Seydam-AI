@@ -3913,5 +3913,11 @@
  "error.git.modele": "Żaden model nie jest gotowy: wybierz jeden i spróbuj ponownie.",
  "error.git.silence": "Model nie odpowiedział: spróbuj ponownie za chwilę.",
  "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.": "Pliki w konflikcie: {n}. Rozwiąż je przed commitem lub poproś o to Seydam.",
- "Commits récupérés : {n}": "Pobrane commity: {n}"
+ "Commits récupérés : {n}": "Pobrane commity: {n}",
+ "des notes de bas de page": "przypisy",
+ "les dernières lignes, trop nombreuses": "ostatnie wiersze, zbyt liczne",
+ "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.": "Kopia robocza pliku OpenDocument, który pozostaje nietknięty. Aby zapisać w tym formacie: Pobierz, a potem OpenDocument.",
+ "Dans cette copie, sont absents ou simplifiés : {quoi}.": "W tej kopii brakuje lub uproszczono: {quoi}.",
+ "error.odf.abime": "Dokument nieczytelny: plik jest uszkodzony lub nie jest dokumentem {ext}.",
+ "error.odf.mot_de_passe": "Ten dokument jest chroniony hasłem: usuń je i otwórz ponownie."
 }

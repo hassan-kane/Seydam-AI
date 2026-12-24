@@ -3825,5 +3825,11 @@
  "error.git.modele": "Aucun modèle n'est prêt : choisis-en un, puis réessaie.",
  "error.git.silence": "Le modèle n'a pas répondu : réessaie dans un instant.",
  "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.": "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.",
- "Commits récupérés : {n}": "Commits récupérés : {n}"
+ "Commits récupérés : {n}": "Commits récupérés : {n}",
+ "des notes de bas de page": "des notes de bas de page",
+ "les dernières lignes, trop nombreuses": "les dernières lignes, trop nombreuses",
+ "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.": "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.",
+ "Dans cette copie, sont absents ou simplifiés : {quoi}.": "Dans cette copie, sont absents ou simplifiés : {quoi}.",
+ "error.odf.abime": "Document illisible : le fichier est abîmé ou n'est pas un document {ext}.",
+ "error.odf.mot_de_passe": "Ce document est protégé par un mot de passe : enlève-le, puis rouvre-le."
 }

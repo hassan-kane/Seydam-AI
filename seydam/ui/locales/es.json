@@ -3825,5 +3825,11 @@
  "error.git.modele": "Ningún modelo está listo: elige uno e inténtalo de nuevo.",
  "error.git.silence": "El modelo no ha respondido: inténtalo de nuevo en un momento.",
  "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.": "Archivos en conflicto: {n}. Resuélvelos, o pídeselo a Seydam, antes del commit.",
- "Commits récupérés : {n}": "Commits traídos: {n}"
+ "Commits récupérés : {n}": "Commits traídos: {n}",
+ "des notes de bas de page": "notas al pie",
+ "les dernières lignes, trop nombreuses": "las últimas filas, demasiadas",
+ "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.": "Copia de trabajo de un archivo OpenDocument, que queda intacto. Para guardar en ese formato: Descargar y luego OpenDocument.",
+ "Dans cette copie, sont absents ou simplifiés : {quoi}.": "En esta copia faltan o se han simplificado: {quoi}.",
+ "error.odf.abime": "Documento ilegible: el archivo está dañado o no es un documento {ext}.",
+ "error.odf.mot_de_passe": "Este documento está protegido con contraseña: quítala y vuelve a abrirlo."
 }

@@ -4001,5 +4001,11 @@
  "error.git.modele": "لا يوجد نموذج جاهز: اختر نموذجًا ثم أعد المحاولة.",
  "error.git.silence": "لم يستجب النموذج: أعد المحاولة بعد لحظة.",
  "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.": "ملفات متعارضة: {n}. حلّها أو اطلب ذلك من Seydam قبل الإيداع.",
- "Commits récupérés : {n}": "الإيداعات المجلوبة: {n}"
+ "Commits récupérés : {n}": "الإيداعات المجلوبة: {n}",
+ "des notes de bas de page": "حواش سفلية",
+ "les dernières lignes, trop nombreuses": "الصفوف الأخيرة لكثرتها",
+ "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.": "نسخة عمل من ملف OpenDocument الذي يبقى دون مساس. للحفظ بهذه الصيغة: تنزيل ثم OpenDocument.",
+ "Dans cette copie, sont absents ou simplifiés : {quoi}.": "في هذه النسخة، ما هو ناقص أو مبسّط: {quoi}.",
+ "error.odf.abime": "مستند غير مقروء: الملف تالف أو ليس مستند {ext}.",
+ "error.odf.mot_de_passe": "هذا المستند محمي بكلمة مرور: أزلها ثم أعد فتحه."
 }

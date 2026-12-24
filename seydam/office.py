@@ -261,7 +261,7 @@ TOOL = {"type": "function", "function": {
                    "Word et Markdown : blocks = liste de {type: heading (text, level 1-4) | paragraph (text) | bullets (items) | numbered (items) | table (rows, la 1re ligne = en-têtes) | page_break}. Markdown seulement : {type: code, lang, text} ; lang « mermaid » pour un diagramme dessiné. "
                    + PRESENTATION + " Excel : sheets = liste de {name, headers, rows, formats? (un par colonne : text, integer, number, currency, percent, date), charts? ([{range, type: column|bar|line|pie|doughnut|area|scatter, title, cell}])} ; les en-têtes occupent la ligne 1, les données commencent ligne 2 ; une cellule qui commence par « = » est une formule en anglais (=SUM(B2:B10)) : calcule ainsi totaux et pourcentages, jamais à la main ; une différence se soustrait (recettes en B, charges en C à E : =B2-SUM(C2:E2)) ; la plage d'un graphique comprend la colonne des noms et les en-têtes.",
     "parameters": {"type": "object", "properties": {
-        "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .pptx, .md ou .xlsx"},
+        "filename": {"type": "string", "description": "nom du fichier avec extension .docx, .pptx, .md ou .xlsx (ou .odt, .odp, .ods si l'utilisateur veut de l'OpenDocument)"},
         "title": {"type": "string", "description": "titre du document (facultatif)"},
         "blocks": {"type": "array", "items": {"type": "object"}},
         "slides": {"type": "array", "items": {"type": "object"}, "description": "PowerPoint : les diapositives"},
@@ -367,6 +367,10 @@ def create(spec: dict) -> tuple[str, bytes]:
     ch = charte.active() if spec.get("charte") is not False else None
     name = re.sub(r'[<>:"|?*\\/]', "_", str(spec.get("filename") or "").strip()) or "document.docx"
     ext = Path(name).suffix.lower()
+    if ext in (".odt", ".ods", ".odp"):
+        from . import opendocument
+        inter = opendocument.VERS[ext]
+        return Path(name).stem + ext, opendocument.exporter(inter, create({**spec, "filename": Path(name).stem + inter})[1])
     if ext not in (".docx", ".xlsx", ".md", ".pptx"):
         ext = ".xlsx" if spec.get("sheets") else ".pptx" if spec.get("slides") else ".docx"
         name = Path(name).stem + ext

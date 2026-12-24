@@ -3781,5 +3781,11 @@
  "error.git.modele": "準備できたモデルがありません。選んでから再試行してください。",
  "error.git.silence": "モデルが応答しませんでした。少し待って再試行してください。",
  "Fichiers en conflit : {n}. Règle-les, ou demande à Seydam de le faire, avant le commit.": "競合ファイル：{n}。コミット前に解決するか、Seydam に頼んでください。",
- "Commits récupérés : {n}": "取得したコミット：{n}"
+ "Commits récupérés : {n}": "取得したコミット：{n}",
+ "des notes de bas de page": "脚注",
+ "les dernières lignes, trop nombreuses": "多すぎる末尾の行",
+ "Copie de travail d'un fichier OpenDocument, qui reste intact. Pour enregistrer dans ce format : Télécharger, puis OpenDocument.": "OpenDocument ファイルの作業用コピーです。元のファイルは変わりません。この形式で保存するには、ダウンロードから OpenDocument を選びます。",
+ "Dans cette copie, sont absents ou simplifiés : {quoi}.": "このコピーで欠けている、または簡略化されたもの：{quoi}。",
+ "error.odf.abime": "文書を読めません。ファイルが壊れているか、{ext} 文書ではありません。",
+ "error.odf.mot_de_passe": "この文書はパスワードで保護されています。解除してから開き直してください。"
 }

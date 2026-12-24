@@ -8,12 +8,12 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
-from . import auth_web, charte, documents, rendu, store
+from . import auth_web, charte, documents, opendocument, rendu, store
 
 router = APIRouter()
 MIME = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".md": "text/markdown; charset=utf-8",
         ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".csv": "text/csv; charset=utf-8", ".pdf": "application/pdf"}
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".csv": "text/csv; charset=utf-8", ".pdf": "application/pdf", **opendocument.MIME}
 
 
 def _conv(cid: str, need: str = "read") -> str:
@@ -194,7 +194,7 @@ async def telecharger(cid: str, did: str, vers: str = "", n: int | None = None, 
         if pages and f["ext"] == ".pdf":
             from . import pdf
             return documents.nom_sur(f["name"].rsplit(".", 1)[0] + "-pages", ".pdf"), ".pdf", pdf.extraire(documents.octets(f, n), pages)
-        ext = vers if vers in documents.EXTS else f["ext"]
+        ext = vers if vers in documents.EXTS or vers in opendocument.VERS else f["ext"]
         return documents.nom_sur(f["name"], ext), ext, documents.convertir(f["ext"], documents.octets(f, n), ext)
     nom, ext, data = await _faire(faire)
     ascii_ = re.sub(r"[^A-Za-z0-9._ -]", "_", nom)

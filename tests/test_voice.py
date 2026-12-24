@@ -81,7 +81,7 @@ def test_endpoint_synthese_voix_de_la_langue(fake_tts):
     r = c.post("/api/voice/speak", json={"text": "Guten Tag", "lang": "de-DE", "speed": 1.2})
     assert r.headers["x-lang"] == "de"
     assert c.post("/api/voice/speak", json={"text": "  **  "}).status_code == 400
-    assert c.post("/api/voice/speak", json={"text": "مرحبا بك صديقي العزيز", "lang": "ar"}).status_code == 404  # repli navigateur
+    assert c.post("/api/voice/speak", json={"text": "こんにちは", "lang": "ja"}).status_code == 404  # repli navigateur
     st = c.get("/api/voice/tts").json()
     assert st["ready"] and {"fr", "en"} <= set(st["installed"])
 

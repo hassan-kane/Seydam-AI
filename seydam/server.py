@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, auth, auth_web, config, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -108,6 +108,8 @@ class Runtime:
                 self._remember_active(entry["id"])
                 return True
             stop(self.proc); self.proc = None; self.local = None
+            from .kits import voix_gpu
+            voix_gpu.ceder()
             try:
                 plan = self.plan_for(state, entry)
             except RuntimeError as e:
@@ -526,7 +528,8 @@ def status():
     return {
         "systeme": sys.platform,  # système du serveur, connu même avant la mesure du matériel
         "autresAppareils": direct.nombre_autres(),
-        "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") else 0,
+        "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") and fonctions.active("sentinelle", st) else 0,
+        "fonctions": fonctions.etat(st),
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": mcard, "loaded": loaded, "instanceModel": instance_model(st),
         "myChoice": iam.model_choice(_chooser(me, d), d),
@@ -895,11 +898,20 @@ async def approve(req: Request):
 async def workspace_check(req: Request):
     from . import workspace
     try:
-        p = workspace.validate_root((await req.json()).get("path", ""))
+        b = await req.json()
+        p = workspace.validate_root(b.get("path", ""))
+        ouverts = workspace.autres_dossiers(p, [x for x in b.get("autres") or [] if isinstance(x, str) and Path(x).is_dir()])   # un dossier disparu est oublié
+        if b.get("ajouter"):        # ouvrir un dossier de plus
+            n = workspace.validate_root(b["ajouter"])
+            if any(n == r or r in n.parents for r in [p, *ouverts.values()]):
+                raise workspace.WorkspaceError("Ce dossier est déjà ouvert, ou contenu dans un dossier ouvert.")
+            if len(ouverts) >= workspace.AUTRES_MAX:
+                raise workspace.WorkspaceError("Trop de dossiers ouverts : ferme-en un d'abord.")
+            ouverts = workspace.autres_dossiers(p, [*map(str, ouverts.values()), str(n)])
     except workspace.WorkspaceError as e:
         raise HTTPException(400, str(e))
     entries = sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:12]
-    return {"path": str(p), "name": p.name, "preview": [x.name + ("/" if x.is_dir() else "") for x in entries]}
+    return {"path": str(p), "name": p.name, "autres": [{"path": str(d), "name": k} for k, d in ouverts.items()], "preview": [x.name + ("/" if x.is_dir() else "") for x in entries]}
 
 
 @app.post("/api/workspace/pick")
@@ -1099,8 +1111,7 @@ async def workspace_undo(req: Request):
     if not ch:
         raise HTTPException(404, "modification introuvable")
     try:
-        root = workspace.validate_root(c["workspace"]["path"])
-        msg = await asyncio.to_thread(workspace.undo_change, root, ch)
+        msg = await asyncio.to_thread(workspace.undo_change, workspace.racines(c["workspace"]), ch)
     except (workspace.WorkspaceError, OSError) as e:
         raise HTTPException(400, str(e))
     for m in c["messages"]:
@@ -1128,6 +1139,16 @@ async def set_kits(req: Request):
         st["kitPreset"] = next((n for n, v in PRESETS.items() if v == st["kits"]), "personnalise")
     config.save(st)
     return {"kits": st["kits"], "kitPreset": st["kitPreset"]}
+
+
+@app.put("/api/fonctions")
+async def set_fonctions(req: Request):
+    """{fonction: active ?} pour toute l'instance (chacun masque pour lui avec /api/auth/prefs → masquees)."""
+    auth_web.require("reglages.admin")
+    b = await req.json()
+    if not isinstance(b, dict):
+        raise HTTPException(400, "demande invalide")
+    return {"fonctions": await asyncio.to_thread(fonctions.modifier, b)}
 
 
 @app.put("/api/settings")
@@ -1579,12 +1600,15 @@ async def chat(req: Request):
     w = (b.get("settings") or {}).get("workspace")
     if (w or {}).get("path"):  # Atelier et Studio agissent sur la machine hôte
         auth_web.require("studio.use" if (b.get("settings") or {}).get("studio") else "atelier.use")
+        if not fonctions.active("studio" if (b.get("settings") or {}).get("studio") else "atelier"):
+            raise HTTPException(403, fonctions.ARRET)
         try:
-            wroot = workspace.validate_root(w["path"])
+            dossiers = workspace.racines(w)
         except workspace.WorkspaceError as e:
             raise HTTPException(400, str(e)) from e
-        if studio.load(wroot):
-            auth_web.check_project(wroot, write=True)
+        for d in dossiers:
+            if studio.load(d):
+                auth_web.check_project(d, write=True)
     if w is not None:  # le dossier de travail est mémorisé avec la conversation
         c["workspace"] = w if w.get("path") else None
     if b.get("regenerate") and c["messages"] and c["messages"][-1]["role"] == "assistant":
@@ -1792,6 +1816,8 @@ async def _run_scheduled(task: dict) -> dict:
     st = config.load()
     if RT.info["status"] != "ready":
         return {"status": scheduler.STATUS_FAIL, "error": "le modèle n'est pas prêt : " + (RT.info["error"] or RT.info["status"])}
+    if task.get("mode") == "atelier" and not fonctions.active("atelier"):
+        return {"status": scheduler.STATUS_FAIL, "error": fonctions.ARRET}
     cur = (RT.info["model"] or {}).get("id")
     want = cur
     if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in providers.all_models(st)):
@@ -2081,7 +2107,7 @@ class _Relai:
                 for tc in d.get("tool_calls") or []:
                     fn = tc.get("function") or {}
                     if isinstance(fn.get("arguments"), str):
-                        k = (i, "tool", tc.get("index", 0))
+                        k = (i, "tool", tc["index"] if tc.get("index") is not None else tc.get("id") or 0)
                         fn["arguments"] = self._r(k, True)(fn["arguments"]) if part == "delta" else masquage.reinjecter(fn["arguments"], self.table, True)
             if isinstance(ch.get("text"), str):  # /v1/completions
                 ch["text"] = self._r((i, "text"))(ch["text"])
@@ -2220,6 +2246,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         print(f"\n  {bold('Seydam AI')} → {cyan(f'http://127.0.0.1:{port}')}   (API OpenAI : http://127.0.0.1:{port}/v1)\n")
     from . import autopick
     try:  # règles du choix automatique mises à jour entre deux versions : on le recalcule (les choix manuels restent)
+        providers.restaurer(st)
         autopick.apply(st)
         config.save(st)
     except Exception:  # noqa: BLE001
@@ -2241,5 +2268,6 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
         RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all()
+        from .kits import voix_gpu; voix_gpu.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all()

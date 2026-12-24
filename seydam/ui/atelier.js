@@ -38,7 +38,11 @@
     h.hidden = !on; $('#app').classList.toggle('at-has-head', on); $('#app').classList.toggle('at-libre', on && ws.mode === 'libre');
     if (!on) return;
     const pol = WS_POLICY.find(([k]) => k === ws.policy) || WS_POLICY[0];
-    h.innerHTML = `<button type="button" class="at-folder" data-at="folder" title="${esc(ws.path)}">${icon('folder')}<b>${esc(ws.name)}</b></button>
+    const tous = dossiersOuverts(), vu = dossierVu();
+    h.innerHTML = `<div class="at-folders" role="group" aria-label="${esc(tr('Dossiers ouverts'))}">${tous.length > 1
+      ? tous.map((f, i) => `<span class="at-folder${f.path === vu ? ' on' : ''}" title="${esc(f.path)}"><button type="button" data-at-vue="${esc(f.path)}" aria-pressed="${f.path === vu}">${icon('folder')}<b>${esc(f.name)}</b></button>${i ? `<button type="button" class="at-x" data-at-x="${esc(f.path)}" aria-label="${esc(tr('Fermer {name}', { name: f.name }))}">${icon('x')}</button>` : ''}</span>`).join('')
+      : `<button type="button" class="at-folder" data-at="folder" title="${esc(ws.path)}">${icon('folder')}<b>${esc(ws.name)}</b></button>`}
+      <button type="button" class="at-plus" data-at="plus" title="${esc(tr('Ouvrir un dossier de plus…'))}" aria-label="${esc(tr('Ouvrir un dossier de plus…'))}">${icon('plus')}</button></div>
       <div class="at-seg" role="radiogroup" aria-label="${esc(tr('Façon de travailler'))}">${MODES.map(([k, ic, l, d]) => `<button type="button" role="radio" aria-checked="${ws.mode === k}" class="${ws.mode === k ? 'on' : ''}" data-at-mode="${k}" title="${esc(tr(d))}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>
       <label class="at-pol" title="${esc(tr(pol[2]))}">${icon('shield')}<select data-at="policy" aria-label="${esc(tr("Niveau d'accord"))}">${WS_POLICY.map(([k, t]) => `<option value="${k}" ${ws.policy === k ? 'selected' : ''}>${esc(tr(t))}</option>`).join('')}</select></label>
       ${ws.mode === 'libre' ? `<span class="at-tip">${icon('slash')} ${tr('commandes')} · <b>@</b> ${tr('fichier')} · <b>!</b> ${tr('commande')}</span>` : ''}`;
@@ -59,6 +63,9 @@
   }
   $('#atHead').addEventListener('click', (e) => {
     const m = e.target.closest('[data-at-mode]'); if (m) { setAtelierMode(m.dataset.atMode); return; }
+    const x = e.target.closest('[data-at-x]'); if (x) { fermerDossier(x.dataset.atX); return; }
+    const v = e.target.closest('[data-at-vue]'); if (v) { voirDossier(v.dataset.atVue); return; }
+    const plus = e.target.closest('[data-at="plus"]'); if (plus) { e.stopPropagation(); pickFolder(plus, true); return; }
     if (e.target.closest('[data-at="folder"]')) { e.stopPropagation(); toggleWsMenu(true); }
   });
   $('#atHead').addEventListener('change', (e) => {
@@ -116,7 +123,7 @@
   function closePop() { $('#atPop').hidden = true; A.pop = null; }
   async function loadFiles(q) {
     if (!S.ws) return [];
-    try { return (await api('/api/atelier/files', { json: { path: S.ws.path, q, limit: 30 } })).files; } catch { return []; }
+    try { return (await api('/api/atelier/files', { json: { path: S.ws.path, autres: (S.ws.autres || []).map((f) => f.path), q, limit: 30 } })).files; } catch { return []; }
   }
   let fileT = 0;
   function onInput() {

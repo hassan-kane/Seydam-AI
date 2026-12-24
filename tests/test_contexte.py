@@ -141,6 +141,37 @@ def test_modele_hors_quota_ecarte_du_choix_automatique(externe, monkeypatch):
     providers.ecarter(pro, 429, "You exceeded your current quota", "Quota")
     assert pro not in [e["id"] for e in providers.auto_models(externe)] and pro in [e["id"] for e in providers.auto_models(externe, keep=pro)]
     assert providers._DOWN[pro][2] == 3600
+    providers._DOWN.clear()                                                             # redémarrage : toujours écarté
+    providers.restaurer(externe)
+    assert providers.is_down(pro) == "Quota"
+    providers.ecarter(pro, 429, "You exceeded your current quota", "Quota")             # refuse encore : évité plus longtemps
+    assert providers._DOWN[pro][2] == 14400
+    providers._DOWN.clear()
+    externe["providers"]["ecartes"][pro]["jusqua"] = 1                                  # ancien refus : oublié
+    providers.restaurer(externe)
+    assert providers.is_down(pro) is None
+
+
+def test_quota_par_gamme_et_silence_borne(externe, monkeypatch):
+    monkeypatch.setattr(providers.config, "load", lambda: externe)
+    e = {x["upstream"]: x for x in providers.entries(externe)}
+    externe["providers"]["ecartes"] = {providers.rid("ext", "models/autre-pro"): {"jusqua": 9e12, "pourquoi": "Quota", "n": 1}}
+    assert providers.evite(externe, e["models/m-pro"]) and not providers.evite(externe, e["models/m-flash"])
+    externe["providers"]["ecartes"] = {providers.rid("ext2", "models/autre-pro"): {"jusqua": 9e12}}     # autre serveur : autre quota
+    assert not providers.evite(externe, e["models/m-pro"])
+    t = {"remote": "ext"}
+    assert providers.timeout_for(t, False).read == 45 and providers.timeout_for(t).read == 120
+    monkeypatch.setitem(EXT, "kind", "server")                                          # serveur de l'entreprise : son propre délai
+    assert providers.timeout_for(t, False).read == 300
+
+
+def test_choix_automatique_ignore_un_modele_ecarte(externe):
+    from seydam import autopick
+    pro = providers.rid("ext", "models/m-pro")
+    assert autopick.compute(externe)["default"]["id"] == pro
+    providers.mark_down(pro, "Quota", 3600)
+    c = autopick.compute(externe)
+    assert c["default"]["id"] != pro and all(r["id"] != pro for r in c["roles"].values())
 
 
 def test_gamme_lue_dans_le_nom(externe):

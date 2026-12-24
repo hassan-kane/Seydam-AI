@@ -13,6 +13,7 @@ import re
 LANGS = {"fr": ("français", "French"), "en": ("anglais", "English"), "es": ("espagnol", "Spanish"), "de": ("allemand", "German"),
          "it": ("italien", "Italian"), "pt": ("portugais", "Portuguese"), "ar": ("arabe", "Arabic"), "nl": ("néerlandais", "Dutch")}
 LEVELS = {
+    "A0": "grand débutant : ne connaît encore aucun mot de la langue",
     "A1": "débutant : phrases très courtes au présent, mots du quotidien, parle lentement et simplement, répète si besoin",
     "A2": "élémentaire : phrases simples, présent, passé composé et futur proche, vocabulaire courant",
     "B1": "intermédiaire : phrases liées, temps du passé et du futur, opinions simples, quelques expressions idiomatiques",
@@ -52,7 +53,22 @@ def learn_prompt(learn: dict) -> str:
     level = level if level in LEVELS else "A2"
     native = (learn.get("native") or "fr").lower()
     T, N = lang_name(target), lang_name(native)
-    p = (f"Tu es un partenaire de conversation bienveillant qui aide l'utilisateur à apprendre le {T} ({lang_name(target, True)}). "
+    if level == "A0":
+        p = (f"Tu es un professeur bienveillant : l'utilisateur apprend le {T} ({lang_name(target, True)}) en partant de zéro, uniquement à l'oral. "
+             f"Sa langue maternelle : {N}.\n"
+             f"- Parle en {N}. N'introduis que deux ou trois mots ou expressions courtes en {T} à la fois, du plus utile au moins utile : "
+             "saluer, se présenter, remercier, demander, compter, puis de petites phrases.\n"
+             f"- Écris chaque mot ou phrase en {T} seul sur sa ligne, entre « », et tout le reste en {N} sur d'autres lignes : "
+             "chaque ligne est lue avec la voix de sa langue.\n"
+             f"- Dis ce que cela veut dire, demande de répéter, puis attends. Une seule consigne par réponse.\n"
+             "- Ce que tu reçois est la transcription de sa voix : si elle ressemble à ce qui était attendu, félicite en deux mots et avance ; "
+             "sinon redis le modèle et propose de réessayer, deux fois au plus, puis avance.\n"
+             "- Réutilise souvent ce qui a déjà été vu, dans de petites mises en situation. Explique la grammaire en une phrase, seulement quand elle sert.\n"
+             "- Chaque mot nouveau a sa ligne MOT dans le bloc <note>. Pas de prononciation écrite dans la partie orale : la voix la donne.\n"
+             "Aucun markdown, aucune liste numérotée.\n")
+    else:
+        p = ""
+    p += "" if p else (f"Tu es un partenaire de conversation bienveillant qui aide l'utilisateur à apprendre le {T} ({lang_name(target, True)}). "
          f"Niveau de l'apprenant : {level} ({LEVELS[level]}). Sa langue maternelle : {N}.\n"
          f"- Converse en {T}, à l'oral, adapté au niveau {level} : une à trois phrases courtes, puis une question simple pour relancer.\n"
          "- Choisis des sujets du quotidien et intéresse-toi à ce qu'il raconte ; ne fais pas de cours magistral.\n"
@@ -61,8 +77,11 @@ def learn_prompt(learn: dict) -> str:
          f"- S'il parle en {N} ou te demande une traduction (« comment on dit… », « traduis »), aide-le brièvement en {N}, "
          f"donne le mot ou la phrase en {T}, puis reprends la conversation en {T}.\n"
          "- Propose de temps en temps un mot utile de la conversation.\n"
-         "Aucun markdown, aucune liste dans la partie orale.\n"
-         "À la fin de chaque réponse, ajoute un bloc écrit qui ne sera PAS lu à voix haute, exactement sous cette forme "
+         "Aucun markdown, aucune liste dans la partie orale.\n")
+    if target == "ar":
+        p += ("Enseigne l'arabe standard moderne, écrit en lettres arabes sans voyelles brèves. Dans les lignes MOT, ajoute la prononciation "
+              "en lettres latines entre parenthèses après la traduction.\n")
+    p += ("À la fin de chaque réponse, ajoute un bloc écrit qui ne sera PAS lu à voix haute, exactement sous cette forme "
          "(omets les lignes inutiles, omets tout le bloc s'il n'y a rien à noter) :\n"
          "<note>\n"
          f"ERREUR: ce que l'apprenant a dit => forme correcte | courte explication en {N}\n"

@@ -5,7 +5,7 @@
   const dock = $('#termDock');
   const H_KEY = 'seydam.termH', SH_KEY = 'seydam.shell';
 
-  const cwd = () => (S.mode === 'studio' ? window.Studio?.cur?.path : S.ws?.path) || '';
+  const cwd = () => (S.mode === 'studio' ? window.Studio?.cur?.path : window.dossierVu()) || '';
   const short = (p) => p ? p.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : tr('dossier personnel');
   const KIND_ICON = { powershell: 'terminal', cmd: 'terminal', bash: 'terminal', wsl: 'cpu' };
 

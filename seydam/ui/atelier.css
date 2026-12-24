@@ -106,3 +106,12 @@ button.at-cmd:hover { border-color: var(--line-2); background: var(--hover); }
 .np-mode input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 @media (max-width: 600px) { .np-modes { grid-template-columns: 1fr; } }
 .at-sheet-body pre.diff, .at-sheet-body pre.diff > code { white-space: normal; }
+
+/* Plusieurs dossiers ouverts */
+.at-folders { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+span.at-folder { flex: none; max-width: 220px; padding: 0; } span.at-folder.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+span.at-folder button { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 100%; padding-inline: 10px 12px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+span.at-folder button.at-x { flex: none; padding-inline: 4px 9px; margin-inline-start: -8px; color: var(--muted); } span.at-folder .at-x svg.i { width: 13px; height: 13px; color: inherit; } span.at-folder .at-x:hover { color: var(--danger, #c0392b); }
+.at-plus { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px dashed var(--line); border-radius: var(--r-full); background: none; color: var(--muted); cursor: pointer; }
+.at-plus:hover { color: var(--ink); background: var(--hover); } .at-plus svg.i { width: 15px; height: 15px; }
+.ws-autre .icon-btn { margin-inline-start: auto; flex: none; }

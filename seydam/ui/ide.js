@@ -965,7 +965,7 @@
   });
 
   // ── Atelier : vue Code à côté de la conversation ──
-  function atelierRoot() { return typeof S !== 'undefined' && S.mode === 'atelier' ? S.ws?.path : null; }
+  function atelierRoot() { return typeof S !== 'undefined' && S.mode === 'atelier' ? window.dossierVu() : null; }
   function openAtelier() {
     const root = atelierRoot();
     if (!root) return toast('Choisis d\'abord un dossier de travail (bouton « Dossier » sous la zone de saisie).', { error: true });
@@ -973,7 +973,7 @@
     let dock = q('#ideDock');
     if (!dock) { dock = document.createElement('section'); dock.id = 'ideDock'; dock.className = 'ide-dock'; dock.setAttribute('aria-label', 'Éditeur de code'); main.append(dock); }
     main.classList.add('ide-split');
-    mount(dock, { root, ctx: 'atelier', title: S.ws.name, onWide: (on) => main.classList.toggle('ide-wide', on) });
+    mount(dock, { root, ctx: 'atelier', title: window.dossiersOuverts().find((f) => f.path === root)?.name || S.ws.name, onWide: (on) => main.classList.toggle('ide-wide', on) });
     renderTop();
   }
   function closeAtelier() {
@@ -992,7 +992,7 @@
         <button type="button" class="tb-btn" id="ideOpenBtn" title="Ouvrir le dossier dans un éditeur installé (VS Code, Cursor, JetBrains…)" aria-haspopup="menu">${ic('external')}<span class="lbl">Ouvrir dans…</span></button>`;
       right.prepend(g);
       q('#ideCodeBtn', g).onclick = () => (q('#ideDock') ? closeAtelier() : openAtelier());
-      q('#ideOpenBtn', g).onclick = (e) => { const root = S.mode === 'studio' ? window.Studio?.cur?.path : S.ws?.path; if (root) openInMenu(e.currentTarget, { root }); };
+      q('#ideOpenBtn', g).onclick = (e) => { const root = S.mode === 'studio' ? window.Studio?.cur?.path : window.dossierVu(); if (root) openInMenu(e.currentTarget, { root }); };
     }
     const atelier = S.mode === 'atelier' && !!S.ws, studio = S.mode === 'studio' && !!window.Studio?.cur;
     q('#ideCodeBtn', g).hidden = !atelier;
@@ -1031,7 +1031,7 @@
     const now = !!S.streaming;
     if (wasStreaming && !now && I.el && I.ctx === 'atelier') window.IDE.onExternalChange();
     wasStreaming = now;
-    const key = `${S.mode}|${S.ws?.path || ''}|${window.Studio?.cur?.path || ''}|${!!q('#ideDock')}`;
+    const key = `${S.mode}|${window.dossierVu() || ''}|${window.Studio?.cur?.path || ''}|${!!q('#ideDock')}`;
     if (key !== topKey) { topKey = key; renderTop(); }
   }, 600);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderTop); else renderTop();

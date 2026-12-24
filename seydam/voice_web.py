@@ -18,8 +18,8 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from . import auth_web, config, store
-from .kits import langlearn, tts, vad, voice
+from . import auth_web, config, fonctions, store
+from .kits import langlearn, tts, vad, voice, voix_gpu
 
 router = APIRouter()
 SESSION = {"open": False, "beat": 0.0, "since": 0.0, "langs": [], "warm": {}, "dictBeat": 0.0}
@@ -35,6 +35,9 @@ def _srv():
 def session_open() -> bool:
     """Une conversation vocale est-elle en cours ? (le routeur garde alors le modèle chargé)"""
     return SESSION["open"] and time.time() - SESSION["beat"] < TTL
+
+
+voix_gpu.GARDER[0] = lambda: session_open() and "ar" in SESSION["langs"]
 
 
 def asr_wanted() -> bool:
@@ -89,11 +92,13 @@ def warm_import() -> None:
     """Au démarrage du serveur : onnxruntime met parfois >10 s à se charger sous Windows ; on le fait d'avance, en fond.
     Si la dictée est installée mais aucune voix neuronale, la voix de la langue de dictée s'installe d'office (permis : la voix
     est activée et l'installation des voix est ouverte à tout compte)."""
+    if not fonctions.active("voix"):
+        return
     if tts.deps_ok() and not tts.fake() and tts.installed_langs():
-        threading.Thread(target=lambda: _safe(tts.preload, tts.installed_langs()[:2]), daemon=True).start()
+        threading.Thread(target=lambda: _safe(tts.preload, [x for x in tts.installed_langs() if not tts.VOICES[x].get("gpu")][:2]), daemon=True).start()
     st = config.load()
     if st["voice"].get("installed") and st["kits"].get("voice", True) and not tts.fake() and not (tts.deps_ok() and tts.installed_langs()):
-        _start_tts_job([tts.norm_lang(st["voice"].get("lang")) if tts.norm_lang(st["voice"].get("lang")) in tts.VOICES else "fr"])
+        _start_tts_job([tts.norm_lang(st["voice"].get("lang")) if tts.norm_lang(st["voice"].get("lang")) in set(tts.VOICES) - {"ar"} else "fr"])
 
 
 def _job_running(kind: str):
@@ -174,7 +179,7 @@ async def voice_session(req: Request):
             installing.append(_start_conv_job()["kind"])
         ui = tts.norm_lang(b.get("uiLang"))
         if not tts.fake() and auth_web.current().get("role") != "invite" and not (tts.deps_ok() and tts.installed_langs()):
-            installing.append(_start_tts_job([ui if ui in tts.VOICES else "fr"])["kind"])
+            installing.append(_start_tts_job([ui if ui in tts.VOICES and not tts.VOICES[ui].get("gpu") else "fr"])["kind"])
         threading.Thread(target=_warm, args=(SESSION["langs"],), daemon=True).start()
         _ensure_watch()
     rt = _srv().RT.info
@@ -197,6 +202,8 @@ async def tts_install(req: Request):
     langs = [x for x in (await req.json()).get("langs") or ["fr", "en"] if x in tts.VOICES]
     if not langs:
         raise HTTPException(400, "Langue inconnue.")
+    if "ar" in langs and not tts.fake() and (why := voix_gpu.impossible()):
+        raise HTTPException(400, why)
     return _start_tts_job(langs)
 
 

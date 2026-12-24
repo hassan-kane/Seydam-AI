@@ -61,6 +61,8 @@ Dans **Réglages → Fournisseurs de modèles** (administrateurs), on branche n'
 
 ## Organisation, rôles et connexion unique
 
+**Réglages → Fonctions** : l'Atelier, le Studio, le Design, le terminal, la voix, les tâches programmées et Sentinelle s'activent ou se désactivent. Une fonction désactivée disparaît de l'écran, le serveur refuse ses routes et rien ne tourne pour elle ; ses données restent. Un administrateur décide pour l'instance, chaque membre peut masquer une fonction pour lui.
+
 **Réglages → Organisation** : comptes, équipes imbriquables, rôles intégrés (propriétaire, administrateur, membre,
 lecteur) et rôles personnalisés faits de permissions fines (`chat.use`, `atelier.use`, `studio.use`, `savoirs.*`,
 `outils.*`, `modeles.*`, `fournisseurs.admin`, `api_externes.use`, `iam.admin`, `audit.read`, `gouvernance.admin`,
@@ -193,6 +195,9 @@ Voix neuronales (installées d'office à la première ouverture du mode vocal po
 | Allemand | de_DE-thorsten-medium | CC0 |
 | Italien | it_IT-paola-medium | CC0 |
 | Portugais | pt_BR-faber-medium | CC0 |
+| Arabe | VoxCPM2 (carte graphique) | Apache-2.0 |
+
+L'arabe n'a pas de voix Piper à licence libre : Seydam utilise VoxCPM2 (3,4 Go à télécharger) sur le moteur llama.cpp déjà installé. Il faut une carte graphique d'au moins 8 Go, dont 7 Go libres au moment de parler ; un modèle local passe toujours avant, et la carte est libérée après trois minutes sans parole. Premier son en un quart de seconde sur une RTX 5070 Ti Laptop. Les nombres, heures et sommes sont écrits en toutes lettres avant la lecture. Niveau « Je pars de zéro » dans « Apprendre une langue » : la leçon se fait dans ta langue, les mots nouveaux sont dits avec la voix de la langue apprise.
 
 Pourquoi Piper plutôt que Kokoro-82M (Apache-2.0, plus expressif) : Kokoro n'a pas d'allemand et son modèle unique est plus lourd sur processeur ; Piper synthétise une phrase en 40 à 100 ms, ce qui permet un premier son en moins d'une seconde et demie.
 
@@ -229,6 +234,7 @@ essayer, ce qui marche sur cette machine et les limites. Il se propose une seule
 
 - **Discussion** : la conversation habituelle (documents, web, code, mémoire, voix, recherche approfondie).
 - **Atelier** : Seydam travaille dans un dossier que tu choisis : il lit, crée et modifie des fichiers et lance des commandes, uniquement dans ce dossier. Chaque écriture ou commande attend ton accord (réglable), est sauvegardée et peut être annulée.
+  - **Plusieurs dossiers à la fois** : le bouton « + » de l'en-tête ouvre d'autres dossiers (site et API, par exemple). Seydam cherche dans tous, lit et modifie leurs fichiers (`@nom/chemin`) et peut lancer une commande dans chacun. Un clic sur un dossier le montre dans l'éditeur et le terminal. La règle de confidentialité la plus stricte des dossiers ouverts s'applique.
   - **Deux façons de travailler**, au choix dans l'en-tête de l'Atelier et modifiables à tout moment (mémorisées pour chaque dossier) :
     - **Guidé** : suggestions de départ, méthode pas à pas, cartes d'accord.
     - **Libre**, en autonomie : une simple discussion sur le dossier. Seydam explore, tient une **liste de tâches** affichée et mise à jour en direct, lit, modifie, lance les commandes et les tests, et itère jusqu'au résultat ; il ne pose de question que si c'est nécessaire et termine par un résumé. Les actions s'affichent de façon compacte (outils repliables, diffs, sorties de commandes).

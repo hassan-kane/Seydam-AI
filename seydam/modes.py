@@ -252,7 +252,7 @@ def direct_command(text: str) -> str | None:
     return (t[1:].strip() or None) if t.startswith("!") else None
 
 
-def expand(text: str, root: Path | None) -> str:
+def expand(text: str, root: Path | None, autres=None) -> str:
     """Développe /plan, /tests et @fichier en consignes pour le modèle. Le reste du texte est gardé tel quel."""
     t = (text or "").strip()
     if t.startswith("!"):  # commande directe : gardée telle quelle
@@ -274,7 +274,7 @@ def expand(text: str, root: Path | None) -> str:
         return t
     from .workspace import Workspace, WorkspaceError
     try:
-        ws = Workspace(str(root))
+        ws = Workspace(str(root), autres=autres)
     except WorkspaceError:
         return t
     joined, seen = [], set()
@@ -297,20 +297,26 @@ def expand(text: str, root: Path | None) -> str:
     return t + ("\n\n" + "\n\n".join(joined) if joined else "")
 
 
-def list_files(root: Path, query: str = "", limit: int = 60) -> list[str]:
-    """Fichiers et dossiers pour la complétion de « @ » (les plus courts d'abord parmi ceux qui correspondent)."""
+def list_files(root: Path, query: str = "", limit: int = 60, autres: dict[str, Path] | None = None) -> list[str]:
+    """Fichiers et dossiers pour la complétion de « @ » (les plus courts d'abord parmi ceux qui correspondent).
+    Ceux des autres dossiers ouverts commencent par le nom de leur dossier."""
     from .workspace import SKIP_DIRS
     q = (query or "").lower().replace("\\", "/")
     out: list[str] = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
-        base = Path(dirpath).relative_to(root).as_posix()
-        for n in [d + "/" for d in dirnames] + sorted(filenames):
-            rel = n if base == "." else f"{base}/{n}"
-            if not q or q in rel.lower():
-                out.append(rel)
-        if len(out) > 4000:
-            break
+    for prefixe, dossier in [("", root), *((f"{n}/", d) for n, d in (autres or {}).items())]:
+        trouves = 0
+        if prefixe and (not q or q in prefixe.lower()):
+            out.append(prefixe)
+        for dirpath, dirnames, filenames in os.walk(dossier):
+            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
+            base = Path(dirpath).relative_to(dossier).as_posix()
+            for n in [d + "/" for d in dirnames] + sorted(filenames):
+                rel = prefixe + (n if base == "." else f"{base}/{n}")
+                if not q or q in rel.lower():
+                    out.append(rel)
+                    trouves += 1
+            if trouves > 4000:
+                break
     tail = q.split("/")[-1]
 
     def rank(r: str) -> tuple:

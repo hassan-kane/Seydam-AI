@@ -253,6 +253,27 @@ async def _wait_engine(port, timeout: float = 120, attempt: int = 0, retry_after
             await asyncio.sleep(1)
 
 
+def ajouter_appel(calls: dict, tc: dict) -> None:
+    """Assemble un morceau d'appel d'outil reçu en continu. Certains serveurs ne numérotent pas leurs appels simultanés, ou leur
+    donnent tous le même numéro : l'identifiant les distingue. Une signature jointe (extra_content) est gardée telle quelle,
+    ces serveurs refusent la suite si elle ne leur est pas rendue."""
+    fn, ident, i = tc.get("function") or {}, tc.get("id") or "", tc.get("index")
+    if i is None:
+        cle = ident or next(reversed(calls), 0)
+    else:
+        cle = i
+        if ident and fn.get("name") and (calls.get(i) or {}).get("id") not in (None, "", ident):
+            cle = ident
+        elif not ident and calls and isinstance(next(reversed(calls)), str):
+            cle = next(reversed(calls))          # suite du dernier appel, quand tous portent le même numéro
+    c = calls.setdefault(cle, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+    c["id"] = ident or c["id"]
+    c["function"]["name"] += fn.get("name") or ""
+    c["function"]["arguments"] += fn.get("arguments") or ""
+    if tc.get("extra_content"):
+        c["extra_content"] = tc["extra_content"]
+
+
 def _parse_inline_tool_calls(content: str) -> list[dict]:
     """Repli si le modèle écrit ses appels d'outils en texte (<tool_call>{…}</tool_call>)."""
     calls = []
@@ -522,7 +543,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         plan_only = bool(re.match(r"\s*/plan(\s|$)", last_msg.get("content") or "", re.I))
         try:
             from .workspace import validate_root
-            text2 = await asyncio.to_thread(modes.expand, last_msg.get("content") or "", validate_root(wcfg0["path"]))
+            text2 = await asyncio.to_thread(modes.expand, last_msg.get("content") or "", validate_root(wcfg0["path"]), wcfg0.get("autres"))
         except Exception:  # noqa: BLE001 - dossier invalide : signalé plus bas
             text2 = last_msg.get("content") or ""
         if text2 != last_msg.get("content"):
@@ -593,17 +614,21 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if wcfg.get("path"):
         from . import workspace as wsmod
         try:
-            ws = wsmod.Workspace(wcfg["path"], conv.get("id", "default"))
+            ws = wsmod.Workspace(wcfg["path"], conv.get("id", "default"), None if settings.get("studio") else wcfg.get("autres"))
         except wsmod.WorkspaceError as e:
             yield {"type": "error", "error": f"Dossier de travail : {e}"}
             return
         policy = wcfg.get("policy") if wcfg.get("policy") in ("ask", "edits", "all", "readonly") else "ask"
-        tools = tools + wsmod.TOOLS
+        tools = tools + ws.tools()
         if not settings.get("studio"):  # Atelier : « Guidé » (méthode pas à pas) ou « Libre » (autonome)
             free = (wcfg.get("mode") if wcfg.get("mode") in modes.ATELIER_MODES else await asyncio.to_thread(modes.get_mode, str(ws.root))) == "libre"
         messages[0]["content"] += "\n\n" + (await asyncio.to_thread(modes.free_system, ws.root) if free else wsmod.SYSTEM.format(root=ws.root))
         try:  # langages, outils présents dans le PATH et commandes de test/build/lint du dossier
             messages[0]["content"] += await asyncio.to_thread(modes.project_prompt, ws.root)
+            messages[0]["content"] += ws.consigne()
+            for nom, d in list(ws.autres.items())[:3]:
+                if projet := await asyncio.to_thread(modes.project_prompt, d):
+                    messages[0]["content"] += f"\n\nDans @{nom} :" + projet
         except OSError:
             pass
         if free or plan_only:
@@ -686,7 +711,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         temperature = min(temperature, 0.3)
         reflechir = reflechir or bool(remote)
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
-    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime)) as client:
+    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir)) as client:
         for _ in range(rounds):
             if contexte.alleger(messages, place, tools) and not abrege:
                 abrege = True
@@ -777,11 +802,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                                 reasoning += txt
                                 yield {"type": "reasoning", "text": txt}
                             for tc in d.get("tool_calls") or []:
-                                c = calls.setdefault(tc.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
-                                c["id"] = tc.get("id") or c["id"]
-                                fn = tc.get("function") or {}
-                                c["function"]["name"] += fn.get("name") or ""
-                                c["function"]["arguments"] += fn.get("arguments") or ""
+                                ajouter_appel(calls, tc)
                             finish = ch.get("finish_reason") or finish
                     break
                 except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectTimeout) as e:
@@ -801,7 +822,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                     await _wait_engine(runtime["port"])
                 except httpx.ReadTimeout:
                     if remote:
-                        yield {"type": "error", "error": providers.error_text({"name": rname}, None, "délai dépassé")}
+                        msg = providers.error_text({"name": rname}, None, "délai dépassé")
+                        muet = not (content or reasoning or calls) and bool(runtime.get("id"))
+                        if muet:        # ce modèle ne dit rien : un autre prend le relais (server._agent_events)
+                            await asyncio.to_thread(providers.ecarter, runtime["id"], 503, "", msg)
+                        yield {"type": "error", "error": msg, "unreachable": muet, "sature": muet}
                         return
                     raise
             tail, rtail = rc.fin(), rr.fin()  # fin d'un jeton retenu en bout de flux

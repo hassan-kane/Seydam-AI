@@ -126,6 +126,7 @@ def installer(sources: list[dict], progress, cancel, owner: str | None = None) -
             progress({**p, "label": f"{rang}/{len(sources)} · {titre}" if p["label"] != "Vérification" else p["label"], "done": min(base + p["done"], total), "total": total})
         try:
             knowledge.download({k: s[k] for k in ("name", "flavour", "title", "lang")}, suivi, cancel, owner)
+            knowledge.indexer_manquants()       # chaque source sert dès qu'elle est là, sans attendre les suivantes
         except knowledge.KnowledgeError as e:
             if cancel is not None and cancel.is_set():
                 raise

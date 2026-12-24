@@ -330,6 +330,8 @@ from . import images, images_web  # noqa: E402
 app.include_router(images_web.router)  # création et retouche d'images
 from . import video, video_web  # noqa: E402
 app.include_router(video_web.router)  # montage vidéo
+from . import assistant  # noqa: E402
+app.include_router(assistant.router)  # assistant vocal
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 

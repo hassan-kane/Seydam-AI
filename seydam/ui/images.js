@@ -149,5 +149,8 @@
     else if (e.target.id === 'imFichier' && e.target.files[0]) importer(e.target.files[0]);
   });
   document.addEventListener('keydown', (e) => { if (e.target.id === 'imTexte' && e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !I.travail) { e.preventDefault(); creer(); } });
-  window.Images = { html, monter };
+  let voulue = '';   // demandée par l'assistant vocal : créée dès que la page est prête
+  function preparer(texte) { voulue = texte; if ($('#imTexte')) partir(); }
+  function partir() { const t = voulue; if (!t || !$('#imTexte')) return; voulue = ''; I.sources = []; dessiner(); $('#imTexte').value = t; if (!I.travail) creer(); }
+  window.Images = { html, monter: () => monter().then(partir), preparer };
 })();

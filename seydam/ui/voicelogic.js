@@ -88,7 +88,20 @@
     return v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2;
   }
 
-  const api = { seemsUnfinished, endSilence, dictEndSilence, joinDictation, asrContext, defaultSpoken, median, END };
+  // Réponse dite à une question de confirmation : true, false, ou null si ce n'est pas clairement l'un des deux.
+  // « Oui mais demain » ou « oui, non attends » ne valident rien.
+  const OUI = "oui ouais ok okay d'accord vas-y confirme yes yeah yep sure sí vale claro adelante ja klar sì si certo sim evet tak да 是 はい نعم أجل موافق".split(' ');
+  const NON = "non annule laisse arrête no nope cancel stop cancela nein abbrechen annulla não nee hayır nie нет 不 いいえ لا إلغاء".split(' ');
+  const RESERVE = /(^|\s)(mais|sauf|plutôt|attends|but|except|wait|instead|pero|aber|però|mas|لكن)(\s|$)/;
+  function ouiNon(phrase) {
+    const p = String(phrase || '').toLowerCase().replace(/’/g, "'").replace(/[.,!?…;:«»"¡¿。、，！？]/g, ' ').trim().replace(/\s+/g, ' ');
+    const mots = p.split(' ');
+    if (!p) return null;
+    if (mots.some((m) => NON.includes(m))) return mots.length <= 6 ? false : null;
+    return OUI.includes(mots[0]) && mots.length <= 5 && !RESERVE.test(p) ? true : null;
+  }
+
+  const api = { seemsUnfinished, endSilence, dictEndSilence, joinDictation, ouiNon, asrContext, defaultSpoken, median, END };
   root.VoiceLogic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

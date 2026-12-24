@@ -191,6 +191,7 @@ MESSAGES: dict[str, str] = {
     "video.exporting": "Cette vidéo est déjà en cours d'export.",
     "video.not_exported": "Cette vidéo n'a pas encore été exportée.",
     "video.job": "Montage vidéo",
+    "assistant.silence": "Je n'ai rien entendu.",
     "provider.no_models": "Aucun modèle annoncé par {name} (/v1/models).",
     # ── gouvernance de la donnée (gouvernance.py, gouvernance_web.py) ──
     "gouv.refused_external": "Règle de gouvernance : les données « {label} » ne sortent jamais vers une API externe ({name}). Choisis un modèle local ou un serveur de l'entreprise.",

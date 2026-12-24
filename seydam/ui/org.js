@@ -66,7 +66,7 @@
     tabs.querySelectorAll('button[data-tab]').forEach((x) => { if (x.dataset.tab !== 'org') x.hidden = tabHidden(x.dataset.tab); });
     // éléments de l'interface principale réservés à une permission
     const show = { '#modeAtelier': can('atelier.use') && actif('atelier'), '#termBtn': can('atelier.use') && actif('terminal'), '#modeStudio': can('studio.use') && actif('studio'),
-      '#modeSentinelle': can('sentinelle.use') && actif('sentinelle'), '#micBtn': actif('voix'), '#talkBtn': actif('voix'), '#schedBtn': actif('taches') };
+      '#modeSentinelle': can('sentinelle.use') && actif('sentinelle'), '#micBtn': actif('voix'), '#talkBtn': actif('voix'), '#schedBtn': actif('taches'), '#asBtn': actif('assistant') };
     for (const [sel, ok] of Object.entries(show)) { const x = $(sel); if (x) x.hidden = !ok; }
     if (S.status?.user && S.mode !== 'chat' && $(`.mode-switch [data-mode="${S.mode}"]`)?.hidden) setMode('chat');   // fonction retirée pendant qu'on l'utilise
     window.placeModeThumb?.();

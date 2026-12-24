@@ -319,7 +319,7 @@ const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], resea
   make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')], about_seydam: ['info', nt('Ce que Seydam sait')],
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
-  delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
+  delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], actions_auto: ['check', nt('Actions automatiques du projet')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
   navigateur: ['globe', nt('Navigateur')], equipe: ['users', nt('Plusieurs agents')], creer_image: ['image', nt("Création d'image")], plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
@@ -1327,6 +1327,7 @@ async function renderTab() {
       <p>${!s.egress || s.egress.local ? tr("Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.")
         : tr("Assistant d'intelligence artificielle : les modèles installés tournent sur ta machine, mais les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) sont envoyées à : {targets}.", { targets: esc(egressTargets(s.egress)) })}</p>
       <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p></div>`;
+    window.Nouveautes?.monter(B);
     return;
   }
   if (currentTab === 'models') {

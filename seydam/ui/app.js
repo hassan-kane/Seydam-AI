@@ -314,7 +314,7 @@ const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], resea
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
   delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],
-  plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
+  navigateur: ['globe', nt('Navigateur')], plan_taches: ['steps', nt('Liste de tâches')], resume_contexte: ['book', nt('Mémoire de la conversation')] };
 // Icône d'un fichier joint selon son extension (tableur, Word, PowerPoint, PDF)
 const FILE_TYPES = [[/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'], [/\.(docx|docm|doc|odt|rtf)$/i, 'word'], [/\.(pptx|ppt|odp)$/i, 'slides'], [/\.pdf$/i, 'pdf']];
 const fileIcon = (a) => { const t = (FILE_TYPES.find(([re]) => re.test(a.name || '')) || [, a.kind === 'data' ? 'sheet' : 'file'])[1]; return `<span class="ft ft-${t}">${icon(t)}</span>`; };
@@ -395,14 +395,15 @@ function diffHTML(d) {
   }).join('\n');
 }
 const APPROVE_TXT = { write_file: ['pencil', nt('Écrire le fichier')], edit_file: ['pencil', nt('Modifier le fichier')], move_path: ['folder', nt('Déplacer')],
-  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')] };
+  delete_path: ['trash', nt('Mettre à la corbeille')], run_command: ['terminal', nt('Exécuter la commande')], navigateur: ['globe', nt('Agir dans le navigateur')] };
 function approvalHTML(a) {
   if (window.MCPUI?.isConnected(a.name)) return MCPUI.approvalHTML(a);
   const [ic, label0] = APPROVE_TXT[a.name] || ['shield', a.name], label = tr(label0);
   const p = a.preview || {};
-  const target = a.name === 'run_command' ? `<pre class="ap-cmd"><code>${R.highlight(p.target || '', 'shell')}</code></pre>` : `<code class="ap-target">${esc(p.target || '')}</code>${p.new ? `<span class="tag">${tr('nouveau')}</span>` : ''}`;
+  const cmd = a.name === 'run_command' || !!(a.name === 'navigateur' && a.args?.commande);
+  const target = cmd ? `<pre class="ap-cmd"><code>${R.highlight(p.target || '', 'shell')}</code></pre>` : `<code class="ap-target">${esc(p.target || '')}</code>${p.new ? `<span class="tag">${tr('nouveau')}</span>` : ''}`;
   const diff = p.diff ? `<pre class="diff"><code>${diffHTML(p.diff)}</code></pre>` : '';
-  const always = a.name === 'run_command' ? tr('Autoriser toutes les commandes') : tr('Autoriser toutes les modifications');
+  const always = a.name === 'navigateur' && !cmd ? tr('Autoriser le navigateur') : cmd ? tr('Autoriser toutes les commandes') : tr('Autoriser toutes les modifications');
   return `<div class="approval" data-ap="${a.id}"><div class="ap-head"><span class="ap-ic">${icon(ic)}</span><b>${label}</b> ${target}</div>
     ${p.error ? `<div class="ap-err">${esc(p.error)}</div>` : ''}${diff}
     <div class="ap-actions"><button type="button" class="btn primary" data-ok="1">${tr('Autoriser')}</button>
@@ -702,6 +703,7 @@ function applyEvent(ev, m, live, sp) {
       if (ev.plan) { m.plan = ev.plan; window.Atelier?.onPlan(ev.plan); }
       if (ev.change) m.changes.push(ev.change);
       if (S.mode === 'studio' && !replaying && (ev.change || ev.studio)) Studio.onChange(ev.change);
+      if (ev.name === 'navigateur' && ev.url && !replaying) window.Navigateur?.agent();
       if (ev.charts) m.charts.push(...ev.charts);
       if (ev.outputs) m.outputs.push(...ev.outputs);
       if (ev.document && !replaying) window.Documents?.maj(live.conv, ev.document);

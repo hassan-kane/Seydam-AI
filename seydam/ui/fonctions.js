@@ -5,6 +5,7 @@
     ['studio', 'code', nt('Studio'), nt("Projets guidés ou libres, de l'idée au résultat.")],
     ['design', 'pencil', nt('Design'), nt('Affiches, logos et maquettes, dans le Studio.')],
     ['terminal', 'terminal', nt('Terminal'), nt('Les terminaux du système dans Seydam.')],
+    ['navigateur', 'globe', nt('Navigateur'), nt('Une page web dans Seydam, pour ouvrir et vérifier les projets.')],
     ['voix', 'mic', nt('Voix'), nt('Dictée, conversation à voix haute et apprentissage des langues.')],
     ['taches', 'clock', nt('Tâches programmées'), nt("Demandes lancées seules, à l'heure choisie.")],
     ['sentinelle', 'radar', nt('Sentinelle'), nt('Diagnostic et surveillance de la machine.')],

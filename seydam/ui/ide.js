@@ -967,6 +967,7 @@
   // ── Atelier : vue Code à côté de la conversation ──
   function atelierRoot() { return typeof S !== 'undefined' && S.mode === 'atelier' ? window.dossierVu() : null; }
   function openAtelier() {
+    window.Navigateur?.fermerDock();
     const root = atelierRoot();
     if (!root) return toast('Choisis d\'abord un dossier de travail (bouton « Dossier » sous la zone de saisie).', { error: true });
     const main = q('.main');
@@ -989,14 +990,18 @@
     if (!g) {
       g = document.createElement('div'); g.id = 'ideTop'; g.className = 'ide-top';
       g.innerHTML = `<button type="button" class="tb-btn" id="ideCodeBtn" title="Éditeur de code intégré" aria-pressed="false">${icon('code')}<span class="lbl">Code</span></button>
+        <button type="button" class="tb-btn" id="ideNavBtn" title="Navigateur intégré" aria-pressed="false">${icon('globe')}<span class="lbl">Navigateur</span></button>
         <button type="button" class="tb-btn" id="ideOpenBtn" title="Ouvrir le dossier dans un éditeur installé (VS Code, Cursor, JetBrains…)" aria-haspopup="menu">${ic('external')}<span class="lbl">Ouvrir dans…</span></button>`;
       right.prepend(g);
       q('#ideCodeBtn', g).onclick = () => (q('#ideDock') ? closeAtelier() : openAtelier());
+      q('#ideNavBtn', g).onclick = () => (window.Navigateur.dock ? window.Navigateur.fermerDock() : window.Navigateur.ouvrirDock());
       q('#ideOpenBtn', g).onclick = (e) => { const root = S.mode === 'studio' ? window.Studio?.cur?.path : window.dossierVu(); if (root) openInMenu(e.currentTarget, { root }); };
     }
     const atelier = S.mode === 'atelier' && !!S.ws, studio = S.mode === 'studio' && !!window.Studio?.cur;
     q('#ideCodeBtn', g).hidden = !atelier;
     q('#ideCodeBtn', g).setAttribute('aria-pressed', String(!!q('#ideDock')));
+    q('#ideNavBtn', g).hidden = !(atelier && window.Navigateur?.actif());
+    q('#ideNavBtn', g).setAttribute('aria-pressed', String(!!window.Navigateur?.dock));
     q('#ideOpenBtn', g).hidden = !(atelier || studio);
     g.hidden = !(atelier || studio);
   }
@@ -1014,7 +1019,7 @@
       I.extT = setTimeout(() => { loadTree(); refreshGit(); reloadClean(path ? [path] : null); }, 300);
     },
     onMode(mode) {
-      if (mode !== 'atelier' && q('#ideDock')) closeAtelier();
+      if (mode !== 'atelier') { if (q('#ideDock')) closeAtelier(); window.Navigateur?.fermerDock(); }
       renderTop();
     },
     onWorkspace(ws) {
@@ -1022,7 +1027,7 @@
       renderTop();
     },
     onStudio() { renderTop(); },
-    openIn, openInMenu, editors, ask, refreshTop: renderTop,
+    openIn, openInMenu, editors, ask, refreshTop: renderTop, fermerDock: () => { if (q('#ideDock')) closeAtelier(); },
   };
   // l'Atelier : la conversation peut avoir modifié des fichiers → rafraîchir après chaque réponse
   let wasStreaming = false, topKey = '';
@@ -1031,7 +1036,7 @@
     const now = !!S.streaming;
     if (wasStreaming && !now && I.el && I.ctx === 'atelier') window.IDE.onExternalChange();
     wasStreaming = now;
-    const key = `${S.mode}|${window.dossierVu() || ''}|${window.Studio?.cur?.path || ''}|${!!q('#ideDock')}`;
+    const key = `${S.mode}|${window.dossierVu() || ''}|${window.Studio?.cur?.path || ''}|${!!q('#ideDock')}|${window.Navigateur?.actif()}`;
     if (key !== topKey) { topKey = key; renderTop(); }
   }, 600);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderTop); else renderTop();

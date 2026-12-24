@@ -73,6 +73,33 @@ def save(root: Path, meta: dict) -> None:
     fichiers.ecrire(p, json.dumps(meta, ensure_ascii=False, indent=2))
 
 
+def dossier_projets() -> Path:
+    """Où Seydam range les projets commencés sans choisir de dossier : visible, dans le dossier personnel."""
+    return Path(os.environ.get("SEYDAM_PROJETS") or Path.home() / "Seydam")
+
+
+def dossier_neuf(idee: str) -> tuple[Path, str]:
+    """(dossier créé, nom du projet), d'après les premiers mots de la demande."""
+    ligne = next((x.strip() for x in (idee or "").splitlines() if x.strip()), "") or "Projet"
+    nom = next((x.strip() for x in re.split(r"[.!?;:]", ligne) if re.search(r"\w", x)), "Projet")[:60]
+    if len(nom) == 60 and " " in nom:
+        nom = nom.rsplit(" ", 1)[0]
+    base = "-".join(re.findall(r"\w+", nom.lower())[:6])[:48].strip("-_") or "projet"
+    if re.fullmatch(r"con|prn|aux|nul|com\d|lpt\d", base):       # noms réservés par Windows
+        base = "projet-" + base
+    racine = dossier_projets()
+    for i in range(1, 1000):
+        d = racine / (base if i == 1 else f"{base}-{i}")
+        try:
+            d.mkdir(parents=True)
+            return d, nom
+        except FileExistsError:
+            continue
+        except OSError as e:
+            raise WorkspaceError(f"Impossible de créer un dossier dans {racine} : choisis-en un.") from e
+    raise WorkspaceError("Choisis un dossier pour le projet.")
+
+
 def create(path: str, name: str, ptype: str, level: str, idea: str = "", mode: str = "projet") -> dict:
     root = validate_root(path)
     if load(root):
@@ -668,6 +695,8 @@ def mockup_url(meta: dict, root: Path, rel: str) -> str:
 
 # ── Exécution du projet (bouton « Lancer ») ───────────────────────────────────
 RUNS: dict[str, dict] = {}
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+URL_LOCALE = re.compile(r"(https?)://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})(/[^\s'\"<>)]*)?")
 
 
 def run(root: Path, meta: dict, command: str | None = None) -> dict:
@@ -689,12 +718,15 @@ def run(root: Path, meta: dict, command: str | None = None) -> dict:
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "FORCE_COLOR": "0"}
     proc = subprocess.Popen(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                             creationflags=NO_WINDOW if sys.platform == "win32" else 0)
-    r = {"proc": proc, "lines": deque(maxlen=400), "seq": 0, "running": True, "command": cmd, "code": None, "started": time.time()}
+    r = {"proc": proc, "lines": deque(maxlen=400), "seq": 0, "running": True, "command": cmd, "url": None, "code": None, "started": time.time()}
     RUNS[meta["id"]] = r
 
     def pump():
         for raw in iter(proc.stdout.readline, b""):
-            r["lines"].append(raw.decode("utf-8", "replace").rstrip("\r\n"))
+            ligne = ANSI.sub("", raw.decode("utf-8", "replace").rstrip("\r\n"))
+            r["lines"].append(ligne)
+            if not r["url"] and (m := URL_LOCALE.search(ligne)):     # serveur du projet : ouvert dans le navigateur intégré
+                r["url"] = f"{m[1]}://localhost:{m[2]}{m[3] or '/'}"
             r["seq"] += 1
         r["code"] = proc.wait()
         r["running"] = False
@@ -724,7 +756,7 @@ def run_output(pid: str) -> dict:
     r = RUNS.get(pid)
     if not r:
         return {"running": False, "lines": [], "seq": 0}
-    return {"running": r["running"], "lines": list(r["lines"]), "seq": r["seq"], "code": r["code"], "command": r["command"]}
+    return {"running": r["running"], "lines": list(r["lines"]), "seq": r["seq"], "code": r["code"], "command": r["command"], "url": r["url"] if r["running"] else None}
 
 
 # ── Arborescence et fichiers (éditeur) ────────────────────────────────────────

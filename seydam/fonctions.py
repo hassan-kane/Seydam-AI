@@ -17,6 +17,7 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "voix": ("/api/voice/",),
     "taches": ("/api/schedule",),
     "terminal": ("/api/terminal/",),
+    "navigateur": ("/api/navigateur/",),
 }
 
 
@@ -59,6 +60,9 @@ def _arreter(nom: str) -> None:
         elif nom == "terminal":
             from . import terminal
             terminal.close_all()
+        elif nom == "navigateur":
+            from . import navigateur
+            navigateur.fermer_tout()
         elif nom == "studio":
             from . import studio
             studio.stop_all()

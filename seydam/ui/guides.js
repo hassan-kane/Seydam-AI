@@ -56,7 +56,8 @@
       debut: () => [
         ['steps', tr('Projet guidé'), tr('Huit étapes, que tu valides une à une. Aucun code avant la validation du plan.')],
         ['sparkles', tr('Projet libre'), tr('Seydam construit tout de suite, et vous ajustez en discutant.')],
-        ['image', tr('Design'), tr('Dessine des écrans sur une toile, puis transforme-les en code.')],
+        ['pencil', tr('Design'), tr('Dessine des écrans sur une toile, puis transforme-les en code.')],
+        ['globe', tr('Navigateur'), tr('Ton projet s\'ouvre dans Seydam, qui l\'essaie et corrige les erreurs.')],
       ],
       astuces: [nt('Commence petit : une première version avec une seule fonction, puis ajoute le reste.'),
         nt('Décris qui va l\'utiliser et pour quoi faire : c\'est plus utile que la technique.'),

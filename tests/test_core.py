@@ -188,7 +188,7 @@ def test_deep_research_flow(monkeypatch):
         asked.append(prompt[:20])
         return ["q1", "q2"] if len(asked) == 1 else ["q3"]
 
-    async def fake_search(q, read=3, searx=None):
+    async def fake_search(q, read=3, web=None, navigateur=False):
         return [{"title": f"Page {q}", "url": f"https://ex/{q}", "excerpt": f"texte {q} " * 20, "engine": "test"},
                 {"title": "Doublon", "url": "https://ex/same", "excerpt": "même page", "engine": "test"}]
 

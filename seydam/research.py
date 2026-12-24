@@ -107,7 +107,7 @@ def rank(question: str, results: list[dict], budget_chars: int) -> list[dict]:
     return out
 
 
-async def run(port: int, question: str, searx: str | None, budget_chars: int, context: str = "") -> AsyncIterator[dict]:
+async def run(port: int, question: str, web: dict | None, budget_chars: int, context: str = "", navigateur: bool = False) -> AsyncIterator[dict]:
     """Événements tool_start/tool_end pour l'interface, puis {"type": "research_done", "results": [...]}."""
     yield {"type": "tool_start", "name": "research_plan", "args": {"query": question[:120]}}
     queries = await plan(port, question, context)
@@ -118,7 +118,7 @@ async def run(port: int, question: str, searx: str | None, budget_chars: int, co
     async def one(q: str) -> list[dict]:
         try:
             async with gate:
-                res = await websearch.web_search(q, read=4, searx=searx)
+                res = await websearch.web_search(q, read=4, web=web, navigateur=navigateur)
         except Exception:  # une recherche qui échoue ne doit pas faire échouer le rapport
             res = []
         for r in res:
@@ -140,7 +140,8 @@ async def run(port: int, question: str, searx: str | None, budget_chars: int, co
         for q, res in zip(round_queries, batches):
             found += res
             eng = res[0]["engine"] if res else "web"
-            yield {"type": "tool_end", "name": "web_search", "summary": f"{len(res)} résultat{'s' if len(res) > 1 else ''} ({eng})"}
+            notes = [n.vue() for n in getattr(res, "notes", [])]
+            yield {"type": "tool_end", "name": "web_search", "summary": f"{len(res)} résultat{'s' if len(res) > 1 else ''} ({eng})", "notes": notes}
 
     yield {"type": "tool_start", "name": "research_rank", "args": {}}
     ranked = await asyncio.to_thread(rank, question, found, budget_chars)

@@ -540,6 +540,36 @@ def fermer(uid: str) -> None:
         n.fermer()
 
 
+PRIVEES = [f"{p}://{h}" for p in ("http", "https", "ws", "wss") for h in ("localhost*", "127.*", "10.*", "192.168.*", "169.254.*", "0.0.0.0*", "[*", *(f"172.{i}.*" for i in range(16, 32)))]
+_LECTURE = threading.Lock()
+
+
+def lire_page(url: str) -> dict:
+    """Page publique qui ne montre rien sans un vrai navigateur : {url, titre, texte, vue}. Profil à part, sans les sessions ouvertes de
+    personne ; ni clic ni saisie ; les adresses de cette machine et du réseau privé lui sont fermées."""
+    import base64
+    with _LECTURE:
+        if not ouvert("lecture web") and len(_NAVS) >= MAX_OUVERTS:
+            raise NavError("Trop de navigateurs ouverts sur cette machine.")    # ne jamais fermer celui de quelqu'un pour une lecture
+        n = obtenir("lecture web")
+        with n.action:
+            if not getattr(n, "lecture", False):
+                n.interdits = [*n.interdits, *({"urlPattern": p} for p in PRIVEES)]
+                n.cdp("Fetch.enable", {"patterns": n.interdits})
+                n.lecture = True
+            try:
+                n.ouvrir(url, attendre=True)
+                d = n.evaluer(LIRE_JS, isole=True) or {}
+                im = n.cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 45, "clip": {"x": 0, "y": 0, "width": 1280, "height": 800, "scale": 0.4}}, delai=8)["data"]
+                return {"url": d.get("url") or n.url, "titre": d.get("titre") or "", "texte": d.get("texte") or "", "vue": "data:image/jpeg;base64," + im if len(base64.b64decode(im)) < 90_000 else ""}
+            finally:
+                for m, a in (("Network.clearBrowserCookies", {}), ("Page.navigate", {"url": "about:blank"})):
+                    try:
+                        n.cdp(m, a, delai=5)
+                    except NavError:
+                        pass
+
+
 def fermer_tout() -> None:
     for uid in list(_NAVS):
         fermer(uid)

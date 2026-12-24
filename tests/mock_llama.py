@@ -207,6 +207,12 @@ class H(BaseHTTPRequestHandler):
         elif last["role"] == "user" and "encyclopédie" in text.lower() and "search_knowledge" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "k1", "function": {"name": "search_knowledge", "arguments": json.dumps({"query": "paracétamol dose adulte"})}}]}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "user" and "cherche la population" in text.lower() and "web_search" in tools:
+            chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w1", "function": {"name": "web_search", "arguments": json.dumps({"query": "Mali", "source": "pays"})}}]}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+        elif last["role"] == "tool" and "Banque mondiale" in str(last["content"]):
+            chunk(self.wfile, {"choices": [{"delta": {"content": "Le Mali compte 25 198 821 habitants [1]. Son inflation est de 9,9 % [1]."}}]})
+            chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
         elif last["role"] == "user" and "cherche" in text.lower() and "web_search" in tools:
             chunk(self.wfile, {"choices": [{"delta": {"content": '<tool_call>\n{"name": "web_search", "arguments": {"query": "HTTP/3 GOAWAY"}}\n</tool_call>'}}]})
             chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})

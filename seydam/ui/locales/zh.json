@@ -3338,5 +3338,12 @@
  "error.connecteur.no_key": "此服务使用你的账户关联，无需密钥。",
  "error.connecteur.bad_key": "此密钥格式不正确。",
  "error.connecteur.again": "请在连接器中重新关联此账户。",
- "error.connecteur.not_linked": "此账户未关联。"
+ "error.connecteur.not_linked": "此账户未关联。",
+ "Agrandir": "放大",
+ "Télécharger le diagramme": "下载图表",
+ "Voir le code": "查看代码",
+ "Dessin du diagramme…": "正在绘制图表…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "此图表包含错误，无法绘制。请让 Seydam 修正。",
+ "Diagramme": "图表",
+ "Réduire": "缩小"
 }

@@ -139,7 +139,7 @@ function codeBlock(code, lang) {
 }
 function md(src, cites = new Set()) {
   const codes = [], maths = [];
-  src = String(src || '').replace(/```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(?:```|$)/g, (_, l, c) => { codes.push({ lang: l, code: c.replace(/\n$/, '') }); return `\n\u0000${codes.length - 1}\u0000\n`; });
+  src = String(src || '').replace(/```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(?:```|$)/g, (t, l, c) => { codes.push({ lang: l, code: c.replace(/\n$/, ''), fini: t.length > 5 && t.endsWith('```') }); return `\n\u0000${codes.length - 1}\u0000\n`; });
   src = src.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => { maths.push(a ?? b); return `\n\u0002${maths.length - 1}\u0002\n`; });
   src = R.sansHtml(src);
   const L = src.split('\n');
@@ -147,7 +147,7 @@ function md(src, cites = new Set()) {
   const isBlock = (l) => /^\s*([-*+]\s|\d+[.)]\s|>|#{1,6}\s|\|)/.test(l) || /^[\u0000\u0002]\d+[\u0000\u0002]$/.test(l.trim());
   while (i < L.length) {
     const l = L[i];
-    if (/^\u0000\d+\u0000$/.test(l.trim())) { const c = codes[+l.trim().slice(1, -1)]; h += codeBlock(c.code, c.lang); i++; continue; }
+    if (/^\u0000\d+\u0000$/.test(l.trim())) { const c = codes[+l.trim().slice(1, -1)]; h += c.fini && window.Diagrammes?.est(c.lang) ? Diagrammes.bloc(c.code) : codeBlock(c.code, c.lang); i++; continue; }
     if (/^\u0002\d+\u0002$/.test(l.trim())) { h += `<div class="math-wrap">${R.math(maths[+l.trim().slice(1, -1)], true)}</div>`; i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { h += '<hr>'; i++; continue; }
     if (/^#{1,6}\s/.test(l)) { const t = l.match(/^#+/)[0].length <= 2 ? 'h3' : 'h4'; h += `<${t}>${inline(l.replace(/^#+\s*/, ''), cites)}</${t}>`; i++; continue; }

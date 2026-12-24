@@ -76,7 +76,7 @@
     if (b.type === 'page_break') return `<div class="${cls}" ${at}><span>${tr('Saut de page')}</span></div>`;
     const tg = b.type === 'heading' ? 'h' + Math.min(b.level, 6) : b.type === 'code' ? 'pre' : b.type === 'quote' ? 'blockquote' : 'p';
     const im = b.fixe === 'image' ? `<span class="db-im">${icon('eye')} ${tr('Image')}</span>` : '';
-    return `${b.avant ? `<div class="db-avant" dir="auto">${html(b.avant.text)}</div>` : ''}<${tg} class="${cls}" dir="auto" ${at} ${ce}>${im}${b.type === 'code' ? esc(b.text) : html(b.text)}</${tg}>`;
+    return `${b.avant ? `<div class="db-avant" dir="auto">${html(b.avant.text)}</div>` : ''}<${tg} class="${cls}" dir="auto" ${at} ${ce}>${im}${b.type === 'code' ? esc(b.text) : html(b.text)}</${tg}>${b.type === 'code' && window.Diagrammes?.est(b.lang) ? Diagrammes.bloc(b.text) : ''}`;
   }
 
   // ── Word : le vrai rendu (styles, couleurs, images, marges), découpé en pages et relié aux blocs par les signets « sdm- » ──

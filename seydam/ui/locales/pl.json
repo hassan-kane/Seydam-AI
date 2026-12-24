@@ -3470,5 +3470,12 @@
  "error.connecteur.no_key": "Tę usługę łączy się kontem, bez klucza.",
  "error.connecteur.bad_key": "Ten klucz ma nieprawidłowy format.",
  "error.connecteur.again": "Połącz to konto ponownie w konektorach.",
- "error.connecteur.not_linked": "To konto nie jest połączone."
+ "error.connecteur.not_linked": "To konto nie jest połączone.",
+ "Agrandir": "Powiększ",
+ "Télécharger le diagramme": "Pobierz diagram",
+ "Voir le code": "Pokaż kod",
+ "Dessin du diagramme…": "Rysowanie diagramu…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Ten diagram zawiera błąd i nie udało się go narysować. Poproś Seydam o poprawienie.",
+ "Diagramme": "Diagram",
+ "Réduire": "Pomniejsz"
 }

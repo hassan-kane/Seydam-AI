@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "Deze dienst koppel je met je account, zonder sleutel.",
  "error.connecteur.bad_key": "Deze sleutel heeft niet de juiste vorm.",
  "error.connecteur.again": "Koppel dit account opnieuw bij de connectoren.",
- "error.connecteur.not_linked": "Dit account is niet gekoppeld."
+ "error.connecteur.not_linked": "Dit account is niet gekoppeld.",
+ "Agrandir": "Vergroten",
+ "Télécharger le diagramme": "Diagram downloaden",
+ "Voir le code": "Code bekijken",
+ "Dessin du diagramme…": "Diagram tekenen…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Dit diagram bevat een fout en kon niet worden getekend. Vraag Seydam om het te herstellen.",
+ "Diagramme": "Diagram",
+ "Réduire": "Verkleinen"
 }

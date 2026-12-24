@@ -141,7 +141,8 @@ def _blocs_propres(blocs) -> list[dict]:
             out.append({"type": t, "rows": [r + [""] * (w - len(r)) for r in rows]})
         else:
             n = b.get("level")
-            out.append({"type": t, "text": str(b.get("text") or ""), **({"level": max(1, min(int(n) if str(n or "").isdigit() else 1, 6))} if t == "heading" else {})})
+            out.append({"type": t, "text": str(b.get("text") or ""), **({"level": max(1, min(int(n) if str(n or "").isdigit() else 1, 6))} if t == "heading" else {}),
+                        **({"lang": b["lang"]} if t == "code" and re.fullmatch(r"[\w+#.-]{1,20}", str(b.get("lang") or "")) else {})})
     if not out:
         raise DocumentError("aucun bloc à insérer")
     return out

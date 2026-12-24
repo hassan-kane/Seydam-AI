@@ -3382,5 +3382,12 @@
  "error.connecteur.no_key": "Este serviço liga-se com a tua conta, sem chave.",
  "error.connecteur.bad_key": "Esta chave não tem o formato certo.",
  "error.connecteur.again": "Liga de novo esta conta nos conectores.",
- "error.connecteur.not_linked": "Esta conta não está ligada."
+ "error.connecteur.not_linked": "Esta conta não está ligada.",
+ "Agrandir": "Ampliar",
+ "Télécharger le diagramme": "Descarregar o diagrama",
+ "Voir le code": "Ver o código",
+ "Dessin du diagramme…": "A desenhar o diagrama…",
+ "Ce diagramme contient une erreur et n'a pas pu être dessiné. Demande à Seydam de le corriger.": "Este diagrama contém um erro e não pôde ser desenhado. Pede ao Seydam que o corrija.",
+ "Diagramme": "Diagrama",
+ "Réduire": "Reduzir"
 }

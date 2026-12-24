@@ -1,0 +1,9 @@
+/* Diagrammes : blocs mermaid dessinés */
+.diag { margin: 14px 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); overflow: hidden; font-size: 13px; }
+.diag-img { padding: 14px; text-align: center; } .diag-img img { max-width: 100%; max-height: 70vh; width: auto; height: auto; cursor: zoom-in; }
+.diag-att, .diag-err { display: flex; align-items: center; gap: 9px; margin: 0; padding: 14px; color: var(--ink-2); }
+.diag figcaption { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; border-block-start: 1px solid var(--line); padding: 4px 8px; } .diag-code { flex: 1; min-width: 0; color: var(--muted); }
+.diag > .diag-code { padding: 0 14px 10px; } .diag-code summary { cursor: pointer; padding: 6px 4px; } .diag-code pre { margin: 4px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.diag-act { display: flex; gap: 2px; } .diag-act button { border: 0; background: none; color: var(--ink-2); width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; } .diag-act button:hover { background: var(--soft); } .diag-act svg { width: 17px; height: 17px; }
+.diag-loupe { width: 96vw; height: 94vh; max-width: none; max-height: none; border: 0; border-radius: var(--r); padding: 0; background: var(--bg); color: var(--ink); } .diag-loupe[open] { display: flex; flex-direction: column; } .diag-loupe::backdrop { background: rgb(0 0 0 / .5); }
+.diag-loupe header { display: flex; justify-content: flex-end; gap: 8px; padding: 10px; border-block-end: 1px solid var(--line); } .diag-loupe > div { flex: 1; overflow: auto; padding: 12px; display: flex; } .diag-loupe img { margin: auto; flex: none; height: auto; }

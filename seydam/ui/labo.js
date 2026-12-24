@@ -154,9 +154,11 @@
 
   // ── blocs de code des conversations ──
   const deBloc = (lang) => { const l = ALIAS[String(lang).toLowerCase()] || String(lang).toLowerCase(); return (S.status?.labo || []).includes(l) ? l : null; };
-  const bouton = (lang) => { const l = deBloc(lang); return l ? `<button type="button" class="lb-run" data-lang="${l}" title="${tr('Exécuter dans le laboratoire')}">${icon('play')}<span>${tr('Exécuter')}</span></button>` : ''; };
+  const bouton = (lang) => { const l = deBloc(lang); return l ? `<button type="button" class="lb-mod" title="${tr('Modifier le code avant de l\'exécuter')}">${icon('pencil')}<span>${tr('Modifier')}</span></button><button type="button" class="lb-run" data-lang="${l}" title="${tr('Exécuter dans le laboratoire')}">${icon('play')}<span>${tr('Exécuter')}</span></button>` : ''; };
   document.addEventListener('click', async (e) => {
     const f = e.target.closest('.lb-bloc [data-lb="fichier"]'); if (f) return telecharger(f.closest('.lb-bloc').resultat.elements[+f.dataset.i]);
+    const mo = e.target.closest('.lb-mod');
+    if (mo) { const c = mo.closest('.codeblock').querySelector('pre code'); c.contentEditable = 'plaintext-only'; c.spellcheck = false; c.setAttribute('role', 'textbox'); c.focus(); return; }
     const b = e.target.closest('.lb-run'); if (!b || b.disabled) return;
     const bloc = b.closest('.codeblock'), code = bloc.querySelector('pre code').textContent;
     let z = bloc.nextElementSibling; if (!z?.classList.contains('lb-bloc')) { z = document.createElement('div'); z.className = 'lb-bloc'; bloc.after(z); }

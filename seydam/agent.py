@@ -16,7 +16,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import courrier as courriermod, documents, equipe, fonctions, images, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
+from . import courrier as courriermod, documents, equipe, fonctions, images, cours, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -529,6 +529,18 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
             out += f"\nFichier(s) proposé(s) au téléchargement : {', '.join(other)}."
         summary = ("exécuté" if r["ok"] else "erreur") + (f" · {len(outputs)} fichier{'s' if len(outputs) > 1 else ''}" if outputs else "")
         return out, {"summary": summary, "code": args.get("code", ""), "stdout": r["stdout"], "stderr": r["stderr"], "charts": r["charts"], "outputs": outputs}
+    if name in ("create_course", "create_exercise") and ctx.get("conv"):
+        try:
+            if name == "create_course":
+                c = await asyncio.to_thread(cours.creer, ctx["conv"], ctx.get("owner"), args)
+                n = sum(len(ch["lecons"]) for ch in c["chapitres"])
+                return ("Cours créé, le sommaire est affiché : ne le recopie pas. En deux phrases, dis par quoi on commence et invite à ouvrir la leçon 1.1 ou à demander un changement du plan.",
+                        {"summary": f"{c['matiere']} · {n} leçons", "cours": True})
+            e = await asyncio.to_thread(cours.exercice, ctx["conv"], args)
+        except (cours.CoursError, labo.LaboError) as x:
+            return f"Refusé : {x}", {"summary": "à corriger", "stderr": str(x)}
+        return ("Exercice affiché et vérifié. N'écris ni son énoncé ni sa réponse. Une phrase d'encouragement au plus, une fois tous les exercices donnés.",
+                {"summary": e["titre"], "exercice": e["id"]})
     if name == "run_code":
         try:
             r = await asyncio.to_thread(labo.executer, args.get("language", ""), args.get("code", ""), str(args.get("input") or ""),
@@ -703,6 +715,21 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             last_msg = conv["messages"][-1]
             conv = {**conv, "messages": [*conv["messages"][:-1], {**last_msg, "attachments": [
                 {**a, "kind": "ouvert"} if a["id"] == joint else a for a in last_msg["attachments"]]}]}
+    # cours suivi : le modèle devient professeur ; sans cours, il peut en créer un quand la personne veut apprendre une matière
+    apprend = docs_ok and not wcfg0.get("path") and not settings.get("deep") and fonctions.active("cours", state)
+    suivi = await asyncio.to_thread(cours.lire, conv["id"]) if apprend else None
+    lecon = conv["messages"][-1].get("lecon") if suivi else None
+    if suivi and conv["messages"][-1].get("exercice"):   # « Un autre exercice » : seulement lui, sur la leçon en cours
+        rang = next((i for i in range(len(conv["messages"]) - 1, -1, -1) if conv["messages"][i].get("lecon") == suivi.get("courante")), None)
+        cours_dit = "\n\n".join(m.get("content") or "" for m in conv["messages"][rang + 1:rang + 2]) if rang is not None else ""
+        async for ev in cours.donner(conv["id"], runtime, cours_dit or cours.situation(suivi), 1):
+            yield ev
+        yield {"type": "done", "timings": {}, "kits": [], "sources": []}
+        return
+    if suivi:
+        custom += ("\n\n" if custom else "") + cours.consigne(suivi)
+    elif apprend and settings.get("apprendre"):
+        custom += ("\n\n" if custom else "") + "La personne ouvre un cours : appelle create_course tout de suite, avec un plan complet adapté à son niveau et à son but."
     # longue conversation : les échanges les plus anciens sont résumés au lieu d'être oubliés (et la personne est prévenue)
     from . import contexte
     place = int(runtime["ctx"] * contexte.CAR) - max(max_tokens, 8192 if wcfg0.get("path") else 0) * 3 - len(custom) - 9000 - min(len(conv["messages"][-1].get("content") or ""), 60000)
@@ -718,7 +745,16 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             yield {"type": "tool_end", "name": "resume_contexte", "summary": dit}
     messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime,
                                             {doc["name"]} if doc else set(), al["morceau"])
+    if suivi:   # où en est le cours : avec le dernier message, pour ne pas faire relire les consignes au moteur
+        dernier, dit = messages[-1], "\n\n" + cours.situation(suivi)
+        if isinstance(dernier["content"], str):
+            dernier["content"] += dit
+        else:
+            dernier["content"][0]["text"] += dit
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
+    if apprend:
+        ctx["conv"] = conv["id"]
+        tools += cours.outils(suivi, bool(lecon))
     if kits.get("code") and fonctions.active("labo", state) and (pretes := await asyncio.to_thread(labo.langues_pretes)):
         t = json.loads(json.dumps(TOOLS["labo"]))
         t["function"]["description"] = t["function"]["description"].replace("{langues}", ", ".join(labo.LANGUES[l] for l in pretes))
@@ -761,7 +797,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             from . import scheduler
             tools.append(scheduler.TOOL)  # programmer une tâche (confirmée par l'utilisateur)
     # Mode agent : Seydam travaille dans un dossier choisi (lire, écrire, exécuter), avec accord de l'utilisateur
-    ws, policy, rounds, free = None, "ask", MAX_ROUNDS, False
+    ws, policy, rounds, free = None, "ask", MAX_ROUNDS + 4 * bool(suivi), False   # leçon : exercices proposés, vérifiés, parfois corrigés
     wcfg = settings.get("workspace") or conv.get("workspace") or {}
     if wcfg.get("path"):
         from . import workspace as wsmod
@@ -1264,6 +1300,12 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     clean = _citations(answer, ctx["sources"])
     if clean != answer:
         yield {"type": "replace", "text": clean}
+    if apprend and not suivi and not coupee and (settings.get("apprendre") or '"chapters"' in clean) and not await asyncio.to_thread(cours.lire, conv["id"]):
+        async for ev in cours.planifier(conv["id"], conv.get("owner"), runtime, conv["messages"][-1].get("content") or "", clean):
+            yield ev
+    if lecon and len(clean) > 200 and not coupee:   # la leçon est écrite : ses exercices, vérifiés un par un
+        async for ev in cours.donner(conv["id"], runtime, clean, 2):
+            yield ev
     if not timings and clock["first"] and clock["last"] and clock["n"] > 1:  # serveur sans « timings » : vitesse vue d'ici
         n = int((clock["usage"] or {}).get("completion_tokens") or clock["n"])
         timings = {"predicted_per_second": round((n - 1) / max(clock["last"] - clock["first"], 1e-3), 1), "predicted_n": n}

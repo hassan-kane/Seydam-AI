@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="/ui/design.css">
 <link rel="stylesheet" href="/ui/images.css">
 <link rel="stylesheet" href="/ui/video.css">
-<link rel="stylesheet" href="/ui/assistant.css"><link rel="stylesheet" href="/ui/champs-voix.css"><link rel="stylesheet" href="/ui/progres.css"><link rel="stylesheet" href="/ui/connecteurs.css"><link rel="stylesheet" href="/ui/diagrammes.css"><link rel="stylesheet" href="/ui/projets.css"><link rel="stylesheet" href="/ui/labo.css">
+<link rel="stylesheet" href="/ui/assistant.css"><link rel="stylesheet" href="/ui/champs-voix.css"><link rel="stylesheet" href="/ui/progres.css"><link rel="stylesheet" href="/ui/connecteurs.css"><link rel="stylesheet" href="/ui/diagrammes.css"><link rel="stylesheet" href="/ui/projets.css"><link rel="stylesheet" href="/ui/labo.css"><link rel="stylesheet" href="/ui/cours.css">
 <link rel="stylesheet" href="/ui/sentinelle.css">
 <link rel="stylesheet" href="/ui/guides.css">
 <link rel="stylesheet" href="/ui/documents.css">
@@ -104,6 +104,7 @@
             <button type="button" class="icon-btn mic" id="micBtn" title="Dicter (le texte s'écrit pendant que tu parles)" aria-label="Dicter" data-icon="mic"></button>
             <input type="file" id="fileInput" multiple hidden>
             <button type="button" class="toggle-chip" id="deepBtn" title="Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé" aria-pressed="false"><span data-icon="telescope"></span><span class="lbl">Recherche approfondie</span></button>
+            <button type="button" class="toggle-chip" id="coursBtn" title="Apprendre une matière : un plan, des leçons et des exercices corrigés" hidden><span data-icon="grad"></span><span class="lbl">Apprendre</span></button>
             <button type="button" class="toggle-chip" id="equipeBtn" title="Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier" aria-pressed="false"><span data-icon="users"></span><span class="lbl">Plusieurs agents</span></button>
             <div class="ws-pick">
               <button type="button" class="toggle-chip" id="wsBtn" title="Mode agent : Seydam travaille dans un dossier de ton choix" aria-haspopup="menu" aria-expanded="false"><span data-icon="folder"></span><span class="lbl" id="wsLabel">Dossier</span></button>
@@ -210,6 +211,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite" data-i18n-skip></div>
 <!-- scripts chargés dans l'ordre une fois la langue prête (voir i18n.js) -->
-<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/fonctions.js', '/ui/connecteurs.js', '/ui/diagrammes.js', '/ui/projets.js', '/ui/labo.js', '/ui/diapos.js', '/ui/tableur.js', '/ui/lecteur.js', '/ui/documents.js', '/ui/telephone.js', '/ui/direct.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/images.js', '/ui/video.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/navigateur.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/charte.js', '/ui/conseiller.js', '/ui/sentinelle.js', '/ui/guides.js', '/ui/assistant.js', '/ui/champs-voix.js', '/ui/progres.js']);</script>
+<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/fonctions.js', '/ui/connecteurs.js', '/ui/diagrammes.js', '/ui/projets.js', '/ui/labo.js', '/ui/cours.js', '/ui/diapos.js', '/ui/tableur.js', '/ui/lecteur.js', '/ui/documents.js', '/ui/telephone.js', '/ui/direct.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/images.js', '/ui/video.js', '/ui/studio.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/ide.js', '/ui/navigateur.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/charte.js', '/ui/conseiller.js', '/ui/sentinelle.js', '/ui/guides.js', '/ui/assistant.js', '/ui/champs-voix.js', '/ui/progres.js']);</script>
 </body>
 </html>

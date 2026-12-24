@@ -71,7 +71,15 @@ class H(BaseHTTPRequestHandler):
             if "Réponds par un seul mot : A, B ou EGAL" in prompt:  # essai d'un progrès : la réponse avec compétence est la meilleure
                 a_b = prompt.split("Réponse A :", 1)[-1].split("Réponse B :", 1)
                 content = "A" if "ompétence" in a_b[0] else "B" if "ompétence" in a_b[-1] else "EGAL"
-            if "voice assistant" in (msgs[0].get("content") or ""):  # assistant vocal : « [assistant] {json} » rend ce JSON
+            if prompt.startswith("Tu prépares UN exercice"):   # cours : un exercice de code, puis un choix
+                content = json.dumps({"kind": "choice", "title": "Type", "statement": "Quel est le type de `3.0` ?", "choices": ["int", "float"], "answer": "float"} if "À ne pas refaire" in prompt else
+                                     {"kind": "code", "title": "Double", "statement": "Écris `double(n)`.", "language": "python", "starter": "def double(n):\n    pass", "solution": "def double(n):\n    return 2 * n",
+                                      "tests": "assert double(2) == 4", "hint": "Utilise `return`."})
+            elif prompt.startswith("Prépare le plan d'un cours"):
+                content = json.dumps({"subject": "Python", "level": "debutant", "goal": "", "chapters": [{"title": "Bases", "lessons": ["Afficher", "Variables"]}, {"title": "Suite", "lessons": ["Boucles", "Listes"]}]})
+            elif "REPONSE: suivi" in prompt:
+                content = "REPONSE: 2"
+            elif "voice assistant" in (msgs[0].get("content") or ""):  # assistant vocal : « [assistant] {json} » rend ce JSON
                 content = prompt.split("[assistant]", 1)[-1].strip() if "[assistant]" in prompt else '{"dire": "Bonjour.", "action": null}'
             if "moteur de design de Seydam" in (msgs[0].get("content") or ""):  # espace Design : toile JSON, SVG, sortie cassée
                 content = design_reply(prompt)
@@ -224,7 +232,7 @@ class H(BaseHTTPRequestHandler):
             sys_has_docs = "Passages de la bibliothèque" in text
             skill = re.search(r"Compétence active : « ([^»]+) »", msgs[0]["content"] if msgs[0]["role"] == "system" else "")
             reply = (f"(compétence {skill[1]}) " if skill else "") + ("Voici le résultat de l'outil, avec la source [1]. " if had_tool else "") + \
-                    ("D'après tes notes, le type de trame GOAWAY est **0x07** [1]." if sys_has_docs else "Réponse de **test** :\n\n- un\n- deux\n\n| a | b |\n|---|---|\n| 1 | 2 |")
+                    ("D'après tes notes, le type de trame GOAWAY est **0x07** [1]." if sys_has_docs else "Une variable garde une valeur sous un nom, pour la réutiliser plus loin.\n\n```python\nage = 30\nprint(age + 1)\n```\n\n**À retenir** : le nom est à gauche, la valeur à droite. On peut changer la valeur quand on veut, et afficher le résultat avec `print`." if text.startswith("Leçon ") else "Réponse de **test** :\n\n- un\n- deux\n\n| a | b |\n|---|---|\n| 1 | 2 |")
             chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Je réfléchis brièvement."}}]})
             for i in range(0, len(reply), 6):
                 chunk(self.wfile, {"choices": [{"delta": {"content": reply[i:i + 6]}}]}); time.sleep(0.01)

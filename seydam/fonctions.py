@@ -11,7 +11,7 @@ ARRET = "Cette fonction est désactivée (Réglages → Fonctions)."
 # fonction → chemins refusés quand elle est désactivée (l'Atelier est aussi vérifié à l'envoi d'un message)
 CHEMINS: dict[str, tuple[str, ...]] = {
     "atelier": ("/api/atelier/",),
-    "studio": ("/api/studio/",),
+    "studio": ("/api/studio/", "/api/projets"),
     "design": ("/api/design/",),
     "images": ("/api/images",),
     "video": ("/api/video",),

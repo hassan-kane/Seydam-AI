@@ -378,7 +378,8 @@ from . import video, video_web  # noqa: E402
 app.include_router(video_web.router)  # montage vidéo
 from . import assistant  # noqa: E402
 app.include_router(assistant.router)  # assistant vocal
-from . import connecteurs, connecteurs_web  # noqa: E402
+from . import connecteurs, connecteurs_web, projets, projets_web  # noqa: E402
+app.include_router(projets_web.router)  # liste, entretien et documentation des projets du Studio
 app.include_router(connecteurs_web.router)  # comptes reliés par chaque personne (Atlassian, Notion…)
 from . import progres, progres_web  # noqa: E402
 app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, sous contrôle
@@ -1055,6 +1056,7 @@ async def studio_create(req: Request):
     root = workspace.validate_root(b["path"])
     if auth_web.owner_id():
         auth.set_project(str(root), owner=auth_web.owner_id())
+    projets.noter(auth_web.owner_id(), root, ouvert=time.time())
     return _studio_state(root, meta)
 
 
@@ -1070,6 +1072,7 @@ async def studio_open(req: Request):
     if not meta:
         return {"path": str(root), "name": root.name, "project": None,
                 "empty": not any(not x.name.startswith(".") for x in root.iterdir())}
+    projets.noter(auth_web.owner_id(), root, ouvert=time.time(), archive=False)
     return await asyncio.to_thread(_studio_state, root, meta)
 
 

@@ -95,7 +95,7 @@
   const avecImages = () => (!!window.Images && permis('images')) || (!!window.Video && permis('video'));
   const media = () => (!permis('images') || (localStorage.getItem(MEDIA) === 'video' && permis('video')) ? 'video' : 'images');
   const mediaHTML = () => `${permis('images') && permis('video') ? `<div class="im-quoi" role="group" aria-label="${tr('Image et vidéo')}">${[['images', 'image', nt('Images')], ['video', 'film', nt('Vidéo')]].map(([k, ic, l]) => `<button type="button" data-media="${k}" aria-pressed="${media() === k}">${icon(ic)}${tr(l)}</button>`).join('')}</div>` : ''}${media() === 'video' ? Video.html() : Images.html()}`;
-  const espace = () => { const e = localStorage.getItem(ESP); return (e === 'design' && avecDesign()) || (e === 'images' && avecImages()) ? e : 'code'; };   // Code, Design et Images : des espaces séparés
+  const espace = () => { const e = localStorage.getItem(ESP); return (e === 'design' && avecDesign()) || (e === 'images' && avecImages()) || (e === 'projets' && window.Projets) ? e : 'code'; };   // Code, Design et Images : des espaces séparés
   const facon = () => (localStorage.getItem(FACON) === 'projet' ? 'projet' : 'libre');
   /** ce qui est déjà saisi survit à un nouvel affichage (analyse de la machine terminée, changement de langue…) */
   function garder(faire) {
@@ -111,9 +111,20 @@
     const esp = espace(), box = $('#studio');
     box.className = 'studio home';
     box.innerHTML = `<div class="st-home"><header class="st-accueil"><h1>${tr('Studio')}</h1>
-        ${avecDesign() || avecImages() ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['images', 'image', nt('Image et vidéo')]].filter(([k]) => k === 'code' || (k === 'design' ? avecDesign() : avecImages())).map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
-      ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : esp === 'images' ? mediaHTML() : codeHTML()}</div>`;
-    if (esp === 'design') loadSolos(); else if (esp === 'images') (media() === 'video' ? Video : Images).monter();
+        ${avecDesign() || avecImages() || window.Projets ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['images', 'image', nt('Image et vidéo')], ['projets', 'folder', nt('Projets')]].filter(([k]) => k === 'code' || (k === 'projets' ? window.Projets : k === 'design' ? avecDesign() : avecImages())).map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
+      ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : esp === 'images' ? mediaHTML() : esp === 'projets' ? '<div id="stProjets"></div>' : codeHTML()}</div>`;
+    if (esp === 'design') loadSolos(); else if (esp === 'images') (media() === 'video' ? Video : Images).monter(); else if (esp === 'projets') Projets.monter($('#stProjets')); else recentsCommuns();
+  }
+  /** Les projets récents viennent de la liste commune à tous les appareils de la personne. */
+  async function recentsCommuns() {
+    if (!window.Projets || Date.now() - (ST.recentsLus || 0) < 5000) return;
+    ST.recentsLus = Date.now();
+    try {
+      const l = (await Projets.charger()).filter((p) => !p.absent && !p.archive).slice(0, 6).map((p) => ({ path: p.path, name: p.nom, type: p.type })), avant = JSON.stringify(recent());
+      if (JSON.stringify(l) === avant) return;
+      localStorage.setItem('seydam.projects', JSON.stringify(l));
+      if ($('#npIdea')?.isConnected && $('#studio').classList.contains('home')) renderHome();
+    } catch { /* hors ligne : la liste de ce navigateur reste */ }
   }
   function codeHTML() {
     const p = ST.profile, rec = recent(), libre = facon() === 'libre';

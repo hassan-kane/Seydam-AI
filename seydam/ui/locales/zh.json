@@ -3030,5 +3030,15 @@
  "Quitter les étapes et continuer en simple conversation": "离开步骤，以简单对话继续",
  "Passer en libre": "切换到自由",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "从 <b>输出</b> 标签页启动此项目：如果有网页，会在 <b>浏览器</b> 中打开。",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "以自由模式继续此项目？步骤会消失，你的文件和文档会保留。"
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "以自由模式继续此项目？步骤会消失，你的文件和文档会保留。",
+ "Cette commande attend la fin de la réponse.": "此命令需等回答结束后才能使用。",
+ "Seydam est injoignable pour le moment.": "目前无法连接 Seydam。",
+ "Ton message n'est pas parti.": "你的消息没有发出。",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam 会在下一步或回答结束后立即读取你的消息。",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "未发送：回答已提前停止。",
+ "Envoyer sans interrompre Seydam": "发送且不打断 Seydam",
+ "Écris pendant que Seydam travaille…": "Seydam 工作时也可以输入…",
+ "error.queue.owner_only": "只有启动此回答的人才能在其工作时发送消息。",
+ "error.queue.already_read": "此消息已被读取。",
+ "error.queue.full": "等待中的消息过多（最多 {n} 条）。"
 }

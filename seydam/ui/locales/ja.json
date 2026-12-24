@@ -3030,5 +3030,15 @@
  "Quitter les étapes et continuer en simple conversation": "ステップをやめて、普通の会話で続けます",
  "Passer en libre": "自由モードへ",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "<b>出力</b> タブからこのプロジェクトを起動します。ウェブページがあれば <b>ブラウザ</b> で開きます。",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "このプロジェクトを自由モードで続けますか？ステップは消えますが、ファイルと文書は残ります。"
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "このプロジェクトを自由モードで続けますか？ステップは消えますが、ファイルと文書は残ります。",
+ "Cette commande attend la fin de la réponse.": "このコマンドは回答が終わってから使えます。",
+ "Seydam est injoignable pour le moment.": "現在 Seydam に接続できません。",
+ "Ton message n'est pas parti.": "メッセージは送信されませんでした。",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam は次のステップか、回答の直後にメッセージを読みます。",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "未送信：先に回答が停止しました。",
+ "Envoyer sans interrompre Seydam": "Seydam を中断せずに送信",
+ "Écris pendant que Seydam travaille…": "Seydam の作業中も入力できます…",
+ "error.queue.owner_only": "作業中に書き込めるのは、この回答を開始した人だけです。",
+ "error.queue.already_read": "このメッセージはすでに読まれています。",
+ "error.queue.full": "待機中のメッセージが多すぎます（最大 {n} 件）。"
 }

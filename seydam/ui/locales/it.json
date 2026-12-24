@@ -3073,5 +3073,15 @@
  "Quitter les étapes et continuer en simple conversation": "Lasciare le tappe e continuare come semplice conversazione",
  "Passer en libre": "Passa a libero",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Avvia questo progetto dalla scheda <b>Uscita</b>: se ha una pagina web, si apre in <b>Browser</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Continuare questo progetto in modalità libera? Le tappe scompaiono. I tuoi file e documenti restano."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Continuare questo progetto in modalità libera? Le tappe scompaiono. I tuoi file e documenti restano.",
+ "Cette commande attend la fin de la réponse.": "Questo comando deve attendere la fine della risposta.",
+ "Seydam est injoignable pour le moment.": "Seydam non è raggiungibile al momento.",
+ "Ton message n'est pas parti.": "Il tuo messaggio non è stato inviato.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam leggerà il tuo messaggio al prossimo passaggio o subito dopo la risposta.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Non inviato: la risposta si è fermata prima.",
+ "Envoyer sans interrompre Seydam": "Invia senza interrompere Seydam",
+ "Écris pendant que Seydam travaille…": "Scrivi mentre Seydam lavora…",
+ "error.queue.owner_only": "Solo chi ha avviato questa risposta può scriverle mentre lavora.",
+ "error.queue.already_read": "Questo messaggio è già stato letto.",
+ "error.queue.full": "Troppi messaggi in attesa (al massimo {n})."
 }

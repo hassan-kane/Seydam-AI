@@ -92,6 +92,7 @@
       <div class="dropzone" id="dropzone"><div><span data-icon="upload"></span>Dépose tes fichiers ici<small>images, PDF, Word, Excel, PowerPoint, CSV, texte</small></div></div>
       <form class="composer" id="composer">
         <div class="box">
+          <div class="attente" id="attente" aria-live="polite" data-i18n-skip hidden></div>
           <div class="attachments" id="attachments" data-i18n-skip></div>
           <div class="dict-state" id="dictState" aria-live="polite" hidden></div>
           <textarea id="input" rows="1" placeholder="Pose ta question à Seydam AI" aria-label="Message"></textarea>
@@ -110,6 +111,7 @@
               <div class="model-menu" id="modelMenu" role="menu" hidden data-i18n-skip></div>
             </div>
             <button type="button" class="toggle-chip talk" id="talkBtn" title="Mode conversation : parle à Seydam à voix haute, il te répond dès que tu fais une pause" aria-label="Mode conversation vocale"><span data-icon="waves"></span><span class="lbl">Conversation</span></button>
+            <button type="button" class="send stop" id="stopBtn" title="Arrêter" aria-label="Arrêter" data-icon="stop" hidden></button>
             <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer" data-icon="arrow-up"></button>
           </div>
         </div>

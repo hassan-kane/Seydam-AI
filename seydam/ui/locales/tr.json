@@ -3073,5 +3073,15 @@
  "Quitter les étapes et continuer en simple conversation": "Adımları bırak ve basit bir sohbet olarak devam et",
  "Passer en libre": "Serbest moda geç",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Bu projeyi <b>Çıktı</b> sekmesinden başlat: web sayfası varsa <b>Tarayıcı</b> içinde açılır.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Bu projeye serbest modda devam edilsin mi? Adımlar kaybolur. Dosyaların ve belgelerin kalır."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Bu projeye serbest modda devam edilsin mi? Adımlar kaybolur. Dosyaların ve belgelerin kalır.",
+ "Cette commande attend la fin de la réponse.": "Bu komut yanıtın bitmesini beklemeli.",
+ "Seydam est injoignable pour le moment.": "Seydam'a şu anda ulaşılamıyor.",
+ "Ton message n'est pas parti.": "Mesajın gönderilmedi.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam mesajını bir sonraki adımda ya da yanıtının hemen ardından okuyacak.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Gönderilmedi: yanıt daha önce durdu.",
+ "Envoyer sans interrompre Seydam": "Seydam'ı bölmeden gönder",
+ "Écris pendant que Seydam travaille…": "Seydam çalışırken yaz…",
+ "error.queue.owner_only": "Yalnızca bu yanıtı başlatan kişi, çalışırken ona yazabilir.",
+ "error.queue.already_read": "Bu mesaj zaten okundu.",
+ "error.queue.full": "Çok fazla bekleyen mesaj var (en fazla {n})."
 }

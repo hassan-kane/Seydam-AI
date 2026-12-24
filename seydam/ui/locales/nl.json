@@ -3073,5 +3073,15 @@
  "Quitter les étapes et continuer en simple conversation": "De stappen verlaten en verdergaan als gewoon gesprek",
  "Passer en libre": "Naar vrij",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Start dit project via het tabblad <b>Uitvoer</b>: heeft het een webpagina, dan opent die in <b>Browser</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Dit project in vrije modus voortzetten? De stappen verdwijnen. Je bestanden en documenten blijven."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Dit project in vrije modus voortzetten? De stappen verdwijnen. Je bestanden en documenten blijven.",
+ "Cette commande attend la fin de la réponse.": "Deze opdracht kan pas als het antwoord klaar is.",
+ "Seydam est injoignable pour le moment.": "Seydam is op dit moment niet bereikbaar.",
+ "Ton message n'est pas parti.": "Je bericht is niet verzonden.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam leest je bericht bij de volgende stap of direct na het antwoord.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Niet verzonden: het antwoord stopte eerder.",
+ "Envoyer sans interrompre Seydam": "Verzenden zonder Seydam te onderbreken",
+ "Écris pendant que Seydam travaille…": "Schrijf terwijl Seydam werkt…",
+ "error.queue.owner_only": "Alleen wie dit antwoord heeft gestart, kan er tijdens het werk naar schrijven.",
+ "error.queue.already_read": "Dit bericht is al gelezen.",
+ "error.queue.full": "Te veel wachtende berichten (maximaal {n})."
 }

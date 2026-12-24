@@ -3073,5 +3073,15 @@
  "Quitter les étapes et continuer en simple conversation": "Leave the steps and continue as a simple conversation",
  "Passer en libre": "Switch to free",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Start this project from the <b>Output</b> tab: if it has a web page, it opens in <b>Browser</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Continue this project in free mode? The steps disappear. Your files and documents stay."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Continue this project in free mode? The steps disappear. Your files and documents stay.",
+ "Cette commande attend la fin de la réponse.": "This command has to wait until the answer is finished.",
+ "Seydam est injoignable pour le moment.": "Seydam can't be reached right now.",
+ "Ton message n'est pas parti.": "Your message wasn't sent.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam will read your message at its next step, or right after its answer.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Not sent: the answer stopped first.",
+ "Envoyer sans interrompre Seydam": "Send without interrupting Seydam",
+ "Écris pendant que Seydam travaille…": "Write while Seydam works…",
+ "error.queue.owner_only": "Only the person who started this answer can write to it while it works.",
+ "error.queue.already_read": "This message has already been read.",
+ "error.queue.full": "Too many messages waiting ({n} at most)."
 }

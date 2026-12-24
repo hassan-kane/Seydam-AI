@@ -461,7 +461,7 @@ function greeting() { const h = new Date().getHours(); return h < 5 || h >= 18 ?
 function renderMessages(scroll = true) {
   const box = $('#messages');
   const empty = !S.conv || !S.conv.messages.length;
-  window.Atelier?.sync();
+  window.Atelier?.sync(); renderAttente();
   $('#chat').classList.toggle('is-empty', empty);
   if (empty && S.mode === 'atelier') { box.innerHTML = atelierHome(); updateToBottom(); return; }
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
@@ -575,25 +575,31 @@ function makeLive(conv, voice) {
 function detachLive() { const l = S.streaming; if (!l) return; S.streaming = null; l.detach(); setSendState(); }
 window.detachLive = detachLive;
 
-async function send({ regenerate = false } = {}) {
-  if (S.streaming) { S.streaming.abort(); return; }
+// `message` : texte et fichiers déjà pris (message resté en attente) ; `clavier` : touche Entrée, qui n'arrête jamais une réponse
+async function send({ regenerate = false, message = null, clavier = false } = {}) {
+  if (S.streaming) {
+    if (regenerate) return;
+    if (!S.streaming.voice && (message || ecrit())) return ecrirePendant(message);
+    if (!clavier) S.streaming.abort();
+    return;
+  }
   await window.Documents?.pret();
-  const content = $('#input').value.trim();
-  if (!regenerate && S.mode === 'atelier' && window.Atelier && await Atelier.intercept(content)) return;  // /diff, /annuler, /effacer, /aide
-  if (!regenerate && !content && !S.pending.length) return;
-  if (S.pending.some((a) => a.loading)) return toast(tr('Envoi des fichiers en cours…'));
+  const content = message ? message.content : $('#input').value.trim();
+  if (!regenerate && !message && S.mode === 'atelier' && window.Atelier && await Atelier.intercept(content)) return;  // /diff, /annuler, /effacer, /aide
+  if (!regenerate && !message && !content && !S.pending.length) return;
+  if (!message && S.pending.some((a) => a.loading)) return toast(tr('Envoi des fichiers en cours…'));
   if (S.status?.status === 'error') return toast(tr("Le modèle n'a pas pu démarrer : {error}", { error: S.status.error || tr('voir Réglages') }), { error: true });
   if (S.mode === 'atelier' && !S.ws) return toast(tr("Choisis d'abord un dossier de travail."), { error: true });
   if (S.mode === 'studio' && !window.Studio?.cur) return toast(tr("Ouvre ou crée d'abord un projet."), { error: true });
   if (S.mode === 'sentinelle' && !S.conv?.id) return toast(tr("Ouvre d'abord un rapport, puis « Analyser avec l'IA »."), { error: true });
-  const attachments = S.pending.map(({ id, name, kind }) => ({ id, name, kind }));
+  const attachments = message ? message.attachments || [] : S.pending.map(({ id, name, kind }) => ({ id, name, kind }));
   if (!S.conv) S.conv = { id: null, title: content.slice(0, 60), messages: [] };
   const conv = S.conv;
   if (regenerate) conv.messages.pop();
   else conv.messages.push({ role: 'user', content, attachments });
   const m = newAnswer();
   conv.messages.push(m);
-  $('#input').value = ''; S.pending = []; renderPending(); autosize();
+  if (!message) { $('#input').value = ''; S.pending = []; renderPending(); autosize(); }
   renderMessages();
   const live = makeLive(conv, !!VM.on); S.streaming = live; setSendState();
   const body = JSON.stringify({ conversationId: conv.id, content, attachments, regenerate,
@@ -608,13 +614,77 @@ async function send({ regenerate = false } = {}) {
   });
 }
 
+// ── Écrire pendant que Seydam travaille ──
+// Le message attend au-dessus de la zone de saisie : Seydam le lit à sa prochaine étape, ou juste après sa réponse.
+// Après un arrêt, il n'est jamais envoyé tout seul : on l'envoie, on le modifie ou on le retire.
+const ecrit = () => !!($('#input').value.trim() || S.pending.length);
+function poserAttente(conv, liste) {  // liste du serveur, puis ce qui part à l'instant
+  conv.attente = [...liste, ...(conv.attente || []).filter((x) => !x.id)];
+  if (S.conv === conv) renderAttente();
+}
+async function ecrirePendant(message) {
+  const live = S.streaming, conv = live.conv;
+  let m = message;
+  if (!m) {
+    const content = $('#input').value.trim();
+    if (S.pending.some((a) => a.loading)) return toast(tr('Envoi des fichiers en cours…'));
+    if (S.mode === 'atelier' && /^\/(annuler|effacer)\b/i.test(content)) return toast(tr('Cette commande attend la fin de la réponse.'));
+    if (S.mode === 'atelier' && window.Atelier && await Atelier.intercept(content)) return;
+    m = { content, attachments: S.pending.map(({ id, name, kind }) => ({ id, name, kind })) };
+    $('#input').value = ''; S.pending = []; renderPending(); autosize();
+  }
+  const item = { content: m.content, attachments: m.attachments };
+  conv.attente = [...(conv.attente || []), item]; renderAttente(); setSendState();
+  const oter = () => { conv.attente = (conv.attente || []).filter((x) => x !== item); };
+  while (!conv.id && S.streaming === live) await new Promise((r) => setTimeout(r, 150));  // tout premier message : conversation pas encore créée
+  let err = null;
+  if (conv.id) {
+    try {
+      const r = await fetch(`/api/conversations/${conv.id}/attente`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { oter(); poserAttente(conv, d.attente); return; }
+      if (r.status !== 409) err = (d.code && I18N.err(d.msgCode || d.code, d.vars, d.detail)) || d.detail || r.statusText;
+    } catch { err = tr('Seydam est injoignable pour le moment.'); }
+  } else err = tr("Ton message n'est pas parti.");
+  oter();
+  if (S.conv === conv) renderAttente();
+  if (err) { toast(err, { error: true }); if (S.conv === conv) reprendre(m); return; }
+  for (let i = 0; i < 100 && S.streaming === live; i++) await new Promise((r) => setTimeout(r, 50));  // la réponse vient de finir : envoi ordinaire
+  if (S.conv === conv) await send({ message: m }); else toast(tr("Ton message n'est pas parti."), { error: true });
+}
+// un message en attente revient dans la zone de saisie (avant ce qui y est déjà écrit)
+function reprendre(m) {
+  const i = $('#input');
+  i.value = [m.content, i.value.trim()].filter(Boolean).join('\n\n');
+  S.pending = [...(m.attachments || []), ...S.pending]; renderPending(); autosize(); setSendState(); i.focus();
+}
+async function retirerAttente(id, quoi) {
+  const conv = S.conv; if (!conv?.id) return;
+  let r;
+  try { r = await api(`/api/conversations/${conv.id}/attente/${id}`, { method: 'DELETE' }); } catch (e) { return toast(e.message); }
+  poserAttente(conv, r.attente);
+  if (S.conv !== conv) return;
+  if (quoi === 'modifier') reprendre(r.message); else if (quoi === 'envoyer') send({ message: r.message });
+}
+function renderAttente() {
+  const box = $('#attente'), l = S.conv?.attente || [], actif = !!S.streaming;
+  box.hidden = !l.length;
+  const bouton = (x, quoi, ic, nom) => `<button type="button" class="icon-btn" data-att="${quoi}" data-id="${esc(x.id)}" title="${nom}" aria-label="${nom}">${icon(ic)}</button>`;
+  box.innerHTML = !l.length ? '' : `<small>${icon('clock')}<span>${actif ? tr('Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.') : tr("Pas envoyé : la réponse s'est arrêtée avant.")}</span></small>`
+    + l.map((x, i) => `<div class="attente-msg"><span class="t">${esc([x.content, ...(x.attachments || []).map((a) => a.name)].filter(Boolean).join(' · '))}</span>${!x.id ? '<span class="spin"></span>'
+      : (!actif && !i ? `<button type="button" class="btn sm" data-att="envoyer" data-id="${esc(x.id)}">${tr('Envoyer')}</button>` : '') + bouton(x, 'modifier', 'pencil', tr('Modifier')) + bouton(x, 'retirer', 'x', tr('Retirer'))}</div>`).join('');
+}
+$('#attente').addEventListener('click', (e) => { const b = e.target.closest('[data-att]'); if (b) { b.disabled = true; retirerAttente(b.dataset.id, b.dataset.att).finally(() => { b.disabled = false; }); } });
+$('#stopBtn').onclick = () => S.streaming?.abort();
+
 // Revenir sur une conversation dont la réponse tourne encore : on rejoue son flux depuis le début (le serveur garde tout),
 // puis la suite s'affiche en direct. Les demandes d'accord encore ouvertes réapparaissent.
 async function attachTask(task) {
   const conv = S.conv;
   if (!conv || S.streaming || conv.id !== task.conversationId) return;
   const last = conv.messages.at(-1);
-  if (last?.role === 'assistant' && last.partial === task.id) conv.messages.pop();  // version enregistrée : remplacée par le rejeu
+  if (task.depart != null) conv.messages.length = Math.min(conv.messages.length, task.depart);  // messages écrits pendant la tâche : rejoués aussi
+  else if (last?.role === 'assistant' && last.partial === task.id) conv.messages.pop();  // version enregistrée : remplacée par le rejeu
   const m = newAnswer();
   if (task.status === 'waiting') m.waiting = queuedText(task.position || 1);
   conv.messages.push(m);
@@ -626,7 +696,7 @@ async function attachTask(task) {
 
 async function streamInto(live, m, open) {
   const conv = live.conv;
-  const el = $('#messages .thread').lastElementChild;
+  let el = $('#messages .thread').lastElementChild;
   let raf = 0;
   const paint = () => { if (raf || live.detached) return; raf = requestAnimationFrame(() => { raf = 0; if (live.detached) return; const box = $('#messages'); const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     el.innerHTML = assistantHTML(m, conv.messages.length - 1, true); if (stick) box.scrollTop = box.scrollHeight; }); };
@@ -647,7 +717,15 @@ async function streamInto(live, m, open) {
       const parts = buf.split('\n\n'); buf = parts.pop();
       for (const p of parts) {
         if (!p.startsWith('data: ')) continue;
-        applyEvent(JSON.parse(p.slice(6)), m, live, sp);
+        const ev = JSON.parse(p.slice(6));
+        if (ev.type === 'message') {  // message écrit pendant le travail : la suite de la réponse s'affiche en dessous
+          m.waiting = ''; m.tools.forEach((t) => (t.running = false));
+          if (!m.content && !m.tools.length) conv.messages.pop();
+          conv.messages.push({ role: 'user', content: ev.content, attachments: ev.attachments });
+          m = newAnswer(); conv.messages.push(m);
+          sp.t0 = performance.now(); sp.n = 0;
+          if (S.conv === conv) { renderMessages(false); el = $('#messages .thread').lastElementChild; setSendState(); }
+        } else applyEvent(ev, m, live, sp);
         live.n++;
         paint();
       }
@@ -689,6 +767,7 @@ function applyEvent(ev, m, live, sp) {
       m.tools.push({ name: ev.name, args: ev.args, running: true }); break;
     case 'reasoning': m.waiting = ''; m.reasoning += ev.text; sp.n++; if (!replaying) liveSpeed(sp.n, sp.t0); break;
     case 'replace': m.content = ev.text; break;
+    case 'attente': if (!replaying) poserAttente(conv, ev.liste); break;
     case 'round': if (m.content && !m.content.endsWith('\n\n')) m.content += '\n\n'; break;
     case 'kits': m.kits = ev.kits; break;
     case 'skill': m.skill = ev.skill; break;
@@ -777,13 +856,17 @@ async function waitServer(m, paint, ctrl) {
 }
 function liveSpeed(n, t0) { const s = (performance.now() - t0) / 1000; if (s > 0.6) $('#tps').textContent = (n / s).toFixed(1); }
 function setSendState() {
-  const b = $('#sendBtn'); b.classList.toggle('stop', !!S.streaming);
-  b.innerHTML = icon(S.streaming ? 'stop' : 'arrow-up'); b.title = S.streaming ? tr('Arrêter') : tr('Envoyer'); b.setAttribute('aria-label', b.title);
+  const b = $('#sendBtn'), i = $('#input'), en = !!S.streaming, plus = en && !S.streaming.voice && ecrit(), stop = en && !plus;
+  b.classList.toggle('stop', stop); $('#stopBtn').hidden = !plus;  // du texte est prêt : envoyer et arrêter, côte à côte
+  b.innerHTML = icon(stop ? 'stop' : 'arrow-up'); b.title = stop ? tr('Arrêter') : plus ? tr('Envoyer sans interrompre Seydam') : tr('Envoyer'); b.setAttribute('aria-label', b.title);
+  const ph = tr('Écris pendant que Seydam travaille…');
+  if (en && !S.streaming.voice) { if (i.placeholder !== ph) { i.dataset.ph = i.placeholder; i.placeholder = ph; } } else if (i.placeholder === ph) i.placeholder = i.dataset.ph || '';
+  renderAttente();
 }
 $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
-$('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$('#input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send({ clavier: true }); } });
 function autosize() { const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; }
-$('#input').addEventListener('input', autosize);
+$('#input').addEventListener('input', () => { autosize(); if (S.streaming) setSendState(); });
 
 // ── Pièces jointes ────────────────────────────────────────────────────────────
 async function addFiles(files) {
@@ -803,6 +886,7 @@ async function addFiles(files) {
 function renderPending() {
   $('#attachments').innerHTML = S.pending.map((a, i) => `<div class="att ${a.loading ? 'loading' : ''}">${a.preview ? `<img src="${a.preview}">` : fileIcon(a)}
     <span>${esc(a.name)}</span><button type="button" data-rm="${i}">${icon('x')}</button></div>`).join('');
+  if (S.streaming) setSendState();
 }
 $('#attachments').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { S.pending.splice(+b.dataset.rm, 1); renderPending(); } });
 $('#attachBtn').onclick = () => $('#fileInput').click();

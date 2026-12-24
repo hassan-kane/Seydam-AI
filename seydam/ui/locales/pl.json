@@ -3159,5 +3159,15 @@
  "Quitter les étapes et continuer en simple conversation": "Opuść etapy i kontynuuj jako zwykłą rozmowę",
  "Passer en libre": "Przejdź na swobodny",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Uruchom ten projekt z karty <b>Wyjście</b>: jeśli ma stronę, otworzy się w <b>Przeglądarka</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Kontynuować ten projekt w trybie swobodnym? Etapy znikną. Twoje pliki i dokumenty zostaną."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Kontynuować ten projekt w trybie swobodnym? Etapy znikną. Twoje pliki i dokumenty zostaną.",
+ "Cette commande attend la fin de la réponse.": "To polecenie musi poczekać na koniec odpowiedzi.",
+ "Seydam est injoignable pour le moment.": "Seydam jest w tej chwili nieosiągalny.",
+ "Ton message n'est pas parti.": "Twoja wiadomość nie została wysłana.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam przeczyta twoją wiadomość w następnym kroku albo zaraz po odpowiedzi.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Nie wysłano: odpowiedź zatrzymała się wcześniej.",
+ "Envoyer sans interrompre Seydam": "Wyślij bez przerywania pracy Seydam",
+ "Écris pendant que Seydam travaille…": "Pisz, gdy Seydam pracuje…",
+ "error.queue.owner_only": "Tylko osoba, która uruchomiła tę odpowiedź, może do niej pisać w trakcie pracy.",
+ "error.queue.already_read": "Ta wiadomość została już przeczytana.",
+ "error.queue.full": "Za dużo oczekujących wiadomości (maksymalnie {n})."
 }

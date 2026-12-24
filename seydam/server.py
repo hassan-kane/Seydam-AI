@@ -9,13 +9,14 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, ecoute, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, auth, auth_web, config, courrier, ecoute, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -1462,11 +1463,26 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
         src = ("tache" if c.get("task") else "vocal" if settings.get("voice") else "studio" if smeta else
                "atelier" if (c.get("workspace") or {}).get("path") else "recherche" if settings.get("deep") else "discussion")
         gouvernance.attacher(rt, glabel, c.get("owner"), src, c["id"])
-        msg = {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}
+        neuf = lambda: {"role": "assistant", "content": "", "reasoning": "", "kits": [], "sources": [], "charts": [], "tools": [], "outputs": [], "changes": [], "ts": time.time()}  # noqa: E731
+        msg = neuf()
+        # toujours posé ici, jamais repris de ce qu'envoie le navigateur
+        settings = {**settings, "courrier": (lambda: _courrier_direct(c["id"], t.uid)) if t else None}
         saved = 0.0  # premier enregistrement dès le premier événement, puis au plus toutes les SAVE_EVERY_S
         try:
             async for ev in _agent_events(c, st, rt, settings):
                 k = ev["type"]
+                if k == "message":  # la réponse se poursuit sous le message écrit pendant le travail
+                    _persist(c["id"], msg, tid, final=True)
+                    user = {"role": "user", "content": ev["content"], "attachments": ev["attachments"], "ts": time.time()}
+                    fresh = store.get(c["id"])
+                    if fresh:
+                        fresh["messages"].append(user)
+                        store.save(fresh)
+                    c["messages"] += ([msg] if msg["content"] or msg["tools"] else []) + [user]  # si un autre modèle prend le relais
+                    msg = neuf()
+                    yield ev
+                    yield {"type": "attente", "liste": courrier.liste(c["id"])}
+                    continue
                 if k == "skill":
                     msg["skill"] = ev["skill"]
                 elif k == "delta":
@@ -1523,6 +1539,37 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
             mot.rendre(slot == "excl")
         auth_web.busy_exit(busy)
         ACTIVE["n"] -= 1; ACTIVE["last"] = time.time()
+
+
+def _courrier_direct(cid: str, uid: str) -> list[dict]:
+    """Messages en attente transmissibles entre deux étapes, retirés de la file dans l'ordre d'arrivée."""
+    pris = []
+    while (m := courrier.premier(cid, uid)) and courrier.direct(m):
+        pris.append(courrier.retirer(cid, m["id"]))
+    return pris
+
+
+async def _enchainer(t, tour: SimpleNamespace, b: dict, me: dict):
+    """La réponse demandée, puis celles des messages écrits entre-temps et pas encore lus, dans la même tâche."""
+    while True:
+        if tour.quota.get("etat") == "alerte":  # seuil d'alerte du quota franchi : prévenir, sans bloquer
+            yield {"type": "notice", "text": tour.quota["message"], "level": "warn"}
+        echec = False
+        async for ev in _reponse(tour.c, tour.st, tour.settings, tour.switch_to, tour.why, tour.studio, tour.first, t, tour.base):
+            echec = echec or ev["type"] == "error"
+            yield ev
+        m = courrier.premier(tour.c["id"], me["id"]) if t and not echec else None
+        if not m:
+            return
+        try:
+            c = auth_web.conv_access(store.get(tour.c["id"]), "edit")
+            tour = await _preparer({**b, "content": m["content"], "attachments": m.get("attachments") or [], "regenerate": False}, me, c,
+                                   user_model(config.load(), me), attente=m["id"])
+        except HTTPException as e:  # quota atteint, dossier disparu… : le message reste en attente, rien n'est perdu
+            yield {"type": "notice", "text": str(e.detail), "level": "warn"}
+            return
+        yield {"type": "message", "id": m["id"], "content": m["content"], "attachments": m.get("attachments") or []}
+        yield {"type": "attente", "liste": courrier.liste(tour.c["id"])}
 
 
 async def _suivre(t, start: int = 0):
@@ -1588,6 +1635,55 @@ async def chat(req: Request):
             taches.TACHES.check(c and c["id"], me["id"])
         except taches.Refus as e:
             raise HTTPException(e.code, str(e)) from e
+    tour = await _preparer(b, me, c, base)
+    if voice:  # conversation vocale : la couper (l'utilisateur reprend la parole) arrête la réponse, comme avant
+        async def direct():
+            async for ev in _enchainer(None, tour, b, me):
+                yield _sse(ev)
+        return StreamingResponse(direct(), media_type="text/event-stream", headers=SSE_HEADERS)
+    try:
+        t = taches.TACHES.lancer(tour.c["id"], me["id"], tour.kind, tour.c["title"], lambda t: _enchainer(t, tour, b, me))
+    except taches.Refus as e:
+        raise HTTPException(e.code, str(e)) from e
+    t.depart = len(tour.c["messages"])
+    return StreamingResponse(_suivre(t), media_type="text/event-stream", headers={**SSE_HEADERS, "X-Task-Id": t.id})
+
+
+@app.post("/api/conversations/{cid}/attente")
+async def attente_ajouter(cid: str, req: Request):
+    """Écrire pendant que Seydam travaille : lu à la prochaine étape, ou juste après la réponse (voir courrier.py)."""
+    b = await req.json()
+    c = auth_web.conv_access(store.get(cid), "edit")
+    t = taches.TACHES.of_conv(cid)
+    if not t or t.stopping:
+        raise HTTPException(409, "La réponse est terminée : envoie ton message normalement.")
+    if t.uid != auth_web.current()["id"]:  # la tâche agit avec les droits et les dossiers de qui l'a lancée
+        raise HTTPException(403, "Seule la personne qui a lancé cette réponse peut lui écrire pendant qu'elle travaille.")
+    try:
+        file = courrier.ajouter(c["id"], t.uid, b.get("content"), b.get("attachments"))
+    except courrier.Plein as e:
+        raise HTTPException(400, str(e)) from e
+    t.push({"type": "attente", "liste": file})
+    return {"attente": file}
+
+
+@app.delete("/api/conversations/{cid}/attente/{mid}")
+async def attente_retirer(cid: str, mid: str):
+    """Retire un message pas encore lu et le renvoie (pour le modifier, ou l'envoyer après un arrêt)."""
+    auth_web.conv_access(store.get(cid), "edit")
+    m = next((x for x in courrier.liste(cid) if x["id"] == mid), None)
+    if not m or m.get("uid") != auth_web.current()["id"]:
+        raise HTTPException(404, "Ce message a déjà été lu.")
+    courrier.retirer(cid, mid)
+    file, t = courrier.liste(cid), taches.TACHES.of_conv(cid)
+    if t:
+        t.push({"type": "attente", "liste": file})
+    return {"message": m, "attente": file}
+
+
+async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente: str | None = None) -> SimpleNamespace:
+    """Un message prêt pour sa réponse : contrôles, enregistrement, étape du Studio, choix du modèle, compétence.
+    `attente` : message écrit pendant la réponse précédente, retiré de la file au moment où il rejoint la conversation."""
     # pilotage : quota de jetons ou budget atteint → refus clair (avant d'écrire quoi que ce soit)
     try:
         quota = pilotage.exiger(auth_web.owner_id())
@@ -1619,6 +1715,8 @@ async def chat(req: Request):
                 auth_web.check_project(d, write=True)
     if w is not None:  # le dossier de travail est mémorisé avec la conversation
         c["workspace"] = w if w.get("path") else None
+    if attente:
+        courrier.oter(c, attente)
     if b.get("regenerate") and c["messages"] and c["messages"][-1]["role"] == "assistant":
         c["messages"].pop()
     else:
@@ -1666,27 +1764,8 @@ async def chat(req: Request):
 
     kind = "studio" if smeta else "atelier" if (c.get("workspace") or {}).get("path") else "deep" if settings.get("deep") else "chat"
 
-    def factory(t):
-        gen = _reponse(c, st, settings, switch_to, why, (sroot, smeta, tasks_before), first, t, base)
-        if quota.get("etat") != "alerte":
-            return gen
-
-        async def with_notice():  # seuil d'alerte du quota franchi : prévenir, sans bloquer
-            yield {"type": "notice", "text": quota["message"], "level": "warn"}
-            async for ev in gen:
-                yield ev
-        return with_notice()
-
-    if voice:  # conversation vocale : la couper (l'utilisateur reprend la parole) arrête la réponse, comme avant
-        async def direct():
-            async for ev in factory(None):
-                yield _sse(ev)
-        return StreamingResponse(direct(), media_type="text/event-stream", headers=SSE_HEADERS)
-    try:
-        t = taches.TACHES.lancer(c["id"], me["id"], kind, c["title"], factory)
-    except taches.Refus as e:
-        raise HTTPException(e.code, str(e)) from e
-    return StreamingResponse(_suivre(t), media_type="text/event-stream", headers={**SSE_HEADERS, "X-Task-Id": t.id})
+    return SimpleNamespace(c=c, st=st, settings=settings, switch_to=switch_to, why=why, studio=(sroot, smeta, tasks_before),
+                           first=first, quota=quota, kind=kind, base=base)
 
 
 # ── Apprentissage ─────────────────────────────────────────────────────────────

@@ -3073,5 +3073,15 @@
  "Quitter les étapes et continuer en simple conversation": "Quitter les étapes et continuer en simple conversation",
  "Passer en libre": "Passer en libre",
  "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.": "Lance ce projet depuis l'onglet <b>Sortie</b> : s'il a une page web, elle s'ouvre dans <b>Navigateur</b>.",
- "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent."
+ "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.": "Continuer ce projet en mode libre ? Les étapes disparaissent. Tes fichiers et tes documents restent.",
+ "Cette commande attend la fin de la réponse.": "Cette commande attend la fin de la réponse.",
+ "Seydam est injoignable pour le moment.": "Seydam est injoignable pour le moment.",
+ "Ton message n'est pas parti.": "Ton message n'est pas parti.",
+ "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.": "Seydam lira ton message à sa prochaine étape, ou juste après sa réponse.",
+ "Pas envoyé : la réponse s'est arrêtée avant.": "Pas envoyé : la réponse s'est arrêtée avant.",
+ "Envoyer sans interrompre Seydam": "Envoyer sans interrompre Seydam",
+ "Écris pendant que Seydam travaille…": "Écris pendant que Seydam travaille…",
+ "error.queue.owner_only": "Seule la personne qui a lancé cette réponse peut lui écrire pendant qu'elle travaille.",
+ "error.queue.already_read": "Ce message a déjà été lu.",
+ "error.queue.full": "Trop de messages en attente ({n} au plus)."
 }

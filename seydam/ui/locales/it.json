@@ -3034,5 +3034,19 @@
  "Dossiers ouverts": "Cartelle aperte",
  "Fermer {name}": "Chiudi {name}",
  "error.workspace.already": "Questa cartella è già aperta o contenuta in una cartella aperta.",
- "error.workspace.too_many": "Troppe cartelle aperte: chiudine prima una."
+ "error.workspace.too_many": "Troppe cartelle aperte: chiudine prima una.",
+ "Fonctions": "Funzionalità",
+ "Seydam travaille dans un dossier de ton ordinateur.": "Seydam lavora in una cartella del tuo computer.",
+ "Projets guidés ou libres, de l'idée au résultat.": "Progetti guidati o liberi, dall'idea al risultato.",
+ "Affiches, logos et maquettes, dans le Studio.": "Manifesti, loghi e bozzetti, nello Studio.",
+ "Terminal": "Terminale",
+ "Les terminaux du système dans Seydam.": "I terminali del sistema dentro Seydam.",
+ "Dictée, conversation à voix haute et apprentissage des langues.": "Dettatura, conversazione a voce e apprendimento delle lingue.",
+ "Demandes lancées seules, à l'heure choisie.": "Richieste avviate da sole all'ora scelta.",
+ "Diagnostic et surveillance de la machine.": "Diagnosi e sorveglianza del computer.",
+ "Désactive ce dont tu ne te sers pas : l'onglet disparaît et plus rien ne tourne pour cette fonction. Rien n'est effacé, tout revient quand tu la réactives.": "Disattiva ciò che non usi: la scheda scompare e per quella funzionalità non gira più nulla. Niente viene cancellato, tutto torna quando la riattivi.",
+ "Masque ce dont tu ne te sers pas. Ce choix ne concerne que ton compte.": "Nascondi ciò che non usi. Questa scelta riguarda solo il tuo account.",
+ "Désactivée par un administrateur": "Disattivata da un amministratore",
+ "error.feature.off": "Questa funzionalità è disattivata (Impostazioni → Funzionalità).",
+ "Ces réglages s'appliquent à tous les comptes. Les membres peuvent aussi masquer une fonction pour eux.": "Queste impostazioni valgono per tutti gli account. I membri possono anche nascondere una funzionalità per sé."
 }

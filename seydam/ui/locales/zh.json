@@ -2991,5 +2991,19 @@
  "Dossiers ouverts": "已打开的文件夹",
  "Fermer {name}": "关闭 {name}",
  "error.workspace.already": "此文件夹已打开，或位于已打开的文件夹中。",
- "error.workspace.too_many": "打开的文件夹过多：请先关闭一个。"
+ "error.workspace.too_many": "打开的文件夹过多：请先关闭一个。",
+ "Fonctions": "功能",
+ "Seydam travaille dans un dossier de ton ordinateur.": "Seydam 在你电脑的文件夹中工作。",
+ "Projets guidés ou libres, de l'idée au résultat.": "引导式或自由式项目，从想法到成果。",
+ "Affiches, logos et maquettes, dans le Studio.": "在 Studio 中制作海报、标志和模型图。",
+ "Terminal": "终端",
+ "Les terminaux du système dans Seydam.": "在 Seydam 中使用系统终端。",
+ "Dictée, conversation à voix haute et apprentissage des langues.": "听写、语音对话和语言学习。",
+ "Demandes lancées seules, à l'heure choisie.": "在选定时间自动运行的请求。",
+ "Diagnostic et surveillance de la machine.": "电脑诊断与监控。",
+ "Désactive ce dont tu ne te sers pas : l'onglet disparaît et plus rien ne tourne pour cette fonction. Rien n'est effacé, tout revient quand tu la réactives.": "关闭你不用的功能：标签页会消失，该功能不再运行任何内容。不会删除任何数据，重新开启后一切恢复。",
+ "Masque ce dont tu ne te sers pas. Ce choix ne concerne que ton compte.": "隐藏你不用的功能。此选择仅影响你的账户。",
+ "Désactivée par un administrateur": "已被管理员关闭",
+ "error.feature.off": "此功能已关闭（设置 → 功能）。",
+ "Ces réglages s'appliquent à tous les comptes. Les membres peuvent aussi masquer une fonction pour eux.": "这些设置适用于所有账户。成员也可以为自己隐藏某项功能。"
 }

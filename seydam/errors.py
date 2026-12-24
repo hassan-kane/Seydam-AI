@@ -96,6 +96,7 @@ MESSAGES: dict[str, str] = {
     "job.tune": "Optimisation mesurée (rechargements successifs)",
     "job.embedder": "Modèle d'embeddings (330 Mo)",
     "job.voice": "Dictée locale (whisper.cpp)",
+    "feature.off": "Cette fonction est désactivée (Réglages → Fonctions).",
     "workspace.already": "Ce dossier est déjà ouvert, ou contenu dans un dossier ouvert.",
     "workspace.too_many": "Trop de dossiers ouverts : ferme-en un d'abord.",
     "voice.gpu_small": "Cette voix demande une carte graphique d'au moins 8 Go.",

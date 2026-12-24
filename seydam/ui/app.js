@@ -1166,6 +1166,7 @@ function engineHTML(e) {
 
 async function renderTab() {
   const B = $('#tabBody'), s = S.status || {};
+  if (currentTab === 'fonctions') { window.Fonctions?.rendre(B); return; }
   if (currentTab === 'general') {
     const L = I18N.languages, th = localStorage.getItem('seydam.theme') || 'system';
     B.innerHTML = `<h3>${tr('Langue')}</h3><p class="sub">${tr("Langue de l'interface, enregistrée avec ton compte. Seydam répond dans la langue de ton message.")}</p>

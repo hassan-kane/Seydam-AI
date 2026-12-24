@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, auth, auth_web, config, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -528,7 +528,8 @@ def status():
     return {
         "systeme": sys.platform,  # système du serveur, connu même avant la mesure du matériel
         "autresAppareils": direct.nombre_autres(),
-        "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") else 0,
+        "sentinelleAlertes": sentinelle_web.surveillance.nombre() if auth_web.can("sentinelle.use") and fonctions.active("sentinelle", st) else 0,
+        "fonctions": fonctions.etat(st),
         "status": i["status"], "error": i["error"], "loadMs": i["loadMs"], "notice": i.get("notice"), "noticeCode": errors.classify(i.get("notice"))[0], "unifiedMemory": bool(i.get("unifiedMemory")), "version": __import__("seydam").__version__,
         "model": mcard, "loaded": loaded, "instanceModel": instance_model(st),
         "myChoice": iam.model_choice(_chooser(me, d), d),
@@ -1140,6 +1141,16 @@ async def set_kits(req: Request):
     return {"kits": st["kits"], "kitPreset": st["kitPreset"]}
 
 
+@app.put("/api/fonctions")
+async def set_fonctions(req: Request):
+    """{fonction: active ?} pour toute l'instance (chacun masque pour lui avec /api/auth/prefs → masquees)."""
+    auth_web.require("reglages.admin")
+    b = await req.json()
+    if not isinstance(b, dict):
+        raise HTTPException(400, "demande invalide")
+    return {"fonctions": await asyncio.to_thread(fonctions.modifier, b)}
+
+
 @app.put("/api/settings")
 async def set_settings(req: Request):
     b = await req.json()
@@ -1589,6 +1600,8 @@ async def chat(req: Request):
     w = (b.get("settings") or {}).get("workspace")
     if (w or {}).get("path"):  # Atelier et Studio agissent sur la machine hôte
         auth_web.require("studio.use" if (b.get("settings") or {}).get("studio") else "atelier.use")
+        if not fonctions.active("studio" if (b.get("settings") or {}).get("studio") else "atelier"):
+            raise HTTPException(403, fonctions.ARRET)
         try:
             dossiers = workspace.racines(w)
         except workspace.WorkspaceError as e:
@@ -1803,6 +1816,8 @@ async def _run_scheduled(task: dict) -> dict:
     st = config.load()
     if RT.info["status"] != "ready":
         return {"status": scheduler.STATUS_FAIL, "error": "le modèle n'est pas prêt : " + (RT.info["error"] or RT.info["status"])}
+    if task.get("mode") == "atelier" and not fonctions.active("atelier"):
+        return {"status": scheduler.STATUS_FAIL, "error": fonctions.ARRET}
     cur = (RT.info["model"] or {}).get("id")
     want = cur
     if task.get("model") and task["model"] != "auto" and any(m["id"] == task["model"] for m in providers.all_models(st)):

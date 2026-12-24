@@ -61,6 +61,8 @@ Dans **Réglages → Fournisseurs de modèles** (administrateurs), on branche n'
 
 ## Organisation, rôles et connexion unique
 
+**Réglages → Fonctions** : l'Atelier, le Studio, le Design, le terminal, la voix, les tâches programmées et Sentinelle s'activent ou se désactivent. Une fonction désactivée disparaît de l'écran, le serveur refuse ses routes et rien ne tourne pour elle ; ses données restent. Un administrateur décide pour l'instance, chaque membre peut masquer une fonction pour lui.
+
 **Réglages → Organisation** : comptes, équipes imbriquables, rôles intégrés (propriétaire, administrateur, membre,
 lecteur) et rôles personnalisés faits de permissions fines (`chat.use`, `atelier.use`, `studio.use`, `savoirs.*`,
 `outils.*`, `modeles.*`, `fournisseurs.admin`, `api_externes.use`, `iam.admin`, `audit.read`, `gouvernance.admin`,

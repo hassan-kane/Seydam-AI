@@ -54,7 +54,8 @@
   const TAB_PERMS = { providers: ['fournisseurs.admin'], tools: ['outils.use', 'outils.admin'], learn: ['reglages.admin'], web: ['reglages.admin'],
     system: ['reglages.admin'], charte: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'],
     gouv: ['gouvernance.admin', 'audit.read'], pilot: ['pilotage.read', 'pilotage.admin'] };
-  const tabHidden = (t) => (t === 'org' ? !(can('iam.admin') || can('audit.read')) : (TAB_PERMS[t] ? !TAB_PERMS[t].some(can) : false));
+  const actif = (f) => (window.Fonctions ? Fonctions.active(f) : true);
+  const tabHidden = (t) => (t === 'voice' ? !actif('voix') : t === 'org' ? !(can('iam.admin') || can('audit.read')) : (TAB_PERMS[t] ? !TAB_PERMS[t].some(can) : false));
   function syncTabs() {
     const tabs = $('#tabs'); if (!tabs) return;
     let b = tabs.querySelector('[data-tab="org"]');
@@ -64,9 +65,10 @@
     } else if (tabHidden('org') && b) b.remove();
     tabs.querySelectorAll('button[data-tab]').forEach((x) => { if (x.dataset.tab !== 'org') x.hidden = tabHidden(x.dataset.tab); });
     // éléments de l'interface principale réservés à une permission
-    const show = { '#modeAtelier': can('atelier.use'), '#termBtn': can('atelier.use'), '#modeStudio': can('studio.use'), '#modeSentinelle': can('sentinelle.use') };
+    const show = { '#modeAtelier': can('atelier.use') && actif('atelier'), '#termBtn': can('atelier.use') && actif('terminal'), '#modeStudio': can('studio.use') && actif('studio'),
+      '#modeSentinelle': can('sentinelle.use') && actif('sentinelle'), '#micBtn': actif('voix'), '#talkBtn': actif('voix'), '#schedBtn': actif('taches') };
     for (const [sel, ok] of Object.entries(show)) { const x = $(sel); if (x) x.hidden = !ok; }
-    if (S.status?.user && S.mode === 'sentinelle' && !can('sentinelle.use')) setMode('chat');
+    if (S.status?.user && S.mode !== 'chat' && $(`.mode-switch [data-mode="${S.mode}"]`)?.hidden) setMode('chat');   // fonction retirée pendant qu'on l'utilise
     window.placeModeThumb?.();
   }
   const _sel = selectTab;

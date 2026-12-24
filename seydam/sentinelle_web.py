@@ -29,7 +29,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import auth, auth_web, gouvernance, sentinelle, store
+from . import auth, auth_web, fonctions, gouvernance, sentinelle, store
 from .sentinelle import centre, rapport, remediation, surveillance
 
 router = APIRouter()
@@ -335,7 +335,8 @@ def demarrer(premier: float = 120, pas: float = 300) -> None:
         time.sleep(premier)
         while True:
             try:
-                passage()
+                if fonctions.active("sentinelle"):
+                    passage()
             except Exception:  # noqa: BLE001 - disque plein… : nouvel essai au tour suivant
                 pass
             time.sleep(pas)

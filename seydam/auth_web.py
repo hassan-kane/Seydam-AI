@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, config, errors, iam
+from . import auth, config, errors, fonctions, iam
 from .auth import AuthError
 from .config import P
 
@@ -328,6 +328,8 @@ def rule_for(path: str, method: str) -> tuple[str, ...] | None:
 def _deny(path: str, scope) -> tuple[int, str]:
     """Règles d'accès par chemin, pour un utilisateur connecté. Renvoie (0, '') si c'est permis."""
     u = CURRENT.get()
+    if fonctions.refusee(path):
+        return 403, fonctions.ARRET
     perms = rule_for(path, scope.get("method", "GET"))
     if perms:
         d = auth.load()
@@ -354,7 +356,7 @@ class Guard:
         try:
             if scope["type"] == "websocket":
                 # terminal : session valide, accès hôte, et même origine (une page web tierce ne doit jamais s'y connecter)
-                if not u or not auth.can(u, "atelier.use") or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
+                if not u or fonctions.refusee(path) or not auth.can(u, "atelier.use") or not _same_origin(scope) or (s and auth.needs_2fa_enrollment(u)):
                     await receive()
                     return await send({"type": "websocket.close", "code": 1008})
                 return await self.app(scope, receive, send)
@@ -564,9 +566,9 @@ def get_prefs():
 @router.put("/prefs")
 @_body_errors
 async def put_prefs(req: Request):
-    """Préférences d'interface du compte (langue, guides déjà vus) : suivent l'utilisateur d'un appareil à l'autre."""
+    """Préférences d'interface du compte (langue, guides déjà vus, fonctions masquées) : suivent l'utilisateur d'un appareil à l'autre."""
     b = await req.json()
-    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"), guides=b.get("guides"))}
+    return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"), guides=b.get("guides"), masquees=b.get("masquees"))}
 
 
 @router.post("/password")

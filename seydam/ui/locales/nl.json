@@ -3034,5 +3034,19 @@
  "Dossiers ouverts": "Geopende mappen",
  "Fermer {name}": "{name} sluiten",
  "error.workspace.already": "Deze map is al geopend of zit in een geopende map.",
- "error.workspace.too_many": "Te veel geopende mappen: sluit er eerst een."
+ "error.workspace.too_many": "Te veel geopende mappen: sluit er eerst een.",
+ "Fonctions": "Functies",
+ "Seydam travaille dans un dossier de ton ordinateur.": "Seydam werkt in een map op je computer.",
+ "Projets guidés ou libres, de l'idée au résultat.": "Begeleide of vrije projecten, van idee tot resultaat.",
+ "Affiches, logos et maquettes, dans le Studio.": "Posters, logo's en ontwerpen, in de Studio.",
+ "Terminal": "Terminal",
+ "Les terminaux du système dans Seydam.": "De terminals van het systeem in Seydam.",
+ "Dictée, conversation à voix haute et apprentissage des langues.": "Dicteren, hardop praten en talen leren.",
+ "Demandes lancées seules, à l'heure choisie.": "Verzoeken die vanzelf starten op het gekozen tijdstip.",
+ "Diagnostic et surveillance de la machine.": "Diagnose en bewaking van de computer.",
+ "Désactive ce dont tu ne te sers pas : l'onglet disparaît et plus rien ne tourne pour cette fonction. Rien n'est effacé, tout revient quand tu la réactives.": "Zet uit wat je niet gebruikt: het tabblad verdwijnt en er draait niets meer voor die functie. Er wordt niets gewist, alles komt terug als je haar weer aanzet.",
+ "Masque ce dont tu ne te sers pas. Ce choix ne concerne que ton compte.": "Verberg wat je niet gebruikt. Dit geldt alleen voor jouw account.",
+ "Désactivée par un administrateur": "Uitgeschakeld door een beheerder",
+ "error.feature.off": "Deze functie is uitgeschakeld (Instellingen → Functies).",
+ "Ces réglages s'appliquent à tous les comptes. Les membres peuvent aussi masquer une fonction pour eux.": "Deze instellingen gelden voor alle accounts. Leden kunnen een functie ook voor zichzelf verbergen."
 }

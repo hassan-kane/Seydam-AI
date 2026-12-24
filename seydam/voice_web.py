@@ -18,7 +18,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from . import auth_web, config, store
+from . import auth_web, config, fonctions, store
 from .kits import langlearn, tts, vad, voice, voix_gpu
 
 router = APIRouter()
@@ -92,6 +92,8 @@ def warm_import() -> None:
     """Au démarrage du serveur : onnxruntime met parfois >10 s à se charger sous Windows ; on le fait d'avance, en fond.
     Si la dictée est installée mais aucune voix neuronale, la voix de la langue de dictée s'installe d'office (permis : la voix
     est activée et l'installation des voix est ouverte à tout compte)."""
+    if not fonctions.active("voix"):
+        return
     if tts.deps_ok() and not tts.fake() and tts.installed_langs():
         threading.Thread(target=lambda: _safe(tts.preload, [x for x in tts.installed_langs() if not tts.VOICES[x].get("gpu")][:2]), daemon=True).start()
     st = config.load()

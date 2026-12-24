@@ -3034,5 +3034,19 @@
  "Dossiers ouverts": "Geöffnete Ordner",
  "Fermer {name}": "{name} schließen",
  "error.workspace.already": "Dieser Ordner ist bereits geöffnet oder liegt in einem geöffneten Ordner.",
- "error.workspace.too_many": "Zu viele geöffnete Ordner: Schließe zuerst einen."
+ "error.workspace.too_many": "Zu viele geöffnete Ordner: Schließe zuerst einen.",
+ "Fonctions": "Funktionen",
+ "Seydam travaille dans un dossier de ton ordinateur.": "Seydam arbeitet in einem Ordner deines Computers.",
+ "Projets guidés ou libres, de l'idée au résultat.": "Geführte oder freie Projekte, von der Idee bis zum Ergebnis.",
+ "Affiches, logos et maquettes, dans le Studio.": "Plakate, Logos und Entwürfe im Studio.",
+ "Terminal": "Terminal",
+ "Les terminaux du système dans Seydam.": "Die Terminals des Systems in Seydam.",
+ "Dictée, conversation à voix haute et apprentissage des langues.": "Diktat, gesprochene Unterhaltung und Sprachenlernen.",
+ "Demandes lancées seules, à l'heure choisie.": "Anfragen, die zur gewählten Zeit von selbst starten.",
+ "Diagnostic et surveillance de la machine.": "Diagnose und Überwachung des Computers.",
+ "Désactive ce dont tu ne te sers pas : l'onglet disparaît et plus rien ne tourne pour cette fonction. Rien n'est effacé, tout revient quand tu la réactives.": "Schalte aus, was du nicht nutzt: Der Reiter verschwindet und für diese Funktion läuft nichts mehr. Nichts wird gelöscht, alles kommt zurück, wenn du sie wieder einschaltest.",
+ "Masque ce dont tu ne te sers pas. Ce choix ne concerne que ton compte.": "Blende aus, was du nicht nutzt. Das betrifft nur dein Konto.",
+ "Désactivée par un administrateur": "Von einem Administrator ausgeschaltet",
+ "error.feature.off": "Diese Funktion ist ausgeschaltet (Einstellungen → Funktionen).",
+ "Ces réglages s'appliquent à tous les comptes. Les membres peuvent aussi masquer une fonction pour eux.": "Diese Einstellungen gelten für alle Konten. Mitglieder können eine Funktion auch nur für sich ausblenden."
 }

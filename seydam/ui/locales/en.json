@@ -3034,5 +3034,19 @@
  "Dossiers ouverts": "Open folders",
  "Fermer {name}": "Close {name}",
  "error.workspace.already": "This folder is already open, or inside an open folder.",
- "error.workspace.too_many": "Too many open folders: close one first."
+ "error.workspace.too_many": "Too many open folders: close one first.",
+ "Fonctions": "Features",
+ "Seydam travaille dans un dossier de ton ordinateur.": "Seydam works in a folder on your computer.",
+ "Projets guidés ou libres, de l'idée au résultat.": "Guided or free projects, from idea to result.",
+ "Affiches, logos et maquettes, dans le Studio.": "Posters, logos and mockups, in the Studio.",
+ "Terminal": "Terminal",
+ "Les terminaux du système dans Seydam.": "The system's terminals inside Seydam.",
+ "Dictée, conversation à voix haute et apprentissage des langues.": "Dictation, spoken conversation and language learning.",
+ "Demandes lancées seules, à l'heure choisie.": "Requests that run on their own at the chosen time.",
+ "Diagnostic et surveillance de la machine.": "Diagnosis and monitoring of the machine.",
+ "Désactive ce dont tu ne te sers pas : l'onglet disparaît et plus rien ne tourne pour cette fonction. Rien n'est effacé, tout revient quand tu la réactives.": "Turn off what you don't use: the tab disappears and nothing runs for that feature any more. Nothing is deleted, everything comes back when you turn it on again.",
+ "Masque ce dont tu ne te sers pas. Ce choix ne concerne que ton compte.": "Hide what you don't use. This only affects your account.",
+ "Désactivée par un administrateur": "Turned off by an administrator",
+ "error.feature.off": "This feature is turned off (Settings → Features).",
+ "Ces réglages s'appliquent à tous les comptes. Les membres peuvent aussi masquer une fonction pour eux.": "These settings apply to all accounts. Members can also hide a feature for themselves."
 }

@@ -260,7 +260,7 @@ def get_prefs(uid: str, d: dict | None = None) -> dict:
 GUIDES = ("chat", "atelier", "studio", "sentinelle", "reglages")  # espaces dont le guide a été vu (voir ui/guides.js)
 
 
-def set_prefs(uid: str, lang: str | None = None, guides: list | None = None) -> dict:
+def set_prefs(uid: str, lang: str | None = None, guides: list | None = None, masquees: list | None = None) -> dict:
     """Enregistre les préférences connues (les autres clés sont ignorées) et renvoie l'ensemble."""
     if lang is not None and lang not in UI_LANGS:
         raise AuthError("Langue inconnue.")
@@ -277,6 +277,9 @@ def set_prefs(uid: str, lang: str | None = None, guides: list | None = None) -> 
             p["lang"] = lang
         if isinstance(guides, list):  # ajoutés à ceux déjà vus, sur n'importe quel appareil
             p["guides"] = [g for g in GUIDES if g in guides or g in (p.get("guides") or [])]
+        if isinstance(masquees, list):  # fonctions que ce compte ne veut pas voir (voir fonctions.py)
+            from .fonctions import CHEMINS
+            p["masquees"] = [f for f in CHEMINS if f in masquees]
         save(d)
         return dict(p)
 

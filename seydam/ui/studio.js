@@ -113,13 +113,14 @@
           <section class="st-card"><div class="st-card-h">${icon('folder')}<div><h3>Projets</h3><small>Rouvrir un projet, ou faire entrer un dossier existant dans le Studio</small></div></div>
             ${rec.map((r) => `<button type="button" class="recent-row" data-open="${esc(r.path)}">${icon(TYPE_ICON[r.type] || 'folder')}<span><b>${esc(r.name)}</b><small>${esc(r.path)}</small></span></button>`).join('') || '<p class="muted fine">Aucun projet pour l\'instant.</p>'}
             <div class="row2"><input id="opPath" placeholder="Chemin d'un projet ou d'un dossier existant"><button type="button" class="btn" id="opGo">Ouvrir</button></div></section>
-          <section class="st-card st-designs" id="stDesigns">${solosHTML()}</section></div>
+          ${window.Fonctions?.active('design') === false ? '' : `<section class="st-card st-designs" id="stDesigns">${solosHTML()}</section>`}</div>
       </div></div>`;
     loadSolos();
   }
 
   // ── designs autonomes : affiche, logo, maquette… sans projet, ou liés à un projet dont ils deviennent le front-end ──
   async function loadSolos() {
+    if (window.Fonctions?.active('design') === false) return;
     try {
       const [l, m] = await Promise.all([api('/api/design/solo/list', { json: {} }), ST.dmeta || api('/api/design/meta')]);
       ST.solos = l.designs; ST.dmeta = m;
@@ -299,7 +300,7 @@
   // ── panneau de droite ──
   const TABS = [['preview', 'eye', nt('Aperçu')], ['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
   function renderTabs() {
-    $('#stTabs').innerHTML = TABS.map(([k, ic, l]) => `<button type="button" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
+    $('#stTabs').innerHTML = TABS.filter(([k]) => k !== 'design' || (window.Fonctions?.active('design') ?? true)).map(([k, ic, l]) => `<button type="button" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
   }
   function pvBarHTML() {
     const st = ST.cur, mocks = st.mockups || [];

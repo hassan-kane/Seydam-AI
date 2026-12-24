@@ -22,7 +22,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import fichiers
+from . import fichiers, fonctions
 from .config import P
 
 GRACE_S = 300          # au-delà de 5 min de retard, l'exécution est considérée comme manquée (Seydam arrêté, veille)
@@ -485,7 +485,7 @@ class Scheduler:
             for t in tasks:
                 t["running"] = False
             save_all(tasks)
-        if startup:
+        if startup and fonctions.active("taches"):
             for t in load_all():
                 if t.get("enabled") and t["schedule"]["type"] == "startup":
                     await self.enqueue(t["id"], "au démarrage")
@@ -510,6 +510,8 @@ class Scheduler:
 
     def tick(self, now: float | None = None) -> list[tuple[str, str]]:
         now = time.time() if now is None else now
+        if not fonctions.active("taches"):
+            return []
         with _LOCK:
             tasks = load_all()
             run, changes = plan_tick(tasks, now, self.queued | ({self.running} if self.running else set()))

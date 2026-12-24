@@ -339,6 +339,8 @@ def test_moteur_local_lie_a_127():
 
 
 def test_serve_lie_127_par_defaut_et_proxy(home, monkeypatch):
+    from seydam import ecoute
+    monkeypatch.setattr(ecoute, "occupant", lambda port: None)      # un vrai Seydam peut tourner sur cette machine
     from seydam import server, voice_web
     calls = []
     monkeypatch.setattr(server, "_ecouter", lambda **kw: calls.append(kw))

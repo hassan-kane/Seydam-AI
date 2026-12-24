@@ -326,6 +326,8 @@ def providers_cmd(state: dict, a) -> None:
 
 def main(argv=None) -> None:
     args = sys.argv[1:] if argv is None else list(argv)
+    if not args and config.load().get("models"):  # double-clic, ou « seydam » seul : on ouvre Seydam (l'aide : seydam help)
+        args = ["serve"]
     if args[:1] == ["code"]:  # Seydam Code : ses propres options (voir seydam/codeterm.py)
         from .codeterm import main as code_main
         sys.exit(code_main(args[1:]))
@@ -349,7 +351,7 @@ def main(argv=None) -> None:
     ap.add_argument("--retirer", metavar="ID", help="fournisseurs : retire ce serveur et sa clé")
     ap.add_argument("--externes", metavar="oui|non", help="fournisseurs : autorise ou refuse les API externes")
     ap.add_argument("--choix-auto", metavar="ID=oui|non", help="fournisseurs : le choix automatique peut-il retenir les modèles de ce serveur (non par défaut)")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(args)
     state = config.load()
     try:
         if a.cmd == "detect":

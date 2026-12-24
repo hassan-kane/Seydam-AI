@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, auth, auth_web, config, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, auth, auth_web, config, ecoute, errors, fonctions, gouvernance, iam, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -2201,6 +2201,20 @@ def listen_plan(st: dict, host: str | None = None, proxy: bool | None = None) ->
 
 
 class _Serveur(uvicorn.Server):
+    async def startup(self, sockets=None) -> None:
+        if not self.config.is_ssl:
+            return await super().startup(sockets)
+        # HTTPS : la même adresse sans « https:// » est renvoyée vers la bonne (voir ecoute.py)
+        boucle, d_origine = asyncio.get_running_loop(), asyncio.get_running_loop().create_server
+
+        async def creer(fabrique, host=None, port=None, *, ssl=None, backlog=2048, **k):
+            return ecoute.serveur_mixte(fabrique, ssl, ecoute.prise_exclusive(host, port, backlog))
+        boucle.create_server = creer
+        try:
+            await super().startup(sockets)
+        finally:
+            boucle.create_server = d_origine
+
     async def shutdown(self, sockets=None) -> None:
         direct.fermer_tout()  # les pages ouvertes ne retiennent pas l'arrêt
         await super().shutdown(sockets)
@@ -2224,6 +2238,16 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
         raise RuntimeError("Rien d'installé. Lance d'abord : seydam setup (ou ajoute un serveur de modèles : seydam fournisseurs --help)")
     port = port or st["server"]["port"]
     host = plan["host"]
+    deja = ecoute.occupant(port)
+    if deja and deja.startswith("seydam"):
+        adresse = f"{deja.split()[1]}://localhost:{port}"
+        print(f"\n  {bold('Seydam AI')} tourne déjà → {cyan(adresse)}\n")
+        if open_browser:
+            import webbrowser
+            webbrowser.open(adresse)
+        return
+    if deja:
+        raise RuntimeError(f"Le port {port} est déjà utilisé par un autre programme. Ferme-le, ou lance : seydam serve --port {port + 1}")
     auth.LISTEN.update(host=host, proxy=plan["proxy"])
     ssl, extra = {}, {}
     if plan["tls"]:  # ouvert au réseau : comptes obligatoires et HTTPS uniquement

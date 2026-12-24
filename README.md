@@ -36,6 +36,7 @@ L'interface s'ouvre sur http://127.0.0.1:8090.
 | `seydam detect` | Affiche le matériel détecté |
 | `seydam plan [--goal speed\|balanced\|quality]` | Montre le modèle et les réglages recommandés, sans rien télécharger |
 | `seydam setup [--model id] [--yes]` | Installe le moteur et le modèle, puis optimise |
+| `seydam` (ou double-clic sur `seydam.cmd`) | Ouvre Seydam ; s'il tourne déjà, ouvre seulement sa page |
 | `seydam serve [--port N]` | Lance l'interface et l'API compatible OpenAI (`/v1`) |
 | `seydam models` | Catalogue, avec ce qui tient sur ta machine |
 | `seydam pull <id>` / `seydam use <id>` | Installe un modèle / impose le modèle par défaut (`auto` : choix automatique ; `--role code` : modèle d'un rôle) |

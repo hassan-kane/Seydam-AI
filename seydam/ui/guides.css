@@ -19,6 +19,9 @@ button.g-pas { cursor: pointer; } button.g-pas:hover { background: var(--hover);
 .main { position: relative; }
 .g-invite { position: absolute; top: 68px; inset-inline-end: 16px; z-index: 6; width: min(300px, calc(100% - 24px)); padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-lg); font-size: 14px; animation: fade .18s ease both; }
 .g-invite p { margin: 4px 0 12px; color: var(--muted); line-height: 1.45; } .g-invite > div { display: flex; gap: 8px; }
+/* hors Discussion, le haut de la page porte le titre : l'invitation se pose en bas, au-dessus d'une page qui défile */
+.main:has(> #chat[hidden]) .g-invite, .app.mode-studio .g-invite, .app.mode-sentinelle .g-invite { top: auto; bottom: 16px; }
+.main:has(> .g-invite) > .studio.home, .main:has(> .g-invite) .sn-wrap { padding-bottom: 150px; }
 .g-cote { display: none; }
 #settings .sheet-head .spacer { flex: 1; }
 @media (max-width: 760px) { .g-haut { display: none; } .g-cote { display: flex; } .g-invite { top: 60px; inset-inline-end: 12px; } .g-corps { padding-inline: 16px; } }

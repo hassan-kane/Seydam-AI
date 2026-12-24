@@ -221,5 +221,38 @@
     }
   }
 
-  window.SeydamRender = { highlight, langLabel, math, esc };
+  /** Balises HTML écrites par le modèle au milieu du texte (« <br> », « <p> », « <b> »…) : ramenées au Markdown équivalent.
+      Le code (blocs et `extraits`) n'est pas touché ; une balise inconnue reste affichée telle quelle. \u0003 : retour à la
+      ligne à l'intérieur d'une cellule, d'une puce ou d'un titre. */
+  const INDICE = { sup: ['0123456789+-=()n', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ'], sub: ['0123456789+-=()', '₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎'] };
+  function sansHtml(src) {
+    let s = String(src ?? '');
+    if (!/<\/?[a-z]|&(nbsp|lt|gt|amp|quot|#39);/i.test(s)) return s;
+    const codes = [];
+    s = s.replace(/`[^`\n]+`/g, (x) => `\u0004${codes.push(x) - 1}\u0004`);
+    s = s.replace(/<table[^>]*>([\s\S]*?)<\/table>/gi, (_, t) => {
+      const L = [...t.matchAll(/<tr[^>]*>([\s\S]*?)(?=<\/tr>|<tr|$)/gi)].map((r) => [...r[1].matchAll(/<t[hd][^>]*>([\s\S]*?)(?=<\/t[hd]>|<t[hd]|$)/gi)].map((c) => c[1].replace(/\s+/g, ' ').replace(/\|/g, '/').trim()));
+      if (!L.length || !L[0].length) return _;
+      return '\n\n' + L.map((r, i) => `| ${r.join(' | ')} |` + (i ? '' : `\n|${' --- |'.repeat(r.length)}`)).join('\n') + '\n\n';
+    });
+    s = s.replace(/<(b|strong)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, b, t) => (t.trim() ? `**${t.trim()}**` : t))
+      .replace(/<(i|em)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, b, t) => (t.trim() ? `*${t.trim()}*` : t))
+      .replace(/<(sup|sub)>([^<]{1,12})<\/\1>/gi, (_, b, t) => { const [a, z] = INDICE[b.toLowerCase()]; return [...t].every((c) => a.includes(c)) ? [...t].map((c) => z[a.indexOf(c)]).join('') : (b.toLowerCase() === 'sup' ? '^' : '_') + t; })
+      .replace(/<code>([^<\n]*)<\/code>/gi, (_, t) => `\u0004${codes.push('`' + t + '`') - 1}\u0004`)
+      .replace(/<a\s[^>]*href=["'](https?:[^"'\s)]+)["'][^>]*>([^<]*)<\/a>/gi, '[$2]($1)')
+      .replace(/<h([1-6])(?:\s[^>]*)?>([\s\S]*?)<\/h\1>/gi, (_, n, t) => `\n\n${'#'.repeat(+n)} ${t.replace(/\s+/g, ' ').trim()}\n\n`)
+      .replace(/[ \t]*<li(?:\s[^>]*)?>\s*/gi, '\n- ').replace(/<\/li>/gi, '')
+      .replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
+    s = s.split('\n').map((l) => {
+      const table = /^\s*\|/.test(l), bloc = table || /^\s*([-*+]\s|\d+[.)]\s|#{1,6}\s|>)/.test(l);
+      return l.replace(/\s*<br\s*\/?>\s*/gi, bloc ? '\u0003' : '\n').replace(/<\/?(p|div|ul|ol|section|center)(?:\s[^>]*)?>/gi, table ? ' ' : '\n\n')
+        .replace(/<\/?(u|span|font|small|mark|big)(?:\s[^>]*)?>/gi, '').replace(/\u0003+\s*(\|?)\s*$/, '$1');
+    }).join('\n').replace(/<\/?(br?|p)?\s*\/?$/i, '');   // balise encore en train d'arriver
+    s = s.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/g, "'").replace(/&amp;/gi, '&');
+    return s.replace(/\n{3,}/g, '\n\n').replace(/\u0004(\d+)\u0004/g, (_, k) => codes[+k]);
+  }
+
+  const api = { highlight, langLabel, math, esc, sansHtml };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.SeydamRender = api;
 })();

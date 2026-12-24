@@ -367,14 +367,17 @@ for (const t of ["D'accord, et", 'Je voudrais euh', 'I was thinking that', 'Ich 
 for (const t of ['Merci beaucoup.', 'Quelle heure est-il', "C'est quoi ?", 'Bonjour', 'Oui merci', 'What time is it?', ''])
   eq(V.seemsUnfinished(t), false, t);
 // fin de tour adaptative : 0,5 s après une phrase brève, 0,8 s après une longue, 1,3 s si inachevée
-eq(V.endSilence(0.8, 'Bonjour.'), 0.5, 'court');
-eq(V.endSilence(6, 'Une longue phrase bien finie.'), 0.8, 'long');
-eq(Math.round(V.endSilence(2.6, 'Moyenne.') * 100) / 100, 0.65, 'moyen');
-eq(V.endSilence(0.8, 'Je pense que'), 1.3, 'inachevé');
+eq(V.endSilence(0.8, 'Bonjour.'), 0.9, 'court');
+eq(V.endSilence(6, 'Une longue phrase bien finie.'), 1.8, 'long');
+eq(Math.round(V.endSilence(3.6, 'Moyenne.') * 100) / 100, 1.35, 'moyen');
+eq(V.endSilence(0.8, 'Je pense que'), 4, 'inachevé');
+eq(V.endSilence(0.8, 'Je pense que', null, 'fr', 'long'), 8, 'patience longue');
+eq(V.endSilence(6, 'Une phrase finie.', null, 'fr', 'court') < 1.2, true, 'patience courte');
 eq(V.dictEndSilence(1.2, 'Bonjour.'), 1.2, 'dictée');
 eq(Math.round(V.dictEndSilence(1.2, 'et donc euh') * 10) / 10, 1.8, 'dictée inachevée');
-eq(V.dictEndSilence(99, ''), 4, 'borne haute');
-eq(V.dictEndSilence(0, ''), 1.2, 'défaut');
+eq(V.dictEndSilence(99, ''), 20, 'borne haute');
+eq(V.dictEndSilence(undefined, 'Bonjour.'), 6, 'dictée : le temps de réfléchir');
+eq(V.dictEndSilence(0, ''), 6, 'défaut');
 // zone de saisie pendant la dictée
 eq(V.joinDictation('Salut', 'ça va', 'et toi'), 'Salut ça va et toi', 'join');
 eq(V.joinDictation('Salut ', 'ça va', ''), 'Salut ça va', 'join espace');
@@ -389,7 +392,7 @@ eq(V.defaultSpoken('fr', ['de-DE', 'zz'], { fr: 1, en: 1, de: 1 }), ['fr', 'en',
 eq(V.seemsUnfinished("Qu'est-ce qu'il y a", 'fr'), false, 'a en français');
 eq(V.seemsUnfinished('Io e', 'it'), true, 'e en italien');
 eq(V.seemsUnfinished('Je voudrais savoir euh', 'fr'), true, 'euh');
-eq(V.endSilence(0.8, 'Il y a', null, 'fr'), 0.5, 'langue connue');
+eq(V.endSilence(0.8, 'Il y a', null, 'fr'), 0.9, 'langue connue');
 eq(V.median([3, 1, 2]), 2, 'médiane'); eq(V.median([]), null, 'médiane vide');
 console.log('ok');
 """

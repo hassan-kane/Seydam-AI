@@ -37,19 +37,21 @@
 
   // Durées de silence qui terminent un tour (secondes) : courte après une phrase brève, plus patiente après une longue,
   // et nettement plus longue quand la phrase semble inachevée.
-  const END = { min: 0.5, max: 0.8, unfinished: 1.3, short: 1.2, long: 4 };
+  const END = { min: 0.9, max: 1.8, unfinished: 4, short: 1.2, long: 6 };
+  // Temps de réflexion laissé à la personne (réglage) : multiplie ces durées
+  const PATIENCE = { court: 0.6, normal: 1, long: 2 };
 
   /** Silence (s) à attendre avant de considérer que l'utilisateur a fini de parler. speech : durée de voix (s). */
-  function endSilence(speech, text, cfg, lang) {
+  function endSilence(speech, text, cfg, lang, patience) {
     const c = Object.assign({}, END, cfg || {});
     const s = speech <= c.short ? c.min : speech >= c.long ? c.max : c.min + (c.max - c.min) * (speech - c.short) / (c.long - c.short);
-    return seemsUnfinished(text, lang) ? Math.max(s, c.unfinished) : s;
+    return (seemsUnfinished(text, lang) ? Math.max(s, c.unfinished) : s) * (PATIENCE[patience] || 1);
   }
 
-  /** Fin de dictée : le réglage (1,2 s par défaut), allongé de moitié si la phrase semble inachevée. */
+  /** Fin de dictée : le réglage (6 s par défaut, le temps de chercher ses mots), allongé de moitié si la phrase semble inachevée. */
   function dictEndSilence(setting, text, lang) {
-    const s = Math.min(4, Math.max(0.6, +setting || 1.2));
-    return seemsUnfinished(text, lang) ? Math.min(4, s * 1.5) : s;
+    const s = Math.min(20, Math.max(1, +setting || 6));
+    return seemsUnfinished(text, lang) ? Math.min(20, s * 1.5) : s;
   }
 
   /** Texte de la zone de saisie pendant la dictée : ce qui était déjà écrit + texte définitif + aperçu provisoire. */

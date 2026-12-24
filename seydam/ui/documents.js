@@ -236,7 +236,7 @@
     if (D.doc !== d || !corps.isConnected) return;
     if (!r.ok) { const e = await r.json().catch(() => ({})); D.pages = false; pas(new Error(e.detail || r.statusText)); await rendre(); return; }
     const u = URL.createObjectURL(await r.blob());
-    corps.innerHTML = matchMedia('(max-width: 1000px)').matches ? `<p class="dp-attente"><a class="btn primary" href="${url(`/${d.id}/pdf?n=${D.n}`)}" target="_blank" rel="noopener">${tr('Ouvrir le PDF')}</a></p>`
+    corps.innerHTML = $('.main').classList.contains('doc-etroit') ? `<p class="dp-attente"><a class="btn primary" href="${url(`/${d.id}/pdf?n=${D.n}`)}" target="_blank" rel="noopener">${tr('Ouvrir le PDF')}</a></p>`
       : `<iframe class="dp-pdf" title="${tr('Pages exactes')}" src="${u}#toolbar=0&navpanes=0&view=FitH"></iframe>`;
     setTimeout(() => URL.revokeObjectURL(u), 60000);
   }
@@ -526,5 +526,6 @@
   brancher(); Forme.brancher(); diapos.brancher(); classeur.brancher(); lecteur.brancher();
   if (S.conv && !S.streaming) renderMessages();      // conversation rouverte avant ce script : ses boutons « Ouvrir à côté »
   window.addEventListener('seydam:lang', () => { if (D.doc) rendre(); });
+  new ResizeObserver(([e]) => $('.main').classList.toggle('doc-etroit', e.contentRect.width < 860)).observe($('.main'));
   new ResizeObserver(() => { ajuster(); diapos.ajuster(); classeur.ajuster(); lecteur.ajuster(); }).observe(pan());
 })();

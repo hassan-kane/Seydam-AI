@@ -290,6 +290,7 @@
         <div class="sv-bar"><i style="width:${j.total ? Math.round(100 * j.done / j.total) : 2}%"></i></div></div>${k.admin ? `<button class="btn" data-a="zim-cancel" data-job="${j.id}">${icon('pause')}<span>Pause</span></button>` : ''}</div>`).join('')}
       ${k.jobs.filter((j) => j.status === 'error').map((j) => `<p class="sv-err">${esc(j.label)} : ${esc(j.error)}</p>`).join('')}
       ${k.partials.filter((p) => !running.length).map((p) => `<p class="sv-note">${icon('download')}Téléchargement interrompu : <b>${esc(p.file)}</b> (${fmtGB(p.done)} reçus). Relance-le depuis le catalogue : il reprendra là où il s'est arrêté.</p>`).join('')}
+      ${sciencesHTML(k, running)}
       ${k.admin ? `<h4 class="sv-h4">${tr('Catalogue')}</h4>
         <div class="sv-cat-acts"><button class="btn" data-a="cat-refresh" title="${tr('Interroge library.kiwix.org')}">${icon('refresh')}<span>${tr('Actualiser tailles et dates')}</span></button>
         <span class="sv-search sv-inline"><input id="svRemoteQ" type="search" placeholder="${tr('Chercher dans toute la bibliothèque Kiwix')}" value="${esc(V.remote?.q || '')}"><button class="btn" data-a="remote">${icon('globe')}<span>${tr('Chercher')}</span></button></span></div>
@@ -316,6 +317,7 @@
     };
     body.onchange = async (e) => {
       const t = e.target;
+      if (t.matches('[data-a="sci-choix"]')) { V.sciChoix[t.checked ? 'add' : 'delete'](t.dataset.id); render(); return; }
       if (t.matches('[data-a="zim-toggle"]')) { await api(`/api/knowledge/zim/${t.dataset.id}`, { method: 'PATCH', json: { enabled: t.checked } }).catch(err); await refreshKnow(); }
       if (t.matches('[data-a="coll-file"]')) {
         for (const f of t.files) {
@@ -325,10 +327,42 @@
         await refreshKnow();
       }
     };
-    if (running.length) { clearTimeout(V.pollT); V.pollT = setTimeout(() => { if (!modal.hidden && V.tab === 'connaissances') refreshKnow(); }, 1500); }
+    if (running.length || k.packages.some((p) => p.index === 'encours')) { clearTimeout(V.pollT); V.pollT = setTimeout(() => { if (!modal.hidden && V.tab === 'connaissances') refreshKnow(); }, 1500); }
+  }
+  // ── Sciences : sources choisies par discipline, installées en une fois ──
+  const SCI = {   // discipline → [titre, contenu] (sciences.py en donne les sources)
+    maths: [nt('Mathématiques et statistiques'), nt('Algèbre, analyse, géométrie, probabilités, démonstrations')],
+    physique: [nt('Physique et astronomie'), nt('Mécanique, électricité, ondes, quantique, relativité, astres')],
+    chimie: [nt('Chimie'), nt('Chimie générale, organique, analytique, matériaux')],
+    svt: [nt('Sciences de la vie et de la Terre'), nt('Cellule, génétique, évolution, écologie, géologie, climat')],
+    informatique: [nt('Informatique'), nt('Algorithmes, architecture, réseaux, génie logiciel')],
+    ia: [nt('Intelligence artificielle'), nt('Apprentissage automatique, réseaux de neurones, données')],
+    ingenierie: [nt('Ingénierie et électronique'), nt('Mécanique, génie civil, électronique, réseaux')],
+    sante: [nt('Médecine et santé'), nt('Anatomie, maladies, médicaments ; ne remplace pas un médecin')],
+    cours: [nt('Cours et manuels en français'), nt('Wikilivres et Wikiversité, du collège à l\'université')],
+  };
+  const sciNiveau = () => V.sciNiveau || 'essentiel';
+  function sciChoix(k) {
+    const n = sciNiveau(), possibles = (k.sciences || []).filter((d) => d.niveaux[n].installes < d.niveaux[n].total);
+    if (!V.sciChoix) V.sciChoix = new Set(possibles.filter((d) => d.id !== 'sante').map((d) => d.id));
+    return possibles.filter((d) => V.sciChoix.has(d.id));
+  }
+  function sciencesHTML(k, running) {
+    if (!k.sciences) return '';
+    const n = sciNiveau(), choix = sciChoix(k), lot = running.some((j) => j.kind === 'zim-lot');
+    const carte = (d) => {
+      const x = d.niveaux[n], fait = x.installes === x.total;
+      return `<label class="sv-sci${fait ? ' fait' : ''}"><input type="checkbox" data-a="sci-choix" data-id="${d.id}" ${fait || V.sciChoix.has(d.id) ? 'checked' : ''} ${fait || !k.admin || lot ? 'disabled' : ''}>
+        <span class="grow"><b>${tr(SCI[d.id]?.[0] || d.titre)}</b><small>${tr(SCI[d.id]?.[1] || d.texte)}</small><small class="sv-sci-etat">${fait ? `${icon('check')}${tr('installé')}` : `${x.installes ? tr('{n} sur {total} sources', { n: x.installes, total: x.total }) + ' · ' : ''}≈ ${fmtGB(x.reste)}`}</small></span></label>`;
+    };
+    return `<h4 class="sv-h4">${tr('Sciences')}</h4>
+      <p class="sub">${tr('Cours universitaires, encyclopédies et réponses de spécialistes, en français et en anglais. Seydam y vérifie ses réponses et cite ses sources, même sans Internet.')}</p>
+      <div class="sv-seg" role="radiogroup" aria-label="${tr('Niveau')}">${[['essentiel', tr('Essentiel')], ['complet', tr('Complet, plus volumineux')]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${n === v}" class="${n === v ? 'on' : ''}" data-a="sci-niveau" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="sv-scis">${k.sciences.map(carte).join('')}</div>
+      ${!k.admin ? '' : lot ? '' : choix.length ? `<button class="btn primary" data-a="sci-installer">${icon('download')}<span>${tr('Installer la sélection (≈ {size})', { size: fmtGB(choix.reduce((s, d) => s + d.niveaux[n].reste, 0)) })}</span></button>` : ''}`;
   }
   function pkgRow(p, admin) {
-    const meta = [p.lang, p.articles ? plural(p.articles, 'article') : '', size(p.size), p.date, p.fulltext ? 'index plein texte' : '', p.verified ? 'vérifié' : '', p.missing ? 'fichier introuvable' : ''].filter(Boolean).join(' · ');
+    const meta = [p.lang, p.articles ? plural(p.articles, 'article') : '', size(p.size), p.date, p.index === 'pret' || p.fulltext && V.know.backend === 'libzim' ? tr('recherche dans tout le texte') : p.index === 'encours' ? tr('préparation de la recherche… {n} %', { n: p.indexTotal ? Math.round(100 * p.indexFait / p.indexTotal) : 0 }) : tr('recherche sur les titres'), p.verified ? 'vérifié' : '', p.missing ? 'fichier introuvable' : ''].filter(Boolean).join(' · ');
     return `<div class="sv-row${p.enabled ? '' : ' off'}">${admin ? `<label class="switch" title="${p.enabled ? 'Désactiver' : 'Activer'}"><input type="checkbox" data-a="zim-toggle" data-id="${esc(p.id)}" ${p.enabled ? 'checked' : ''}><i></i></label>` : `<span class="sv-ic">${icon('book')}</span>`}
       <div class="grow"><b>${esc(p.title)}</b><small>${esc(meta)}</small></div>
       ${admin ? `<button class="icon-btn sv-del" data-a="zim-del" data-id="${esc(p.id)}" data-managed="${p.managed ? 1 : 0}" title="Retirer" aria-label="Retirer">${icon('trash')}</button>` : ''}</div>`;
@@ -383,6 +417,8 @@
       try { const r = await api('/api/knowledge/catalog/refresh', { method: 'POST' }); if (r.errors.length) toast(r.errors[0], { error: true }); else toast('Catalogue actualisé.'); } catch (ex) { err(ex); }
       return refreshKnow();
     }
+    if (a === 'sci-niveau') { V.sciNiveau = b.dataset.v; V.sciChoix = null; return render(); }
+    if (a === 'sci-installer') { try { await api('/api/knowledge/sciences', { json: { domaines: sciChoix(k).map((d) => d.id), niveau: sciNiveau() } }); toast(tr('Installation lancée : tu peux continuer à travailler.')); } catch (ex) { err(ex); } return refreshKnow(); }
     if (a === 'dl') { const c = k.catalog.find((x) => x.name === b.dataset.name && x.flavour === b.dataset.flavour); return download({ name: c.name, flavour: c.flavour, title: c.title }, c.title, c.size || c.approx); }
     if (a === 'dl-remote') { const r = V.remote.results[+b.dataset.i]; return download({ url: r.url, title: r.title, size: r.size, name: r.name, flavour: r.flavour, lang: r.lang }, r.title, r.size); }
     if (a === 'zim-cancel') { await api('/api/knowledge/zim/cancel', { json: { job: b.dataset.job } }).catch(err); toast('Téléchargement mis en pause : relance-le pour le reprendre.'); return refreshKnow(); }

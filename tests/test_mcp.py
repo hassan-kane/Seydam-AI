@@ -141,6 +141,22 @@ def test_relevance_keeps_context_small(home):
     assert len(got) == 5 and got[0] == "mcp__bureau__previsions"
 
 
+def test_source_en_panne_pas_reessayee_a_chaque_message(home, monkeypatch):
+    mcp.save_server("casse", {"command": "commande-qui-nexiste-pas-xyz"})
+    essais = []
+    vrai = mcp.MANAGER.refresh
+    monkeypatch.setattr(mcp.MANAGER, "refresh", lambda *a: (essais.append(a), vrai(*a))[1])
+    for _ in range(3):
+        assert mcp.MANAGER.tools_for("") == []
+    assert len(essais) == 1
+    mcp.MANAGER.echecs["mcp:casse"] -= mcp.ECHEC_S + 1      # le délai passé, un nouvel essai
+    mcp.MANAGER.tools_for("")
+    assert len(essais) == 2
+    mcp.MANAGER.forget("mcp", "casse")                      # réglages modifiés : essai immédiat
+    mcp.MANAGER.tools_for("")
+    assert len(essais) == 3
+
+
 def test_failing_server_is_skipped_with_error(home):
     mcp.save_server("casse", {"command": "commande-qui-nexiste-pas-xyz"})
     assert mcp.MANAGER.tools_for("") == []

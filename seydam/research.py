@@ -55,7 +55,7 @@ async def _ask_json(port, prompt: str, key: str, limit: int) -> list[str]:
             r = await c.post(url, json=body, headers=headers)
         await asyncio.to_thread(pilotage.noter, target, r.json(), (time.monotonic() - t0) * 1000, "recherche")
         txt = r.json()["choices"][0]["message"]["content"] or ""
-        txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S)
+        txt = re.sub(r"<(think|thought)>.*?</\1>", "", txt, flags=re.S)
         m = re.search(r"\{.*\}", txt, re.S)
         items = json.loads(m.group(0)).get(key, []) if m else []
         return [str(q).strip() for q in items if str(q).strip()][:limit]

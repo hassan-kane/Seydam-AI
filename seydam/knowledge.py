@@ -14,19 +14,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
+import sqlite3
 import threading
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
 
 from . import fichiers
-from . import auth, zim
+from . import auth, zim, zimindex
 from .config import P
 
 KIWIX_URL = "https://library.kiwix.org"
@@ -149,6 +152,7 @@ def register_file(path: str | Path, owner: str | None = None, info: dict | None 
             "description": meta.get("Description") or info.get("description") or "", "lang": meta.get("Language") or info.get("lang") or "",
             "name": meta.get("Name") or info.get("name") or "", "flavour": meta.get("Flavour") or info.get("flavour") or "",
             "date": meta.get("Date") or "", "size": path.stat().st_size, "articles": count, "fulltext": fulltext,
+            "indexe": bool(old.get("indexe")) and old.get("size") == path.stat().st_size and old.get("date") == (meta.get("Date") or ""),
             "enabled": old.get("enabled", True), "owner": old.get("owner") or owner, "added": old.get("added") or time.time(),
             "url": info.get("url") or old.get("url"), "sha256": info.get("sha256") or old.get("sha256"),
             "verified": info.get("verified", old.get("verified")), "kits": sorted(set(old.get("kits") or []) | ({kit} if kit else set())),
@@ -172,11 +176,53 @@ def scan() -> None:
                 pass
 
 
+def resume_paquets(pk: list[dict]) -> str:
+    """Ce que l'encyclopédie installée couvre, en une ligne : les disciplines, puis les autres paquets."""
+    from . import sciences
+    dom = {p["id"]: sciences.domaine_de(p) for p in pk}
+    noms = list(dict.fromkeys(d for d in dom.values() if d)) + [p["title"] for p in pk if not dom[p["id"]]][:6]
+    return ", ".join(noms)
+
+
+def index_file(pid: str) -> Path:
+    return P.home / "knowledge" / "index" / f"{pid}.db"
+
+
+def _etat_index(p: dict) -> dict:
+    """« pret » : recherche dans tout le texte ; « encours » ; « titres » : recherche sur les titres seulement."""
+    j = zimindex.etat(p["id"])
+    if j is not None:
+        return {"index": "encours", "indexFait": j["fait"], "indexTotal": j["total"]}
+    return {"index": "pret" if p.get("indexe") and index_file(p["id"]).exists() else "titres"}
+
+
+def indexer_manquants() -> int:
+    """Lance en tâche de fond l'index plein texte des paquets qui n'en ont pas (un à la fois, basse priorité)."""
+    n = 0
+    for p in packages():
+        if p["missing"] or p["index"] != "titres" or (p.get("articles") or 0) > zimindex.ARTICLES_MAX:
+            continue
+        cle = f"{p['size']}-{p.get('date')}-{zimindex.VERSION}"
+        if p.get("indexEchec") == cle:      # déjà essayé sans succès avec ce fichier
+            continue
+
+        def fini(ok, pid=p["id"], c=cle):
+            with _LOCK:
+                d = load()
+                if pid in d["packages"]:
+                    d["packages"][pid].update(indexe=ok, indexEchec=None if ok else c)
+                    save(d)
+                else:
+                    index_file(pid).unlink(missing_ok=True)
+        n += zimindex.lancer(p["id"], Path(p["file"]), index_file(p["id"]), fini)
+    return n
+
+
 def packages() -> list[dict]:
     scan()
     out = []
     for p in load()["packages"].values():
-        out.append({**p, "missing": not Path(p["file"]).exists()})
+        out.append({**p, "missing": not Path(p["file"]).exists(), **_etat_index(p)})
     return sorted(out, key=lambda p: p["title"].lower())
 
 
@@ -203,6 +249,8 @@ def remove_package(pid: str, delete_file: bool = True) -> None:
         if not e:
             raise KnowledgeError("Paquet introuvable.")
         save(d)
+    zimindex.arreter(pid)
+    index_file(pid).unlink(missing_ok=True)
     f = Path(e["file"])
     if delete_file and f.exists() and zim_dir().resolve() in f.resolve().parents:
         f.unlink()
@@ -414,25 +462,72 @@ def article_link(pid: str, path: str) -> str:
     return f"/api/knowledge/zim/{quote(pid)}/page?path={quote(path)}"
 
 
-def search_zim(query: str, only: list[str] | None = None, k: int = 3) -> list[dict]:
-    """Articles pertinents des paquets activés, avec les passages les plus proches de la question."""
-    out = []
-    for p in enabled_packages(only):
+def _anglais(p: dict) -> bool:
+    return (p.get("lang") or "").lower()[:2] == "en"
+
+
+def _classer(cands: list[dict], query: str, query_en: str) -> list[dict]:
+    """Les passages les plus utiles d'abord, toutes sources confondues : mots rares de la question retrouvés dans le passage
+    et dans le titre, rang donné par la source, puis proximité de sens si le modèle de recherche par le sens est installé."""
+    from .kits import embedder
+    from .kits.retrieval import tokenize
+    mots = [set(tokenize(c["article"])) | set(tokenize(c["text"])) for c in cands]
+    for c, m in zip(cands, mots):
+        q = set(tokenize(query_en if c["en"] else query)) or {""}
+        poids = {t: math.log(1 + len(cands) / (1 + sum(t in x for x in mots))) + 0.1 for t in q}
+        titre = set(tokenize(c["article"]))
+        c["score"] = (sum(w for t, w in poids.items() if t in m) + 0.6 * sum(w for t, w in poids.items() if t in titre)) / (1.6 * sum(poids.values())) + 0.15 / (1 + c["rang"])
+        if len(c["text"]) < 300:        # page de renvoi ou sommaire : passe après un vrai contenu
+            c["score"] *= 0.7
+    cands = sorted(cands, key=lambda c: -c["score"])[:24]
+    if len(cands) > 3 and embedder.installed():
+        v = embedder.embed([f"task: search result | query: {query}"] + [f"title: {c['article']} | text: {c['text'][:700]}" for c in cands])
+        if v is not None:
+            sens = v[1:] @ v[0]
+            bas, haut = float(sens.min()), float(sens.max())
+            for c, s in zip(cands, sens):
+                c["score"] = 0.5 * c["score"] + 0.5 * (float(s) - bas) / (haut - bas + 1e-6)
+            cands.sort(key=lambda c: -c["score"])
+    return [c for c in cands if c["score"] >= 0.55 * cands[0]["score"]]     # mieux vaut trois bons articles que six moyens
+
+
+def search_zim(query: str, only: list[str] | None = None, k: int = 3, query_en: str = "") -> list[dict]:
+    """Articles pertinents de tous les paquets activés, avec les passages les plus proches de la question.
+    `query_en` : la même recherche en anglais, pour les sources anglaises."""
+    paquets = enabled_packages(only)
+    query_en = (query_en or "").strip() or query
+
+    def chercher(p: dict) -> list[dict]:
+        q, out = query_en if _anglais(p) else query, []
         try:
             z = archive(p["id"])
-            paths = z.search(query, k)
-        except (KnowledgeError, zim.ZimError, RuntimeError):
-            continue
-        for path in paths:
+            idx = index_file(p["id"])
+            paths = zimindex.chercher(idx, q, k + 2) if p.get("index") == "pret" else z.search(q, k)
+        except (KnowledgeError, zim.ZimError, RuntimeError, sqlite3.Error):
+            return []
+        for rang, path in enumerate(paths):
             try:
                 a = z.read(path)
             except (zim.ZimError, RuntimeError, KeyError):
                 continue
-            if not a["text"].strip():
-                continue
-            out.append({"title": f"{a['title']} — {p['title']}", "article": a["title"], "text": zim.best_passages(a["text"], query),
-                        "link": article_link(p["id"], a["path"]), "package": p["id"], "packageTitle": p["title"], "path": a["path"], "kind": "zim"})
-    return out[: max(k, 1) * 2]
+            if a["text"].strip():
+                out.append({"title": f"{a['title']} — {p['title']}", "article": a["title"], "text": zim.best_passages(a["text"], q),
+                            "link": article_link(p["id"], a["path"]), "package": p["id"], "packageTitle": p["title"], "path": a["path"], "kind": "zim",
+                            "en": _anglais(p), "rang": rang})
+        return out
+    if len(paquets) > 1:
+        with ThreadPoolExecutor(min(8, len(paquets))) as ex:
+            cands = [c for r in ex.map(chercher, paquets) for c in r]
+        par_source, vus, garde = {}, set(), []
+        for c in _classer(cands, query, query_en):       # au plus trois articles par source, pour croiser les points de vue
+            cle = c["article"].lower()        # le même article figure dans plusieurs encyclopédies par thème
+            if par_source.get(c["package"], 0) < 3 and cle not in vus:
+                vus.add(cle)
+                par_source[c["package"]] = par_source.get(c["package"], 0) + 1
+                garde.append(c)
+    else:
+        garde = [c for p in paquets for c in chercher(p)]
+    return [{x: v for x, v in c.items() if x not in ("en", "rang", "score")} for c in garde[: max(k, 1) * 2]]
 
 
 def read_article(pid: str, path: str) -> dict:
@@ -631,11 +726,9 @@ def describe_ref(ref: str) -> str:
     return ref
 
 
-ENGINE_HELP = ("Pour la recherche plein texte, installe libzim dans l'environnement Python de Seydam "
-               "(python -m pip install libzim, avec le Python de Seydam). Sans libzim, Seydam lit les paquets avec son lecteur intégré : "
-               "recherche par titres, et paquets compressés en zstd lisibles seulement avec le module « zstandard ».")
+ENGINE_HELP = "Il manque le module « zstandard » : relance l'installation de Seydam pour lire les paquets récents."
 
 
 def status() -> dict:
     return {"backend": zim.backend_name(), "libzim": zim.libzim_available(), "zstd": zim.zstd_available() or zim.libzim_available(),
-            "engineHelp": None if zim.libzim_available() else ENGINE_HELP}
+            "engineHelp": None if zim.libzim_available() or zim.zstd_available() else ENGINE_HELP}

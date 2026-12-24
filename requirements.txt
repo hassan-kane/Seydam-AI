@@ -16,5 +16,6 @@ xlrd>=2.0
 pyyaml>=6.0
 webauthn>=2.5,<4
 segno>=1.6
+zstandard>=0.23
 cryptography>=42
 prompt_toolkit>=3.0.43  # seydam code : interface plein écran dans le terminal

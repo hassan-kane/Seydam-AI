@@ -12,8 +12,8 @@ const LEARN_LANGS = ['en', 'es', 'de', 'it', 'pt', 'fr'];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 // langMode : 'auto' (par défaut : Seydam reconnaît à chaque tour la langue parlée, parmi « spoken ») ou 'fixed' (langue forcée : lang)
 // spoken : langues que l'utilisateur parle (défaut : interface, anglais, langues du navigateur)
-// dictSilence : silence (s) qui termine la dictée ; dictSend : envoyer le message à la fin ; debug : afficher les latences
-const VPREF = Object.assign({ langMode: 'auto', lang: '', spoken: null, speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2', dictSilence: 1.2, dictSend: false, debug: false },
+// dictPause : silence (s) qui termine la dictée ; patience : temps de réflexion laissé en conversation (court, normal, long) ; dictSend : envoyer le message à la fin ; debug : afficher les latences
+const VPREF = Object.assign({ langMode: 'auto', lang: '', spoken: null, speed: 1, barge: true, sounds: true, learnLang: 'en', level: 'A2', dictPause: 6, patience: 'normal', dictSend: false, debug: false },
   (() => { try { return JSON.parse(localStorage.getItem('seydam.voice') || '{}'); } catch { return {}; } })());
 // Anciens réglages : la langue choisie à la main devait l'être à chaque changement ; tout le monde passe en automatique
 if (VPREF.langMode !== 'fixed') { VPREF.langMode = 'auto'; if (VPREF.lang === 'auto') VPREF.lang = ''; }
@@ -176,7 +176,7 @@ function speak(text, btn) {
 // de toute la phrase. Un clic sur le micro termine tout de suite. Option : envoyer le message à la fin de la dictée.
 const DICT = { on: false, finishing: false, ac: null, stream: null, proc: null, src: null, feed: false, pre: [], floor: 0.004, onset: 0,
   speech: 0, silence: 0, idle: 0, U: null, base: '', beat: 0, lat: null, lats: [] };
-const DICT_MAX = 120;        // secondes de parole au plus dans une dictée
+const DICT_MAX = 300;        // secondes de parole au plus dans une dictée
 const DICT_FINAL_MAX = 25;   // au-delà, pas de transcription finale d'un bloc (whisper travaille par fenêtres de 30 s)
 $('#micBtn').onclick = () => {
   if (DICT.on) return dictFinish('click');
@@ -287,7 +287,7 @@ function dictAudio(raw, band) {
         Object.assign(DICT, { speech: DICT.onset, silence: 0 }); dictUi('hearing');
       }
     } else { DICT.onset = 0; DICT.floor = e < DICT.floor ? DICT.floor * 0.9 + e * 0.1 : DICT.floor * 0.995 + e * 0.005; }
-    if (DICT.idle > 10) { toast(tr("Je n'ai rien entendu : dictée arrêtée.")); dictClose(); }
+    if (DICT.idle > 20) { toast(tr("Je n'ai rien entendu : dictée arrêtée.")); dictClose(); }
     return;
   }
   U.frames.push(frame);
@@ -296,7 +296,7 @@ function dictAudio(raw, band) {
   if (DICT.silence >= 0.35 && U.voicedSinceCut >= 1.2) dictCommit(U, U.frames.length);
   else if (U.voicedSinceCut >= 6) dictCommit(U, U.frames.length);   // longue phrase sans pause
   else if (!DICT.silence) dictInterim(U);
-  const endSil = VoiceLogic.dictEndSilence(VPREF.dictSilence, U.text + ' ' + (U.interim || ''), dictLang());
+  const endSil = VoiceLogic.dictEndSilence(VPREF.dictPause, U.text + ' ' + (U.interim || ''), dictLang());
   // transcription finale anticipée dès 0,45 s de silence : elle est prête quand la fin de dictée est confirmée
   if (DICT.silence >= 0.45 && !U.specP && DICT.speech >= VAD.minSpeech && U.frames.length * 1024 / U.rate <= DICT_FINAL_MAX) {
     U.specAt = DICT.speech; U.specP = dictAsr(dictWav(U, 0, U.frames.length), U, 'final').catch(() => null);
@@ -360,9 +360,9 @@ const VM = { on: false, phase: 'off', muted: false, mic: false, stream: null, ac
   utt: null, whisperMs: 0, beat: 0, log: [] };
 // onset : voix soutenue pour démarrer · spec : réponse anticipée (préparée, pas encore lue) · la fin de tour adaptative
 // (0,5 à 0,8 s, 1,3 s si la phrase semble inachevée) est calculée par VoiceLogic.endSilence (voicelogic.js)
-const VAD = { onset: 0.12, spec: 0.3, minSpeech: 0.25, maxUtter: 30, preroll: 0.35, barge: 0.1 };
+const VAD = { onset: 0.12, spec: 0.3, minSpeech: 0.25, maxUtter: 180, preroll: 0.35, duck: 0.15, barge: 0.4 };
 /** Silence qui termine le tour en cours : dépend de la durée de parole et du texte compris jusque-là */
-const vmEndSil = (U) => VoiceLogic.endSilence(VM.speech, U.final ? U.text : (U.text + ' ' + (U.interim || '')).trim(), null, vmAsrLang(U));
+const vmEndSil = (U) => VoiceLogic.endSilence(VM.speech, U.final ? U.text : (U.text + ' ' + (U.interim || '')).trim(), null, vmAsrLang(U), VPREF.patience);
 const PHASES = { listening: nt("À l'écoute…"), hearing: nt("Je t'écoute…"), transcribing: nt('Transcription…'), thinking: nt('Je réfléchis…'), speaking: nt('Seydam parle…'), typing: nt('Écris ton message, Seydam répond à voix haute.') };
 
 function tone(kind) {
@@ -666,9 +666,9 @@ function vmAudio(raw, band) {
     if (!VPREF.barge) return;
     const thr = Math.max(0.02, VM.echo * 3.5, start * 2);
     if (e > thr) {
-      VM.barge += dt; Player.duck(true);
+      VM.barge += dt; if (VM.barge >= VAD.duck) Player.duck(true);   // un clic ou une chaise qui grince ne baisse pas la voix
       if (VM.barge >= VAD.barge) { const pre = VM.pre.slice(); vmInterrupt(); VM.utt = vmNewUtterance(pre); Object.assign(VM, { speech: VM.barge, silence: 0 }); vmState('hearing'); }
-    } else { if (VM.barge) Player.duck(false); VM.barge = 0; VM.echo = VM.echo * 0.97 + e * 0.03; }
+    } else { VM.barge = Math.max(0, VM.barge - dt * 0.6); if (!VM.barge) Player.duck(false); VM.echo = VM.echo * 0.97 + e * 0.03; }
     return;
   }
   if (VM.phase === 'listening') {
@@ -946,7 +946,8 @@ async function renderVoiceSettings(B, s) {
       ${s.voice?.installed ? '' : `<button class="btn primary" id="instVoice">${tr('Installer')}</button>`}</div>
     <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Langue de la dictée')}</label><select id="voiceLang" style="flex:1">
       ${[...Object.entries(VOICE_LANGS), ['auto', tr('Détection automatique (plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <label class="vt-speed">${tr('Fin de la dictée après un silence de')} <b id="vtDictSilV">${sec(VPREF.dictSilence * 1000)}</b><input type="range" id="vtDictSil" min="0.6" max="3" step="0.1" value="${VPREF.dictSilence}"></label>
+    <label class="vt-speed">${tr('Fin de la dictée après un silence de')} <b id="vtDictSilV">${sec(VPREF.dictPause * 1000)}</b><input type="range" id="vtDictSil" min="1" max="20" step="1" value="${VPREF.dictPause}"></label>
+    <div class="field"><label class="sub" style="align-self:center;margin:0" for="vtPatience">${tr('En conversation, temps laissé pour réfléchir')}</label><select id="vtPatience" style="flex:1">${[['court', tr('Court : réponses rapides')], ['normal', tr('Normal')], ['long', tr('Long : je prends mon temps')]].map(([v, l]) => `<option value="${v}" ${VPREF.patience === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="switch-row"><span class="switch"><input type="checkbox" id="vtDictSend" ${VPREF.dictSend ? 'checked' : ''}><i></i></span> ${tr('Envoyer automatiquement le message à la fin de la dictée')}</label>
     <p class="sub">${tr('En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu\'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.')}</p>
     <div class="vt-spoken"><span class="sub">${tr('Langues que je parle')}</span>${Object.entries(VOICE_LANGS).filter(([k]) => k !== 'ar').map(([k, n]) =>
@@ -996,7 +997,8 @@ async function renderVoiceSettings(B, s) {
   $('#vtSounds').onchange = (e) => { VPREF.sounds = e.target.checked; saveVPref(); };
   $('#vtDebug').onchange = (e) => { VPREF.debug = e.target.checked; saveVPref(); };
   $('#vtDictSend').onchange = (e) => { VPREF.dictSend = e.target.checked; saveVPref(); };
-  $('#vtDictSil').oninput = (e) => { VPREF.dictSilence = +e.target.value; saveVPref(); $('#vtDictSilV').textContent = sec(VPREF.dictSilence * 1000); };
+  $('#vtDictSil').oninput = (e) => { VPREF.dictPause = +e.target.value; saveVPref(); $('#vtDictSilV').textContent = sec(VPREF.dictPause * 1000); };
+  $('#vtPatience').onchange = (e) => { VPREF.patience = e.target.value; saveVPref(); };
 }
 speechSynthesis.onvoiceschanged = () => { if (currentTab === 'voice' && !$('#settings').hidden) renderTab(); };
 window.addEventListener('seydam:lang', () => { if (VM.on) { const keep = { said: $('#vmSaid')?.textContent, reply: $('#vmReply')?.textContent }; vmRender(); vmState(VM.phase); $('#vmSaid').textContent = keep.said || ''; $('#vmReply').textContent = keep.reply || ''; } });

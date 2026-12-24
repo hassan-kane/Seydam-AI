@@ -253,6 +253,10 @@
           }
           continue;
         }
+        if (it.kind === 'progres-veille') {  // failles connues dans les composants de Seydam : pour qui l'administre
+          if ((S.status?.user?.perms || ['reglages.admin']).includes('reglages.admin')) toast(tr('Failles connues dans les composants de Seydam : {n}', { n: it.count }) + ' (' + tr('Progrès') + ')', { error: true, ms: 9000 });
+          continue;
+        }
         const txt = tr('Tâche « {name} » : {status}', { name: it.name, status: tr(it.status) });
         toast(txt, { error: it.status === 'échouée', ms: 6000 });
         if (modal.hidden) SC.unread++;

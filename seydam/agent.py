@@ -156,7 +156,7 @@ def build_messages(conv: dict, kits: dict, vision: bool, ctx_tokens: int, max_to
         q = skillsmod.strip_mention(q, skill)
     owner = conv.get("owner")  # mémoire du compte propriétaire de la conversation
     mems = memory.relevant(q, owner=owner) if kits.get("memory") else []
-    corr = learn.examples(q, skill=skill["id"] if skill else None) if kits.get("learn") else []
+    corr = learn.examples(q, skill=skill["id"] if skill else None, owner=owner) if kits.get("learn") else []
     ctx = {"kits": set(), "sources": [], "files": {}, "owner": owner}
     if mems and memory.is_relevant(q, owner=owner):
         ctx["kits"].add("memory")

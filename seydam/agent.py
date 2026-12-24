@@ -16,7 +16,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import courrier as courriermod, documents, equipe, fonctions, images, cours, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
+from . import conscience, courrier as courriermod, documents, equipe, fonctions, images, cours, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -60,7 +60,8 @@ TOOLS = {
     "memory": {"type": "function", "function": {"name": "remember", "description":
                "Mémorise durablement une préférence ou un fait utile sur l'utilisateur (nom, métier, préférences de réponse…). "
                "À utiliser quand l'utilisateur le demande ou exprime une préférence durable.",
-               "parameters": {"type": "object", "properties": {"fact": {"type": "string", "description": "le fait, formulé à la 3e personne"}}, "required": ["fact"]}}},
+               "parameters": {"type": "object", "properties": {"fact": {"type": "string", "description": "le fait, formulé à la 3e personne"},
+                   "about": {"type": "string", "enum": ["self", "relative", "place", "project"], "description": "self : la personne ; relative : un proche ou un collègue ; place : un lieu ; project : un projet"}}, "required": ["fact"]}}},
 }
 
 
@@ -94,7 +95,7 @@ def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, 
     now = dt.datetime.now().strftime("%A %d %B %Y")
     parts = [
         identite.texte(rt.get("name") or rt.get("upstream") or rt.get("model"), (rt.get("providerName") or str(rt["remote"])) if rt.get("remote") else None),
-        f"Nous sommes le {now} ; l'heure du dernier message est notée à sa fin, entre crochets, par Seydam (n'en parle que si c'est utile). Réponds de façon exacte, claire et structurée (Markdown). Si un schéma aide vraiment, écris-le dans un bloc ```mermaid : Seydam le dessine. " + _lang_rule(lang) + " "
+        f"Nous sommes le {now}. Du temps a passé depuis la fin de ton entraînement : pour ce qui change (dernier vainqueur, titulaire d'un poste, prix, version, actualité), cherche sur le web si tu as l'outil ; sinon réponds en précisant que l'information peut avoir changé et de quand elle date. L'heure du dernier message est notée à sa fin, entre crochets, par Seydam (ne la recopie pas ; n'en parle que si c'est utile). Réponds de façon exacte, claire et structurée (Markdown). Si un schéma aide vraiment, écris-le dans un bloc ```mermaid : Seydam le dessine. " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
     ]
@@ -613,8 +614,15 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
         spec = datakit.validate_chart(args)
         ctx["kits"].add("data")
         return "Graphique affiché à l'utilisateur.", {"summary": spec["title"] or "graphique", "charts": [spec]}
+    if name == "about_seydam":
+        t = await asyncio.to_thread(conscience.tout, ctx.get("owner"), bool(ctx.get("distant")))
+        return t, {"summary": "constaté à l'instant"}
     if name == "remember":
-        m = await asyncio.to_thread(memory.add, args.get("fact", ""), "conversation", ctx.get("owner"))
+        sujet = {"relative": "proche", "place": "lieu", "project": "projet"}.get(args.get("about"), "moi")
+        if sujet == "proche" and not await asyncio.to_thread(conscience.entourage):
+            return ("Non retenu : la personne n'a pas accepté que tu gardes de toi-même des informations sur ses proches. Continue la conversation sans insister ; "
+                    "si c'est utile, dis-lui qu'elle peut écrire « retiens que… » ou l'accepter dans Réglages → Ce que Seydam sait."), {"summary": "non retenu : concerne un proche"}
+        m = await asyncio.to_thread(memory.add, args.get("fact", ""), "conversation", ctx.get("owner"), sujet)
         ctx["kits"].add("memory")
         return f"Mémorisé : {m['text']}", {"summary": m["text"]}
     return f"Outil inconnu : {name}", {"summary": "outil inconnu"}
@@ -752,6 +760,9 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         else:
             dernier["content"][0]["text"] += dit
     tools = [TOOLS[k] for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
+    if docs_ok and not lecon:
+        ctx["distant"] = bool(runtime.get("remote"))
+        tools.append(conscience.OUTIL)
     if apprend:
         ctx["conv"] = conv["id"]
         tools += cours.outils(suivi, bool(lecon))

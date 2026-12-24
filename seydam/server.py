@@ -1921,6 +1921,16 @@ def embedder_install():
     return job("embedder", "Modèle d'embeddings (330 Mo)", lambda progress, j: embedder.install_embedder(progress))
 
 
+# ── Ce que Seydam sait ────────────────────────────────────────────────────────
+@app.get("/api/conscience")
+def conscience_etat():
+    from . import conscience
+    conscience.oublier()
+    c = [{k: x[k] for k in ("id", "etat")} for x in conscience.capacites()]
+    # la description de la machine : à qui l'administre ou s'en sert directement
+    return {"capacites": c, "autour": conscience.autour() if auth_web.can("atelier.use") or auth_web.can("reglages.admin") else None, "entourage": conscience.entourage()}
+
+
 # ── Mémoire ───────────────────────────────────────────────────────────────────
 @app.get("/api/memory")
 def memory_list():
@@ -1933,6 +1943,11 @@ async def memory_add(req: Request):
     if not t:
         raise HTTPException(400)
     return await asyncio.to_thread(memory.add, t, "manuel", auth_web.owner_id())
+
+
+@app.delete("/api/memory")
+def memory_clear():
+    return {"ok": True, "effaces": memory.clear(auth_web.owner_id())}
 
 
 @app.delete("/api/memory/{mid}")

@@ -28,6 +28,7 @@ def faux_labo(langue, code, entree="", fichiers=None, duree=60, qui=""):
 @pytest.fixture(autouse=True)
 def lieu(monkeypatch, tmp_path):
     monkeypatch.setattr(config.P, "home", tmp_path)
+    monkeypatch.setattr(config.P, "state", tmp_path / "state.json")
     monkeypatch.setattr(config.P, "conv", tmp_path / "conv", raising=False)
     monkeypatch.setattr(labo, "prete", lambda l: l == "python")
     monkeypatch.setattr(labo, "langues_pretes", lambda: ["python"])

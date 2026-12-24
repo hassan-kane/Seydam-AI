@@ -47,7 +47,7 @@ def all_items(owner: str | None = None) -> list[dict]:
     return sorted([m for m in _load() if _mine(m, owner)], key=lambda m: -m["created"])
 
 
-def add(text: str, source: str = "conversation", owner: str | None = None) -> dict:
+def add(text: str, source: str = "conversation", owner: str | None = None, sujet: str | None = None) -> dict:
     same = next((m for m in _load() if _mine(m, owner) and m["text"].strip().lower() == text.strip().lower()), None)
     if same:  # pas de doublon si on demande deux fois de retenir la même chose
         return same
@@ -59,6 +59,8 @@ def add(text: str, source: str = "conversation", owner: str | None = None) -> di
     m = {"id": uuid.uuid4().hex[:12], "text": text, "created": time.time(), "source": source}
     if owner:
         m["owner"] = owner
+    if sujet and sujet != "moi":   # proche, lieu ou projet (voir conscience.py)
+        m["sujet"] = sujet
     items.append(m); _save(items)
     _idx().add([{"id": m["id"], "text": text}]); _idx().save()
     return m
@@ -69,6 +71,14 @@ def delete(mid: str, owner: str | None = None) -> None:
         return
     _save([m for m in _load() if m["id"] != mid])
     _idx().remove(lambda d: d["id"] == mid); _idx().save()
+
+
+def clear(owner: str | None = None) -> int:
+    """Tout ce que Seydam a retenu de cette personne."""
+    partis = {m["id"] for m in _load() if _mine(m, owner)}
+    _save([m for m in _load() if m["id"] not in partis])
+    _idx().remove(lambda d: d["id"] in partis); _idx().save()
+    return len(partis)
 
 
 def _ids(owner: str | None) -> set[str]:

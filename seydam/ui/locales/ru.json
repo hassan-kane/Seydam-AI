@@ -3622,7 +3622,6 @@
  "Ce que le programme lira au clavier": "Что программа прочитает с клавиатуры",
  "Ajouter un fichier": "Добавить файл",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "Изолировано: ни интернета, ни твоих файлов. После запуска ничего не сохраняется.",
- "Ajouter des langages": "Добавить языки",
  "Exécuter": "Запустить",
  "Exécution…": "Выполняется…",
  "Me l'expliquer": "Объясни мне",
@@ -3821,5 +3820,15 @@
  "Mémoire vidée": "Память очищена",
  "Source ajoutée": "Источник добавлен",
  "Recherche en cours…": "Идёт поиск…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Этот сайт требует проверку на робота: Seydam её не проходит. Открой страницу самостоятельно."
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Этот сайт требует проверку на робота: Seydam её не проходит. Открой страницу самостоятельно.",
+ "Ressort amorti avec Octave": "Затухающая пружина в Octave",
+ "Des formes et leur aire": "Фигуры и их площадь",
+ "Travailler à plusieurs avec Go": "Параллельная работа в Go",
+ "Compter des mots en Rust": "Подсчёт слов на Rust",
+ "Trier une liste en PHP": "Сортировка списка на PHP",
+ "Chercher des dates avec Perl": "Поиск дат на Perl",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave (численные расчёты, похож на MATLAB)",
+ "Déjà installés": "Уже установлены",
+ "Confirmer le retrait": "Подтвердить удаление",
+ "Ajouter ou retirer des langages": "Добавить или удалить языки"
 }

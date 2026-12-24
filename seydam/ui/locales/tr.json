@@ -3534,7 +3534,6 @@
  "Ce que le programme lira au clavier": "Programın klavyeden okuyacağı metin",
  "Ajouter un fichier": "Dosya ekle",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "Yalıtılmış: internet yok, dosyalarına erişim yok. Denemeden sonra hiçbir şey saklanmaz.",
- "Ajouter des langages": "Dil ekle",
  "Exécuter": "Çalıştır",
  "Exécution…": "Çalışıyor…",
  "Me l'expliquer": "Bana açıkla",
@@ -3733,5 +3732,15 @@
  "Mémoire vidée": "Bellek temizlendi",
  "Source ajoutée": "Kaynak eklendi",
  "Recherche en cours…": "Aranıyor…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Bu site robot denetimi istiyor: Seydam bunu geçmez. Sayfayı kendin aç."
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "Bu site robot denetimi istiyor: Seydam bunu geçmez. Sayfayı kendin aç.",
+ "Ressort amorti avec Octave": "Octave ile sönümlü yay",
+ "Des formes et leur aire": "Şekiller ve alanları",
+ "Travailler à plusieurs avec Go": "Go ile paralel çalışma",
+ "Compter des mots en Rust": "Rust ile kelime sayma",
+ "Trier une liste en PHP": "PHP ile liste sıralama",
+ "Chercher des dates avec Perl": "Perl ile tarih arama",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave (sayısal hesaplama, MATLAB benzeri)",
+ "Déjà installés": "Zaten yüklü",
+ "Confirmer le retrait": "Kaldırmayı onayla",
+ "Ajouter ou retirer des langages": "Dil ekle veya kaldır"
 }

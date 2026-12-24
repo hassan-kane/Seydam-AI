@@ -3490,7 +3490,6 @@
  "Ce que le programme lira au clavier": "プログラムがキーボードから読む内容",
  "Ajouter un fichier": "ファイルを追加",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "隔離済み：インターネットにもファイルにもアクセスしません。実行後は何も残りません。",
- "Ajouter des langages": "言語を追加",
  "Exécuter": "実行",
  "Exécution…": "実行中…",
  "Me l'expliquer": "説明して",
@@ -3689,5 +3688,15 @@
  "Mémoire vidée": "記憶を消去しました",
  "Source ajoutée": "情報源を追加しました",
  "Recherche en cours…": "検索中…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "このサイトはロボット確認を求めています。Seydam は行いません。自分でページを開いてください。"
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "このサイトはロボット確認を求めています。Seydam は行いません。自分でページを開いてください。",
+ "Ressort amorti avec Octave": "Octave で減衰ばね",
+ "Des formes et leur aire": "図形とその面積",
+ "Travailler à plusieurs avec Go": "Go で並行処理",
+ "Compter des mots en Rust": "Rust で単語を数える",
+ "Trier une liste en PHP": "PHP でリストを並べ替える",
+ "Chercher des dates avec Perl": "Perl で日付を探す",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave（数値計算、MATLAB に近い）",
+ "Déjà installés": "インストール済み",
+ "Confirmer le retrait": "削除を確定",
+ "Ajouter ou retirer des langages": "言語の追加と削除"
 }

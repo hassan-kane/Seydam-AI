@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tarfile
@@ -50,9 +51,25 @@ PAQUETS: dict[str, dict] = {
     "r": {"nom": "R (statistiques)", "licence": "GPL-2", "langues": ["r"],
           "archives": [("r", "webr/-/webr-0.6.1.tgz", "f9b59c8e179f2348110d74c6422f672912ada2df27ce32a902bfb4f3610de89b", 37801241)]},
     "ruby": {"nom": "Ruby", "licence": "BSD-2-Clause, Ruby", "langues": ["ruby"],
-             "archives": [("ruby", "@ruby/3.4-wasm-wasi/-/3.4-wasm-wasi-2.10.1.tgz", "2e709bd9eddefe1c5d63e9fc0391a35cce4754e936d8a2f24b8582f6d5c2ea88", 29979485)]}}
-LANGUES = {"python": "Python", "sql": "SQL", "r": "R", "c": "C", "cpp": "C++", "js": "JavaScript", "ts": "TypeScript", "ruby": "Ruby", "lua": "Lua", "prolog": "Prolog", "smiles": "SMILES"}
-ALIAS = {"py": "python", "python3": "python", "sqlite": "sql", "c++": "cpp", "cc": "cpp", "javascript": "js", "node": "js", "typescript": "ts", "rb": "ruby", "pl": "prolog", "swipl": "prolog", "molecule": "smiles", "chimie": "smiles"}
+             "archives": [("ruby", "@ruby/3.4-wasm-wasi/-/3.4-wasm-wasi-2.10.1.tgz", "2e709bd9eddefe1c5d63e9fc0391a35cce4754e936d8a2f24b8582f6d5c2ea88", 29979485)]},
+    "octave": {"nom": "Octave (calcul numérique, proche de MATLAB)", "licence": "GPL-3", "langues": ["octave"],
+               "archives": [("octave", "@liudonghua123/octave-wasm/-/octave-wasm-0.0.1.tgz", "bc5059b8f5aab872060bc165f1f32ca7b38e651967466b25a87111626b6813d7", 4350620)]},
+    "java": {"nom": "Java", "licence": "GPL-2 + Classpath, Apache-2.0", "langues": ["java"],
+             "archives": [("java", "@live-codes/java-wasm/-/java-wasm-0.1.0.tgz", "885006c6a8f97cb90e93bf37498d4b16ca4f386731f9f8b5f08898e5b6c37de0", 4463264)]},
+    "go": {"nom": "Go", "licence": "Apache-2.0, BSD-3-Clause", "langues": ["go"],
+           "archives": [("go", "yaegi-wasm/-/yaegi-wasm-1.0.2.tgz", "a603532a2ac86a7adfaf0a3cb593879805db11d11e44fefc4e6c87cf30da442b", 8469860)]},
+    "php": {"nom": "PHP", "licence": "PHP-3.01, Apache-2.0", "langues": ["php"],
+            "archives": [("php", "php-wasm/-/php-wasm-0.2.0.tgz", "c8f15b8dca23da7de3effd40db713efc4abcf8bac7647f1aeaba6943d512b6e2", 23048354),
+                         ("mbstring", "php-wasm-mbstring/-/php-wasm-mbstring-0.2.0.tgz", "79a63ab0c8f1e4a418197df802b667d64a0f5149e8ced37eb6e3f04cb5e04145", 4045220)]},
+    "perl": {"nom": "Perl", "licence": "Artistic-1.0, Apache-2.0", "langues": ["perl"],
+             "archives": [("perl", "@6over3/zeroperl-ts/-/zeroperl-ts-1.0.10.tgz", "c46c5ffff4f2c2216137a6b34b4eb03f5554e17a2b88979463c5f61dffb36fed", 15311357)]},
+    "rust": {"nom": "Rust", "licence": "MIT, Apache-2.0", "langues": ["rust"],
+             "archives": [("rust", "@live-codes/wasm-rustc/-/wasm-rustc-0.2.0.tgz", "70f0fa6ae107b0b3f5e913b46a52cc36d5105734437b46682b7f2fe9ae9a4a82", 59046954), _WASI]}}
+# fichiers d'une archive qui ne servent pas ici : autres versions, autres formats
+INUTILES = {"php": r"php8\.[01235]-|-web\.|^Php(Web|Worker)|(?<!6733ae879e026f8b36961884052b87de4def4e15)\.wasm$", "mbstring": r"php8\.[01235]", "perl": r"^dist/cjs/", "rust": r"\.so\.gz$"}
+LANGUES = {"python": "Python", "sql": "SQL", "r": "R", "c": "C", "cpp": "C++", "js": "JavaScript", "ts": "TypeScript", "ruby": "Ruby", "lua": "Lua", "prolog": "Prolog", "smiles": "SMILES",
+           "octave": "Octave", "java": "Java", "go": "Go", "rust": "Rust", "php": "PHP", "perl": "Perl"}
+ALIAS = {"py": "python", "python3": "python", "sqlite": "sql", "c++": "cpp", "cc": "cpp", "javascript": "js", "node": "js", "typescript": "ts", "rb": "ruby", "swipl": "prolog", "matlab": "octave", "m": "octave", "golang": "go", "pl": "perl", "rs": "rust", "molecule": "smiles", "chimie": "smiles"}
 PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/"
 SCIENCES = ("numpy", "scipy", "sympy", "matplotlib", "pandas", "networkx", "scikit-learn", "astropy", "biopython", "pycryptodome", "statsmodels", "gmpy2", "uncertainties", "sqlite3")
 DUREE, DUREE_MAX, MAX_CODE, MAX_SORTIE, MAX_FICHIERS = 60, 180, 200_000, 24 << 20, 25 << 20
@@ -112,7 +129,7 @@ def catalogue() -> list[dict]:
 
 
 # ── Installation ──────────────────────────────────────────────────────────────
-def _extraire(archive: Path, vers: Path) -> None:
+def _extraire(archive: Path, vers: Path, inutile: str | None = None) -> None:
     """Archive npm : tout est sous « package/ ». Ni lien, ni chemin qui sort du dossier."""
     neuf = vers.with_name(vers.name + ".neuf")
     shutil.rmtree(neuf, ignore_errors=True)
@@ -121,7 +138,7 @@ def _extraire(archive: Path, vers: Path) -> None:
             nom = m.name.split("/", 1)[1] if "/" in m.name else ""
             if not m.isfile() or not nom or ".." in nom.split("/") or ":" in nom or "\\" in nom:
                 continue
-            if nom.endswith((".map", ".d.ts")) or "/tests/" in nom or "ruby.debug" in nom:   # inutile pour exécuter
+            if nom.endswith((".map", ".d.ts")) or "/tests/" in nom or "ruby.debug" in nom or inutile and re.search(inutile, nom):   # inutile pour exécuter
                 continue
             c = neuf / nom
             c.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +211,7 @@ def installer(paquets: list[str], progress=None) -> None:
         for nom, adresse, sha, _n in PAQUETS[k]["archives"]:
             f = download(NPM + adresse, P.downloads / adresse.rsplit("/", 1)[1], PAQUETS[k]["nom"], progress)
             verify_sha256(f, sha)
-            _extraire(f, d / nom)
+            _extraire(f, d / nom, INUTILES.get(nom))
             f.unlink(missing_ok=True)
         if k == "r":
             _adapter_r(d / "r")
@@ -208,14 +225,16 @@ def retirer(k: str | None = None) -> None:
         shutil.rmtree(dossier(), ignore_errors=True)
     elif k in PAQUETS:
         (dossier() / f"{k}.ok").unlink(missing_ok=True)
+        partages = {a[0] for x, p in PAQUETS.items() if x != k and installe(x) for a in p["archives"]}   # un outil commun reste tant qu'un autre langage s'en sert
         for nom, *_ in PAQUETS[k]["archives"]:
-            shutil.rmtree(dossier() / nom, ignore_errors=True)
+            if nom not in partages:
+                shutil.rmtree(dossier() / nom, ignore_errors=True)
 
 
 # ── Exécution ─────────────────────────────────────────────────────────────────
 MAX_MEMOIRE = 3_500_000_000
 MODULES = ("path", "fs", "url", "worker_threads", "module", "crypto", "os", "util", "vm", "zlib", "http", "https", "stream", "buffer", "child_process")
-VARIABLES = "JCO_DEBUG,TEXT_ENCODING,TEXT_DECODER,NODE_ENV"   # lues par les bibliothèques ; absentes de toute façon
+VARIABLES = "JCO_DEBUG,TEXT_ENCODING,TEXT_DECODER,NODE_ENV,PHP_VERSION"   # lues par les bibliothèques ; absentes de toute façon
 
 
 def commande() -> tuple[list[str], dict]:
@@ -358,7 +377,7 @@ def texte(r: dict, n: int = 8000) -> str:
     L = []
     for e in r["elements"]:
         if e["t"] == "out":
-            L.append(e["x"])
+            L.append(("Suite de la sortie :\n" if L and L[-1].startswith("Erreurs :\n") else "") + e["x"])
         elif e["t"] == "err":
             L.append("Erreurs :\n" + e["x"])
         elif e["t"] == "latex":

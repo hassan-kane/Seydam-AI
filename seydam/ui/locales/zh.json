@@ -3490,7 +3490,6 @@
  "Ce que le programme lira au clavier": "程序从键盘读取的内容",
  "Ajouter un fichier": "添加文件",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "已隔离：不能访问互联网和你的文件。运行后不保留任何内容。",
- "Ajouter des langages": "添加语言",
  "Exécuter": "运行",
  "Exécution…": "正在运行…",
  "Me l'expliquer": "给我讲解",
@@ -3689,5 +3688,15 @@
  "Mémoire vidée": "记忆已清空",
  "Source ajoutée": "来源已添加",
  "Recherche en cours…": "正在搜索…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "该网站要求进行防机器人验证：Seydam 不会通过它。请自行打开页面。"
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "该网站要求进行防机器人验证：Seydam 不会通过它。请自行打开页面。",
+ "Ressort amorti avec Octave": "用 Octave 模拟阻尼弹簧",
+ "Des formes et leur aire": "图形及其面积",
+ "Travailler à plusieurs avec Go": "用 Go 并行工作",
+ "Compter des mots en Rust": "用 Rust 统计单词",
+ "Trier une liste en PHP": "用 PHP 排序列表",
+ "Chercher des dates avec Perl": "用 Perl 查找日期",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave（数值计算，类似 MATLAB）",
+ "Déjà installés": "已安装",
+ "Confirmer le retrait": "确认移除",
+ "Ajouter ou retirer des langages": "添加或移除语言"
 }

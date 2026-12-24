@@ -112,8 +112,29 @@ VRAI = os.environ.get("SEYDAM_LABO_ESSAI")
     ("python", "from sympy import *\nx=symbols('x')\nintegrate(x**2,x)", "frac{x^{3}}{3}"), ("sql", "select 6*7 as n;", "n\n42"), ("r", "print(sum(1:10))", "55"),
     ("c", "#include <stdio.h>\nint main(){puts(\"é\");}", "é"), ("cpp", "#include <iostream>\nint main(){std::cout<<6*7;}", "42"), ("js", "console.log(6*7)", "42"),
     ("ts", "const n:number=42; console.log(n)", "42"), ("ruby", "puts 6*7", "42"), ("lua", "print(6*7)", "42"), ("prolog", "a(42).\n?- a(X).", "X = 42"), ("smiles", "O eau", "H2O"),
+    ("octave", "x=fzero(@(x) x^2-2,[0 2]); printf('%.4f',x)", "1.4142"), ("java", "public class A{public static void main(String[] a){System.out.println(6*7);}}", "42"),
+    ("go", "package main\nimport \"fmt\"\nfunc main(){fmt.Println(6*7)}", "42"), ("rust", "fn main(){println!(\"{}\",6*7)}", "42"), ("php", "<?php echo mb_strtoupper('é'), 6*7;", "É42"), ("perl", "print 6*7;", "42"),
     ("js", "try{Deno.readTextFileSync('/etc/hosts')}catch(e){console.log(e.name)}\ntry{await fetch('http://127.0.0.1:8099')}catch(e){console.log(e.name)}", "NotCapable\nNotCapable"),
     ("python", "import js\ntry:\n    js.Deno.readTextFileSync('/etc/hosts'); print('FUITE')\nexcept Exception as e: print('refus')", "refus")])
 def test_vrai_moteur(monkeypatch, langue, code, attendu):
     monkeypatch.setattr(config.P, "home", Path(VRAI))
     r = labo.executer(langue, code); assert r["ok"] and attendu in labo.texte(r), labo.texte(r)
+
+
+def test_retirer_garde_les_outils_partages(monkeypatch, tmp_path):
+    monkeypatch.setattr(config.P, "home", tmp_path)
+    labo.moteur().parent.mkdir(parents=True); labo.moteur().write_bytes(b"x")
+    for k in ("c", "rust"):
+        for nom, *_ in labo.PAQUETS[k]["archives"]:
+            (labo.dossier() / nom).mkdir(exist_ok=True)
+        (labo.dossier() / f"{k}.ok").write_text(labo._version(k), encoding="utf-8")
+    labo.retirer("c")
+    assert not (labo.dossier() / "c").exists() and (labo.dossier() / "wasi").exists() and labo.langues_pretes() == ["js", "ts", "rust"]
+    labo.retirer("rust")
+    assert not (labo.dossier() / "wasi").exists() and labo.langues_pretes() == ["js", "ts"]
+
+
+def test_catalogue_complet():
+    for k, p in labo.PAQUETS.items():
+        assert p["licence"] and all(l in labo.LANGUES for l in p["langues"]) and all(len(a[2]) == 64 and a[3] > 1000 for a in p["archives"]), k
+    assert all(labo.paquet(l) or l in ("js", "ts") for l in labo.LANGUES) and set(labo.ALIAS.values()) <= set(labo.LANGUES)

@@ -3710,7 +3710,6 @@
  "Ce que le programme lira au clavier": "ما سيقرؤه البرنامج من لوحة المفاتيح",
  "Ajouter un fichier": "إضافة ملف",
  "Enfermé : ni Internet, ni tes fichiers. Rien n'est gardé après l'essai.": "معزول: لا إنترنت ولا وصول إلى ملفاتك. لا يحفظ أي شيء بعد التجربة.",
- "Ajouter des langages": "إضافة لغات",
  "Exécuter": "تشغيل",
  "Exécution…": "جار التشغيل…",
  "Me l'expliquer": "اشرحه لي",
@@ -3909,5 +3908,15 @@
  "Mémoire vidée": "تم إفراغ الذاكرة",
  "Source ajoutée": "تمت إضافة المصدر",
  "Recherche en cours…": "جار البحث…",
- "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "يطلب هذا الموقع تحققا ضد الروبوتات: لا يجتازه Seydam. افتح الصفحة بنفسك."
+ "Ce site demande une vérification anti-robot : Seydam ne la passe pas. Ouvre la page toi-même.": "يطلب هذا الموقع تحققا ضد الروبوتات: لا يجتازه Seydam. افتح الصفحة بنفسك.",
+ "Ressort amorti avec Octave": "نابض مخمد مع Octave",
+ "Des formes et leur aire": "أشكال ومساحاتها",
+ "Travailler à plusieurs avec Go": "العمل بالتوازي مع Go",
+ "Compter des mots en Rust": "عد الكلمات في Rust",
+ "Trier une liste en PHP": "ترتيب قائمة في PHP",
+ "Chercher des dates avec Perl": "البحث عن التواريخ مع Perl",
+ "Octave (calcul numérique, proche de MATLAB)": "Octave (حساب عددي، قريب من MATLAB)",
+ "Déjà installés": "مثبتة بالفعل",
+ "Confirmer le retrait": "تأكيد الإزالة",
+ "Ajouter ou retirer des langages": "إضافة لغات أو إزالتها"
 }

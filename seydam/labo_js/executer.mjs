@@ -1,6 +1,7 @@
 // Laboratoire : exécute UN essai puis s'arrête. Lancé par seydam/labo.py dans Deno sans aucun droit (ni réseau, ni écriture, ni
 // programme), sauf la lecture du dossier des langages. Entrée : un JSON sur l'entrée standard. Sortie : un objet JSON par ligne.
-import * as fs from 'node:fs'; import * as path from 'node:path'; import * as url from 'node:url'; import * as crypto from 'node:crypto'; import * as mod from 'node:module';
+import * as fs from 'node:fs'; import * as path from 'node:path'; import * as url from 'node:url'; import * as crypto from 'node:crypto'; import * as mod from 'node:module'; import * as zlib from 'node:zlib';
+import { figures, fonctions } from './octave.mjs';
 
 const RACINE = Deno.args[0], ici = (p) => RACINE + '/' + p, lien = (p) => url.pathToFileURL(ici(p)).href, octets = (p) => Deno.readFileSync(ici(p));
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -17,6 +18,14 @@ function commun(p) {
   new Function('module', 'exports', 'require', '__filename', '__dirname', Deno.readTextFileSync(f))(m, m.exports, (n) => { const x = N[n.replace('node:', '')]; if (!x) throw Error('module ' + n); return x.default ?? x; }, f, path.dirname(f));
   return m.exports;
 }
+
+/** reçoit des morceaux de texte ou d'octets, rend des lignes entières ; `fin` donne la dernière, sans retour */
+function lignes(f) {
+  const d = new TextDecoder(); let t = '';
+  return { lire: (u) => { t += typeof u === 'string' ? u : d.decode(u, { stream: true }); const i = t.lastIndexOf('\n'); if (i >= 0) { f(t.slice(0, i)); t = t.slice(i + 1); } }, fin: () => { if (t) f(t); t = ''; } };
+}
+const wasm = (p) => new Response(octets(p), { headers: { 'content-type': 'application/wasm' } });
+const muette = async (f) => { const g = console.log; console.log = () => {}; try { return await f(); } finally { console.log = g; } };
 
 const LANGUES = {
   async python(D) {
@@ -92,10 +101,9 @@ const LANGUES = {
     Object.assign(console, garde);
     if (messages.trim()) err(messages.trim());
     if (!bin) return false;
-    const lignes = (f) => { const d = new TextDecoder(); let t = ''; return { voie: new ConsoleStdout((u) => { t += d.decode(u, { stream: true }); const i = t.lastIndexOf('\n'); if (i >= 0) { f(t.slice(0, i)); t = t.slice(i + 1); } }), fin: () => t && f(t) }; };
     const sortie = lignes(out), plainte = lignes(err);
     const dir = new PreopenDirectory('.', new Map(D.fichiers.map((f) => [f.nom, new File(deb64(f.data))])));
-    const w = new WASI(['essai'], [], [new OpenFile(new File(enc.encode(D.entree || ''))), sortie.voie, plainte.voie, dir], { debug: false });
+    const w = new WASI(['essai'], [], [new OpenFile(new File(enc.encode(D.entree || ''))), new ConsoleStdout(sortie.lire), new ConsoleStdout(plainte.lire), dir], { debug: false });
     let code; try { code = w.start((await WebAssembly.instantiate(bin, { wasi_snapshot_preview1: w.wasiImport })).instance); }
     catch (e) { err(String(e.message ?? e)); code = 1; }
     sortie.fin(); plainte.fin();   // dernière ligne sans retour
@@ -104,6 +112,76 @@ const LANGUES = {
     return !code;
   },
   c: (D) => LANGUES.cpp(D),
+  async go(D) {
+    const s = lignes(out), e = lignes(err), lu = enc.encode(D.entree || ''); let pos = 0;
+    const non = (...a) => a.pop()(Object.assign(Error('not permitted'), { code: 'ENOSYS' }));
+    globalThis.window = globalThis;
+    globalThis.fs = { constants: { O_WRONLY: -1, O_RDWR: -1, O_CREAT: -1, O_TRUNC: -1, O_APPEND: -1, O_EXCL: -1, O_DIRECTORY: -1 }, fsync: (_, cb) => cb(null),
+      writeSync(fd, b) { (fd === 2 ? e : s).lire(b.slice()); return b.length; }, write(fd, b, o, n, _p, cb) { cb(null, this.writeSync(fd, b.subarray(o, o + n))); },
+      read(_fd, b, o, n, _p, cb) { const u = lu.subarray(pos, pos + n); b.set(u, o); pos += u.length; cb(null, u.length); },
+      ...Object.fromEntries(['open', 'stat', 'lstat', 'fstat', 'readdir', 'close', 'mkdir', 'unlink', 'rename', 'rmdir'].map((k) => [k, non])) };
+    new Function(Deno.readTextFileSync(ici('go/src/wasm_exec.js')))();
+    await muette(async () => { const go = new Go(), { instance } = await WebAssembly.instantiate(octets('go/src/yaegi-browser.wasm'), go.importObject); go.run(instance).catch(() => {}); for (let i = 0; i < 400 && !globalThis.yaegi; i++) await new Promise((f) => setTimeout(f, 5)); });
+    const r = globalThis.yaegi.eval(D.code); s.fin(); e.fin();
+    if (!r.success) err(r.error); else if (r.output && !/func\s+main\s*\(/.test(D.code)) out(r.output);
+    return r.success;
+  },
+  /** javac, puis TeaVM : le programme compilé tourne en WebAssembly */
+  async java(D) {
+    const attente = {}, dit = (t) => new Promise((f) => { attente[t] = attente['init-error'] = f; });
+    globalThis.self = globalThis; globalThis.postMessage = (m) => attente[m.type]?.(m); globalThis.fetch = async (u) => wasm('java/dist/teavm/' + String(u).split('/').pop());
+    new Function('process', 'require', 'window', Deno.readTextFileSync(ici('java/dist/worker-java.js')))();
+    let m = dit('initialized'); globalThis.onmessage({ data: { cmd: 'init', baseUrl: 'seydam:/' } }); m = await m; if (m.type !== 'initialized') { err(m.error); return false; }
+    let source = D.code.replace(/^([ \t]*)package\s+[\w.]+\s*;/m, '$1');   // un seul fichier : la classe publique porte le nom qu'elle veut
+    const avant = source.slice(0, source.search(/static\s+(?:final\s+)?void\s+main\s*\(/) + 1 || undefined), noms = [...avant.matchAll(/^[ \t]*(?:(?:public|final|abstract|strictfp)\s+)*(?:class|record|interface|enum)\s+(\w+)/gm)].map((x) => x[1]);
+    const principale = source.match(/^\s*public\s+(?:final\s+)?(?:class|record|interface|enum)\s+(\w+)/m)?.[1] || noms.at(-1) || 'Main';
+    source = source.replace(/^(\s*)public(\s+(?:final\s+|abstract\s+)?(?:class|record|interface|enum)\s)/gm, (t, a, b, o) => (source.slice(0, o).split('{').length === source.slice(0, o).split('}').length ? a + '      ' + b : t));
+    const r = dit('result'); globalThis.onmessage({ data: { cmd: 'run', source, mainClass: principale, input: D.entree || '' } }); const x = await r;
+    if (x.stdout) out(x.stdout.replace(/\n$/, '')); if (x.stderr || x.error) err((x.stderr || x.error).replace(/(^|\n)RuntimeError: [\s\S]*$/, '').split('\n').filter((l) => !/wasm:\/\//.test(l)).join('\n').trim());
+    return !!x.ok;
+  },
+  /** vérifié comme par le compilateur, puis interprété (Miri) */
+  async rust(D) {
+    const { WASI, File, OpenFile, ConsoleStdout, PreopenDirectory, Directory } = await import(lien('wasi/dist/index.js')), T = 'rust/lib/rustlib/x86_64-unknown-linux-gnu/lib/', dos = (o) => new Directory(new Map(Object.entries(o)));
+    const libs = Object.fromEntries([...Deno.readDirSync(ici(T))].map((f) => [f.name.replace(/\.gz$/, ''), new File(zlib.gunzipSync(octets(T + f.name)))])), moteur = [...Deno.readDirSync(ici('rust/bin'))].find((f) => f.name.startsWith('miri')).name;
+    let plaintes = ''; const s = lignes(out), e = lignes((x) => { plaintes += x + '\n'; });
+    const options = ['mir-opt-level=3', 'miri-ignore-leaks', 'miri-permissive-provenance', 'miri-preemption-rate=0', 'miri-disable-alignment-check', 'miri-disable-data-race-detector', 'miri-disable-stacked-borrows', 'miri-disable-validation', 'mir-emit-retag=false', 'miri-disable-isolation', 'miri-panic-on-unsupported'];
+    const w = new WASI(['miri', '--sysroot', '/sysroot', '/essai.rs', '--edition', '2021', '--target', 'x86_64-unknown-linux-gnu', '--color=never', ...options.map((x) => '-Z' + x)], [],
+      [new OpenFile(new File(enc.encode(D.entree || ''))), new ConsoleStdout(s.lire), new ConsoleStdout(e.lire), new PreopenDirectory('/tmp', new Map()),
+        new PreopenDirectory('/sysroot', new Map([['lib', dos({ rustlib: dos({ 'x86_64-unknown-linux-gnu': dos({ lib: dos(libs) }) }) })]])), new PreopenDirectory('/', new Map([['essai.rs', new File(enc.encode(D.code))]]))], { debug: false });
+    let code = 1; try { code = w.start(await WebAssembly.instantiate(await WebAssembly.compile(zlib.gunzipSync(octets('rust/bin/' + moteur))), { wasi_snapshot_preview1: w.wasiImport })); } catch (x) { plaintes += String(x.message ?? x); }
+    s.fin(); e.fin();
+    const L = plaintes.split('\n'), n = L.findIndex((x) => /^thread .* panicked at \/(?!essai)|RUST_BACKTRACE|^error: abnormal termination/.test(x));   // la suite ne parle que de l'interpréteur
+    const p = (n >= 0 ? L.slice(0, n) : L).join('\n').trim(); if (p) err(p);
+    return !code;
+  },
+  async php(D) {
+    const { PhpNode } = await import(lien('php/PhpNode.mjs')), nette = (f) => lignes((x) => f(x.replaceAll('php-wasm run script', 'essai.php'))), s = nette(out), e = nette(err), mb = (f) => ({ name: f, url: new URL(lien('mbstring/' + f)), ini: f.startsWith('php') });
+    const p = new PhpNode({ version: '8.4', sharedLibs: [mb('php8.4-mbstring.so'), mb('libonig.so')] });
+    p.addEventListener('output', (x) => s.lire(x.detail.join(''))); p.addEventListener('error', (x) => e.lire(x.detail.join(''))); await p.binary; p.inputString(D.entree || '');
+    let code = /<\?(php|=)/.test(D.code) ? D.code : '<?php ' + D.code;
+    if (/\bSTD(IN|OUT|ERR)\b/.test(code)) code = code.replace(/<\?php(\s+declare\s*\([^)]*\)\s*;)?/, (t) => t + ` define('STDIN', fopen('php://stdin', 'r')); define('STDOUT', fopen('php://stdout', 'w')); define('STDERR', fopen('php://stderr', 'w'));`);
+    const n = await p.run(code); s.fin(); e.fin(); return !n;
+  },
+  async perl(D) {
+    globalThis.window = globalThis; globalThis.document = {};   // choisit la lecture par « fetch », que l'on fournit
+    const { ZeroPerl, MemoryFileSystem } = await import(lien('perl/dist/esm/index.js')), s = lignes(out), e = lignes(err), F = new MemoryFileSystem({ '/': '' });
+    F.addFile('/dev/null', ''); F.addFile('/essai.txt', D.entree || ''); for (const f of D.fichiers) F.addFile('/' + f.nom, deb64(f.data));
+    const p = await ZeroPerl.create({ fetch: async () => wasm('perl/dist/esm/zeroperl.wasm'), stdout: s.lire, stderr: e.lire, fileSystem: F });
+    const r = await p.eval("open(my $__saisie, '<', '/essai.txt'); *STDIN = $__saisie;\n#line 1 \"essai.pl\"\n" + D.code); p.flush(); s.fin(); e.fin();
+    if (!r.success) err(String(r.error || '').trim()); return r.success;
+  },
+  async octave(D) {
+    const f = new Function('process', 'require', '__dirname', '__filename', Deno.readTextFileSync(ici('octave/dist/octave.js')) + '\nreturn OCTAVE;')(), donnees = octets('octave/dist/octave.data'); let pret = false, fin = false;
+    const o = await f({ wasmBinary: octets('octave/dist/octave.wasm'), getPreloadedPackage: () => donnees.buffer, print: (x) => pret && (x || !fin) && out(x), printErr: (x) => pret && (x || !fin) && err(x) });
+    o.FS.mkdir('/seydam'); for (const [n, t] of Object.entries(fonctions())) o.FS.writeFile(`/seydam/${n}.m`, t);
+    o.execute_interp(); o.eval_string("addpath('/seydam');"); o.FS.mkdir('/essai'); o.FS.chdir('/essai');
+    for (const x of D.fichiers) o.FS.writeFile('/essai/' + x.nom, deb64(x.data));
+    pret = true; const r = o.eval_string(D.code + '\n'); fin = true; o.eval_string(String.raw`fflush(stdout); fprintf(stdout, "\n"); fflush(stdout); fprintf(stderr, "\n");`);   // la dernière ligne, même sans retour
+    try { for (const x of figures(o.FS.readFile('/seydam/dessin.txt', { encoding: 'utf8' }))) image(SVG, x); } catch { /* aucun tracé */ }
+    const donnes = new Set(D.fichiers.map((x) => x.nom)); for (const n of o.FS.readdir('/essai')) if (!n.startsWith('.') && !donnes.has(n)) { const x = o.FS.stat('/essai/' + n); if (o.FS.isFile(x.mode)) fichier(n, o.FS.readFile('/essai/' + n)); }
+    return !r;
+  },
   async js(D) {
     const type = D.langue === 'ts' ? 'application/typescript' : 'text/javascript';
     globalThis.addEventListener('unhandledrejection', (e) => { e.preventDefault(); err(String(e.reason?.stack ?? e.reason)); dire({ t: 'fin', ok: false }); Deno.exit(0); });

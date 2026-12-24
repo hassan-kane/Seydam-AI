@@ -60,6 +60,7 @@
   async function show(tab) {
     V.tab = tab;
     $$('#svTabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    $('#svTabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     $('#svTitle').textContent = tr(TABS.find((t) => t[0] === tab)[2]);
     try { await load(tab); } catch (e) { err(e); }
     render();

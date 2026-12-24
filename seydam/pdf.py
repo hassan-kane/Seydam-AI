@@ -243,6 +243,7 @@ class Pdf:
     def appliquer(self, ops: list[dict]) -> int:
         if self.alertes():
             raise DocumentError("ce PDF est en lecture seule (signé ou protégé par son auteur)")
+        ops = self._fusionner(ops)
         n, b = 0, self.blocs()               # les numéros visent le document tel qu'il était avant cette série
         self._blocs0 = self._reperes(b)
         self._texte0 = {x["id"]: x for x in b}
@@ -263,6 +264,29 @@ class Pdf:
             if l is not None and any("/SeydamVide" in obj(a) for a in l):
                 p[N("/Annots")] = ArrayObject(a for a in l if "/SeydamVide" not in obj(a))
         return n
+
+    @staticmethod
+    def _fusionner(ops: list[dict]) -> list[dict]:
+        """« Remplace le bloc 3 » puis « mets le bloc 3 en rouge » : une seule réécriture du bloc."""
+        rempl = {o["id"]: dict(o) for o in ops if o.get("op") == "replace" and isinstance(o.get("id"), int)}
+        out, vus = [], set()
+        for o in ops:
+            if o.get("op") == "replace" and o.get("id") in rempl:
+                if o["id"] not in vus:
+                    out.append(rempl[o["id"]])
+                vus.add(o["id"])
+                continue
+            ids = o.get("ids") if isinstance(o.get("ids"), list) else [o.get("id")]
+            if o.get("op") == "format" and not o.get("text") and not o.get("all") and any(i in rempl for i in ids):
+                for i in ids:
+                    if i in rempl:
+                        rempl[i].update({k: v for k, v in o.items() if k in ("color", "font", "size", "bold", "italic")})
+                ids = [i for i in ids if i not in rempl]
+                if ids:
+                    out.append({**{k: v for k, v in o.items() if k != "id"}, "ids": ids})
+                continue
+            out.append(o)
+        return out
 
     @staticmethod
     def _reperes(b):
@@ -990,7 +1014,9 @@ def pour_modele(d: Pdf, nom: str, version: int, debut: int = 1, fin: int | None 
     v, bl = d.vue(), d.blocs()
     out = [f"PDF ouvert « {nom} » ({len(v['pages'])} page{'s' if len(v['pages']) > 1 else ''}, version {version}"
            + (", lecture seule : signé ou protégé par son auteur" if d.alertes() else "") + ") :"]
-    taille = len(out[0])
+    if not bl:
+        out.append("Ce PDF ne contient aucun texte lisible (document scanné ou fait d'images) : dis-le à l'utilisateur, n'invente pas son contenu, et propose d'envoyer une photo des pages, que le modèle de vision peut lire. Tu peux quand même l'annoter, remplir ses champs et gérer ses pages.")
+    taille = sum(map(len, out))
     par: dict[int, list] = {}
     for b in bl:
         par.setdefault(b["page"], []).append(b)
@@ -1015,8 +1041,8 @@ def pour_modele(d: Pdf, nom: str, version: int, debut: int = 1, fin: int | None 
                 l.append(f"Annotation n={a['n']} ({a['type']}) {a['texte'][:200]}".rstrip())
         t = "\n".join(l)
         if taille + len(t) > limite:
-            if len(out) == 1:
-                out.append(t[:limite])
+            if taille < limite // 2:
+                out.append(t[:limite - taille])
             out.append(f"\n(PDF coupé à la page {i + 1} sur {len(v['pages'])} : appelle read_document avec from={i + 1} pour la suite)")
             break
         out.append(t)
@@ -1030,7 +1056,7 @@ AIDE = ("Modifie le PDF ouvert à côté de la conversation. ops = liste de modi
         "{\"op\":\"highlight\",\"id\":5,\"text\":\"passage précis\",\"color\":\"yellow\"} (sans text : tout le bloc ; de même underline et strike) ; "
         "{\"op\":\"note\",\"id\":5,\"text\":\"commentaire\"} ; {\"op\":\"text\",\"page\":1,\"text\":\"Approuvé\",\"x\":60,\"y\":700,\"size\":14} ajoute un texte (x, y en points depuis le haut à gauche) ; "
         "{\"op\":\"fill\",\"field\":\"nom du champ\",\"value\":\"valeur\"} remplit un champ de formulaire (true pour une case) ; "
-        "{\"op\":\"redact\",\"text\":\"mot à masquer\"} efface pour de bon et met un cache noir (ou id pour un bloc) ; {\"op\":\"delete_note\",\"page\":1,\"n\":0} ; "
+        "{\"op\":\"redact\",\"text\":\"mot à masquer\"} efface pour de bon ce mot partout et met un cache noir (avec id et sans text : tout le bloc est effacé, seulement si on le demande) ; {\"op\":\"delete_note\",\"page\":1,\"n\":0} ; "
         "{\"op\":\"rotate\",\"pages\":\"2\",\"angle\":90} ; {\"op\":\"delete_pages\",\"pages\":\"3-5\"} ; {\"op\":\"move_page\",\"pages\":\"4\",\"to\":1} ; {\"op\":\"insert_page\",\"after\":2} ; "
         "{\"op\":\"flatten\"} rend les ajouts définitifs. Tu ne peux pas signer : la personne pose elle-même sa signature avec le bouton Signer. N'écris que les réglages demandés.")
 OUTIL_OPS = {"type": "object", "properties": {          # même ordre que dans les exemples : le moteur écrit les champs dans cet ordre

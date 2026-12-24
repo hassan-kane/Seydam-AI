@@ -4,7 +4,7 @@ window.LecteurPdf = (cx) => {
   'use strict';
   const { D, pan, url, ops, modifiable } = cx;
   const BASE = '/ui/vendor/pdfjs/';
-  let lib = null, v = null, tour = 0, ecrit = null, choix = null, outil = 'choisir', forme = 'rect', zoom = 'page', dernierePage = 0, signature = null;
+  let lib = null, v = null, tour = 0, ecrit = null, choix = null, outil = 'choisir', forme = 'rect', zoom = 'page', signature = null;
   const couleurs = { surligner: '#ffe066', texte: '#1c1c1c', dessin: '#1c3faa', forme: '#e03131', note: '#ffc078' };
   const svg = (d) => `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const OUTILS = [
@@ -29,7 +29,7 @@ window.LecteurPdf = (cx) => {
     return `<div class="dp-forme lp-outils" role="toolbar" aria-label="${tr('Outils du PDF')}">
       ${OUTILS.map(([k, n, c]) => `<button type="button" class="icon-btn${outil === k ? ' on' : ''}" data-outil="${k}" aria-pressed="${outil === k}" title="${tr(n)}" aria-label="${tr(n)}">${svg(c)}</button>`).join('')}
       <select id="lpForme" aria-label="${tr('Forme')}" ${outil === 'forme' ? '' : 'hidden'}>${FORMES.map(([k, n]) => `<option value="${k}" ${k === forme ? 'selected' : ''}>${tr(n)}</option>`).join('')}</select>
-      <label class="fm-coul" title="${tr('Couleur')}"><span>●</span><input type="color" id="lpCoul" aria-label="${tr('Couleur')}" value="${couleurs[outil] || couleurs.texte}"></label>
+      <label class="fm-coul" title="${tr('Couleur')}"><span style="border-color:${couleurs[outil] || couleurs.texte}">A</span><input type="color" id="lpCoul" aria-label="${tr('Couleur')}" value="${couleurs[outil] || couleurs.texte}"></label>
       <span id="lpEcrit" class="lp-ecrit" hidden><input type="number" id="lpTaille" min="3" max="300" step="0.5" aria-label="${tr('Taille')}" title="${tr('Taille')}"><button type="button" class="icon-btn" id="lpB" title="${tr('Gras')}" aria-label="${tr('Gras')}"><b>B</b></button><button type="button" class="icon-btn" id="lpI" title="${tr('Italique')}" aria-label="${tr('Italique')}"><i>I</i></button></span>
       ${b('lpImage', tr('Ajouter une image'), '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l6-5 4 3 3-3 4 4"/>')}
       <button type="button" class="toggle-chip" id="lpSigner" title="${tr('Poser une signature dessinée')}">${svg('<path d="M3 17c4-12 7-12 6-5s2 5 4 1 3-2 3 1 2 2 5 0M3 21h18"/>')}<span>${tr('Signer')}</span></button>
@@ -38,11 +38,12 @@ window.LecteurPdf = (cx) => {
       <input type="file" id="lpFichier" hidden>${zoomer()}</div>`;
   }
   const zoomer = () => `<select id="lpZoom" aria-label="${tr('Zoom')}" title="${tr('Zoom')}">${[['page', tr('Largeur')], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %'], ['2', '200 %']].map(([k, n]) => `<option value="${k}" ${k === zoom ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  const teinte = (c) => { const i = $('#lpCoul'); if (!i) return; if (c) i.value = c; i.previousElementSibling.style.borderColor = i.value; };
   function prendre(k) {
     finir(); outil = k; choisir(null);
     pan().querySelectorAll('[data-outil]').forEach((b) => { const o = b.dataset.outil === k; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); });
     if ($('#lpForme')) $('#lpForme').hidden = k !== 'forme';
-    if ($('#lpCoul')) $('#lpCoul').value = couleurs[k] || couleurs.texte;
+    teinte(couleurs[k] || couleurs.texte);
     if (v) v.liste.dataset.outil = k;
   }
 
@@ -168,12 +169,12 @@ window.LecteurPdf = (cx) => {
       if (e.key === 'Escape') { e.preventDefault(); finir(false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); finir(); }
     });
     z.addEventListener('focusout', (e) => { if (!e.relatedTarget?.closest?.('.lp-outils') && document.hasFocus()) finir(); });
-    p.dessus.append(z); peint(); $('#lpEcrit').hidden = false; $('#lpTaille').value = s.size; $('#lpCoul').value = s.color; etatBI(); z.focus({ preventScroll: true });
+    p.dessus.append(z); peint(); $('#lpEcrit').hidden = false; $('#lpTaille').value = s.size; teinte(s.color); etatBI(); z.focus({ preventScroll: true });
   }
   function etatBI() { $('#lpB')?.classList.toggle('on', !!ecrit?.s.bold); $('#lpI')?.classList.toggle('on', !!ecrit?.s.italic); }
   function finir(garder = true) {
     const e = ecrit; if (!e) return; ecrit = null;
-    if ($('#lpEcrit')) $('#lpEcrit').hidden = true;
+    if ($('#lpEcrit')) $('#lpEcrit').hidden = true; teinte(couleurs[outil] || couleurs.texte);
     e.fini(garder);
   }
   function ecrireBloc(p, id) {
@@ -206,7 +207,7 @@ window.LecteurPdf = (cx) => {
     suivre(e, el, (m) => {
       const dx = m.clientX - x0, dy = m.clientY - y0; if (!bouge && Math.hypot(dx, dy) < 4) return; bouge = true;
       if (coin) { const w = Math.max(8, b0[2] + dx), h = note.type === 'Stamp' ? w * b0[3] / b0[2] : Math.max(6, b0[3] + dy); b = [b0[0], b0[1], w, h]; } else b = [Math.min(p.w * p.e - 8, Math.max(8 - b0[2], b0[0] + dx)), Math.min(p.h * p.e - 8, Math.max(8 - b0[3], b0[1] + dy)), b0[2], b0[3]];
-      el.style.left = b[0] + 'px'; el.style.insetInlineStart = b[0] + 'px'; el.style.top = b[1] + 'px'; el.style.width = b[2] + 'px'; el.style.height = b[3] + 'px';
+      el.style.insetInlineStart = b[0] + 'px'; el.style.top = b[1] + 'px'; el.style.width = b[2] + 'px'; el.style.height = b[3] + 'px';
     }, () => { if (bouge) faire({ op: 'move_note', page: p.i + 1, n: note.n, rect: rectPdf(p, ...b) }); });
   }
   function suivre(e, el, bouge, fin) {
@@ -248,10 +249,11 @@ window.LecteurPdf = (cx) => {
   }
 
   // ── Images et signature ──
-  function pageVue() { if (!v) return null; const m = v.corps.scrollTop + v.corps.clientHeight / 2; return v.pages.find((p) => p.el.offsetTop + p.el.offsetHeight >= m - v.liste.offsetTop) || v.pages.at(-1); }
+  const hautDe = (p) => p.el.getBoundingClientRect().top - v.corps.getBoundingClientRect().top + v.corps.scrollTop;
+  function pageVue() { if (!v) return null; const m = v.corps.scrollTop + v.corps.clientHeight / 2; return v.pages.find((p) => hautDe(p) + p.el.offsetHeight >= m) || v.pages.at(-1); }
   function poserImage(data, large, sig, i) {
     const p = i == null ? pageVue() : v.pages[i], l = Math.min(large, p.w * 0.6), c = vue().champs.find((x) => x.type === 'signature' && !x.valeur && x.cadres[0].page === p.i);
-    const y = Math.max(10, Math.min(p.h - 60, (v.corps.scrollTop + v.corps.clientHeight * 0.4 - p.el.offsetTop) / p.e));
+    const y = Math.max(10, Math.min(p.h - 60, (v.corps.scrollTop + v.corps.clientHeight * 0.4 - hautDe(p)) / p.e));
     prendre('choisir');
     const place = sig && c ? (() => { const b = boite(p, c.cadres[0].rect); return { x: b[0] / p.e + 2, y: b[1] / p.e + 1, width: Math.min(b[2] / p.e - 4, 3 * b[3] / p.e) }; })() : { x: (p.w - l) / 2, y, width: l };
     faire({ op: 'image', page: p.i + 1, ...place, data, ...(sig ? { signature: true } : {}) });
@@ -284,7 +286,7 @@ window.LecteurPdf = (cx) => {
   const base64 = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
   function demander(types, suite) { const f = $('#lpFichier'); f.value = ''; f.accept = types; f.onchange = async () => { if (f.files[0]) try { suite(await base64(f.files[0])); } catch (e) { toast(e.message, { error: true }); } }; f.click(); }
   async function surPages(q) {
-    const p = pageVue(); if (!p) return; const n = p.i + 1; dernierePage = p.i;
+    const p = pageVue(); if (!p) return; const n = p.i + 1;
     if (q === 'droite') faire({ op: 'rotate', pages: String(n), angle: 90 }); else if (q === 'haut' && n > 1) faire({ op: 'move_page', pages: String(n), to: n - 1 }); else if (q === 'bas' && n < v.pages.length) faire({ op: 'move_page', pages: String(n), to: n + 1 });
     else if (q === 'blanche') faire({ op: 'insert_page', after: n }); else if (q === 'joindre') demander('application/pdf,.pdf', (data) => faire({ op: 'append', after: n, data }));
     else if (q === 'oter') { if (v.pages.length > 1) faire({ op: 'delete_pages', pages: String(n) }); else toast(tr('Il faut garder au moins une page.')); } else if (q === 'figer') faire({ op: 'flatten' });
@@ -320,13 +322,13 @@ window.LecteurPdf = (cx) => {
       if ((e.key === 'Delete' || e.key === 'Backspace') && (choix || n)) { e.preventDefault(); if (n) choisir(n); oter(); } else if (e.key === 'Escape') prendre('choisir');
       else if (n && e.key === 'Enter') { e.preventDefault(); choisir(n); n.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); }
     });
-    p0.addEventListener('input', (e) => { if (!ecrit) { if (e.target.id === 'lpCoul') couleurs[outil in couleurs ? outil : 'texte'] = e.target.value; return; } if (e.target.id === 'lpTaille') { const t = +e.target.value; if (t >= 3 && t <= 300) { ecrit.s.size = t; ecrit.peint(); } } else if (e.target.id === 'lpCoul') { ecrit.s.color = e.target.value; ecrit.peint(); } });
+    p0.addEventListener('input', (e) => { if (e.target.id === 'lpCoul') teinte(); if (!ecrit) { if (e.target.id === 'lpCoul') couleurs[outil in couleurs ? outil : 'texte'] = e.target.value; return; } if (e.target.id === 'lpTaille') { const t = +e.target.value; if (t >= 3 && t <= 300) { ecrit.s.size = t; ecrit.peint(); } } else if (e.target.id === 'lpCoul') { ecrit.s.color = e.target.value; ecrit.peint(); } });
     p0.addEventListener('change', (e) => {
       if (!actif()) return; const t = e.target;
       if (t.id === 'lpForme') forme = t.value; else if (t.id === 'lpZoom') { zoom = t.value; refaire(); } else if (t.id === 'lpPages') { const q = t.value; t.value = ''; surPages(q); } else if (t.dataset.champ) faire({ op: 'fill', field: t.dataset.champ, value: t.type === 'checkbox' ? t.checked : t.type === 'radio' ? t.dataset.etat : t.value });
     });
   }
-  function refaire() { if (!v) return; const p = pageVue(), part = p ? (v.corps.scrollTop - p.el.offsetTop) / p.el.offsetHeight : 0; finir(); poser(v.pages.map((x) => x.el.querySelector('canvas'))); const q = p && v.pages[p.i]; if (q) v.corps.scrollTop = q.el.offsetTop + part * q.el.offsetHeight; if (v.doc) observer(); }
+  function refaire() { if (!v) return; const p = pageVue(), part = p ? (v.corps.scrollTop - hautDe(p)) / p.el.offsetHeight : 0; finir(); poser(v.pages.map((x) => x.el.querySelector('canvas'))); const q = p && v.pages[p.i]; if (q) v.corps.scrollTop = hautDe(q) + part * q.el.offsetHeight; if (v.doc) observer(); }
   return { montrer, barre, brancher, ajuster: () => { if (v && D.doc?.ext === '.pdf' && zoom === 'page' && !ecrit && v.corps.clientWidth && Math.abs(v.corps.clientWidth - v.larg) > 6) refaire(); }, pret: () => finir(),
     quitter: () => { tour++; finir(false); v?.obs?.disconnect(); v?.doc?.loadingTask?.destroy(); v = null; choix = null; outil = 'choisir'; } };
 };

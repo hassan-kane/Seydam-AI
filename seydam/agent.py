@@ -345,7 +345,7 @@ def _save_outputs(outputs: list[dict]) -> list[dict]:
 
 
 def _document_ouvert(conv: dict, did: str | None) -> tuple[dict | None, str | None]:
-    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un PowerPoint ou un Markdown joint au dernier message s'ouvre de lui-même."""
+    """(document que la personne a sous les yeux, pièce jointe dont il vient). Un Word, un Excel, un PowerPoint, un PDF ou un Markdown joint au dernier message s'ouvre de lui-même."""
     for a in reversed((conv["messages"][-1].get("attachments") or []) if conv.get("messages") else []):
         p = _attachment_path(a)
         if p.suffix.lower() in (".docx", ".xlsx", ".pptx", ".pdf", ".md", ".markdown") and p.exists():

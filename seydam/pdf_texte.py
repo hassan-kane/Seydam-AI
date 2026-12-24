@@ -256,7 +256,10 @@ class Systeme:
         return self.t.getGlyphID(self.cmap[ord(t)]).to_bytes(2, "big")
 
     def incorporer(self, writer) -> IndirectObject:
+        import logging
+
         from fontTools import subset
+        logging.getLogger("fontTools").setLevel(logging.ERROR)      # tables facultatives laissées de côté : sans effet ici
         from fontTools.ttLib import TTFont
         o = subset.Options(retain_gids=True, notdef_outline=True, hinting=False, layout_features=[], name_IDs=[], drop_tables=["DSIG", "GSUB", "GPOS", "GDEF", "kern", "meta", "PCLT"])
         s = subset.Subsetter(o)

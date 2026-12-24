@@ -1,5 +1,5 @@
 /* PDF dans le panneau de document : voir lecteur.js */
-.dp-corps.lecteur { padding: 12px; background: color-mix(in srgb, var(--ink) 9%, var(--side)); }
+.dp-corps.lecteur { padding: 12px; scrollbar-gutter: stable; background: color-mix(in srgb, var(--ink) 9%, var(--side)); }
 .lp-liste { direction: ltr; display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: min-content; margin-inline: auto; }
 .lp-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .22); }
 .lp-page canvas { display: block; width: 100%; height: 100%; }
@@ -32,3 +32,4 @@
 .lp-signature canvas { width: 100%; aspect-ratio: 3; background: #fff; border: 1px dashed var(--line); border-radius: 10px; touch-action: none; cursor: crosshair; }
 .lp-signature label { display: grid; gap: 4px; margin: 10px 0 14px; font-size: 13px; } .lp-pied { display: flex; gap: 8px; } .lp-pied .spacer { flex: 1; }
 @media (max-width: 700px) { .lp-outils { flex-wrap: nowrap; overflow-x: auto; } .dp-corps.lecteur { padding: 8px 12px; } }
+.dp-barre:has(> .spacer:only-child) { display: none; }

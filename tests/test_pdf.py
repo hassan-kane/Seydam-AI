@@ -82,6 +82,12 @@ def test_remplacer_partout_et_mise_en_forme():
     assert b["couleur"] == "C00000" and b["taille"] == 30
 
 
+def test_remplacer_et_colorer_le_meme_bloc():
+    d = faire(fabriquer(), {"op": "replace", "id": 1, "text": "Bilan"}, {"op": "format", "ids": [1, 3], "color": "#8B0000"})
+    b = d.blocs()
+    assert b[0]["text"] == "Bilan" and b[0]["couleur"] == b[2]["couleur"] == "8B0000"
+
+
 def test_texte_trop_long_refuse_sans_rien_changer():
     d = Pdf(fabriquer())
     with pytest.raises(DocumentError, match="ne tient pas"):
@@ -120,9 +126,9 @@ def test_formulaire():
 
 
 def test_pages():
-    d = faire(fabriquer(), {"op": "move_page", "pages": "2", "to": 1}, {"op": "insert_page", "after": 1}, {"op": "rotate", "pages": "3", "angle": 90} if False else {"op": "append", "data": base64.b64encode(fabriquer()).decode()})
+    d = faire(fabriquer(), {"op": "move_page", "pages": "2", "to": 1}, {"op": "insert_page", "after": 1}, {"op": "append", "data": base64.b64encode(fabriquer()).decode()})
     assert len(d.pages) == 5 and "Deuxieme" in texte(d, 0) and texte(d, 1).strip() == "" and "Rapport" in texte(d, 2)
-    d = faire(d.octets(), {"op": "delete_pages", "pages": "2,4-5"}, )
+    d = faire(d.octets(), {"op": "delete_pages", "pages": "2,4-5"})
     assert len(d.pages) == 2
     assert faire(d.octets(), {"op": "rotate", "pages": "1"}).vue()["pages"][0]["rot"] == 90
     assert len(Pdf(extraire(d.octets(), "2")).pages) == 1

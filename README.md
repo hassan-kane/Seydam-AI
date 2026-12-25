@@ -86,7 +86,7 @@ Pas à pas (Entra ID, Okta, Keycloak, SCIM) et sécurité : [docs/iam.md](docs/i
 
 ## Téléphone et autres appareils
 
-- **Accès hors de chez moi** (Réglages) : avec une Freebox, Seydam règle le VPN WireGuard de la box et affiche un code à scanner ; il n'est jamais ouvert lui-même sur Internet ([détails](docs/telephone.md)).
+- **Accès hors de chez moi** (Réglages) : Seydam regarde ce que ton réseau permet, conseille une façon d'entrer et affiche un code à scanner. Tunnel WireGuard intégré (avec n'importe quelle box, sans droits d'administrateur), VPN de la box (Freebox réglée automatiquement), ou serveur à toi si rien ne peut entrer. Seydam lui-même n'est jamais ouvert sur Internet ([détails](docs/telephone.md)).
 - **Connecter un téléphone** (Réglages → Compte) : un QR code à usage unique ouvre ton compte sur le téléphone, sans retaper
   le mot de passe. Il faut que l'accès réseau soit activé et que les deux appareils soient sur le même réseau.
 - **Mot de passe oublié** : sur l'ordinateur, « Mot de passe oublié ? » (page de connexion ou Réglages → Compte) affiche un code à

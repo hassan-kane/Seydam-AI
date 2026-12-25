@@ -155,12 +155,12 @@ def test_une_fausse_box_est_refusee(monkeypatch, tmp_path):
 def test_routes(liee, tmp_path):
     with TestClient(server.app, base_url="http://localhost", client=("127.0.0.1", 5555)) as c:
         o = {"Origin": "http://localhost"}
-        r = c.post("/api/dehors/acces", json={"nom": "Mobile"}, headers=o)
+        r = c.post("/api/dehors/freebox/acces", json={"nom": "Mobile"}, headers=o)
         assert r.status_code == 200 and r.headers["cache-control"] == "no-store" and r.json()["etat"]["acces"][0]["nom"] == "mobile"
-        assert c.put("/api/dehors", json={"actif": False}, headers=o).json()["actif"] is False
-        assert c.delete("/api/dehors/acces/tablette", headers=o).status_code == 400
-        assert c.get("/api/dehors", headers={"Authorization": "Bearer sk-seydam-x"}).status_code in (401, 403)
-        r = c.delete("/api/dehors/relier", headers=o).json()
+        assert c.put("/api/dehors/freebox", json={"actif": False}, headers=o).json()["actif"] is False
+        assert c.delete("/api/dehors/freebox/acces/tablette", headers=o).status_code == 400
+        assert c.get("/api/dehors/freebox", headers={"Authorization": "Bearer sk-seydam-x"}).status_code in (401, 403)
+        r = c.delete("/api/dehors/freebox/relier", headers=o).json()
         assert r["liee"] is False and len(liee.comptes) == 3
     journal = (dehors.P.logs / "audit.log").read_text("utf-8")
     assert "dehors_acces_ajoute" in journal and CLE not in journal and CLE not in "".join(f.read_text("utf-8", "replace") for f in tmp_path.glob("*.json"))
@@ -178,7 +178,7 @@ def test_qr_codes_entiers():
 
 def test_messages_et_droits():
     from seydam import auth_web
-    assert auth_web.rule_for("/api/dehors/acces", "GET") == ("reglages.admin",)
+    assert auth_web.rule_for("/api/dehors/freebox/acces", "GET") == ("reglages.admin",)
     for m in dehors.MESSAGES.values():
         assert (errors.classify(m)[0] or "").startswith("dehors.")
     assert "dehors" in {c[0] for c in conscience.CAPACITES}

@@ -48,6 +48,11 @@ def _nav() -> bool:
     return navigateur.disponible()
 
 
+def _android() -> bool:
+    from . import android
+    return android.installe()
+
+
 def _voix() -> bool:
     return bool(config.load()["voice"].get("installed"))
 
@@ -71,6 +76,7 @@ CAPACITES = [
     ("studio", "construire des applications", "Studio", "studio", None, "studio.use", None),
     ("design", "dessiner affiches, logos et maquettes, y compris plusieurs écrans reliés à essayer comme une application", "Studio → Design", "design", None, "studio.use", None),
     ("navigateur", "ouvrir et vérifier une page dans un navigateur", "Atelier et Studio", "navigateur", None, "atelier.use", _nav),
+    ("android", "essayer une application Android dans un téléphone virtuel", "Studio → Téléphone, à activer dans Réglages → Fonctions", "android", None, "studio.use", _android),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
     ("taches", "lancer des demandes à heure fixe", "Tâches programmées", "taches", None, None, None),
     ("sentinelle", "analyser la sécurité de l'ordinateur", "Sentinelle", "sentinelle", None, "sentinelle.use", None),

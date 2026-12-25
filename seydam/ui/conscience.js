@@ -4,7 +4,7 @@
     web: [nt('Recherche web'), 'fonction'], documents: [nt('Recherche dans tes documents'), 'docs'], python: [nt('Exécution de code'), 'fonction'], memoire: [nt('Mémoire'), 'fonction'],
     fichiers: [nt('Documents Word, Excel, PowerPoint et PDF')], encyclopedie: [nt('Encyclopédie hors ligne'), 'savoirs'], cours: [nt('Cours'), 'fonctions'], labo: [nt('Laboratoire'), 'labo'],
     voix: [nt('Voix'), 'voice'], assistant: [nt('Assistant vocal'), 'voice'], images: [nt('Images'), 'images'], film: [nt("Création de vidéos"), 'images'], video: [nt('Montage vidéo'), 'images'],
-    atelier: [nt('Atelier'), 'fonctions'], studio: [nt('Studio'), 'fonctions'], design: [nt('Design'), 'fonctions'], navigateur: [nt('Navigateur'), 'fonctions'],
+    atelier: [nt('Atelier'), 'fonctions'], studio: [nt('Studio'), 'fonctions'], design: [nt('Design'), 'fonctions'], navigateur: [nt('Navigateur'), 'fonctions'], android: [nt('Téléphone Android'), 'fonctions'],
     connecteurs: [nt('Connecteurs'), 'tools'], taches: [nt('Tâches programmées'), 'fonctions'], sentinelle: [nt('Sentinelle'), 'fonctions'],
   };
   const ETATS = { pret: ['check', nt('Prêt')], installer: ['download', nt('À installer')], desactive: ['x', nt('Désactivé')], droit: ['lock', nt('Non autorisé pour ton compte')] };

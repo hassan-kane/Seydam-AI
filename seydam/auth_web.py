@@ -3,6 +3,7 @@ page de connexion, certificat HTTPS pour l'accès réseau, et aides utilisées p
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextvars
 import hashlib
@@ -18,7 +19,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, config, errors, fonctions, iam, navigateur
+from . import android, auth, config, errors, fonctions, iam, navigateur
 from .auth import AuthError
 from .config import P
 
@@ -91,6 +92,8 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/mcp", False, None, ("outils.use", "outils.admin")),
     ("/api/terminal/", False, None, ("atelier.use",)),
     ("/api/navigateur/", False, None, ("atelier.use", "studio.use")),
+    ("/api/android/installer", True, None, ("reglages.admin",)),
+    ("/api/android", False, None, ("studio.use",)),
     ("/api/images/installer", True, None, ("reglages.admin",)),   # plusieurs Go sur la machine hôte
     ("/api/images", False, None, ("chat.use",)),
     ("/api/cours", False, None, ("chat.use",)),
@@ -376,6 +379,11 @@ class Guard:
             if scope["type"] == "websocket":
                 await receive(); return await send({"type": "websocket.close", "code": 1008})
             return await JSONResponse(errors.body("Seydam ne s'ouvre pas dans son propre navigateur."), 403)(scope, receive, send)
+        if android.allume() and ip and _adresse_d_ici(ip) and await asyncio.to_thread(android.appel_du_telephone, *scope["client"][:2]):
+            # une application essayée dans le téléphone virtuel passerait pour la personne assise devant l'ordinateur
+            if scope["type"] == "websocket":
+                await receive(); return await send({"type": "websocket.close", "code": 1008})
+            return await JSONResponse(errors.body("Les applications du téléphone Android n'ont pas accès à Seydam."), 403)(scope, receive, send)
         u, s, how = resolve(scope)
         tokens = [CURRENT.set(u), SESSION.set(s), PATH.set(path), CLIENT.set(ip)]
         try:
@@ -387,7 +395,7 @@ class Guard:
                 return await self.app(scope, receive, send)
             m = scope.get("method", "GET")
             cl = _hdr(scope, b"content-length")
-            if cl.isdigit() and int(cl) > MAX_BODY:
+            if cl.isdigit() and int(cl) > MAX_BODY and path != "/api/android/apk":     # cette route compte elle-même
                 return await JSONResponse(errors.body("Requête trop volumineuse (64 Mo max)."), 413)(scope, receive, send)
             public = path in PUBLIC or path in PUBLIC_UI or path.startswith(PUBLIC_PREFIX)
             # réponse SAML : postée par le site de l'annuaire, vérifiée par sa signature, et n'ouvre aucune session à elle seule (saml.py)

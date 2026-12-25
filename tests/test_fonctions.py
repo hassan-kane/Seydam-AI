@@ -8,7 +8,8 @@ from test_auth import PW, PW2, app, client, home, login  # noqa: E402,F401  (fix
 
 def test_desactiver_pour_tous_puis_reactiver(app):
     c = client(app, "127.0.0.1")
-    assert all(c.get("/api/status").json()["fonctions"].values())
+    from seydam import fonctions
+    assert all(v for k, v in c.get("/api/status").json()["fonctions"].items() if k not in fonctions.EN_OPTION)
     assert c.get("/api/schedule").status_code == 200
     r = c.put("/api/fonctions", json={"taches": False, "sentinelle": False, "inconnue": False}).json()["fonctions"]
     assert r["taches"] is False and r["sentinelle"] is False and r["studio"] is True and "inconnue" not in r

@@ -25,13 +25,17 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "taches": ("/api/schedule",),
     "terminal": ("/api/terminal/",),
     "navigateur": ("/api/navigateur/",),
+    "android": ("/api/android",),
     "equipe": (),       # plusieurs agents en parallèle : vérifié à l'envoi (agent.py)
 }
+
+# lourde et réservée à un métier : désactivée tant qu'un administrateur ne l'a pas choisie
+EN_OPTION = {"android"}
 
 
 def etat(st: dict | None = None) -> dict[str, bool]:
     f = (st or config.load()).get("fonctions") or {}
-    return {k: f.get(k) is not False for k in CHEMINS}
+    return {k: f.get(k) is True if k in EN_OPTION else f.get(k) is not False for k in CHEMINS}
 
 
 def active(nom: str, st: dict | None = None) -> bool:
@@ -71,6 +75,9 @@ def _arreter(nom: str) -> None:
         elif nom == "navigateur":
             from . import navigateur
             navigateur.fermer_tout()
+        elif nom == "android":
+            from . import android
+            android.arreter()
         elif nom == "images":
             from . import images
             images.arreter()

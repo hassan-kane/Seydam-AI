@@ -6,6 +6,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'android', ico: 'phone', t: nt('Un téléphone Android dans le Studio'), d: nt('En option : active-le ici, puis essaie tes applications Android dans un téléphone virtuel.'), go: reglage('fonctions') },
     { id: 'prononciation', ico: 'mic', t: nt('Aide à la prononciation'), d: nt('Lis une phrase : Seydam te montre les sons à revoir et comment les former. Ta voix reste sur ta machine.'), go: () => window.Prononciation?.ouvrir({}) },
     { id: 'pratique', ico: 'chat', t: nt('Parler pour apprendre une langue'), d: nt('Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l\'examen.'), go: () => window.Cours?.dialogue() },
     { id: 'examen', ico: 'grad', t: nt('Un examen à la fin de chaque cours'), d: nt('Toutes les notions sont vérifiées avec des questions nouvelles. Une fois validé, le cours rejoint tes notions acquises.'), go: () => window.Cours?.dialogue() },

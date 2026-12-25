@@ -374,6 +374,8 @@ from . import recherche_web, sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
 from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
+from . import android, android_web  # noqa: E402
+app.include_router(android_web.router)  # téléphone Android en option (Studio)
 from . import cours, cours_web, examen  # noqa: E402
 app.include_router(cours_web.router)  # apprendre dans une discussion : plan, leçons, exercices
 from . import labo, labo_web  # noqa: E402
@@ -2561,7 +2563,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     try:
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
-        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); images.arreter(); video.arreter_tout()
+        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); android.arreter(); images.arreter(); video.arreter_tout()
         from .kits import onnx_proc, voix_gpu; voix_gpu.arreter(); onnx_proc.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all(); connecteurs.fermer()

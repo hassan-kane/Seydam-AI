@@ -18,9 +18,10 @@
   function valeurs(p, donnees = {}) {
     const v = {};
     for (const c of p.champs) {
-      let x = donnees?.[c.k]; if (x === undefined || x === null) x = c.def;
-      if (c.g === 'n') { x = typeof x === 'number' ? x : parseFloat(String(x).replace(',', '.')); if (!Number.isFinite(x)) x = c.def; x = Math.min(c.max, Math.max(c.min, x)); }
-      else if (c.g === 'c') { const o = options(c, v); if (!o.some(([a]) => a === String(x))) x = o.some(([a]) => a === c.def) ? c.def : o[0]?.[0] ?? ''; x = String(x); }
+      const def = typeof c.def === 'function' ? c.def() : c.def;      // un texte d'exemple suit la langue, connue seulement après le chargement
+      let x = donnees?.[c.k]; if (x === undefined || x === null) x = def;
+      if (c.g === 'n') { x = typeof x === 'number' ? x : parseFloat(String(x).replace(',', '.')); if (!Number.isFinite(x)) x = def; x = Math.min(c.max, Math.max(c.min, x)); }
+      else if (c.g === 'c') { const o = options(c, v); if (!o.some(([a]) => a === String(x))) x = o.some(([a]) => a === def) ? def : o[0]?.[0] ?? ''; x = String(x); }
       else x = String(x).slice(0, c.g === 'z' ? 200000 : 300);
       v[c.k] = x;
     }

@@ -32,7 +32,7 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register",
-          "/api/auth/oidc/start", "/api/auth/oidc/callback", "/api/connecteurs/retour",
+          "/api/auth/oidc/start", "/api/auth/oidc/callback", "/api/auth/ldap/login", "/api/connecteurs/retour",
           "/api/auth/oubli", "/api/auth/oubli/code", "/api/auth/oubli/mot-de-passe",  # code affiché sur l'ordinateur (recuperation.py)
           "/api/auth/telephone/info", "/api/auth/telephone/connexion",  # jeton du QR code à usage unique (voir telephone.py)
           "/manifest.webmanifest", "/sw.js"}
@@ -489,9 +489,10 @@ def state(req: Request):
 
 
 def _sso_state() -> dict:
-    from . import oidc
+    from . import ldap, oidc
     c = oidc.config()
-    return {"enabled": bool(c["enabled"]), "label": c["buttonLabel"] or None, "enforce": bool(c["enabled"] and c["enforce"])}
+    return {"enabled": bool(c["enabled"]), "label": c["buttonLabel"] or None, "enforce": bool(c["enabled"] and c["enforce"]),
+            "ldap": bool(ldap.config()["enabled"])}
 
 
 @router.post("/setup")
@@ -595,11 +596,22 @@ async def put_prefs(req: Request):
     return {"prefs": auth.set_prefs(current()["id"], lang=b.get("lang"), guides=b.get("guides"), masquees=b.get("masquees"), entourage=b.get("entourage"))}
 
 
+async def _confirm_password(u: dict, password: str, ip: str | None) -> None:
+    """Mot de passe redemandé avant une action sensible : local, sinon celui de l'annuaire."""
+    if u.get("ldap") and not u.get("pw"):
+        from . import ldap
+        await ldap.en_fil(ldap.confirmer, u, password, ip)
+    elif not auth.check_password(password, u["pw"]):
+        raise AuthError("Mot de passe incorrect.", 403)
+
+
 @router.post("/password")
 @_body_errors
 async def change_password(req: Request):
     b = await req.json()
     u = _me()
+    if u.get("ldap") and not u.get("pw"):
+        raise AuthError("Ton mot de passe se change dans l'annuaire de l'entreprise.")
     s = SESSION.get()
     auth.set_password(u["id"], b.get("new", ""), old=b.get("old", ""), by=u["id"], ip=_ip(req), keep_session=s and s["key"])
     return {"ok": True}
@@ -619,7 +631,9 @@ async def totp_enable(req: Request):
 @router.post("/totp/disable")
 @_body_errors
 async def totp_disable(req: Request):
-    auth.totp_disable(_me()["id"], (await req.json()).get("password", ""), _ip(req))
+    u, pw = _me(), (await req.json()).get("password", "")
+    await _confirm_password(u, pw, _ip(req))
+    auth.totp_disable(u["id"], pw, _ip(req), verified=True)
     return {"ok": True}
 
 
@@ -627,14 +641,16 @@ async def totp_disable(req: Request):
 @_body_errors
 async def recovery_new(req: Request):
     u = _me()
-    if not auth.check_password((await req.json()).get("password", ""), u["pw"]):
-        raise AuthError("Mot de passe incorrect.", 403)
+    await _confirm_password(u, (await req.json()).get("password", ""), _ip(req))
     return {"recovery": auth.new_recovery_codes(u["id"])}
 
 
 @router.post("/passkey/register/options")
 @_body_errors
 async def passkey_register_options(req: Request):
+    from . import ldap
+    if not ldap.local_login_allowed(_me()):
+        raise AuthError("Ce compte se connecte avec l'annuaire de l'entreprise.", 403)
     return auth.passkey_register_options(_me()["id"], _rp_id(req))
 
 
@@ -946,7 +962,7 @@ def install(app) -> None:
     from . import recuperation, telephone
     app.include_router(telephone.router)  # QR code « Connecter un téléphone », application installable
     app.include_router(recuperation.router)  # « Mot de passe oublié ? »
-    iam_web.install(app)  # organisation, équipes, rôles (/api/iam), connexion unique OIDC, provisionnement SCIM (/scim/v2)
+    iam_web.install(app)  # organisation, équipes, rôles (/api/iam), connexion unique OIDC, annuaire LDAP, provisionnement SCIM (/scim/v2)
     errors.install(app)  # erreurs HTTP connues : code stable en plus du message, traduit par l'interface
 
     @app.get("/login")

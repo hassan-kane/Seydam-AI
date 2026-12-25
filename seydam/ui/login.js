@@ -1,4 +1,4 @@
-// Page de connexion : mot de passe, clé d'accès (WebAuthn), connexion unique par l'annuaire de l'entreprise (OIDC),
+// Page de connexion : mot de passe, clé d'accès (WebAuthn), compte d'annuaire (LDAP), connexion unique (OIDC),
 // code de double authentification, premier compte, invitation.
 // Langue : celle choisie dans ce navigateur, sinon celle du navigateur (i18n.js) ; erreurs du serveur traduites par leur code.
 (function () {
@@ -40,7 +40,8 @@
   $('#fLogin').addEventListener('submit', async (e) => {
     e.preventDefault(); busy(e.target, true);
     try {
-      const d = await post('/api/auth/login', { name: $('#lName').value.trim(), password: $('#lPw').value });
+      const annuaire = !$('#lViaL').hidden && $('#lVia').value === 'annuaire';   // le mot de passe ne va que là où la personne l'a choisi
+      const d = await post(annuaire ? '/api/auth/ldap/login' : '/api/auth/login', { name: $('#lName').value.trim(), password: $('#lPw').value });
       if (d.pending) { pending = d.pending; $('#code').value = ''; show('#f2fa'); } else next();
     } catch (x) { err(x.message); $('#lPw').select(); } finally { busy(e.target, false); }
   });
@@ -113,7 +114,7 @@
     state = await fetch('/api/auth/state').then((r) => r.json());
     // des conversations peuvent partir vers des serveurs de modèles distants : mention générique (aucun nom ni adresse ici)
     // mention honnête : avec l'annuaire, le mot de passe est saisi chez lui ; avec des modèles distants, les conversations sortent
-    const sso = state.sso?.enabled, out = state.dataLocal === false;
+    const sso = state.sso?.enabled || state.sso?.ldap, out = state.dataLocal === false;
     if (sso && out) $('#loginNote').textContent = tr("Connexion par l'annuaire de l'entreprise · les conversations peuvent être envoyées à des serveurs de modèles distants");
     else if (sso) $('#loginNote').textContent = tr("Connexion par l'annuaire de l'entreprise · tes conversations restent sur ce serveur");
     else if (out) $('#loginNote').textContent = tr('Tes identifiants restent sur cette machine · les conversations peuvent être envoyées à des serveurs de modèles distants');
@@ -125,6 +126,10 @@
       $('#pkHint').innerHTML = state.ipHost ? tr("Les clés d'accès ont besoin d'un nom d'hôte : {link}.", { link: `<a href="${state.localUrl}/login">${tr('ouvre {url}', { url: state.localUrl })}</a>` })
         : tr("Les clés d'accès demandent une connexion sécurisée (localhost ou HTTPS).");
     }
+    // compte d'annuaire (LDAP) : même formulaire, la personne dit de quel compte il s'agit (dernier choix retenu)
+    $('#lViaL').hidden = !state.sso?.ldap;
+    try { if (localStorage.getItem('seydam.compte') === 'seydam') $('#lVia').value = 'seydam'; } catch { /* stockage refusé */ }
+    $('#lVia').onchange = () => { try { localStorage.setItem('seydam.compte', $('#lVia').value); } catch { /* stockage refusé */ } err(''); };
     // connexion unique par l'annuaire de l'entreprise (texte du bouton réglé par l'administrateur, sinon traduit)
     if (state.sso?.enabled) {
       const n = new URLSearchParams(location.search).get('next');

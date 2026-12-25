@@ -20,3 +20,4 @@ segno>=1.6
 zstandard>=0.23
 cryptography>=42
 prompt_toolkit>=3.0.43  # seydam code : interface plein écran dans le terminal
+ldap3>=2.9.1,<3  # comptes d'annuaire (LGPL v3) : chargé seulement si la connexion LDAP est activée

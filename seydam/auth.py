@@ -242,7 +242,7 @@ def public(u: dict, d: dict | None = None) -> dict:
             "recoveryLeft": len(u.get("recovery") or []), "owner": iam.is_owner(u),
             "perms": sorted(iam.permissions(u, d)), "extraPerms": sorted(u.get("perms") or []),
             "teams": iam.user_teams(d, u["id"], inherited=False), "source": u.get("source") or "local", "email": u.get("email"),
-            "sso": bool(u.get("oidc")), "localLogin": bool(u.get("pw")),
+            "sso": bool(u.get("oidc") or u.get("ldap")), "ldap": bool(u.get("ldap")), "localLogin": bool(u.get("pw")),
             "passkeys": [{"id": k["id"], "name": k["name"], "created": k["created"], "lastUsed": k.get("lastUsed")} for k in u.get("passkeys", [])]}
 
 
@@ -493,6 +493,11 @@ def login_password(name: str, password: str, ip: str | None = None) -> dict:
         u["failed"], u["lockedUntil"] = 0, 0
         save(d)
     _sso_guard(u, ip)
+    return second_factor_or_user(u, ip)
+
+
+def second_factor_or_user(u: dict, ip: str | None = None) -> dict:
+    """Mot de passe vérifié (ici ou par l'annuaire LDAP) : compte prêt, ou deuxième facteur à demander."""
     if (u.get("totp") or {}).get("enabled"):
         tok = secrets.token_urlsafe(24)
         _PENDING[_h(tok)] = {"uid": u["id"], "exp": time.time() + 300, "tries": 0, "ip": ip}
@@ -501,8 +506,11 @@ def login_password(name: str, password: str, ip: str | None = None) -> dict:
 
 
 def _sso_guard(u: dict, ip: str | None) -> None:
-    """Connexion unique rendue obligatoire : mot de passe et clé d'accès locaux refusés, sauf pour un propriétaire."""
-    from . import oidc
+    """Connexion unique obligatoire, ou compte d'annuaire LDAP : mot de passe et clé d'accès locaux refusés (voir ldap.local_login_allowed)."""
+    from . import ldap, oidc
+    if not ldap.local_login_allowed(u):
+        audit("connexion_echec", u["id"], ip, reason="compte_annuaire")
+        raise AuthError("Ce compte se connecte avec l'annuaire de l'entreprise.", 403)
     if not oidc.password_login_allowed(u):
         audit("connexion_echec", u["id"], ip, reason="sso_obligatoire")
         raise AuthError("Connexion par l'annuaire de l'entreprise obligatoire pour ce compte.", 403)
@@ -602,7 +610,7 @@ def list_sessions(uid: str, current_key: str | None = None) -> list[dict]:
 def needs_2fa_enrollment(u: dict, d: dict | None = None) -> bool:
     if u.get("implicit") or (u.get("totp") or {}).get("enabled") or u.get("passkeys"):
         return False
-    if u.get("oidc") and not u.get("pw"):
+    if u.get("oidc") and not u.get("ldap") and not u.get("pw"):
         return False  # compte de l'annuaire sans mot de passe local : la double authentification est celle de l'annuaire
     req = (d or load())["policy"]["require2fa"]
     return req == "all" or (req == "admins" and u.get("role") in iam.ADMIN_LIKE)
@@ -712,11 +720,12 @@ def totp_enable(uid: str, code: str, ip: str | None = None) -> list[str]:
     return new_recovery_codes(uid)
 
 
-def totp_disable(uid: str, password: str, ip: str | None = None) -> None:
+def totp_disable(uid: str, password: str, ip: str | None = None, verified: bool = False) -> None:
+    """verified : mot de passe déjà vérifié (par l'annuaire, pour un compte sans mot de passe local)."""
     with _LOCK:
         d = load()
         u = d["users"][uid]
-        if not check_password(password, u["pw"]):
+        if not verified and not check_password(password, u["pw"]):
             raise AuthError("Mot de passe incorrect.", 403)
         if needs_2fa_policy(u, d) and not u.get("passkeys"):
             raise AuthError("La politique impose la double authentification pour ton compte.")

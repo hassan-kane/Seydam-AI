@@ -5550,5 +5550,12 @@
  "error.oral.ecrit": "Slaag eerst voor het schriftelijke examen.",
  "error.oral.ecoute": "Seydam luistert al naar je antwoord.",
  "error.oral.long": "Opname te lang: hoogstens anderhalve minuut.",
- "error.oral.dictee": "Het dicteren reageerde niet: probeer opnieuw."
+ "error.oral.dictee": "Het dicteren reageerde niet: probeer opnieuw.",
+ "Seydam attend que tu dises « {nom} »": "Seydam wacht tot je “{nom}” zegt",
+ "Appeler l'assistant par son nom": "De assistent bij zijn naam roepen",
+ "Répondre quand je dis « {nom} »": "Reageren als ik “{nom}” zeg",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "De microfoon van dit apparaat blijft open zolang deze pagina open is, ook achter een ander venster. Het geluid wordt op de computer van Seydam beluisterd en meteen gewist: er wordt niets bewaard of elders heen gestuurd.",
+ "Appelle l'assistant par son nom": "Roep de assistent bij zijn naam",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Zeg “Hey Seydam” en praat, zonder iets aan te raken. Zet het aan in Instellingen → Stem: de microfoon blijft dan open zolang de pagina open is.",
+ "error.appel.long": "Opname te lang."
 }

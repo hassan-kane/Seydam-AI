@@ -981,6 +981,7 @@ async function renderVoiceSettings(B, s) {
     <p class="sub">${tr('En conversation, Seydam reconnaît tout seul la langue que tu parles parmi les langues cochées, dès le premier tour, et répond dans cette langue. Il ne change qu\'à coup sûr : un mot étranger isolé ou un nom propre ne le fait pas basculer. Tu peux aussi forcer une langue dans le mode conversation.')}</p>
     <div class="vt-spoken"><span class="sub">${tr('Langues que je parle')}</span>${Object.entries(VOICE_LANGS).map(([k, n]) =>
       `<label class="chk"><input type="checkbox" data-spoken="${k}" ${(VPREF.spoken?.length ? VPREF.spoken : defaultSpoken()).includes(k) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+    ${window.Appel?.reglageHTML() || ''}
     <h3 style="margin-top:18px">${tr('Voix neuronales')}</h3>
     <p class="sub">${tr('Voix naturelles Piper, calculées sur ton processeur (aucun service en ligne). Une voix par langue, environ 63 Mo chacune. Sans voix neuronale, Seydam utilise les voix du système.')}</p>
     ${jobBar(jobFor('tts'))}

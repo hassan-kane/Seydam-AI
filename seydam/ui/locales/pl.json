@@ -5638,5 +5638,12 @@
  "error.oral.ecrit": "Najpierw zdaj egzamin pisemny.",
  "error.oral.ecoute": "Seydam już słucha twojej odpowiedzi.",
  "error.oral.long": "Nagranie jest za długie: najwyżej półtorej minuty.",
- "error.oral.dictee": "Dyktowanie nie odpowiedziało: spróbuj ponownie."
+ "error.oral.dictee": "Dyktowanie nie odpowiedziało: spróbuj ponownie.",
+ "Seydam attend que tu dises « {nom} »": "Seydam czeka, aż powiesz „{nom}”",
+ "Appeler l'assistant par son nom": "Wołanie asystenta po imieniu",
+ "Répondre quand je dis « {nom} »": "Odpowiadaj, gdy powiem „{nom}”",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "Mikrofon tego urządzenia pozostaje włączony, dopóki ta strona jest otwarta, nawet za innym oknem. Dźwięk jest analizowany na komputerze Seydam i od razu usuwany: nic nie jest zachowywane ani wysyłane gdzie indziej.",
+ "Appelle l'assistant par son nom": "Zawołaj asystenta po imieniu",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Powiedz „Hey Seydam” i mów, niczego nie dotykając. Włącz to w Ustawienia → Głos: mikrofon pozostaje wtedy włączony, dopóki strona jest otwarta.",
+ "error.appel.long": "Nagranie jest za długie."
 }

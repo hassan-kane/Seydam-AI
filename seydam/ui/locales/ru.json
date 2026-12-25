@@ -5638,5 +5638,12 @@
  "error.oral.ecrit": "Сначала сдай письменный экзамен.",
  "error.oral.ecoute": "Seydam уже слушает твой ответ.",
  "error.oral.long": "Запись слишком длинная: не более полутора минут.",
- "error.oral.dictee": "Диктовка не ответила: попробуй ещё раз."
+ "error.oral.dictee": "Диктовка не ответила: попробуй ещё раз.",
+ "Seydam attend que tu dises « {nom} »": "Seydam ждёт, когда ты скажешь «{nom}»",
+ "Appeler l'assistant par son nom": "Обращаться к помощнику по имени",
+ "Répondre quand je dis « {nom} »": "Отвечать, когда я говорю «{nom}»",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "Микрофон этого устройства остаётся включённым, пока эта страница открыта, даже за другим окном. Звук прослушивается на компьютере Seydam и сразу удаляется: ничего не сохраняется и никуда не отправляется.",
+ "Appelle l'assistant par son nom": "Позови помощника по имени",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Скажи «Hey Seydam» и говори, ничего не касаясь. Включается в разделе Настройки → Голос: микрофон остаётся включённым, пока страница открыта.",
+ "error.appel.long": "Запись слишком длинная."
 }

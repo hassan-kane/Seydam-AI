@@ -5726,5 +5726,12 @@
  "error.oral.ecrit": "اجتز الاختبار الكتابي أولا.",
  "error.oral.ecoute": "Seydam يستمع إلى إجابتك بالفعل.",
  "error.oral.long": "التسجيل طويل جدا: دقيقة ونصف على الأكثر.",
- "error.oral.dictee": "لم يستجب الإملاء: أعد المحاولة."
+ "error.oral.dictee": "لم يستجب الإملاء: أعد المحاولة.",
+ "Seydam attend que tu dises « {nom} »": "ينتظر Seydam أن تقول «{nom}»",
+ "Appeler l'assistant par son nom": "مناداة المساعد باسمه",
+ "Répondre quand je dis « {nom} »": "الرد عندما أقول «{nom}»",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "يبقى ميكروفون هذا الجهاز مفتوحا ما دامت هذه الصفحة مفتوحة، حتى خلف نافذة أخرى. يستمع إلى الصوت على حاسوب Seydam ثم يمحى فورا: لا يحفظ شيء ولا يرسل إلى أي مكان آخر.",
+ "Appelle l'assistant par son nom": "ناد المساعد باسمه",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "قل «Hey Seydam» وتحدث دون لمس أي شيء. يفعل من الإعدادات ← صوت: يبقى الميكروفون حينها مفتوحا ما دامت الصفحة مفتوحة.",
+ "error.appel.long": "التسجيل طويل جدا."
 }

@@ -5,6 +5,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'appel', j: '2026-12-25', ico: 'mic', f: 'assistant', t: nt("Appelle l'assistant par son nom"), d: nt("Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte."), go: reglage('voice') },
     { id: 'oral', j: '2026-12-25', ico: 'mic', t: nt('Épreuve orale'), d: nt("Lis trois phrases, puis réponds à trois questions. Il en faut deux sur trois dans chaque partie. On vérifie que tu te fais comprendre, pas ton accent."), go: () => window.Cours?.dialogue() },
     { id: 'editeur', j: '2026-12-25', ico: 'code', f: 'editeur', t: nt('Seydam prépare ses propres évolutions'), d: nt('Une faille ou une idée devient un changement testé dans une copie, puis une demande de fusion si tu es d\'accord. À activer dans Réglages → Fonctions.'), go: reglage('fonctions') },
     { id: 'virtuelles', j: '2026-12-25', ico: 'server', f: 'studio', t: nt('Des ordinateurs à prendre en main'), d: nt("Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire."), go: studio('labo') },

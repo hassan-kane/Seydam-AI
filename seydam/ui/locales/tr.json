@@ -5550,5 +5550,12 @@
  "error.oral.ecrit": "Önce yazılı sınavı geç.",
  "error.oral.ecoute": "Seydam yanıtını zaten dinliyor.",
  "error.oral.long": "Kayıt çok uzun: en fazla bir buçuk dakika.",
- "error.oral.dictee": "Dikte yanıt vermedi: yeniden dene."
+ "error.oral.dictee": "Dikte yanıt vermedi: yeniden dene.",
+ "Seydam attend que tu dises « {nom} »": "Seydam “{nom}” demeni bekliyor",
+ "Appeler l'assistant par son nom": "Asistanı adıyla çağır",
+ "Répondre quand je dis « {nom} »": "“{nom}” dediğimde yanıt ver",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "Bu sayfa açık olduğu sürece, başka bir pencerenin arkasında bile, bu cihazın mikrofonu açık kalır. Ses Seydam'ın bilgisayarında dinlenir ve hemen silinir: hiçbir şey saklanmaz veya başka yere gönderilmez.",
+ "Appelle l'assistant par son nom": "Asistanı adıyla çağır",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "“Hey Seydam” de ve hiçbir şeye dokunmadan konuş. Ayarlar → Ses bölümünden açılır: sayfa açık olduğu sürece mikrofon da açık kalır.",
+ "error.appel.long": "Kayıt çok uzun."
 }

@@ -357,6 +357,13 @@ MESSAGES: dict[str, str] = {
     "progres.searching": "Une recherche est déjà en cours.",
     "progres.nothing": "Aucune nouvelle correction à étudier : corrige une réponse, puis reviens.",
     "progres.trying": "Un essai est déjà en cours.",
+    "progres.article_link": "Colle le lien complet de l'article, avec https://.",
+    "progres.article_unreadable": "Cet article ne se laisse pas lire : ouvre-le dans ton navigateur.",
+    "comparer.two": "Choisis deux modèles différents.",
+    "comparer.questions": "Écris une à quatre questions courtes.",
+    "comparer.busy": "Seydam est en train de répondre : relance la comparaison juste après.",
+    "comparer.start": "Ce modèle n'a pas pu démarrer.",
+    "comparer.shared": "Comparer ces modèles demande de recharger le moteur, partagé avec les autres : demande à la personne qui gère les modèles.",
     "provider.no_models": "Aucun modèle annoncé par {name} (/v1/models).",
     # ── gouvernance de la donnée (gouvernance.py, gouvernance_web.py) ──
     "gouv.refused_external": "Règle de gouvernance : les données « {label} » ne sortent jamais vers une API externe ({name}). Choisis un modèle local ou un serveur de l'entreprise.",

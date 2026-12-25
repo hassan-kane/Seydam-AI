@@ -84,7 +84,7 @@ CAPACITES = [
     ("android", "essayer une application Android dans un téléphone virtuel", "Studio → Téléphone, à activer dans Réglages → Fonctions", "android", None, "studio.use", _android),
     ("dehors", "servir sur le téléphone de la personne hors de chez elle, par le VPN de sa Freebox", "Réglages → Accès hors de chez moi", None, None, "reglages.admin", _dehors),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
-    ("veille", "signaler les nouveaux modèles, les failles de ses composants et l'actualité de l'IA", "Veille ; nouveautés et avis dans la cloche", None, None, "reglages.admin", None),
+    ("veille", "signaler les nouveaux modèles et l'actualité de l'IA, comparer deux modèles, tirer d'un article une compétence à essayer", "Veille ; nouveautés et avis dans la cloche", None, None, None, None),
     ("taches", "lancer des demandes à heure fixe", "Tâches programmées", "taches", None, None, None),
     ("sentinelle", "analyser la sécurité de l'ordinateur", "Sentinelle", "sentinelle", None, "sentinelle.use", None),
 ]

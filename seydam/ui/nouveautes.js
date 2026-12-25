@@ -5,6 +5,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'veille2', j: '2026-12-25', ico: 'telescope', t: nt('Compare avant de changer de modèle'), d: nt("Mêmes questions, réponses anonymes : tu choisis ton modèle préféré. Et un article peut devenir une compétence à essayer."), go: () => Veille.ouvrir() },
     { id: 'veille', j: '2026-12-25', ico: 'telescope', t: nt('La veille a sa page'), d: nt("Nouveaux modèles, sécurité et actualité de l'IA au même endroit. Les notifications sont dans la cloche."), go: () => Veille.ouvrir() },
     { id: 'dehors', j: '2026-12-25', ico: 'phone', t: nt('Seydam hors de chez toi'), d: nt("Par le VPN de ta Freebox : un code à scanner, et ton téléphone retrouve Seydam partout."), go: reglage('dehors') },
     { id: 'android', j: '2026-12-25', ico: 'phone', t: nt('Un téléphone Android dans le Studio'), d: nt('En option : active-le ici, puis essaie tes applications Android dans un téléphone virtuel.'), go: reglage('fonctions') },

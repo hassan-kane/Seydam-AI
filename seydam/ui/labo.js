@@ -178,5 +178,5 @@
     try { z.resultat = await lancer(b.dataset.lang, code); z.innerHTML = resultatHTML(z.resultat); } catch (x) { z.innerHTML = `<pre class="lb-err">${esc(x.message)}</pre>`; }
     b.disabled = false;
   });
-  window.Labo = { monter, bouton, lancer, resultatHTML, nom, prete, L };
+  window.Labo = { monter, bouton, lancer, resultatHTML, texteDe, telecharger, nom, prete, L };
 })();

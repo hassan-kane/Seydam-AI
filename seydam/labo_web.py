@@ -7,7 +7,7 @@ import binascii
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import auth_web, errors, labo
+from . import auth_web, errors, labo, paillasses
 
 router = APIRouter()
 
@@ -56,6 +56,25 @@ async def executer(req: Request):
                                        int(b.get("duree") or labo.DUREE), auth_web.owner_id() or "local")
     except labo.LaboError as e:
         raise HTTPException(400, str(e)) from e
+
+
+@router.get("/api/labo/cahier")
+def cahier():
+    return {"notes": paillasses.notes(auth_web.owner_id())}
+
+
+@router.post("/api/labo/cahier")
+async def noter(req: Request):
+    try:
+        return await asyncio.to_thread(paillasses.noter, auth_web.owner_id(), await req.json())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@router.delete("/api/labo/cahier/{i}")
+def effacer(i: str):
+    paillasses.effacer(auth_web.owner_id(), i)
+    return {"ok": True}
 
 
 @router.post("/api/labo/arreter")

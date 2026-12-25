@@ -286,6 +286,8 @@ MESSAGES: dict[str, str] = {
     "labo.langue": "Ce langage n'est pas dans le laboratoire.",
     "labo.vide": "Écris d'abord quelque chose à exécuter.",
     "labo.volume": "Cet essai est trop volumineux pour le laboratoire.",
+    "labo.paillasse": "Cette expérience n'existe pas.",
+    "labo.cahier": "Cette expérience est trop volumineuse pour le cahier.",
     "labo.absent": "Ce langage n'est pas encore installé dans le laboratoire.",
     "labo.occupe": "Le laboratoire fait déjà deux essais : réessaie dans un instant.",
     "labo.r": "R n'a pas pu être préparé : réessaie après une mise à jour de Seydam.",

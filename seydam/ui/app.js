@@ -55,6 +55,7 @@ const ICONS = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
   radar: '<path d="M19.07 4.93A10 10 0 1 0 22 12"/><path d="M16.24 7.76A6 6 0 1 0 18 12"/><path d="M12 12l6.5-6.5"/><circle cx="12" cy="12" r="1.6"/>',
+  molecule: '<circle cx="6" cy="16" r="3"/><circle cx="17" cy="18" r="2.4"/><circle cx="12" cy="6" r="3"/><path d="m7.4 13.3 3.1-4.7M9 16.4l5.6 1.2M13.3 8.7l2.8 7"/>',
   flask: '<path d="M9 3h6M10 3v6.5L4.7 18.4A1.8 1.8 0 0 0 6.3 21h11.4a1.8 1.8 0 0 0 1.6-2.6L14 9.5V3"/><path d="M7.5 15h9"/>',
   telescope: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/>',
   waves: '<path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/>',
@@ -165,7 +166,7 @@ function md(src, cites = new Set()) {
   const isBlock = (l) => /^\s*([-*+]\s|\d+[.)]\s|>|#{1,6}\s|\|)/.test(l) || /^[\u0000\u0002]\d+[\u0000\u0002]$/.test(l.trim());
   while (i < L.length) {
     const l = L[i];
-    if (/^\u0000\d+\u0000$/.test(l.trim())) { const c = codes[+l.trim().slice(1, -1)]; h += c.fini && window.Diagrammes?.est(c.lang) ? Diagrammes.bloc(c.code) : codeBlock(c.code, c.lang); i++; continue; }
+    if (/^\u0000\d+\u0000$/.test(l.trim())) { const c = codes[+l.trim().slice(1, -1)]; h += c.fini && window.Diagrammes?.est(c.lang) ? Diagrammes.bloc(c.code) : c.fini && window.Paillasses?.est(c.lang, c.code) ? Paillasses.bloc(c.code) : codeBlock(c.code, c.lang); i++; continue; }
     if (/^\u0002\d+\u0002$/.test(l.trim())) { h += `<div class="math-wrap">${R.math(maths[+l.trim().slice(1, -1)], true)}</div>`; i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { h += '<hr>'; i++; continue; }
     if (/^#{1,6}\s/.test(l)) { const t = l.match(/^#+/)[0].length <= 2 ? 'h3' : 'h4'; h += `<${t}>${inline(l.replace(/^#+\s*/, ''), cites)}</${t}>`; i++; continue; }

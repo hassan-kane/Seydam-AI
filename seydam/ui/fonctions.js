@@ -10,7 +10,7 @@
     ['images', 'image', nt('Images'), nt('Créer et retoucher des images, dans le Studio et les conversations.')],
     ['video', 'film', nt('Vidéo'), nt('Monter des vidéos, avec titres, musique et sous-titres.')],
     ['cours', 'grad', nt('Cours'), nt('Apprendre une matière dans une discussion : plan, leçons et exercices corrigés.')],
-    ['labo', 'flask', nt('Laboratoire'), nt('Exécuter du code et des langages scientifiques dans un bac à sable.')],
+    ['labo', 'flask', nt('Laboratoire'), nt('Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.')],
     ['assistant', 'mic', nt('Assistant vocal'), nt('Une bulle qui écoute, répond et agit dans Seydam (Ctrl+Maj+Espace).')],
     ['progres', 'grad', nt('Progrès'), nt('Seydam apprend de tes corrections, avec ton accord.')],
     ['connecteurs', 'plug', nt('Connecteurs'), nt('Relier ses comptes : Atlassian, GitHub, Notion, Figma…')],

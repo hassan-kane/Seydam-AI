@@ -811,6 +811,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             yield {"type": "tool_end", "name": "resume_contexte", "summary": dit}
     messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime,
                                             {doc["name"]} if doc else set(), al["morceau"])
+    if docs_ok and fonctions.active("labo", state):   # expériences à manipuler qui vont avec cette demande ou cette leçon
+        from . import paillasses
+        titre_lecon = dict(cours._lecons(suivi)).get(suivi.get("courante"), {}).get("titre", "") if lecon else ""
+        if dit := paillasses.pour_modele(f"{titre_lecon} {suivi['matiere'] if lecon else _last_user_text(conv)}", bool(lecon)):
+            if isinstance(messages[-1]["content"], str):
+                messages[-1]["content"] += "\n\n" + dit
+            else:
+                messages[-1]["content"][0]["text"] += "\n\n" + dit
     if suivi:   # où en est le cours : avec le dernier message, pour ne pas faire relire les consignes au moteur
         dernier, dit = messages[-1], "\n\n" + cours.situation(suivi)
         if isinstance(dernier["content"], str):
@@ -1415,6 +1423,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             yield {"type": "round"}  # le texte suivant est une nouvelle étape de réponse
     # garde-fou : une citation [n] doit renvoyer à une source réelle, sinon on la retire de la réponse
     clean = _citations(answer, ctx["sources"])
+    if lecon and not coupee and len(clean) > 200 and fonctions.active("labo", state):   # leçon sans expérience alors qu'une convient
+        clean += paillasses.bloc_manquant(titre_lecon, clean)
     if clean != answer:
         yield {"type": "replace", "text": clean}
     try:   # un contrôle qui échoue ne doit jamais coûter la réponse

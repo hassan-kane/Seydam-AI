@@ -107,7 +107,7 @@ with Seydam(T / "données") as S, sync_playwright() as jeu, montrer_echec():
                 souci.append(f"{nom} : la pastille du sélecteur ne couvre pas l'espace choisi")
             page.fill("#input", "bonjour, explique une variable")
             page.tap("#sendBtn")
-            attendre(lambda: page.evaluate("document.querySelector('#messages').innerText.includes('print(age + 1)')"), "réponse affichée", 30)
+            attendre(lambda: page.evaluate("document.querySelector('#messages').innerText.includes('Réponse de test')"), "réponse affichée", 30)
             page.wait_for_selector("#sendBtn:visible")
             voir("réponse")
             for bouton, menu in (("#plusBtn", "#plusMenu"), ("#modelBtn", "#modelMenu"), ("#voixBtn", "#voixMenu"), ("#avisBtn", None)):

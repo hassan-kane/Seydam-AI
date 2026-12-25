@@ -114,7 +114,7 @@
     box.innerHTML = `<div class="st-home"><header class="st-accueil"><h1>${tr('Studio')}</h1>
         ${avecDesign() || avecImages() || window.Projets ? `<div class="st-espaces" role="group" aria-label="${tr('Espace du Studio')}">${[['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['images', 'image', nt('Image et vidéo')], ['labo', 'flask', nt('Laboratoire')], ['projets', 'folder', nt('Projets')]].filter(([k]) => k === 'code' || (k === 'labo' ? avecLabo() : k === 'projets' ? window.Projets : k === 'design' ? avecDesign() : avecImages())).map(([k, ic, l]) => `<button type="button" data-espace="${k}" aria-pressed="${esp === k}">${icon(ic)}<span>${tr(l)}</span></button>`).join('')}</div>` : ''}</header>
       ${esp === 'design' ? `<div class="st-cols" id="stDesigns">${solosHTML()}</div>` : esp === 'images' ? mediaHTML() : esp === 'projets' ? '<div id="stProjets"></div>' : esp === 'labo' ? '<div id="stLabo"></div>' : codeHTML()}</div>`;
-    if (esp === 'design') loadSolos(); else if (esp === 'images') (media() === 'video' ? Video : Images).monter(); else if (esp === 'projets') Projets.monter($('#stProjets')); else if (esp === 'labo') Labo.monter($('#stLabo')); else recentsCommuns();
+    if (esp === 'design') loadSolos(); else if (esp === 'images') (media() === 'video' ? Video : Images).monter(); else if (esp === 'projets') Projets.monter($('#stProjets')); else if (esp === 'labo') Paillasses.monter($('#stLabo')); else recentsCommuns();
   }
   /** Les projets récents viennent de la liste commune à tous les appareils de la personne. */
   async function recentsCommuns() {

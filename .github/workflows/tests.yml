@@ -50,3 +50,13 @@ jobs:
         timeout-minutes: 20
         # un test bloqué plus de 4 min affiche la pile de tous les fils dans le journal
         run: python -m pytest tests -q -p no:cacheprovider -o faulthandler_timeout=240 --durations=15
+      - name: Tunnel réel, client et serveur WireGuard en boucle locale (composant officiel)
+        timeout-minutes: 5
+        env:
+          SEYDAM_ESSAI_TUNNEL: "1"
+        run: python -m pytest tests/test_tunnel.py -q -p no:cacheprovider -k "reel or programme"
+      - name: Machine virtuelle réelle, installée depuis Alpine Linux et démarrée dans le bac à sable
+        timeout-minutes: 6
+        env:
+          SEYDAM_VM_ESSAI: "1"
+        run: python -m pytest tests/test_virtuelles.py -q -p no:cacheprovider -k vraies

@@ -19,7 +19,7 @@
     const dessiner = () => {
       const l = r.liens[i];
       box.innerHTML = `<div class="totp tel">${l.svg}<div>
-        <ol class="tel-etapes"><li>${tr('Mets le téléphone sur le même Wi-Fi que cet ordinateur.')}</li>
+        <ol class="tel-etapes"><li>${l.loin ? tr("Active d'abord le tunnel de Seydam dans l'application WireGuard du téléphone.") : tr('Mets le téléphone sur le même Wi-Fi que cet ordinateur.')}</li>
           <li>${tr("Scanne ce code avec l'appareil photo et ouvre le lien.")}</li>
           ${r.certLocal ? `<li>${tr("Le navigateur affiche un avertissement : le certificat est créé par Seydam lui-même. Vérifie que l'adresse est bien {adresse}, puis continue.", { adresse: `<code>${esc(l.adresse)}</code>` })}</li>` : ''}
           <li>${tr('Confirme le compte sur le téléphone.')}</li></ol>

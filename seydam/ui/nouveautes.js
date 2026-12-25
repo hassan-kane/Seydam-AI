@@ -5,10 +5,12 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'virtuelles', j: '2026-12-25', ico: 'server', f: 'studio', t: nt('Des ordinateurs à prendre en main'), d: nt("Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire."), go: studio('labo') },
+    { id: 'paillasses', j: '2026-12-25', ico: 'flask', f: 'studio', t: nt('Un vrai laboratoire, sans écrire de code'), d: nt("Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent."), go: studio('labo') },
     { id: 'maj', j: '2026-12-25', ico: 'download', t: nt('Seydam se met à jour'), d: nt("Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule."), go: () => Veille.ouvrir() },
     { id: 'veille2', j: '2026-12-25', ico: 'telescope', t: nt('Compare avant de changer de modèle'), d: nt("Mêmes questions, réponses anonymes : tu choisis ton modèle préféré. Et un article peut devenir une compétence à essayer."), go: () => Veille.ouvrir() },
     { id: 'veille', j: '2026-12-25', ico: 'telescope', t: nt('La veille a sa page'), d: nt("Nouveaux modèles, sécurité et actualité de l'IA au même endroit. Les notifications sont dans la cloche."), go: () => Veille.ouvrir() },
-    { id: 'dehors', j: '2026-12-25', ico: 'phone', t: nt('Seydam hors de chez toi'), d: nt("Par le VPN de ta Freebox : un code à scanner, et ton téléphone retrouve Seydam partout."), go: reglage('dehors') },
+    { id: 'dehors', j: '2026-12-25', ico: 'phone', t: nt('Seydam hors de chez toi'), d: nt("Quelle que soit ta box : un code à scanner, et ton téléphone retrouve Seydam partout."), go: reglage('dehors') },
     { id: 'android', j: '2026-12-25', ico: 'phone', t: nt('Un téléphone Android dans le Studio'), d: nt('En option : active-le ici, puis essaie tes applications Android dans un téléphone virtuel.'), go: reglage('fonctions') },
     { id: 'prononciation', j: '2026-12-25', ico: 'mic', t: nt('Aide à la prononciation'), d: nt('Lis une phrase : Seydam te montre les sons à revoir et comment les former. Ta voix reste sur ta machine.'), go: () => window.Prononciation?.ouvrir({}) },
     { id: 'pratique', j: '2026-12-25', ico: 'chat', t: nt('Parler pour apprendre une langue'), d: nt('Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l\'examen.'), go: () => window.Cours?.dialogue() },

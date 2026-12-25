@@ -39,10 +39,12 @@ def _bases(req: Request) -> list[str]:
     h = req.url.hostname or ""
     if auth.LISTEN.get("proxy") or not (auth.is_loopback(h) or h == "localhost"):
         return [auth_web._origin(req)]
+    from . import tunnel
+    loin = [a] if (a := tunnel.adresse()) else []        # accès hors de chez soi ouvert : le téléphone peut passer par là
     if auth.is_loopback(auth.LISTEN.get("host") or "127.0.0.1"):
-        return []
+        return loin
     port = req.url.port or (443 if req.url.scheme == "https" else 80)
-    return [f"{req.url.scheme}://{a}:{port}" for a in adresses()]
+    return [*[f"{req.url.scheme}://{a}:{port}" for a in adresses()][:3], *loin]
 
 
 def _svg(texte: str) -> str:
@@ -73,6 +75,7 @@ def _valide(jeton: str, consommer: bool) -> dict:
 
 @router.post("/api/auth/telephone/lien")
 def creer_lien(req: Request):
+    from . import tunnel
     u, s = auth_web._me(), auth_web.SESSION.get()
     bases = _bases(req)
     if not bases:  # avant la session : sur un ordinateur seul, la connexion automatique n'en ouvre pas
@@ -87,8 +90,8 @@ def creer_lien(req: Request):
         _LIENS[auth._h(jeton)] = {"uid": u["id"], "session": s["key"], "fin": now + DUREE}
     auth.audit("telephone_lien", u["id"], auth_web._ip(req))
     liens = [f"{b}/login#tel={jeton}" for b in bases]
-    return {"reseau": True, "duree": DUREE, "liens": [{"adresse": b, "lien": x, "svg": _svg(x)} for b, x in zip(bases[:4], liens)],
-            "certLocal": req.url.scheme == "https" and not auth.LISTEN.get("proxy") and auth_web.cert_is_self_signed()}
+    return {"reseau": True, "duree": DUREE, "liens": [{"adresse": b, "lien": x, "svg": _svg(x), "loin": b == tunnel.adresse()} for b, x in zip(bases[:4], liens)],
+            "certLocal": any(b.startswith("https:") for b in bases) and not auth.LISTEN.get("proxy") and auth_web.cert_is_self_signed()}
 
 
 @router.post("/api/auth/telephone/info")

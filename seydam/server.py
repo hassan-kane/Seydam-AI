@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, tunnel, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -401,7 +401,8 @@ app.include_router(comparaison.router)  # comparer deux modèles avant d'en chan
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
 app.include_router(recherche_web.router)  # Réglages → Recherche web : moteur, clé, sources directes
-app.include_router(dehors.router)  # accès hors de chez soi par le VPN de la box
+app.include_router(dehors.router)  # accès hors de chez soi : raccourci pour les Freebox
+app.include_router(tunnel.router)  # accès hors de chez soi : cas général
 app.include_router(machines.router)  # prêter son moteur à un autre Seydam, emprunter le sien
 app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
 
@@ -2479,6 +2480,11 @@ def listen_plan(st: dict, host: str | None = None, proxy: bool | None = None) ->
 
 class _Serveur(uvicorn.Server):
     async def startup(self, sockets=None) -> None:
+        await self._demarrer(sockets)
+        if self.started:
+            tunnel.brancher(asyncio.get_running_loop())
+
+    async def _demarrer(self, sockets) -> None:
         if not self.config.is_ssl:
             return await super().startup(sockets)
         # HTTPS : la même adresse sans « https:// » est renvoyée vers la bonne (voir ecoute.py)
@@ -2494,6 +2500,7 @@ class _Serveur(uvicorn.Server):
 
     async def shutdown(self, sockets=None) -> None:
         direct.fermer_tout()  # les pages ouvertes ne retiennent pas l'arrêt
+        await asyncio.to_thread(tunnel.arreter)
         await super().shutdown(sockets)
 
 

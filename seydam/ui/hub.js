@@ -47,7 +47,7 @@
         <button class="btn" data-hub-open="${esc(r.repo)}">${tr('Détails')}</button>
         <button class="btn primary" data-hub-install="${esc(r.repo)}" data-quant="${esc(r.quant)}" data-size="${r.bytes}" ${r.support === 'update' ? 'disabled' : ''}>${tr('Installer')}</button>
         <button class="btn" data-hub-dismiss="${esc(r.repo)}" title="${tr('Ne plus proposer')}">${tr('Ignorer')}</button></div>`).join('');
-    return `<h3 style="margin-top:22px">${icon('telescope')} ${tr('Modèles à découvrir')}</h3>
+    return `<h3>${tr('Modèles à découvrir')}</h3>
       <p class="sub">${tr("Veille des nouveaux modèles GGUF publiés sur Hugging Face (organisations fiables et tendances). Seuls ceux qui tiennent sur ta machine et apportent quelque chose par rapport à tes modèles sont proposés. Rien n'est téléchargé sans ton clic.")}</p>
       ${rows || `<p class="sub">${w.lastRun ? tr('Rien de nouveau pour ta machine lors de la dernière vérification.') : tr('Pas encore de vérification.')}</p>`}
       ${w.error ? `<p class="sub">${tr('Dernière erreur : {error}', { error: esc(w.error) })}</p>` : ''}
@@ -150,11 +150,11 @@
       if (t.id === 'hubBack') { H.view = 'list'; delete B.dataset.hub; renderTab(); return true; }
       if (t.dataset.hubOpen) { await open(B, t.dataset.hubOpen); return true; }
       if (t.dataset.hubInstall) { await install(t); return true; }
-      if (t.dataset.hubDismiss) { await api('/api/hub/watch/dismiss', { json: { repo: t.dataset.hubDismiss } }); renderTab(); return true; }
+      if (t.dataset.hubDismiss) { await api('/api/hub/watch/dismiss', { json: { repo: t.dataset.hubDismiss } }); window.Veille?.rendre(); return true; }
       if (t.dataset.hubMeasure) { const j = await api(`/api/models/${encodeURIComponent(t.dataset.hubMeasure)}/measure`, { json: {} }); S.jobs.set(j.id, j); refreshStatus(); t.disabled = true; return true; }
-      if (t.id === 'hubWatchRun') { t.disabled = true; await api('/api/hub/watch/run', { json: {} }); setTimeout(() => renderTab(), 1500); pollWatch(); return true; }
-      if (t.id === 'hubOrgsSave') { await api('/api/hub/watch', { method: 'PUT', json: { orgs: $('#hubOrgs').value, trending: $('#hubTrending').checked } }); toast(tr('Enregistré')); renderTab(); return true; }
-      if (t.id === 'hubOrgsReset') { await api('/api/hub/watch', { method: 'PUT', json: { orgs: H.watch.trustedDefault } }); renderTab(); return true; }
+      if (t.id === 'hubWatchRun') { t.disabled = true; await api('/api/hub/watch/run', { json: {} }); setTimeout(() => window.Veille?.rendre(), 1500); pollWatch(); return true; }
+      if (t.id === 'hubOrgsSave') { await api('/api/hub/watch', { method: 'PUT', json: { orgs: $('#hubOrgs').value, trending: $('#hubTrending').checked } }); toast(tr('Enregistré')); window.Veille?.rendre(); return true; }
+      if (t.id === 'hubOrgsReset') { await api('/api/hub/watch', { method: 'PUT', json: { orgs: H.watch.trustedDefault } }); window.Veille?.rendre(); return true; }
       if (t.id === 'hubEngine') {
         if (!confirm(tr('Mettre à jour le moteur llama.cpp ? Le modèle actif sera rechargé.'))) return true;
         const j = await api('/api/engine/update', { json: {} }); S.jobs.set(j.id, j); refreshStatus(); paint(B); return true;
@@ -175,7 +175,7 @@
     clearTimeout(watchTimer);
     watchTimer = setTimeout(async () => {
       try { const w = await api('/api/hub/watch'); if (w.running) return pollWatch(); } catch { return; }
-      if (currentTab === 'models' && H.view === 'list' && !$('#settings').hidden) renderTab();
+      window.Veille?.rendre();
     }, 3000);
   }
 

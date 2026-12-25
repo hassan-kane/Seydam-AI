@@ -64,10 +64,10 @@ def _voix() -> bool:
 
 # id, nom pour le modèle, où la trouver, fonction (fonctions.py), capacité (kits), permission, vérification
 CAPACITES = [
-    ("web", "chercher sur Internet", "bouton Capacités", None, "web", None, None),
-    ("documents", "chercher dans les documents de la personne", "bouton Capacités ; dossiers dans Réglages → Documents", None, "docs", None, None),
-    ("python", "exécuter du Python et analyser des données", "bouton Capacités", None, "code", None, None),
-    ("memoire", "retenir des souvenirs", "bouton Capacités ; liste dans Réglages → Ce que Seydam sait", None, "memory", None, None),
+    ("web", "chercher sur Internet", "bouton + → Capacités", None, "web", None, None),
+    ("documents", "chercher dans les documents de la personne", "bouton + → Capacités ; dossiers dans Réglages → Documents", None, "docs", None, None),
+    ("python", "exécuter du Python et analyser des données", "bouton + → Capacités", None, "code", None, None),
+    ("memoire", "retenir des souvenirs", "bouton + → Capacités ; liste dans Réglages → Ce que Seydam sait", None, "memory", None, None),
     ("fichiers", "créer et modifier des documents Word, Excel, PowerPoint, PDF et Markdown", "dans la discussion", None, None, None, None),
     ("encyclopedie", "consulter une encyclopédie hors ligne", "Connaissances", None, None, None, _paquets),
     ("cours", "donner des cours suivis avec exercices corrigés", "Discussion → Apprendre", "cours", None, None, None),
@@ -84,6 +84,7 @@ CAPACITES = [
     ("android", "essayer une application Android dans un téléphone virtuel", "Studio → Téléphone, à activer dans Réglages → Fonctions", "android", None, "studio.use", _android),
     ("dehors", "servir sur le téléphone de la personne hors de chez elle, par le VPN de sa Freebox", "Réglages → Accès hors de chez moi", None, None, "reglages.admin", _dehors),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
+    ("veille", "signaler les nouveaux modèles, les failles de ses composants et l'actualité de l'IA", "Veille ; nouveautés et avis dans la cloche", None, None, "reglages.admin", None),
     ("taches", "lancer des demandes à heure fixe", "Tâches programmées", "taches", None, None, None),
     ("sentinelle", "analyser la sécurité de l'ordinateur", "Sentinelle", "sentinelle", None, "sentinelle.use", None),
 ]

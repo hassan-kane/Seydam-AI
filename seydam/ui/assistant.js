@@ -108,7 +108,7 @@
   const ECRANS = {
     discussion: () => setMode('chat'), atelier: () => setMode('atelier'), studio: () => setMode('studio'), sentinelle: () => setMode('sentinelle'),
     design: () => studio('design'), images: () => studio('images', 'images'), video: () => studio('images', 'video'),
-    connaissances: () => clicSur('#knowBtn'), competences: () => clicSur('#skillsBtn'), taches: () => clicSur('#schedBtn'), capacites: () => clicSur('#kitsBtn'),
+    connaissances: () => clicSur('#knowBtn'), competences: () => clicSur('#skillsBtn'), taches: () => clicSur('#schedBtn'), capacites: () => setKits(true), veille: () => Veille.ouvrir(), notifications: () => Avis.ouvrir(),
     reglages: () => openSettings('general'), reglages_voix: () => openSettings('voice'), reglages_modeles: () => openSettings('models'), guide: () => clicSur('[data-ouvrir-guide]'),
   };
   const ACTIONS = {
@@ -154,7 +154,7 @@
   bouton.className = 'side-item'; bouton.id = 'asBtn';
   const nommer = () => { bouton.innerHTML = `${icon('mic')}<span>${tr('Assistant vocal')}</span>`; bouton.title = tr('Assistant vocal (Ctrl+Maj+Espace)'); bouton.hidden = !permise(); };
   bouton.onclick = () => { closeOverlays(); ouvrir(); };
-  $('#kitsSideBtn').before(bouton); nommer();
+  $('#settingsBtn').before(bouton); nommer();
   window.addEventListener('seydam:lang', () => { nommer(); if ($('#assistant') && !$('#assistant').hidden) dessiner(); });
   window.Assistant = { ouvrir, pourChamp, fermer, entendre, ecouter, nommer, A };
 })();

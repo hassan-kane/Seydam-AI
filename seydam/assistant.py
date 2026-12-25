@@ -21,7 +21,7 @@ from .util import warn
 router = APIRouter()
 ECRANS = {   # nom donné au modèle → fonction qui doit être active
     "discussion": None, "atelier": "atelier", "studio": "studio", "design": "design", "images": "images", "video": "video", "sentinelle": "sentinelle",
-    "connaissances": None, "competences": None, "taches": "taches", "capacites": None, "reglages": None, "reglages_voix": None, "reglages_modeles": None, "guide": None}
+    "connaissances": None, "competences": None, "taches": "taches", "capacites": None, "veille": None, "notifications": None, "reglages": None, "reglages_voix": None, "reglages_modeles": None, "guide": None}
 A_CONFIRMER = ("rappel", "analyser_ordinateur")
 LANGUES = ("fr", "en", "es", "de", "it", "pt", "nl", "tr", "pl", "ru", "zh", "ja", "ar")
 CONSIGNE = """You are Seydam's voice assistant. The user speaks; you choose ONE action, or just answer. Return ONLY a JSON object: {"dire": "<what you say aloud, one short sentence, in the user's language, no markdown; in French say « tu », never « vous »>", "action": null or {"nom": "...", ...}}.

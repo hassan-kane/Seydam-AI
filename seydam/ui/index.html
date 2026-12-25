@@ -31,7 +31,7 @@
 <link rel="stylesheet" href="/ui/design.css">
 <link rel="stylesheet" href="/ui/images.css">
 <link rel="stylesheet" href="/ui/video.css">
-<link rel="stylesheet" href="/ui/assistant.css"><link rel="stylesheet" href="/ui/champs-voix.css"><link rel="stylesheet" href="/ui/progres.css"><link rel="stylesheet" href="/ui/examen.css"><link rel="stylesheet" href="/ui/prononciation.css"><link rel="stylesheet" href="/ui/connecteurs.css"><link rel="stylesheet" href="/ui/diagrammes.css"><link rel="stylesheet" href="/ui/projets.css"><link rel="stylesheet" href="/ui/labo.css"><link rel="stylesheet" href="/ui/cours.css"><link rel="stylesheet" href="/ui/ecrans.css">
+<link rel="stylesheet" href="/ui/assistant.css"><link rel="stylesheet" href="/ui/champs-voix.css"><link rel="stylesheet" href="/ui/progres.css"><link rel="stylesheet" href="/ui/avis.css"><link rel="stylesheet" href="/ui/examen.css"><link rel="stylesheet" href="/ui/prononciation.css"><link rel="stylesheet" href="/ui/connecteurs.css"><link rel="stylesheet" href="/ui/diagrammes.css"><link rel="stylesheet" href="/ui/projets.css"><link rel="stylesheet" href="/ui/labo.css"><link rel="stylesheet" href="/ui/cours.css"><link rel="stylesheet" href="/ui/ecrans.css">
 <link rel="stylesheet" href="/ui/sentinelle.css">
 <link rel="stylesheet" href="/ui/guides.css">
 <link rel="stylesheet" href="/ui/documents.css">
@@ -56,7 +56,6 @@
     <label class="search-wrap"><span data-icon="search"></span><input class="search" id="search" type="search" placeholder="Rechercher" aria-label="Rechercher dans l'historique"></label>
     <nav id="convList" class="conv-list" data-i18n-skip></nav>
     <div class="side-foot">
-      <button class="side-item" id="kitsSideBtn"><span data-icon="sliders"></span><span>Capacités et moteur</span></button>
       <button class="side-item g-cote" data-ouvrir-guide><span data-icon="aide"></span><span>Guide</span></button>
       <button class="side-item" id="settingsBtn"><span data-icon="settings"></span><span>Réglages</span></button>
       <div class="local-note" id="localNote"><span data-icon="lock"></span>100 % local · rien ne quitte ta machine</div>
@@ -71,7 +70,6 @@
         <button class="icon-btn" id="sideOpen" title="Afficher la barre latérale" aria-label="Afficher la barre latérale" data-icon="sidebar"></button>
         <button class="icon-btn tb-new" id="newChatTop" title="Nouvelle conversation" aria-label="Nouvelle conversation" data-icon="new"></button>
         <div class="engine-status" title="État du moteur"><span class="dot" id="dot"></span><span id="statusTxt">connexion…</span></div>
-        <span class="pill" id="modelPill">…</span>
       </div>
       <div class="mode-switch" role="tablist" aria-label="Mode">
         <button type="button" role="tab" id="modeChat" data-mode="chat" aria-selected="true"><span data-icon="chat"></span><span>Discussion</span></button>
@@ -84,8 +82,7 @@
         <button class="tb-btn term-btn" id="termBtn" title="Terminal du système (Ctrl+`)" aria-pressed="false"><span data-icon="terminal"></span><span class="lbl">Terminal</span></button>
         <button class="icon-btn" id="suiteBtn" title="Continuer sur un autre appareil" aria-label="Continuer sur un autre appareil" data-icon="handoff" hidden></button>
         <button class="icon-btn g-haut" data-ouvrir-guide title="Guide de cet espace" aria-label="Guide de cet espace" data-icon="aide"></button>
-        <button class="icon-btn" id="themeBtn" title="Thème" aria-label="Changer de thème" data-icon="monitor"></button>
-        <button class="tb-btn" id="kitsBtn" title="Capacités et moteur" aria-expanded="false"><span data-icon="sliders"></span><span class="lbl">Capacités</span><span class="count" id="kitCount"></span></button>
+        <div class="av-pick"><button class="icon-btn" id="avisBtn" title="Notifications" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" data-icon="bell"></button><span class="av-nb" id="avisNb" aria-hidden="true" hidden></span></div>
       </div>
     </header>
 
@@ -103,12 +100,13 @@
           <div class="dict-state" id="dictState" aria-live="polite" hidden></div>
           <textarea id="input" rows="1" placeholder="Pose ta question à Seydam AI" aria-label="Message"></textarea>
           <div class="toolbar">
-            <button type="button" class="icon-btn" id="attachBtn" title="Joindre un fichier" aria-label="Joindre un fichier" data-icon="paperclip"></button>
-            <button type="button" class="icon-btn mic" id="micBtn" title="Dicter (le texte s'écrit pendant que tu parles)" aria-label="Dicter" data-icon="mic"></button>
+            <div class="menu-pick"><button type="button" class="icon-btn" id="plusBtn" title="Ajouter" aria-label="Ajouter" aria-haspopup="menu" aria-expanded="false" data-icon="plus"></button>
+              <div class="model-menu" id="plusMenu" role="menu" hidden data-i18n-skip></div></div>
+            <button type="button" class="icon-btn en-menu" id="attachBtn" title="Joindre un fichier" aria-label="Joindre un fichier" data-icon="paperclip"></button>
             <input type="file" id="fileInput" multiple hidden>
-            <button type="button" class="toggle-chip" id="deepBtn" title="Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé" aria-pressed="false"><span data-icon="telescope"></span><span class="lbl">Recherche approfondie</span></button>
-            <button type="button" class="toggle-chip" id="coursBtn" title="Apprendre une matière : un plan, des leçons et des exercices corrigés" hidden><span data-icon="grad"></span><span class="lbl">Apprendre</span></button>
-            <button type="button" class="toggle-chip" id="equipeBtn" title="Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier" aria-pressed="false"><span data-icon="users"></span><span class="lbl">Plusieurs agents</span></button>
+            <button type="button" class="toggle-chip en-menu" id="deepBtn" title="Recherche approfondie : plusieurs recherches web, lecture des pages, rapport sourcé" aria-pressed="false"><span data-icon="telescope"></span><span class="lbl">Recherche approfondie</span></button>
+            <button type="button" class="toggle-chip en-menu" id="coursBtn" title="Apprendre une matière : un plan, des leçons et des exercices corrigés" hidden><span data-icon="grad"></span><span class="lbl">Apprendre</span></button>
+            <button type="button" class="toggle-chip en-menu" id="equipeBtn" title="Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier" aria-pressed="false"><span data-icon="users"></span><span class="lbl">Plusieurs agents</span></button>
             <div class="ws-pick">
               <button type="button" class="toggle-chip" id="wsBtn" title="Mode agent : Seydam travaille dans un dossier de ton choix" aria-haspopup="menu" aria-expanded="false"><span data-icon="folder"></span><span class="lbl" id="wsLabel">Dossier</span></button>
               <div class="model-menu ws-menu" id="wsMenu" role="menu" hidden data-i18n-skip></div>
@@ -118,7 +116,10 @@
               <button type="button" class="model-btn" id="modelBtn" title="Choisir le modèle" aria-haspopup="menu" aria-expanded="false"><span id="modelBtnName">…</span><span data-icon="chevron"></span></button>
               <div class="model-menu" id="modelMenu" role="menu" hidden data-i18n-skip></div>
             </div>
-            <button type="button" class="toggle-chip talk" id="talkBtn" title="Mode conversation : parle à Seydam à voix haute, il te répond dès que tu fais une pause" aria-label="Mode conversation vocale"><span data-icon="waves"></span><span class="lbl">Conversation</span></button>
+            <button type="button" class="icon-btn mic en-menu" id="micBtn" title="Dicter (le texte s'écrit pendant que tu parles)" aria-label="Dicter" data-icon="mic"></button>
+            <div class="menu-pick" id="voixPick"><button type="button" class="icon-btn" id="voixBtn" title="Voix" aria-label="Voix" aria-haspopup="menu" aria-expanded="false" data-icon="mic"></button>
+              <div class="model-menu" id="voixMenu" role="menu" hidden data-i18n-skip></div></div>
+            <button type="button" class="toggle-chip talk en-menu" id="talkBtn" title="Mode conversation : parle à Seydam à voix haute, il te répond dès que tu fais une pause" aria-label="Mode conversation vocale"><span data-icon="waves"></span><span class="lbl">Conversation</span></button>
             <button type="button" class="send stop" id="stopBtn" title="Arrêter" aria-label="Arrêter" data-icon="stop" hidden></button>
             <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer" data-icon="arrow-up"></button>
           </div>
@@ -216,6 +217,6 @@
 
 <div class="toasts" id="toasts" aria-live="polite" data-i18n-skip></div>
 <!-- scripts chargés dans l'ordre une fois la langue prête (voir i18n.js) -->
-<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/recherche.js', '/ui/machines.js', '/ui/dehors.js', '/ui/fonctions.js', '/ui/nouveautes.js', '/ui/conscience.js', '/ui/connecteurs.js', '/ui/diagrammes.js', '/ui/projets.js', '/ui/labo.js', '/ui/cours.js', '/ui/examen.js', '/ui/prononciation.js', '/ui/diapos.js', '/ui/tableur.js', '/ui/lecteur.js', '/ui/documents.js', '/ui/telephone.js', '/ui/direct.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/images.js', '/ui/video.js', '/ui/studio.js', '/ui/ecrans.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/git.js', '/ui/ide.js', '/ui/navigateur.js', '/ui/android.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/charte.js', '/ui/conseiller.js', '/ui/sentinelle.js', '/ui/guides.js', '/ui/assistant.js', '/ui/champs-voix.js', '/ui/progres.js']);</script>
+<script>I18N.boot(['/ui/render.js', '/ui/app.js', '/ui/recherche.js', '/ui/machines.js', '/ui/dehors.js', '/ui/fonctions.js', '/ui/nouveautes.js', '/ui/avis.js', '/ui/conscience.js', '/ui/connecteurs.js', '/ui/diagrammes.js', '/ui/projets.js', '/ui/labo.js', '/ui/cours.js', '/ui/examen.js', '/ui/prononciation.js', '/ui/diapos.js', '/ui/tableur.js', '/ui/lecteur.js', '/ui/documents.js', '/ui/telephone.js', '/ui/direct.js', '/ui/voicelogic.js', '/ui/voice.js', '/ui/images.js', '/ui/video.js', '/ui/studio.js', '/ui/ecrans.js', '/ui/design.js', '/ui/atelier.js', '/ui/mcp.js', '/ui/providers.js', '/ui/xterm.js', '/ui/terminal.js', '/ui/git.js', '/ui/ide.js', '/ui/navigateur.js', '/ui/android.js', '/ui/webauthn.js', '/ui/auth.js', '/ui/org.js', '/ui/shortcuts.js', '/ui/schedule.js', '/ui/savoirs.js', '/ui/hub.js', '/ui/gouvernance.js', '/ui/charte.js', '/ui/conseiller.js', '/ui/sentinelle.js', '/ui/guides.js', '/ui/assistant.js', '/ui/champs-voix.js', '/ui/progres.js', '/ui/veille.js', '/ui/saisie.js']);</script>
 </body>
 </html>

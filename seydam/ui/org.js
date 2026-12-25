@@ -70,7 +70,7 @@
       '#modeSentinelle': can('sentinelle.use') && actif('sentinelle'), '#micBtn': actif('voix'), '#talkBtn': actif('voix'), '#schedBtn': actif('taches'), '#asBtn': actif('assistant') };
     for (const [sel, ok] of Object.entries(show)) { const x = $(sel); if (x) x.hidden = !ok; }
     if (S.status?.user && S.mode !== 'chat' && $(`.mode-switch [data-mode="${S.mode}"]`)?.hidden) setMode('chat');   // fonction retirée pendant qu'on l'utilise
-    window.placeModeThumb?.();
+    window.placeModeThumb?.(); window.Veille?.sync();
   }
   const _sel = selectTab;
   selectTab = function (t) { return _sel(tabHidden(t) ? (t === 'models' ? 'account' : 'general') : t); };

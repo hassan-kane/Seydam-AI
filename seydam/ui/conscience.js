@@ -56,7 +56,7 @@
     if (['docs', 'voice', 'tools', 'fonctions'].includes(ou)) return openSettings(ou);
     $('#settings').hidden = true;
     if (ou === 'savoirs') return $('#knowBtn')?.click();
-    if (ou === 'fonction') return $('#kitsBtn')?.click();
+    if (ou === 'fonction') return setKits(true);
     localStorage.setItem('seydam.studioEspace', ou); setMode('studio');
   }
   window.Conscience = { rendre };

@@ -30,7 +30,7 @@
     b.className = 'side-item'; b.id = id; b.innerHTML = `${icon(ic)}<span>${tr(label)}</span>`; b.dataset.label = label; b.onclick = () => open(tab);
     return b;
   };
-  ($('#schedBtn') || $('#kitsSideBtn')).before(side('skillsBtn', 'sparkles', nt('Compétences'), 'competences'), side('knowBtn', 'book', nt('Connaissances'), 'connaissances'));
+  ($('#schedBtn') || $('#settingsBtn')).before(side('skillsBtn', 'sparkles', nt('Compétences'), 'competences'), side('knowBtn', 'book', nt('Connaissances'), 'connaissances'));
 
   const modal = document.createElement('div');
   modal.className = 'modal'; modal.id = 'svModal'; modal.hidden = true;

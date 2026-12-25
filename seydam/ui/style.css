@@ -1036,7 +1036,6 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
   text-decoration: underline wavy #5B6CC4; text-decoration-thickness: 1.5px; text-underline-offset: 4px; letter-spacing: .01em; }
 :root[data-theme="dark"] .signature { color: #F6D58E; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signature { color: #F6D58E; } }
-.empty-sig { margin: -8px 0 14px; font-size: 21px; }
 
 /* Outils connectés (MCP, OpenAPI) */
 .mcp-src { border-bottom: 1px solid var(--line); }
@@ -1148,11 +1147,9 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
 /* Rangement progressif : app.js (ajusterBarre) mesure la barre et ajoute s1, s2… jusqu'à ce que tout tienne,
    quels que soient la langue, le nom du modèle ou les panneaux ouverts */
 .topbar.s1 .ide-top .lbl { display: none; } .topbar.s1 .ide-top .tb-btn { width: 36px; padding: 0; justify-content: center; }
-.topbar.s2 #modelPill { display: none; }
 .topbar.s3 .tb-right .tb-btn .lbl { display: none; } .topbar.s3 .term-btn { width: 36px; padding: 0; justify-content: center; }
 .topbar.s4 .engine-status #statusTxt, .topbar.s4 .busy-badge { display: none; }
 .topbar.s5 .mode-switch button { padding: 0 12px; } .topbar.s5 .mode-switch button span:not([data-icon]) { display: none; }
-.topbar.s6 #kitCount, .topbar.s6 #themeBtn { display: none; } .topbar.s6 #kitsBtn { width: 36px; padding: 0; justify-content: center; }  /* thème : aussi dans Réglages → Général */
 .topbar.s7 { gap: 4px; } .topbar.s7 .tb-left, .topbar.s7 .tb-right, .topbar.s7 .ide-top { gap: 2px; } .topbar.s7 .mode-switch button { padding: 0 9px; }
 .topbar.s8 #ideOpenBtn { display: none; } .topbar.s8 .engine-status { padding: 6px 0; }
 .topbar.s9 { padding: 0 4px; } .topbar.s9 #newChatTop { display: none; }  /* aussi en tête de la barre latérale */
@@ -1248,6 +1245,3 @@ pre, code, kbd, samp, .katex, .xterm, .monaco-editor, .cm-editor, .diff, .dz, in
 .cs-liste { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 24px; } .cs-liste li { display: flex; align-items: center; gap: 9px; min-height: 42px; border-block-end: 1px solid var(--line); } .cs-liste span { flex: 1; min-width: 0; } .cs-liste svg.i { width: 16px; height: 16px; flex: none; color: var(--muted); } .cs-pret svg.i { color: var(--ok, #2E8B57); } .cs-liste small { color: var(--muted); text-align: end; }
 
 /* Nouveautés (Réglages → À propos) */
-.neuf > span:last-of-type::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-start: 7px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
-.nouv-i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--soft); color: var(--accent); }
-.nouv .row small { display: block; }

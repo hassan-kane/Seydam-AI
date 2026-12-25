@@ -7,7 +7,6 @@
     pencil: ICONS.pencil || '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     trash: ICONS.trash || '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
-    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   });
   TOOL_LABEL.programmer_tache = ['clock', nt("Programmation d'une tâche")];
   APPROVE_TXT.programmer_tache = ['clock', nt('Programmer la tâche')];
@@ -21,7 +20,7 @@
       <div class="ap-actions"><button type="button" class="btn primary" data-ok="1">${tr('Programmer')}</button><button type="button" class="btn ghost" data-ok="0">${tr('Annuler')}</button></div></div>`;
   };
 
-  const SC = { tasks: [], state: {}, view: 'list', edit: null, seq: null, unread: 0, previewT: 0, models: [] };
+  const SC = { tasks: [], state: {}, view: 'list', edit: null, seq: null, previewT: 0, models: [] };
   // jours de la semaine (lundi d'abord) dans la langue de l'interface : le 1er janvier 2024 était un lundi
   const weekday = (i, style) => I18N.date(new Date(2024, 0, 1 + i, 12), { weekday: style });
   const DAYS = { get length() { return 7; }, map: (f) => [0, 1, 2, 3, 4, 5, 6].map((i) => f(weekday(i, 'narrow'), i)) };
@@ -32,8 +31,8 @@
   // ── Entrée dans la barre latérale et fenêtre ───────────────────────────────
   const btn = document.createElement('button');
   btn.className = 'side-item'; btn.id = 'schedBtn'; btn.title = tr('Tâches programmées');
-  btn.innerHTML = `${icon('clock')}<span>${tr('Tâches programmées')}</span><span class="sc-badge" id="scBadge" hidden></span>`;
-  ($('#kitsSideBtn') || $('.side-foot').firstChild).before(btn);
+  btn.innerHTML = `${icon('clock')}<span>${tr('Tâches programmées')}</span>`;
+  $('.side-foot').prepend(btn);
   btn.onclick = () => open();
 
   const modal = document.createElement('div');
@@ -53,7 +52,7 @@
   notifBtn.onclick = async () => { const p = await Notification.requestPermission(); notifBtn.hidden = p !== 'default'; if (p === 'granted') toast(tr('Notifications du navigateur activées.')); };
 
   async function open() {
-    modal.hidden = false; SC.view = 'list'; SC.unread = 0; badge();
+    modal.hidden = false; SC.view = 'list';
     await load(); render();
   }
   function close() { modal.hidden = true; }
@@ -237,7 +236,6 @@
   }
 
   // ── Notifications ──────────────────────────────────────────────────────────
-  function badge() { const b = $('#scBadge'); b.hidden = !SC.unread; b.textContent = SC.unread > 9 ? '9+' : SC.unread; }
   async function poll() {
     try {
       const r = await api('/api/schedule/feed?after=' + (SC.seq ?? 0));
@@ -245,28 +243,27 @@
       SC.seq = r.seq;
       for (const it of r.items) {
         if (it.kind === 'model-watch') {  // veille des modèles : nouveaux modèles proposés (rien n'est téléchargé)
-          const txt = tr('Veille des modèles : {count} nouveau(x) modèle(s) à découvrir (Réglages → Modèles)', { count: it.count });
+          const txt = tr('Nouveaux modèles à découvrir : {count}', { count: it.count });
           toast(txt, { ms: 8000 });
           if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
             const n = new Notification('Seydam AI', { body: txt, icon: '/ui/brand/favicon-32.png', tag: 'seydam-model-watch' });
-            n.onclick = () => { window.focus(); openSettings('models'); n.close(); };
+            n.onclick = () => { window.focus(); window.Veille?.ouvrir(); n.close(); };
           }
           continue;
         }
         if (it.kind === 'progres-veille') {  // failles connues dans les composants de Seydam : pour qui l'administre
-          if ((S.status?.user?.perms || ['reglages.admin']).includes('reglages.admin')) toast(tr('Failles connues dans les composants de Seydam : {n}', { n: it.count }) + ' (' + tr('Progrès') + ')', { error: true, ms: 9000 });
+          if ((S.status?.user?.perms || ['reglages.admin']).includes('reglages.admin')) toast(tr('Failles connues dans les composants de Seydam : {n}', { n: it.count }) + ' (' + tr('Veille') + ')', { error: true, ms: 9000 });
           continue;
         }
         const txt = tr('Tâche « {name} » : {status}', { name: it.name, status: tr(it.status) });
         toast(txt, { error: it.status === 'échouée', ms: 6000 });
-        if (modal.hidden) SC.unread++;
         if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
           const n = new Notification('Seydam AI — ' + txt, { body: it.text || '', icon: '/ui/brand/favicon-32.png', tag: 'seydam-' + it.taskId });
           n.onclick = () => { window.focus(); if (it.convId) openConv(it.convId).catch(() => {}); n.close(); };
         }
         if (it.convId && S.convs) loadConvs?.();
       }
-      badge();
+      if (r.items.length) window.Avis?.charger();
       if (!modal.hidden && r.items.length && SC.view === 'list') { await load(); render(); }
       else if (!modal.hidden && SC.view === 'list' && JSON.stringify(r.state) !== JSON.stringify(SC.state)) { SC.state = r.state; render(); }
     } catch { /* serveur en redémarrage : on réessaie plus tard */ }

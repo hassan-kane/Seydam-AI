@@ -1,0 +1,30 @@
+/* Cloche des notifications, page Veille, menus de la barre de saisie */
+.av-pick { position: relative; display: inline-flex; }
+.av-nb { position: absolute; inset-block-start: 1px; inset-inline-end: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--danger); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; }
+.av-nb[hidden] { display: none; }
+.av { position: fixed; z-index: 40; inset-block-start: 58px; inset-inline-end: 12px; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 72px); display: flex; flex-direction: column; background: var(--elev); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); animation: pop .18s var(--ease) both; }
+.av[hidden] { display: none; }
+.av header { display: flex; align-items: center; gap: 8px; padding-block: 12px 6px; padding-inline: 16px 10px; } .av h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; }
+.av-filtres { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 10px; } .av-filtres button { border: 1px solid var(--line); background: none; color: var(--ink-2); border-radius: var(--r-full); padding: 4px 11px; font-size: 13px; }
+.av-filtres button:hover { background: var(--hover); } .av-filtres button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.av ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; } .av li { display: flex; align-items: flex-start; gap: 11px; padding: 11px 16px; border-block-start: 1px solid var(--line); font-size: 13.5px; }
+.av li > svg.i { flex: none; width: 18px; height: 18px; margin-block-start: 1px; color: var(--muted); } .av li.neuf > svg.i { color: var(--accent-text); } .av li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .av li b { font-weight: 500; } .av li.neuf b { font-weight: 650; }
+.av li p { margin: 1px 0 2px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .av li small { color: var(--muted); font-size: 12px; } .av li .btn { flex: none; } .av .av-vide { color: var(--muted); justify-content: center; padding-block: 28px; }
+.ve-corps section { margin-block-start: 22px; padding-block-start: 18px; border-block-start: 1px solid var(--line); } .ve-corps section:first-of-type { border: 0; padding-block-start: 0; margin-block-start: 14px; } .ve-corps section h3 { margin: 0 0 4px; }
+.ve-corps ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 7px; font-size: 13.5px; } .ve-corps li { overflow-wrap: anywhere; } .ve-corps small { color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) { .ve-corps .sv-head { flex-direction: column; } }
+/* état du moteur : seulement quand il y a quelque chose à dire (le modèle est déjà nommé près de la saisie) */
+.engine-status:has(> .dot.ready):not(:has(> .busy-badge)) { display: none; }
+/* menus « + » et micro */
+.menu-pick { position: static; display: inline-flex; flex: none; } .menu-pick[hidden] { display: none; }
+#plusMenu, #voixMenu { width: min(320px, 100%); } #plusMenu { inset-inline: 0 auto; } #voixMenu { inset-inline: auto 0; }
+.menu-pick .mm-item > svg.i { flex: none; width: 18px; height: 18px; margin-block-start: 1px; color: var(--muted); } .menu-pick .mm-item[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-text); } .menu-pick .mm-item:disabled { opacity: .5; }
+.toolbar .en-menu:not(.on):not(.rec) { display: none; } .toolbar .mic.rec + .menu-pick { display: none; }
+.label-chip:is([data-level="public"], [data-level="interne"]) { display: none; }
+.side-foot #asBtn { display: none; }
+@media (min-width: 700px) { #plusMenu:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; width: min(540px, 100%); } }
+/* le cadre de saisie porte ses menus (container-type ne suffit plus : les navigateurs récents n'en font pas un repère) */
+.composer .box { position: relative; }
+/* accueil : le logo est déjà en tête de la barre latérale ; icônes centrées sur leur texte */
+@media (min-width: 761px) { .app:not(.side-collapsed) .empty > .logo { display: none; } }
+:where(span[data-icon]) { display: inline-flex; }

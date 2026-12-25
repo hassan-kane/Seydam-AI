@@ -31,9 +31,69 @@ Règles (`seydam/direct.py`) :
 
 Les deux appareils doivent pouvoir joindre l'ordinateur de Seydam (même réseau, ou adresse de l'entreprise).
 
-## Hors de chez soi, avec une Freebox
+## Hors de chez soi
 
-Réglages → « Accès hors de chez moi » (administrateurs) règle le serveur VPN WireGuard de la Freebox. Seydam n'est pas ouvert sur
+Réglages → « Accès hors de chez moi » (administrateurs) part de l'endroit où se trouve l'ordinateur. « Vérifier mon réseau »
+interroge la box, et elle seule, puis conseille une façon. Rien n'est interrogé avant ce clic, ni au démarrage.
+
+| Situation | Façon conseillée |
+|---|---|
+| La box sait ouvrir un port (UPnP, NAT-PMP ou PCP) | Par Seydam : la box ouvre le port du tunnel |
+| La box ne le fait pas elle-même | Par Seydam : port UDP redirigé à la main, ou VPN de la box |
+| Adresse IPv4 partagée par le fournisseur, IPv6 disponible | Par Seydam, en IPv6 (le téléphone doit aussi avoir IPv6) |
+| Adresse partagée, sans IPv6 | Par un serveur à toi |
+| Entreprise, école | VPN de l'organisation, ou proxy HTTPS (`docs/fournisseurs-et-serveur.md`) |
+
+La vérification a une limite : certains fournisseurs donnent la même adresse publique à plusieurs foyers et ne laissent à chacun qu'une
+partie des ports. La box annonce alors une adresse qui semble libre. Si rien n'arrive, choisir une autre façon.
+
+### Tunnel de Seydam
+
+Un tunnel WireGuard tourne dans un simple programme, sans droits d'administrateur ni carte réseau. Le chiffrement vient de
+[wireproxy](https://github.com/windtf/wireproxy) 1.1.3 (licence ISC), qui fait tourner wireguard-go (MIT), le WireGuard de référence.
+Seydam télécharge le binaire officiel (4 Mo) à la première ouverture et refuse un fichier dont l'empreinte SHA-256 diffère.
+
+Règles (`seydam/tunnel.py`, `seydam/portail.py`) :
+- fermé par défaut ; laissé ouvert, il se rouvre au démarrage suivant de Seydam ;
+- un appareil atteint le port de Seydam, et rien d'autre sur l'ordinateur ni sur le réseau ;
+- un appareil = une clé. « Retirer » ou « Nouveau code » coupe l'ancienne. La clé privée de l'appareil est montrée une fois, jamais gardée ;
+- la clé de Seydam est dans un fichier privé (`tunnel.json`), sans copie ;
+- la connexion à Seydam reste exigée. La connexion automatique ne vaut jamais par le tunnel, et le premier compte ne peut pas y être créé ;
+- la box n'ouvre qu'un port UDP, pour deux heures renouvelées tant que le tunnel est ouvert. Certaines box ne connaissent que les
+  ouvertures sans fin : Seydam l'enlève alors en fermant. L'ouverture d'un autre appareil n'est jamais remplacée ;
+- seules les réponses de la box sont lues. Une description UPnP qui mène à une autre adresse est refusée ;
+- chaque changement est inscrit au journal d'audit, où les visites portent l'adresse du tunnel ; une clé d'API ne peut rien y faire.
+
+À savoir :
+- **Windows** demande la première fois d'autoriser `wireproxy`. Sans l'accord d'un administrateur, son pare-feu bloque ce qui entre ; la
+  façon « Par un serveur à toi » marche quand même, car Seydam ne fait qu'appeler vers l'extérieur ;
+- le navigateur du téléphone affiche un avertissement : le certificat est créé par Seydam (voir « Application installable ») ;
+- si l'adresse Internet change, l'appareil est signalé et demande un nouveau code. Un nom qui suit l'adresse (DNS dynamique, proposé par
+  beaucoup de box) l'évite avec un port ouvert à la main ;
+- l'ordinateur doit rester allumé.
+
+### VPN d'une box
+
+« Une autre box » accepte le réglage WireGuard créé dans la box. Seydam le limite à l'adresse de cet ordinateur, le montre en code à
+scanner et ne le garde pas. Seydam doit être ouvert au réseau de la maison (Réglages → Organisation) et le pare-feu de l'ordinateur doit
+laisser entrer son port.
+
+### Serveur à soi
+
+Quand rien ne peut entrer, Seydam se connecte lui-même à un serveur WireGuard hébergé par la personne ou son organisation. Le serveur a
+un accès pour Seydam et un par téléphone, et laisse passer les échanges entre eux. Coller le réglage de Seydam, puis ouvrir l'adresse
+affichée. Le serveur ne voit passer que du HTTPS.
+
+Ne jamais rediriger le port de Seydam lui-même vers Internet.
+
+### Essai réel
+
+`SEYDAM_ESSAI_TUNNEL=1 python -m pytest tests/test_tunnel.py` télécharge le composant et relie un client et un serveur en boucle locale.
+Sous Windows, le programme écoute sur toutes les cartes et fait apparaître la question du pare-feu.
+
+### Raccourci Freebox
+
+« Par le VPN de ta box » → Freebox règle le serveur VPN WireGuard de la Freebox. Seydam n'est pas ouvert sur
 Internet : seul le port WireGuard de la box l'est, et la box ne répond qu'aux appareils dont elle connaît la clé.
 
 1. « Relier ma Freebox », puis accepter « Seydam AI » sur l'écran du boîtier.
@@ -50,9 +110,6 @@ Règles (`seydam/dehors.py`) :
   et joindre le réseau de la maison, d'où l'importance de retirer un téléphone perdu ;
 - la clé d'un appareil n'est ni gardée ni journalisée ; l'autorisation de la box est écrite dans un fichier privé (`dehors.json`) ;
 - chaque changement est inscrit au journal d'audit ; une clé d'API ne peut rien y faire.
-
-Le pare-feu de l'ordinateur doit laisser entrer le port de Seydam depuis le réseau privé. Avec une autre box, utiliser son propre VPN
-ou celui de l'entreprise, puis ouvrir l'adresse de Seydam. Ne pas rediriger le port de Seydam vers Internet.
 
 ## Dossiers et éditeurs
 

@@ -59,8 +59,8 @@ def _virtuelles() -> bool:
 
 
 def _dehors() -> bool:
-    from . import dehors
-    return bool(dehors._charger().get("jeton"))
+    from . import dehors, tunnel
+    return bool(tunnel._charger().get("actif") or dehors._charger().get("jeton"))
 
 
 def _voix() -> bool:
@@ -89,7 +89,7 @@ CAPACITES = [
     ("design", "dessiner affiches, logos et maquettes, y compris plusieurs écrans reliés à essayer comme une application", "Studio → Design", "design", None, "studio.use", None),
     ("navigateur", "ouvrir et vérifier une page dans un navigateur", "Atelier et Studio", "navigateur", None, "atelier.use", _nav),
     ("android", "essayer une application Android dans un téléphone virtuel", "Studio → Téléphone, à activer dans Réglages → Fonctions", "android", None, "studio.use", _android),
-    ("dehors", "servir sur le téléphone de la personne hors de chez elle, par le VPN de sa Freebox", "Réglages → Accès hors de chez moi", None, None, "reglages.admin", _dehors),
+    ("dehors", "servir sur le téléphone de la personne hors de chez elle, par un tunnel chiffré ou le VPN de sa box", "Réglages → Accès hors de chez moi", None, None, "reglages.admin", _dehors),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
     ("veille", "signaler les nouveaux modèles et l'actualité de l'IA, comparer deux modèles, tirer d'un article une compétence à essayer", "Veille ; nouveautés et avis dans la cloche", None, None, None, None),
     ("maj", "installer une nouvelle version de Seydam quand la personne le demande, et revenir à la précédente ; jamais modifier son propre code", "Veille → Mise à jour de Seydam", None, None, "reglages.admin", None),

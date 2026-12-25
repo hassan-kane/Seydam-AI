@@ -4236,5 +4236,8 @@
  "error.ide.no_content": "Inhoud ontbreekt.",
  "error.ide.outside": "Pad buiten de werkmap geweigerd: {path}",
  "error.ide.not_found": "Niet gevonden: {path}",
- "error.ide.target_exists": "De bestemming bestaat al: {path}"
+ "error.ide.target_exists": "De bestemming bestaat al: {path}",
+ "Dictée en bambara": "Dicteren in het Bambara",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Een eerste versie om na te lezen: ongeveer één op de drie woorden moet worden verbeterd en er is geen interpunctie. Alleen voor dicteren: Seydam heeft geen stem in het Bambara. Model van RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "Dicteren in het Bambara is niet geïnstalleerd (Instellingen → Stem)."
 }

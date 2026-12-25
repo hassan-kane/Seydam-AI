@@ -4236,5 +4236,8 @@
  "error.ide.no_content": "Inhalt fehlt.",
  "error.ide.outside": "Pfad außerhalb des Arbeitsordners abgelehnt: {path}",
  "error.ide.not_found": "Nicht gefunden: {path}",
- "error.ide.target_exists": "Das Ziel existiert bereits: {path}"
+ "error.ide.target_exists": "Das Ziel existiert bereits: {path}",
+ "Dictée en bambara": "Diktat auf Bambara",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Ein Rohentwurf zum Durchlesen: Etwa jedes dritte Wort muss korrigiert werden, und es gibt keine Satzzeichen. Nur zum Diktieren: Seydam hat keine Stimme auf Bambara. Modell von RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "Das Diktat auf Bambara ist nicht installiert (Einstellungen → Stimme)."
 }

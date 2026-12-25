@@ -4192,5 +4192,8 @@
  "error.ide.no_content": "内容がありません。",
  "error.ide.outside": "作業フォルダーの外のパスは拒否されました：{path}",
  "error.ide.not_found": "見つかりません：{path}",
- "error.ide.target_exists": "移動先はすでに存在します：{path}"
+ "error.ide.target_exists": "移動先はすでに存在します：{path}",
+ "Dictée en bambara": "バンバラ語の音声入力",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "見直しが必要な下書きです。約3語に1語は修正が必要で、句読点はありません。音声入力専用で、バンバラ語の音声はありません。モデル：RobotsMali（CC-BY-4.0）。",
+ "error.bambara.installer": "バンバラ語の音声入力がインストールされていません（設定 → 音声）。"
 }

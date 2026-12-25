@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
 from . import auth_web, config, cours, cours_web, fonctions, gouvernance, store
-from .kits import langlearn, prononciation, tts, vad, voice, voix_gpu
+from .kits import bambara, langlearn, prononciation, tts, vad, voice, voix_gpu
 
 router = APIRouter()
 SESSION = {"open": False, "beat": 0.0, "since": 0.0, "langs": [], "warm": {}, "dictBeat": 0.0}
@@ -50,7 +50,10 @@ def _warm_asr() -> None:
     """Dictée : démarre le whisper rapide (sinon celui de dictée) et le fait tourner une fois à vide."""
     with _warm_lock:
         try:
-            if config.load()["voice"].get("installed"):
+            v = config.load()["voice"]
+            if v.get("lang") == bambara.LANGUE and bambara.pret():
+                bambara.precharger()
+            elif v.get("installed"):
                 voice.preload()
         except Exception:  # noqa: BLE001 - la transcription relancera whisper au besoin
             pass
@@ -65,7 +68,7 @@ def _ensure_watch() -> None:
 def status_extra() -> dict:
     """Ajouté à /api/status → voice."""
     langs = tts.installed_langs() if tts.deps_ok() else []
-    return {"tts": langs, "ttsEngine": "piper" if langs else None, "session": session_open()}
+    return {"bambara": bambara.pret(), "tts": langs, "ttsEngine": "piper" if langs else None, "session": session_open()}
 
 
 def _warm(langs: list[str]) -> None:
@@ -98,6 +101,8 @@ def warm_import() -> None:
     if tts.deps_ok() and not tts.fake() and tts.installed_langs():
         threading.Thread(target=lambda: _safe(tts.preload, [x for x in tts.installed_langs() if not tts.VOICES[x].get("gpu")][:2]), daemon=True).start()
     st = config.load()
+    if st["voice"].get("lang") == bambara.LANGUE and bambara.pret():
+        threading.Thread(target=lambda: _safe(bambara.precharger), daemon=True).start()
     if st["voice"].get("installed") and st["kits"].get("voice", True) and not tts.fake() and not (tts.deps_ok() and tts.installed_langs()):
         _start_tts_job([tts.norm_lang(st["voice"].get("lang")) if tts.norm_lang(st["voice"].get("lang")) in set(tts.VOICES) - {"ar"} else "fr"])
 
@@ -142,6 +147,7 @@ def _watch() -> None:
         time.sleep(5)
         if not asr_wanted():
             voice.stop_conv()
+            bambara.liberer()
             SESSION["watch"] = False
             return
 
@@ -321,13 +327,19 @@ async def voice_turn(req: Request):
     wav = await req.body()
     q = req.query_params
     lang = q.get("lang") or "auto"
-    lang = lang if lang == "auto" or tts.norm_lang(lang) else "auto"
+    lang = lang if lang in ("auto", bambara.LANGUE) or tts.norm_lang(lang) else "auto"
     t0 = time.perf_counter()
     chunk = q.get("chunk") == "1"
     a = await asyncio.to_thread(vad.analyse, wav) if not chunk else {"ok": True, "speech": None, "trimmed": wav}
     vad_ms = round((time.perf_counter() - t0) * 1000)
     if not a["ok"]:
         return {"text": "", "lang": None, "speech": a["speech"], "vadMs": vad_ms, "ms": 0, "skipped": True, "dropped": "silence"}
+    if lang == bambara.LANGUE:   # choisi à la main : ni détection ni invite, whisper ne connaît pas cette langue
+        try:
+            r = await asyncio.to_thread(bambara.transcrire, a["trimmed"])
+        except RuntimeError as e:
+            raise HTTPException(503, str(e)) from e
+        return {**r, "speech": a["speech"], "vadMs": vad_ms, "switch": None, "detect": None}
     # ctx : jusqu'à ~4 derniers échanges ; les noms propres sont pris dans tout ce contexte.
     # Morceau en direct : seulement les noms et le début de la phrase (prev). Mesuré : avec la fin des échanges dans l'invite,
     # whisper recopiait l'invite sur les morceaux (« D'accord. Et ensuite ? D'accord ») et mettait ~0,85 s au lieu de ~0,15 s.
@@ -531,6 +543,25 @@ def learn_sessions(lang: str = ""):
 @router.get("/api/voice/learn/review")
 def learn_review(lang: str = ""):
     return langlearn.review(auth_web.owner_id(), lang or None)
+
+
+# ── Bambara ──────────────────────────────────────────────────────────────────
+@router.post("/api/voice/bambara/installer")
+def bambara_installer():
+    if auth_web.current().get("role") == "invite":
+        raise HTTPException(403, "Réservé aux administrateurs.")
+    return _job_running("bambara") or _srv().job("bambara", "Dictée en bambara", lambda progress, _j: bambara.installer(progress))
+
+
+@router.delete("/api/voice/bambara")
+def bambara_retirer():
+    auth_web.require_admin()
+    st = config.load()
+    if st["voice"].get("lang") == bambara.LANGUE:   # sinon la dictée resterait réglée sur un modèle absent
+        st["voice"]["lang"] = "fr"
+        config.save(st)
+    bambara.retirer()
+    return {"pret": bambara.pret()}
 
 
 # ── Prononciation ────────────────────────────────────────────────────────────

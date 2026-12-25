@@ -4236,5 +4236,8 @@
  "error.ide.no_content": "İçerik eksik.",
  "error.ide.outside": "Çalışma klasörünün dışındaki yol reddedildi: {path}",
  "error.ide.not_found": "Bulunamadı: {path}",
- "error.ide.target_exists": "Hedef zaten var: {path}"
+ "error.ide.target_exists": "Hedef zaten var: {path}",
+ "Dictée en bambara": "Bambara dilinde dikte",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Gözden geçirilecek bir ilk taslak: yaklaşık her üç kelimeden biri düzeltilmeli ve noktalama yok. Yalnızca dikte için: Seydam'ın Bambara sesi yok. Model: RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "Bambara diktesi yüklü değil (Ayarlar → Ses)."
 }

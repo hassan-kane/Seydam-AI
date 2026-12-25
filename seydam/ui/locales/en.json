@@ -4236,5 +4236,8 @@
  "error.ide.no_content": "Missing content.",
  "error.ide.outside": "Path outside the working folder refused: {path}",
  "error.ide.not_found": "Not found: {path}",
- "error.ide.target_exists": "The destination already exists: {path}"
+ "error.ide.target_exists": "The destination already exists: {path}",
+ "Dictée en bambara": "Dictation in Bambara",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "A first draft to proofread: about one word in three needs correcting, and there is no punctuation. For dictation only: Seydam has no Bambara voice. Model by RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "Bambara dictation is not installed (Settings → Voice)."
 }

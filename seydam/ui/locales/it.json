@@ -4236,5 +4236,8 @@
  "error.ide.no_content": "Contenuto mancante.",
  "error.ide.outside": "Percorso fuori dalla cartella di lavoro rifiutato: {path}",
  "error.ide.not_found": "Non trovato: {path}",
- "error.ide.target_exists": "La destinazione esiste già: {path}"
+ "error.ide.target_exists": "La destinazione esiste già: {path}",
+ "Dictée en bambara": "Dettatura in bambara",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Una prima bozza da rileggere: circa una parola su tre va corretta e non c'è punteggiatura. Solo per la dettatura: Seydam non ha una voce in bambara. Modello di RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "La dettatura in bambara non è installata (Impostazioni → Voce)."
 }

@@ -5368,7 +5368,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "Makineler başlamadı. Bellek boşaltmak için diğer sekmeleri kapat, sonra yeniden dene.",
  "La machine ne répond pas. Réessaie dans un instant.": "Makine yanıt vermiyor. Birazdan yeniden dene.",
  "Tous les objectifs sont atteints. Bravo !": "Tüm hedeflere ulaşıldı. Tebrikler!",
- "{n} objectifs atteints sur {t}.": "{t} hedeften {n} tanesine ulaşıldı.",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "Laboratuvardaki \"{t}\" alıştırmasını yapıyorum. İlerlememe yardım et: kavramı açıkla ve bir ipucu ver, tam yanıtı değil.",
  "Terminal de « {m} »": "\"{m}\" terminali",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "Etki alanının hazırlanması birkaç dakika sürer, yalnızca bir kez. Bu sırada başka bir şey yapabilirsin.",

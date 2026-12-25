@@ -5544,7 +5544,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "لم تبدأ الأجهزة. أغلق علامات تبويب أخرى لتحرير الذاكرة ثم أعد المحاولة.",
  "La machine ne répond pas. Réessaie dans un instant.": "الجهاز لا يستجيب. أعد المحاولة بعد لحظات.",
  "Tous les objectifs sont atteints. Bravo !": "تحققت كل الأهداف. أحسنت!",
- "{n} objectifs atteints sur {t}.": "تحقق {n} من أصل {t} من الأهداف.",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "أنا أعمل على تمرين «{t}» في المختبر. ساعدني على التقدم: اشرح المفهوم وأعط تلميحا، لا الإجابة الكاملة.",
  "Terminal de « {m} »": "طرفية «{m}»",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "يستغرق تجهيز النطاق بضع دقائق، مرة واحدة فقط. يمكنك فعل شيء آخر.",

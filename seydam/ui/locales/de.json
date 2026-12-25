@@ -5368,7 +5368,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "Die Maschinen sind nicht gestartet. Schließe andere Tabs, um Speicher freizugeben, und versuche es erneut.",
  "La machine ne répond pas. Réessaie dans un instant.": "Die Maschine antwortet nicht. Versuche es gleich noch einmal.",
  "Tous les objectifs sont atteints. Bravo !": "Alle Ziele erreicht. Gut gemacht!",
- "{n} objectifs atteints sur {t}.": "{n} von {t} Zielen erreicht.",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "Ich mache im Labor die Übung „{t}“. Hilf mir weiter: Erkläre das Konzept und gib einen Hinweis, nicht die ganze Lösung.",
  "Terminal de « {m} »": "Terminal von „{m}“",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "Die Vorbereitung der Domäne dauert ein paar Minuten, nur einmal. Du kannst inzwischen etwas anderes tun.",

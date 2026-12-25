@@ -5368,7 +5368,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "The machines did not start. Close other tabs to free memory, then try again.",
  "La machine ne répond pas. Réessaie dans un instant.": "The machine isn't answering. Try again in a moment.",
  "Tous les objectifs sont atteints. Bravo !": "All goals reached. Well done!",
- "{n} objectifs atteints sur {t}.": "{n} of {t} goals reached.",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "I'm doing the \"{t}\" exercise in the laboratory. Help me move forward: explain the concept and give a hint, not the full answer.",
  "Terminal de « {m} »": "Terminal of \"{m}\"",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "Preparing the domain takes a few minutes, only once. You can do something else.",

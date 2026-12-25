@@ -5324,7 +5324,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "虚拟机没有启动。请关闭其他标签页以释放内存，然后重试。",
  "La machine ne répond pas. Réessaie dans un instant.": "虚拟机没有响应。请稍后重试。",
  "Tous les objectifs sont atteints. Bravo !": "所有目标均已达成。太棒了！",
- "{n} objectifs atteints sur {t}.": "已达成 {n}/{t} 个目标。",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "我正在做实验室的“{t}”练习。请帮我继续：解释概念并给一个提示，不要给出完整答案。",
  "Terminal de « {m} »": "“{m}”的终端",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "准备该域需要几分钟，仅此一次。你可以先做别的事。",

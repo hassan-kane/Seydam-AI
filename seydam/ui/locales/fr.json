@@ -5368,7 +5368,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.",
  "La machine ne répond pas. Réessaie dans un instant.": "La machine ne répond pas. Réessaie dans un instant.",
  "Tous les objectifs sont atteints. Bravo !": "Tous les objectifs sont atteints. Bravo !",
- "{n} objectifs atteints sur {t}.": "{n} objectifs atteints sur {t}.",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.",
  "Terminal de « {m} »": "Terminal de « {m} »",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.",

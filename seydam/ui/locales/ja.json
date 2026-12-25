@@ -5324,7 +5324,6 @@
  "Les machines n'ont pas démarré. Ferme d'autres onglets pour libérer de la mémoire, puis réessaie.": "マシンが起動しませんでした。ほかのタブを閉じてメモリを空け、もう一度試してください。",
  "La machine ne répond pas. Réessaie dans un instant.": "マシンが応答しません。少し待ってからもう一度試してください。",
  "Tous les objectifs sont atteints. Bravo !": "すべての目標を達成しました。お見事！",
- "{n} objectifs atteints sur {t}.": "目標 {t} 件中 {n} 件を達成しました。",
  "Je suis sur l'exercice « {t} » du laboratoire. Aide-moi à avancer : explique la notion et donne un indice, pas la réponse complète.": "ラボの演習「{t}」に取り組んでいます。先に進めるよう、考え方を説明してヒントをください。答えの全部は言わないでください。",
  "Terminal de « {m} »": "「{m}」のターミナル",
  "La préparation du domaine prend quelques minutes, une seule fois. Tu peux faire autre chose.": "ドメインの準備には数分かかりますが、一度だけです。その間、別のことをしてかまいません。",

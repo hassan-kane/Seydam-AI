@@ -120,7 +120,7 @@
     if (R.occupe || R.phase !== 'marche') return; const s = R.session, avant = R.faits.filter(Boolean).length; R.occupe = true; partout();
     try { for (const [i, [, , V]] of EX[R.ex].buts.entries()) { let ok = true; for (const [nom, c] of V) { const r = await labo(R.M.find((m) => m.def.nom === nom), c, 90); if (r.code) { ok = false; break; } } if (R.session !== s) return; R.faits[i] = ok; partout(); } } catch (e) { if (R.session === s) toast(tr('La machine ne répond pas. Réessaie dans un instant.'), { error: true }); }
     if (R.session !== s) return; R.occupe = false; partout();
-    const n = R.faits.filter(Boolean).length; if (n === R.faits.length) toast(tr('Tous les objectifs sont atteints. Bravo !')); else if (n > avant) toast(tr('{n} objectifs atteints sur {t}.', { n, t: R.faits.length }));
+    const n = R.faits.filter(Boolean).length; if (n === R.faits.length) toast(tr('Tous les objectifs sont atteints. Bravo !')); else if (n > avant) toast(`${tr('Objectifs atteints')} : ${n} / ${R.faits.length}`);
   }
 
   function aide() {

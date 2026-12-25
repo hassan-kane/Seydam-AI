@@ -393,6 +393,8 @@ from . import progres, progres_web  # noqa: E402
 app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, sous contrôle
 from . import avis_web  # noqa: E402
 app.include_router(avis_web.router)  # cloche des notifications, veille
+from . import maj  # noqa: E402
+app.include_router(maj.router)  # mises à jour de Seydam
 from . import comparaison  # noqa: E402
 app.include_router(comparaison.router)  # comparer deux modèles avant d'en changer
 
@@ -2498,6 +2500,7 @@ class _Serveur(uvicorn.Server):
 def _ecouter(**reglages) -> None:
     """Sert l'application jusqu'à l'arrêt demandé (Ctrl+C)."""
     srv = _Serveur(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=3, **reglages))
+    maj.brancher(srv)
     try:
         srv.run()
     except KeyboardInterrupt:

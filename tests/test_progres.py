@@ -130,6 +130,8 @@ RSS = b"""<?xml version="1.0"?><rss><channel><item><title> Faille  X </title><li
 
 
 def test_veille(monkeypatch):
+    from seydam import maj
+    monkeypatch.setattr(maj, "chercher", dict)
     a = progres.lire_flux(RSS, "ia", "S")
     assert [x["titre"] for x in a] == ["Faille X"]
     with pytest.raises(ValueError):

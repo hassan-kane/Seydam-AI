@@ -8,6 +8,7 @@
     fonctions: ['sliders', nt('Fonctions'), nt('Garder seulement ce qui te sert'), []],
     raccourcis: ['hammer', nt('Raccourcis clavier'), nt('Toutes les combinaisons de touches'), [], () => Shortcuts.open()],
     system: ['cpu', nt('Système'), nt('Matériel, moteur et API locale'), [nt('Moteur'), nt('API compatible OpenAI')]],
+    maj: ['download', nt('Mises à jour'), nt('Nouvelle version de Seydam, et retour à la précédente'), [], () => Veille.ouvrir()],
     about: ['info', nt('À propos'), nt('Version et licences'), []],
     account: ['lock', nt('Compte'), nt("Mot de passe, clés d'accès, sessions, téléphone par QR code"), [nt('Mot de passe'), nt("Clés d'accès"), nt("Application d'authentification"), nt('Codes de secours'), nt('Sessions ouvertes'), nt('Connecter un téléphone'), nt("Clés d'API")]],
     models: ['box', nt('Modèles'), nt('Installer, choisir et retirer un modèle'), [nt('Catalogue'), nt('Conseiller')]],
@@ -29,7 +30,7 @@
     pilot: ['chart', nt('Pilotage'), nt('Usage, coûts et énergie'), [nt('Énergie du moteur local')]],
   };
   const GROUPES = [
-    ['general', 'settings', nt('Général'), ['general', 'fonctions', 'raccourcis', 'system', 'about']],
+    ['general', 'settings', nt('Général'), ['general', 'fonctions', 'raccourcis', 'system', 'maj', 'about']],
     ['compte', 'lock', nt('Mon compte'), ['account']],
     ['modeles', 'box', nt('Modèles'), ['models', 'providers', 'gen', 'machine']],
     ['voix', 'mic', nt('Voix et langues'), ['voice']],
@@ -37,7 +38,7 @@
     ['appareils', 'users', nt('Appareils et organisation'), ['machines', 'dehors', 'org', 'gouv', 'pilot']],
   ];
   // permissions : une seule suffit ; une page absente d'ici est ouverte à tous
-  const DROITS = { providers: ['fournisseurs.admin'], tools: ['outils.use', 'outils.admin'], learn: ['reglages.admin'], web: ['reglages.admin'], system: ['reglages.admin'],
+  const DROITS = { providers: ['fournisseurs.admin'], tools: ['outils.use', 'outils.admin'], learn: ['reglages.admin'], web: ['reglages.admin'], system: ['reglages.admin'], maj: ['reglages.admin'],
     charte: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'], org: ['iam.admin', 'audit.read'], gouv: ['gouvernance.admin', 'audit.read'], pilot: ['pilotage.read', 'pilotage.admin'] };
   const peut = (p) => (window.can ? window.can(p) : true);
   const visible = (id) => !!PAGES[id] && (id !== 'voice' || !window.Fonctions || Fonctions.active('voix')) && (!DROITS[id] || DROITS[id].some(peut));

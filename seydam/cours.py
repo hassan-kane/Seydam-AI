@@ -124,6 +124,16 @@ def _prerequis(v) -> list[dict]:
     return out[:6]
 
 
+def _deja_su(owner: str | None, l: list[dict]) -> list[dict]:
+    """Notion validée par un examen passé (cours entier ou une de ses leçons) : cochée d'avance."""
+    from . import examen
+    su = {t.lower() for x in examen.acquis(owner) for t in (x["matiere"], *x["notions"])}
+    for x in l:
+        if any(re.search(rf"\b{re.escape(s)}\b", x["titre"].lower()) for s in su if len(s) > 2):
+            x["etat"] = "connu"
+    return l
+
+
 def prerequis(cid: str, i: int, etat: str | None) -> dict:
     """La personne connaît déjà cette notion, ou vient d'en demander le rappel."""
     with _verrou:
@@ -148,18 +158,21 @@ def creer(cid: str, owner: str | None, a: dict) -> dict:
     if not _t(a.get("subject"), 80) or sum(len(c["lecons"]) for c in chapitres) < 3:
         raise CoursError("Plan incomplet : donne la matière et au moins 3 leçons, rangées en chapitres.")
     c = {"owner": owner, "matiere": _t(a["subject"], 80), "niveau": a.get("level") if a.get("level") in NIVEAUX else "debutant", "but": _t(a.get("goal"), 300),
-         "chapitres": chapitres, "prerequis": _prerequis(a.get("prerequisites")), "exercices": {}, "courante": None, "cree": time.time()}
+         "chapitres": chapitres, "prerequis": _deja_su(owner, _prerequis(a.get("prerequisites"))), "exercices": {}, "courante": None, "cree": time.time()}
     with _verrou:
         ancien = lire(cid)
         if ancien:   # plan refait : ce qui est déjà acquis sous le même titre le reste
             etats = {x["titre"].lower(): x["etat"] for x in ancien.get("prerequis") or []}
             for x in c["prerequis"]:
-                x["etat"] = etats.get(x["titre"].lower())
+                x["etat"] = etats.get(x["titre"].lower()) or x["etat"]
             faits = {l["titre"].lower(): l for n, l in _lecons(ancien) if _acquise(ancien, n, l) or l.get("vue")}
             for _n, l in _lecons(c):
                 if (v := faits.get(l["titre"].lower())):
                     l.update({k: v[k] for k in ("vue", "faite") if k in v})
         _ecrire(cid, c)
+    if ancien and [l["titre"] for _n, l in _lecons(ancien)] != [l["titre"] for _n, l in _lecons(c)]:
+        from . import examen
+        examen.supprimer(cid)   # plan changé : l'examen repart de zéro, les notions déjà acquises restent au profil
     return c
 
 
@@ -323,17 +336,41 @@ def ranger(cid: str, e: dict) -> None:
             _ecrire(cid, c)
 
 
-def exercice(cid: str, a: dict, garder: bool = True) -> dict:
+_LETTRE = re.compile(r"^\W*(?:(?:option|choix|réponse|answer|choice)\s+)?([A-H])\s*[).:]\s*", re.I)
+
+
+def _sans_lettres(a: dict) -> None:
+    """« A) 20 », « Option B : … » : la page mélange les réponses, leurs lettres et leur copie dans l'énoncé partent."""
+    choix = a.get("choices")
+    if a.get("kind") != "choice" or not isinstance(choix, list) or not all(isinstance(x, str) for x in choix):
+        return
+    lettres = [m.group(1).upper() if (m := _LETTRE.match(x)) else "" for x in choix]
+    if len(choix) > 1 and lettres == list("ABCDEFGH"[:len(choix)]):
+        nus, rep = [_LETTRE.sub("", x).strip() for x in choix], str(a.get("answer") or "").strip()
+        if rep in [x.strip() for x in choix]:
+            a["answer"] = nus[[x.strip() for x in choix].index(rep)]
+        elif re.fullmatch(r"\W*[A-H]\W*", rep, re.I) and (k := "ABCDEFGH".find(re.sub(r"\W", "", rep).upper())) < len(nus):
+            a["answer"] = nus[k]
+        a["choices"] = choix = nus
+    if isinstance(a.get("statement"), str):
+        lignes = a["statement"].split("\n")
+        copie = [i for i, x in enumerate(lignes) if _LETTRE.sub("", re.sub(r"^\s*(?:[-*]|\d+[.)])\s+", "", x)).strip() in {y.strip() for y in choix}]
+        if len(copie) == len(choix):
+            a["statement"] = "\n".join(x for i, x in enumerate(lignes) if i not in copie).strip()
+
+
+def exercice(cid: str, a: dict, garder: bool = True, lecon: str | None = None) -> dict:
     """Vérifie l'exercice proposé par le modèle, puis le range. Une erreur revient au modèle, qui le corrige."""
     c = lire(cid)
     if not c:
         raise CoursError("Il n'y a pas encore de cours dans cette conversation.")
     genre = {"code": "code", "calculation": "calcul", "choice": "choix"}.get(a.get("kind"))
+    _sans_lettres(a)
     enonce = _md(a.get("statement"), 6000)
     if not genre or not enonce:
         raise CoursError("Exercice incomplet : donne kind (code, calculation ou choice) et statement.")
     e = {"id": uuid.uuid4().hex[:10], "genre": genre, "titre": _t(a.get("title"), 120), "enonce": enonce, "indice": _md(a.get("hint"), 1500),
-         "explication": "", "lecon": c.get("courante") or "1.1", "etat": "a_faire", "essais": 0}
+         "explication": "", "lecon": lecon or c.get("courante") or "1.1", "etat": "a_faire", "essais": 0}
     if not e["titre"]:
         raise CoursError("Il manque title : un titre court.")
     if any(x["titre"].lower() == e["titre"].lower() or x["enonce"] == enonce for x in _exos(c, e["lecon"])):
@@ -520,43 +557,61 @@ async def _relire(runtime: dict, a: dict, demander) -> None:
             raise CoursError(f"À la relecture, le résultat trouvé est {m[-1].strip()[:200]} et non {a['answer']}. Vérifie le calcul, et que l'énoncé ne pose qu'une question précise.")
 
 
-async def donner(cid: str, runtime: dict, texte: str, combien: int):
-    """Demande au modèle `combien` exercices sur la leçon, un par un, et garde ceux qui passent la vérification. Événements d'outil."""
+def _format(genre: str | None) -> dict:
+    """Forme imposée à la réponse par le moteur local : un objet JSON complet, du genre voulu."""
+    t = {"type": "string"}
+    champs = {"kind": {"enum": [genre] if genre else ["code", "calculation", "choice"] if [l for l in labo.langues_pretes() if l != "smiles"] else ["calculation", "choice"]}, "title": t, "statement": t}
+    if genre != "choice":
+        champs |= {"language": t, "starter": t, "tests": t}
+    champs |= {"choices": {"type": "array", "items": t, **({"minItems": 3, "maxItems": 4} if genre == "choice" else {"maxItems": 4})}, "answer": t, "solution": t, "hint": t}
+    return {"type": "json_schema", "json_schema": {"name": "exercice", "schema": {"type": "object", "properties": champs, "required": ["kind", "title", "statement", "answer", "solution", *(["choices"] if genre else [])]}}}
+
+
+async def fabriquer(cid: str, runtime: dict, consigne: str, lecon: str, genre: str | None = None) -> tuple[dict | None, str]:
+    """Un exercice demandé au modèle, vérifié puis relu, sans le ranger → (exercice ou None, pourquoi). Trois essais au plus."""
     import asyncio
 
     import httpx
 
     from . import contexte, router
+    messages, pourquoi = [{"role": "user", "content": consigne}], ""
+    forme = {} if runtime.get("remote") else {"response_format": _format(genre)}
+
+    async def demander(quoi, jetons, chaleur=0.1, **plus):
+        return await contexte._demander(runtime, {"messages": [{"role": "user", "content": quoi}] if isinstance(quoi, str) else quoi, "max_tokens": jetons, "temperature": chaleur, **plus,
+                                                  "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), False)})
+    for _essai in range(3):
+        try:
+            brut = await demander(messages, 2500, 0.4 + 0.2 * _essai, **forme)
+        except Exception as x:  # noqa: BLE001 - la leçon reste, sans exercice
+            return None, str(x)
+        i, j = brut.find("{"), brut.rfind("}")
+        try:
+            a = json.loads(brut[i:j + 1], strict=False)
+            e = await asyncio.to_thread(exercice, cid, a if isinstance(a, dict) else {}, False, lecon)
+            try:
+                await _relire(runtime, a, demander)
+            except httpx.HTTPError:   # relecture impossible : l'exercice a déjà passé les contrôles
+                pass
+            return e, ""
+        except (CoursError, labo.LaboError) as x:
+            pourquoi = str(x)
+        except ValueError:
+            pourquoi = "Ce n'est pas un objet JSON valide."
+        messages = [messages[0], {"role": "assistant", "content": brut[:6000]}, {"role": "user", "content": f"Refusé : {pourquoi}\nRenvoie l'objet JSON corrigé, seul."}]
+    return None, pourquoi
+
+
+async def donner(cid: str, runtime: dict, texte: str, combien: int):
+    """Demande au modèle `combien` exercices sur la leçon, un par un, et garde ceux qui passent la vérification. Événements d'outil."""
+    import asyncio
     for k in range(combien):
         c = lire(cid)
         if not c:
             return
-        deja = _exos(c, c.get("courante") or "1.1")
+        n = c.get("courante") or "1.1"
         yield {"type": "tool_start", "name": "create_exercise", "args": {}}
-        messages, e, pourquoi = [{"role": "user", "content": _consigne_exo(c, texte, deja, 1 if combien > 1 and k == 0 else 2)}], None, ""
-
-        async def demander(quoi, jetons, chaleur=0.1):
-            return await contexte._demander(runtime, {"messages": [{"role": "user", "content": quoi}] if isinstance(quoi, str) else quoi, "max_tokens": jetons, "temperature": chaleur,
-                                                      "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), False)})
-        for _essai in range(3):
-            try:
-                brut = await demander(messages, 2500, 0.4 + 0.2 * _essai)
-            except Exception as x:  # noqa: BLE001 - la leçon reste, sans exercice
-                pourquoi = str(x)
-                break
-            i, j = brut.find("{"), brut.rfind("}")
-            try:
-                a = json.loads(brut[i:j + 1], strict=False)
-                e = await asyncio.to_thread(exercice, cid, a if isinstance(a, dict) else {}, False)
-                try:
-                    await _relire(runtime, a, demander)
-                except httpx.HTTPError:   # relecture impossible : l'exercice a déjà passé les contrôles
-                    pass
-                await asyncio.to_thread(ranger, cid, e)
-                break
-            except (CoursError, labo.LaboError) as x:
-                pourquoi, e = str(x), None
-            except ValueError:
-                pourquoi = "Ce n'est pas un objet JSON valide."
-            messages = [messages[0], {"role": "assistant", "content": brut[:6000]}, {"role": "user", "content": f"Refusé : {pourquoi}\nRenvoie l'objet JSON corrigé, seul."}]
+        e, pourquoi = await fabriquer(cid, runtime, _consigne_exo(c, texte, _exos(c, n), 1 if combien > 1 and k == 0 else 2), n)
+        if e:
+            await asyncio.to_thread(ranger, cid, e)
         yield {"type": "tool_end", "name": "create_exercise", "summary": e["titre"] if e else "aucun exercice fiable trouvé", **({"exercice": e["id"]} if e else {"stderr": pourquoi[:1500]})}

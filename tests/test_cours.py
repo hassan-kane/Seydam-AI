@@ -189,3 +189,15 @@ def test_notions_a_connaitre_avant(tmp_path, monkeypatch):
         cours.prerequis("b" * 12, 9, "connu")
     ancien = cours.lire("b" * 12); ancien.pop("prerequis")            # cours créé avant cette version
     assert cours.vue(ancien)["prerequis"] is None and "Notions préalables" not in cours.situation(ancien)
+
+
+def test_lettres_des_choix_retirees():
+    a = {"kind": "choice", "statement": "Moyenne ?\n\n- Option A : 8 k€\n- Option B : 7 k€", "choices": ["Option A : 8 k€", "Option B : 7 k€"], "answer": "Option B : 7 k€"}
+    cours._sans_lettres(a)
+    assert a["choices"] == ["8 k€", "7 k€"] and a["answer"] == "7 k€" and a["statement"] == "Moyenne ?"
+    b = {"kind": "choice", "statement": "Que vaut x ?", "choices": ["A) 20", "B) -24"], "answer": "B"}
+    cours._sans_lettres(b)
+    assert b["choices"] == ["20", "-24"] and b["answer"] == "-24"
+    d = {"kind": "choice", "statement": "Lequel ?", "choices": ["A. Turing", "J. von Neumann"], "answer": "A. Turing"}   # des initiales, pas des lettres
+    cours._sans_lettres(d)
+    assert d["choices"] == ["A. Turing", "J. von Neumann"] and d["answer"] == "A. Turing"

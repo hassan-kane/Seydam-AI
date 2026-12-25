@@ -16,7 +16,7 @@ import httpx
 from .config import P
 from .kits import codeexec, data as datakit, docs, learn, memory, websearch
 from .kits.retrieval import overlap
-from . import conscience, courrier as courriermod, documents, equipe, fonctions, images, cours, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, preuves, providers, router
+from . import conscience, courrier as courriermod, documents, equipe, fonctions, images, cours, examen, labo, mise_en_forme, gouvernance, masquage, navigateur, pilotage, preuves, providers, router
 
 KIT_LABEL = {"web": "web", "docs": "bibliothèque", "code": "code", "data": "données", "memory": "mémoire", "vision": "vision", "learn": "apprentissage",
              "knowledge": "encyclopédie"}
@@ -790,6 +790,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             yield ev
         yield {"type": "done", "timings": {}, "kits": [], "sources": []}
         return
+    if apprend and (su := await asyncio.to_thread(examen.pour_modele, conv.get("owner"))):
+        custom += ("\n\n" if custom else "") + su
     if suivi:
         custom += ("\n\n" if custom else "") + cours.consigne(suivi)
     elif apprend and settings.get("apprendre"):

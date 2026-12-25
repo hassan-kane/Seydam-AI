@@ -374,7 +374,7 @@ from . import recherche_web, sentinelle_web  # noqa: E402
 from . import direct  # noqa: E402
 from . import navigateur, navigateur_web  # noqa: E402
 app.include_router(navigateur_web.router)  # navigateur intégré (Atelier et Studio)
-from . import cours, cours_web  # noqa: E402
+from . import cours, cours_web, examen  # noqa: E402
 app.include_router(cours_web.router)  # apprendre dans une discussion : plan, leçons, exercices
 from . import labo, labo_web  # noqa: E402
 app.include_router(labo_web.router)  # laboratoire : code et langages scientifiques en bac à sable
@@ -1287,6 +1287,7 @@ async def delete_conversation(cid: str):
         taches.TACHES.arreter(t)
     store.delete(cid)
     cours.supprimer(cid)
+    examen.supprimer(cid)   # les notions acquises restent au profil
     return {"ok": True}
 
 
@@ -1790,6 +1791,8 @@ async def attente_retirer(cid: str, mid: str):
 async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente: str | None = None) -> SimpleNamespace:
     """Un message prêt pour sa réponse : contrôles, enregistrement, étape du Studio, choix du modèle, compétence.
     `attente` : message écrit pendant la réponse précédente, retiré de la file au moment où il rejoint la conversation."""
+    if examen.occupe(auth_web.owner_id()):
+        raise HTTPException(409, "Tu passes un examen : Seydam répondra de nouveau quand il sera terminé.")
     # pilotage : quota de jetons ou budget atteint → refus clair (avant d'écrire quoi que ce soit)
     try:
         quota = pilotage.exiger(auth_web.owner_id())

@@ -5550,5 +5550,12 @@
  "error.oral.ecrit": "Supera primero el examen escrito.",
  "error.oral.ecoute": "Seydam ya está escuchando tu respuesta.",
  "error.oral.long": "Grabación demasiado larga: un minuto y medio como máximo.",
- "error.oral.dictee": "El dictado no ha respondido: vuelve a intentarlo."
+ "error.oral.dictee": "El dictado no ha respondido: vuelve a intentarlo.",
+ "Seydam attend que tu dises « {nom} »": "Seydam espera a que digas «{nom}»",
+ "Appeler l'assistant par son nom": "Llamar al asistente por su nombre",
+ "Répondre quand je dis « {nom} »": "Responder cuando digo «{nom}»",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "El micrófono de este dispositivo permanece abierto mientras esta página esté abierta, incluso detrás de otra ventana. El sonido se escucha en el ordenador de Seydam y se borra enseguida: no se guarda ni se envía nada a otro sitio.",
+ "Appelle l'assistant par son nom": "Llama al asistente por su nombre",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Di «Hey Seydam» y habla, sin tocar nada. Se activa en Ajustes → Voz: el micrófono queda entonces abierto mientras la página esté abierta.",
+ "error.appel.long": "Grabación demasiado larga."
 }

@@ -11,3 +11,6 @@
 @media (max-width: 560px) { .as { inset-inline: 12px; width: auto; inset-block-end: calc(12px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { .as-orbe { animation: none !important; } }
 .as-champ { display: flex; align-items: center; gap: 6px; color: var(--accent-text); font-size: 12.5px; } .as-champ svg { width: 14px; height: 14px; flex: none; }
+/* micro ouvert en attente de « Dis Seydam » : un point le montre toujours */
+.appel-on :is(#asBtn svg, #voixBtn svg) { color: var(--accent-text); } .appel-on :is(#asBtn, #voixBtn) { position: relative; }
+.appel-on :is(#asBtn, #voixBtn)::after { content: ''; position: absolute; inset-block-start: 6px; inset-inline-start: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }

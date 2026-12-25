@@ -5506,5 +5506,12 @@
  "error.oral.ecrit": "先に筆記試験に合格してください。",
  "error.oral.ecoute": "Seydam はすでに回答を聞いています。",
  "error.oral.long": "録音が長すぎます。最長で一分半です。",
- "error.oral.dictee": "音声入力が応答しませんでした。もう一度お試しください。"
+ "error.oral.dictee": "音声入力が応答しませんでした。もう一度お試しください。",
+ "Seydam attend que tu dises « {nom} »": "Seydam は「{nom}」と言うのを待っています",
+ "Appeler l'assistant par son nom": "名前でアシスタントを呼ぶ",
+ "Répondre quand je dis « {nom} »": "「{nom}」と言ったら応答する",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "このページが開いている間は、別のウィンドウの後ろにあっても、この端末のマイクはオンのままです。音声は Seydam のコンピューターで聞き取り、すぐに消去します。保存も他への送信もしません。",
+ "Appelle l'assistant par son nom": "名前でアシスタントを呼ぼう",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "「Hey Seydam」と言えば、手を使わずに話せます。設定 → 音声 で有効にします。ページが開いている間、マイクはオンのままになります。",
+ "error.appel.long": "録音が長すぎます。"
 }

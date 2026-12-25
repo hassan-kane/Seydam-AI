@@ -225,6 +225,7 @@ MESSAGES: dict[str, str] = {
     "examen.proprietaire": "Seule la personne à qui appartient ce cours peut passer l'examen.",
     "examen.modele": "Aucun modèle n'est prêt pour préparer l'examen.",
     "examen.permis": "Ce modèle n'est pas permis pour cette conversation : choisis-en un autre.",
+    "appel.long": "Enregistrement trop long.",
     "oral.langue": "L'épreuve orale n'existe que pour les cours de langue.",
     "oral.ecrit": "Réussis d'abord l'examen écrit.",
     "oral.ecoute": "Seydam écoute déjà ta réponse.",

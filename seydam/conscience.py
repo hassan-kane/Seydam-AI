@@ -80,7 +80,7 @@ CAPACITES = [
     ("virtuelles", "s'entraîner sur de petits ordinateurs Linux virtuels et isolés : terminal, réseau, test d'intrusion, enquête après une attaque, domaine compatible Active Directory", "Studio → Laboratoire → Expériences → Systèmes et réseaux", "labo", None, None, _virtuelles),
     ("labo", "exécuter d'autres langages et des calculs scientifiques", "Studio → Laboratoire → Code", "labo", None, None, _labo),
     ("voix", "dicter, écouter et converser à voix haute", "Réglages → Voix", "voix", None, None, _voix),
-    ("assistant", "assistant vocal qui agit dans Seydam", "Ctrl+Maj+Espace", "assistant", None, None, _voix),
+    ("assistant", "assistant vocal qui agit dans Seydam", "Ctrl+Maj+Espace, ou « Dis Seydam » si la personne l'a activé dans Réglages → Voix", "assistant", None, None, _voix),
     ("images", "créer et retoucher des images", "Studio → Image et vidéo", "images", None, None, _images),
     ("film", "créer de courtes vidéos", "Studio → Image et vidéo", "video", None, "studio.use", _film),
     ("video", "monter des vidéos", "Studio → Image et vidéo", "video", None, "studio.use", _video),

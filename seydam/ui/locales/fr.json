@@ -5550,5 +5550,12 @@
  "error.oral.ecrit": "Réussis d'abord l'examen écrit.",
  "error.oral.ecoute": "Seydam écoute déjà ta réponse.",
  "error.oral.long": "Enregistrement trop long : une minute et demie au plus.",
- "error.oral.dictee": "La dictée n'a pas répondu : réessaie."
+ "error.oral.dictee": "La dictée n'a pas répondu : réessaie.",
+ "Seydam attend que tu dises « {nom} »": "Seydam attend que tu dises « {nom} »",
+ "Appeler l'assistant par son nom": "Appeler l'assistant par son nom",
+ "Répondre quand je dis « {nom} »": "Répondre quand je dis « {nom} »",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.",
+ "Appelle l'assistant par son nom": "Appelle l'assistant par son nom",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.",
+ "error.appel.long": "Enregistrement trop long."
 }

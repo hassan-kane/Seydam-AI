@@ -5550,5 +5550,12 @@
  "error.oral.ecrit": "Pass the written exam first.",
  "error.oral.ecoute": "Seydam is already listening to your answer.",
  "error.oral.long": "Recording too long: a minute and a half at most.",
- "error.oral.dictee": "Dictation did not respond: try again."
+ "error.oral.dictee": "Dictation did not respond: try again.",
+ "Seydam attend que tu dises « {nom} »": "Seydam is waiting for you to say “{nom}”",
+ "Appeler l'assistant par son nom": "Call the assistant by its name",
+ "Répondre quand je dis « {nom} »": "Respond when I say “{nom}”",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "This device's microphone stays open as long as this page is open, even behind another window. The sound is listened to on Seydam's computer, then erased right away: nothing is kept or sent elsewhere.",
+ "Appelle l'assistant par son nom": "Call the assistant by its name",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Say “Hey Seydam” and talk, hands-free. Turn it on in Settings → Voice: the microphone then stays open as long as the page is open.",
+ "error.appel.long": "Recording too long."
 }

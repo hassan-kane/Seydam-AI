@@ -156,5 +156,10 @@
   bouton.onclick = () => { closeOverlays(); ouvrir(); };
   $('#settingsBtn').before(bouton); nommer();
   window.addEventListener('seydam:lang', () => { nommer(); if ($('#assistant') && !$('#assistant').hidden) dessiner(); });
-  window.Assistant = { ouvrir, pourChamp, fermer, entendre, ecouter, nommer, A };
+  /** « Dis Seydam, … » : la demande déjà dite est traitée tout de suite, sinon l'assistant écoute. */
+  function appele(reste) {
+    if (!permise() || !boite().hidden) return;
+    ouvrir(); if (reste) { taire(); entendre(reste); }
+  }
+  window.Assistant = { appele, ouvrir, pourChamp, fermer, entendre, ecouter, nommer, A };
 })();

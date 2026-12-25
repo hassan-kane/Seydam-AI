@@ -5550,5 +5550,12 @@
  "error.oral.ecrit": "Bestehe zuerst die schriftliche Prüfung.",
  "error.oral.ecoute": "Seydam hört sich deine Antwort bereits an.",
  "error.oral.long": "Aufnahme zu lang: höchstens anderthalb Minuten.",
- "error.oral.dictee": "Das Diktat hat nicht geantwortet: Versuche es erneut."
+ "error.oral.dictee": "Das Diktat hat nicht geantwortet: Versuche es erneut.",
+ "Seydam attend que tu dises « {nom} »": "Seydam wartet darauf, dass du „{nom}“ sagst",
+ "Appeler l'assistant par son nom": "Den Assistenten beim Namen rufen",
+ "Répondre quand je dis « {nom} »": "Antworten, wenn ich „{nom}“ sage",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "Das Mikrofon dieses Geräts bleibt offen, solange diese Seite geöffnet ist, auch hinter einem anderen Fenster. Der Ton wird auf dem Computer von Seydam ausgewertet und sofort gelöscht: Nichts wird behalten oder anderswohin gesendet.",
+ "Appelle l'assistant par son nom": "Ruf den Assistenten beim Namen",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "Sag „Hey Seydam“ und sprich, ohne etwas anzufassen. Zu aktivieren unter Einstellungen → Stimme: Das Mikrofon bleibt dann offen, solange die Seite geöffnet ist.",
+ "error.appel.long": "Aufnahme zu lang."
 }

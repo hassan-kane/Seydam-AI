@@ -5506,5 +5506,12 @@
  "error.oral.ecrit": "请先通过笔试。",
  "error.oral.ecoute": "Seydam 正在听你的回答。",
  "error.oral.long": "录音过长：最多一分半钟。",
- "error.oral.dictee": "听写没有响应，请重试。"
+ "error.oral.dictee": "听写没有响应，请重试。",
+ "Seydam attend que tu dises « {nom} »": "Seydam 正在等你说“{nom}”",
+ "Appeler l'assistant par son nom": "用名字呼唤助手",
+ "Répondre quand je dis « {nom} »": "当我说“{nom}”时回应",
+ "Le micro de cet appareil reste ouvert tant que cette page est ouverte, même derrière une autre fenêtre. Le son est écouté sur l'ordinateur de Seydam, puis effacé aussitôt : rien n'est gardé ni envoyé ailleurs.": "只要此页面处于打开状态，即使在其他窗口后面，本设备的麦克风也会保持开启。声音在 Seydam 所在的电脑上识别，随后立即删除：不会保留，也不会发送到别处。",
+ "Appelle l'assistant par son nom": "用名字呼唤助手",
+ "Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte.": "说“Hey Seydam”就能直接说话，无需动手。在 设置 → 语音 中开启：此后只要页面打开，麦克风就保持开启。",
+ "error.appel.long": "录音过长。"
 }

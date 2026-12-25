@@ -19,7 +19,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from . import auth_web, config, cours, cours_web, fonctions, gouvernance, store
+from . import appel, auth_web, config, cours, cours_web, fonctions, gouvernance, store
 from .kits import bambara, langlearn, prononciation, tts, vad, voice, voix_gpu
 
 router = APIRouter()
@@ -392,6 +392,24 @@ async def _turn_auto(a: dict, cur: str, allowed: list[str], ctx: str, prev: str,
     rl = reply_lang(cur, lg, a["speech"]) if r.get("text") else cur
     return {**r, "lang": lg, "speech": a["speech"], "vadMs": vad_ms, "replyLang": rl, "switch": rl if rl != cur else None,
             "detect": det, "probs": probs, "ms": round((time.perf_counter() - t0) * 1000)}
+
+
+@router.post("/api/voice/appel")
+async def voice_appel(req: Request):
+    """WAV 16 kHz d'une courte phrase entendue pendant l'attente de « Dis Seydam » → {appel, reste}.
+    Sans appel, rien d'autre que « non » n'est renvoyé : ce sont peut-être les paroles d'une autre conversation."""
+    wav = await req.body()
+    if len(wav) > appel.OCTETS_MAX:
+        raise HTTPException(413, "Enregistrement trop long.")
+    ui = req.query_params.get("ui") or "fr"
+    try:
+        reste = await asyncio.to_thread(appel.ecouter, wav, req.query_params.get("lang") or "fr")
+    except (RuntimeError, httpx.HTTPError) as e:
+        raise HTTPException(503, "La dictée n'a pas répondu : réessaie.") from e
+    except (ValueError, EOFError) as e:
+        raise HTTPException(400, "Enregistrement illisible.") from e
+    # l'appel est écouté en français ou en anglais : une demande dite dans une autre langue est réécoutée par l'assistant
+    return {"appel": reste is not None, "reste": reste if reste and ui in ("fr", "en") else ""}
 
 
 @router.post("/api/voice/detect")

@@ -5,6 +5,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'virtuelles', j: '2026-12-25', ico: 'server', f: 'studio', t: nt('Des ordinateurs à prendre en main'), d: nt("Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire."), go: studio('labo') },
     { id: 'paillasses', j: '2026-12-25', ico: 'flask', f: 'studio', t: nt('Un vrai laboratoire, sans écrire de code'), d: nt("Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent."), go: studio('labo') },
     { id: 'maj', j: '2026-12-25', ico: 'download', t: nt('Seydam se met à jour'), d: nt("Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule."), go: () => Veille.ouvrir() },
     { id: 'veille2', j: '2026-12-25', ico: 'telescope', t: nt('Compare avant de changer de modèle'), d: nt("Mêmes questions, réponses anonymes : tu choisis ton modèle préféré. Et un article peut devenir une compétence à essayer."), go: () => Veille.ouvrir() },

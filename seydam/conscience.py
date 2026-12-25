@@ -53,6 +53,11 @@ def _android() -> bool:
     return android.installe()
 
 
+def _virtuelles() -> bool:
+    from . import virtuelles
+    return virtuelles.pret("poste")
+
+
 def _dehors() -> bool:
     from . import dehors, tunnel
     return bool(tunnel._charger().get("actif") or dehors._charger().get("jeton"))
@@ -72,6 +77,7 @@ CAPACITES = [
     ("encyclopedie", "consulter une encyclopédie hors ligne", "Connaissances", None, None, None, _paquets),
     ("cours", "donner des cours suivis avec exercices corrigés", "Discussion → Apprendre", "cours", None, None, None),
     ("paillasses", "faire des expériences sans écrire de code : chimie, physique, maths, statistiques, biologie, IA, informatique, et tenir un cahier de laboratoire", "Studio → Laboratoire → Expériences", "labo", None, None, None),
+    ("virtuelles", "s'entraîner sur de petits ordinateurs Linux virtuels et isolés : terminal, réseau, test d'intrusion, enquête après une attaque, domaine compatible Active Directory", "Studio → Laboratoire → Expériences → Systèmes et réseaux", "labo", None, None, _virtuelles),
     ("labo", "exécuter d'autres langages et des calculs scientifiques", "Studio → Laboratoire → Code", "labo", None, None, _labo),
     ("voix", "dicter, écouter et converser à voix haute", "Réglages → Voix", "voix", None, None, _voix),
     ("assistant", "assistant vocal qui agit dans Seydam", "Ctrl+Maj+Espace", "assistant", None, None, _voix),

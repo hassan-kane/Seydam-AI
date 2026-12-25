@@ -55,3 +55,8 @@ jobs:
         env:
           SEYDAM_ESSAI_TUNNEL: "1"
         run: python -m pytest tests/test_tunnel.py -q -p no:cacheprovider -k "reel or programme"
+      - name: Machine virtuelle réelle, installée depuis Alpine Linux et démarrée dans le bac à sable
+        timeout-minutes: 6
+        env:
+          SEYDAM_VM_ESSAI: "1"
+        run: python -m pytest tests/test_virtuelles.py -q -p no:cacheprovider -k vraies

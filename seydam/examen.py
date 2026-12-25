@@ -30,7 +30,7 @@ SORTIES_MAX = 3
 ATTENTE_S = 600              # entre deux essais
 SEUIL_RATTRAPAGE = 60        # en %
 MARGE_S = 5                  # le temps que la réponse arrive
-TEMPS = {"choix": 90, "calcul": 240, "code": 600}
+TEMPS = {"choix": 90, "calcul": 240, "code": 600, "lire": 60, "parler": 120}      # les deux derniers : épreuve orale (oral.py)
 _verrou = threading.RLock()
 _PREPARE: dict[str, asyncio.Task] = {}
 
@@ -87,6 +87,15 @@ def acquis(uid: str | None) -> list[dict]:
     return sorted(_lire_json(_profil(), {}).get(uid or "local", []), key=lambda x: -x["date"])
 
 
+def noter_oral(uid: str | None, aid: str, date: float) -> None:
+    with _verrou:
+        d = _lire_json(_profil(), {})
+        for x in d.get(uid or "local", []):
+            if x["id"] == aid:
+                x["oral"] = date
+        _ecrire_json(_profil(), d)
+
+
 def _ajouter_acquis(uid: str | None, a: dict) -> None:
     with _verrou:
         d = _lire_json(_profil(), {})
@@ -105,7 +114,7 @@ def oublier_acquis(uid: str | None, aid: str) -> None:
 def pour_modele(uid: str | None) -> str:
     """Ce que la personne a validé : le modèle s'appuie dessus au lieu de tout réexpliquer."""
     l = acquis(uid)[:12]
-    return ("[Notions acquises, validées par un examen de Seydam] " + " ; ".join(f"{x['matiere']} (niveau {x['niveau']})" for x in l) + ".") if l else ""
+    return ("[Notions acquises, validées par un examen de Seydam] " + " ; ".join(f"{x['matiere']} (niveau {x['niveau']}{', oral compris' if x.get('oral') else ''})" for x in l) + ".") if l else ""
 
 
 # ── Préparation ───────────────────────────────────────────────────────────────
@@ -118,18 +127,21 @@ def a_couvrir(c: dict, d: dict) -> tuple[list[str], int]:
     return toutes[:QUESTIONS_MAX], 2 if len(toutes) <= PETIT_COURS else 1
 
 
-def verifier_ouverture(cid: str) -> tuple[dict, dict]:
+def verifier_ouverture(cid: str, a_l_oral: bool = False) -> tuple[dict, dict]:
+    from . import oral
     c, d = cours.lire(cid), lire(cid)
     if not c:
         raise ExamenError("Ce cours n'existe pas.")
     v = cours.vue(c)
-    if v["faites"] < v["total"]:
+    if not a_l_oral and v["faites"] < v["total"]:
         raise ExamenError("Termine d'abord toutes les leçons du cours.")
-    if d.get("reussi"):
+    if a_l_oral:
+        oral.verifier_ouverture(c, d)
+    elif d.get("reussi"):
         raise ExamenError("Tu as déjà réussi cet examen.")
     if (d["actuel"] or {}).get("etat") in ("prepare", "pret", "encours") and (cid in _PREPARE or d["actuel"]["etat"] != "prepare"):
         raise ExamenError("Un examen est déjà ouvert pour ce cours.")
-    if d["essais"] and time.time() < d["essais"][-1]["fin"] + ATTENTE_S:
+    if not a_l_oral and d["essais"] and time.time() < d["essais"][-1]["fin"] + ATTENTE_S:
         raise ExamenError("Relis d'abord ce qui est à revoir : le prochain essai s'ouvre dix minutes après le dernier.")
     return c, d
 
@@ -199,13 +211,16 @@ async def _preparer(cid: str, runtime: dict, textes: dict[str, str]) -> None:
         _PREPARE.pop(cid, None)
 
 
-def lancer(cid: str, uid: str | None, runtime: dict, textes: dict[str, str]) -> None:
+def lancer(cid: str, uid: str | None, runtime: dict, textes: dict[str, str], a_l_oral: bool = False) -> None:
+    from . import oral
     with _verrou:
-        c, d = verifier_ouverture(cid)
+        c, d = verifier_ouverture(cid, a_l_oral)
         lecons, par = a_couvrir(c, d)
         d["actuel"] = {"etat": "prepare", "uid": uid, "faites": 0, "total": len(lecons) * par, "rattrapage": len(lecons) < len(list(cours._lecons(c)))}
+        if a_l_oral:
+            d["actuel"] = {"etat": "prepare", "uid": uid, "faites": 0, "total": 1, "oral": True}
         _ecrire(cid, d)
-    _PREPARE[cid] = asyncio.get_running_loop().create_task(_preparer(cid, runtime, textes))
+    _PREPARE[cid] = asyncio.get_running_loop().create_task(oral.preparer(cid, runtime) if a_l_oral else _preparer(cid, runtime, textes))
 
 
 # ── Passage ───────────────────────────────────────────────────────────────────
@@ -236,7 +251,9 @@ def _avancer(cid: str) -> dict:
     a = d["actuel"]
     if not a or a["etat"] != "encours":
         return d
-    change = False
+    if a.get("recu", 0) > time.time() - 90:      # une réponse parlée est en cours de transcription : son temps ne compte pas
+        return d
+    change = a.pop("recu", None) is not None
     while a["i"] < len(a["questions"]) and time.time() > a["debut"] + _duree(a, a["questions"][a["i"]]) + MARGE_S:
         a["debut"] += _duree(a, a["questions"][a["i"]]) + MARGE_S
         a["reponses"].append(None)
@@ -271,6 +288,10 @@ def repondre(cid: str, qid: str, reponse) -> str | None:
         if not a or a["etat"] != "encours" or a["questions"][a["i"]]["id"] != qid:
             return "retard"
         q = a["questions"][a["i"]]
+        if a.get("oral"):
+            if a.get("recu"):
+                raise ExamenError("Seydam écoute déjà ta réponse.")
+            reponse = None       # à l'oral, seul le son répond (oral.repondre) ; la page ne peut que passer
     if q["genre"] == "calcul" and str(reponse or "").strip() and cours._juger_calcul(str(reponse), q["attendu"], q["tolerance"]) is None:
         return "illisible"
     with _verrou:
@@ -315,6 +336,11 @@ def abandonner(cid: str) -> None:
         t.cancel()
 
 
+def liberer(cid: str, uid: str | None) -> None:
+    if _EN_COURS.get(uid or "local", ("",))[0] == cid:
+        _EN_COURS.pop(uid or "local", None)
+
+
 # ── Correction ────────────────────────────────────────────────────────────────
 def _juste(q: dict, rep) -> bool:
     if rep is None or rep == "":
@@ -331,7 +357,7 @@ def corriger(cid: str, uid: str | None) -> None:
     with _verrou:   # une seule correction à la fois, même si deux pages la demandent
         d = _avancer(cid)
         a, c = d["actuel"], cours.lire(cid)
-        if not a or a["etat"] != "correction" or not c:
+        if not a or a["etat"] != "correction" or a.get("oral") or not c:
             return
         reps = a["reponses"] + [None] * (len(a["questions"]) - len(a["reponses"]))
         lignes = [{"lecon": q["lecon"], "titre": q["titre"], "enonce": q["enonce"], "genre": q["genre"], "langue": q.get("langue"), "juste": _juste(q, r),
@@ -354,8 +380,7 @@ def corriger(cid: str, uid: str | None) -> None:
         d["reussi"] = not essai["aRevoir"]
         d["actuel"] = None
         _ecrire(cid, d)
-        if _EN_COURS.get(uid or "local", ("",))[0] == cid:
-            _EN_COURS.pop(uid or "local", None)
+        liberer(cid, uid)
         if d["reussi"]:
             _ajouter_acquis(uid, {"id": cid, "matiere": c["matiere"], "niveau": c["niveau"], "date": essai["fin"], "essais": len(d["essais"]),
                                   "sorties": essai["sorties"], "plus": essai["plus"], "notions": list(titres.values())})
@@ -365,17 +390,18 @@ def joindre(cid: str, v: dict) -> dict:
     """Le cours pour l'écran, avec l'état de son examen."""
     with _verrou:
         d = _avancer(cid)
-    return {**v, "examen": {"ouvert": v["faites"] >= v["total"], "reussi": bool(d.get("reussi")), "etat": (d["actuel"] or {}).get("etat")}}
+    return {**v, "examen": {"ouvert": v["faites"] >= v["total"], "reussi": bool(d.get("reussi")), "etat": (d["actuel"] or {}).get("etat"), "oral": bool((d.get("oral") or {}).get("reussi"))}}
 
 
 # ── Ce que la page reçoit ─────────────────────────────────────────────────────
 def etat(cid: str) -> dict:
     """Jamais la réponse, ni les autres questions."""
+    from . import oral
     with _verrou:
         d = _avancer(cid)
         a, c = d["actuel"], cours.lire(cid)
         if a and a["etat"] == "prepare" and cid not in _PREPARE:   # Seydam a redémarré pendant la préparation
-            a = d["actuel"] = {"etat": "echec", "manquent": []}
+            a = d["actuel"] = {"etat": "echec", "manquent": [], "oral": bool(a.get("oral"))}
             _ecrire(cid, d)
         elif a and a["etat"] == "encours" and (a.get("uid") or "local") not in _EN_COURS:   # … ou pendant l'examen
             _EN_COURS[a.get("uid") or "local"] = (cid, time.time() + sum(_duree(a, q) + MARGE_S for q in a["questions"][a["i"]:]))
@@ -384,7 +410,7 @@ def etat(cid: str) -> dict:
     der = d["essais"][-1] if d["essais"] else None
     out = {"ouvert": v["faites"] >= v["total"], "restent": v["total"] - v["faites"], "reussi": bool(d.get("reussi")), "dernier": der, "nbEssais": len(d["essais"]),
            "prochain": der and not d.get("reussi") and max(0, round(der["fin"] + ATTENTE_S - time.time())) or 0, "sortiesMax": SORTIES_MAX,
-           "notions": len(lecons), "questions": len(lecons) * par, "rattrapage": len(lecons) < v["total"], "etat": a["etat"] if a else None}
+           "notions": len(lecons), "questions": len(lecons) * par, "rattrapage": len(lecons) < v["total"], "etat": a["etat"] if a else None, "oral": oral.etat(c, d)}
     if a and a["etat"] == "prepare":
         out.update(faites=a["faites"], total=a["total"])
     elif a and a["etat"] == "pret":

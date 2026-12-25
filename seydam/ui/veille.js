@@ -98,7 +98,7 @@
     if (e.target.id === 'veAuto') api('/api/veille', { json: { active: e.target.checked } }).catch((x) => toast(x.message, { error: true }));
     else window.Hub?.onChange(e, $('#veCorps'));
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) { e.stopPropagation(); fermer(); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden && !$('.g-modal')) { e.stopPropagation(); fermer(); } }, true);
   window.addEventListener('seydam:lang', () => { nommer(); rendre(); });
   nommer();
   window.Veille = { ouvrir, fermer, rendre, sync: () => { bouton.hidden = !(admin() || modeles() || comparer() || methodes()); } };

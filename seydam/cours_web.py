@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import asyncio
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 
-from . import auth_web, config, cours, examen, gouvernance, labo, store
+from . import auth_web, config, cours, examen, gouvernance, labo, oral, store
 
 router = APIRouter()
 
@@ -57,9 +58,22 @@ def _candidat(cid: str) -> None:
         raise HTTPException(403, "Seule la personne à qui appartient ce cours peut passer l'examen.")
 
 
+async def _runtime(cid: str) -> dict:
+    from . import images_web, server
+    conv, st = store.get(cid), config.load()
+    m = images_web._modele(server.user_model(st))
+    if not m:
+        raise HTTPException(400, "Aucun modèle n'est prêt pour préparer l'examen.")
+    if not gouvernance.modele_permis(st, gouvernance.etiquette_conversation(conv), m["id"]):
+        raise HTTPException(403, "Ce modèle n'est pas permis pour cette conversation : choisis-en un autre.")
+    return await images_web.contexte(m)
+
+
 async def _etat(cid: str) -> dict:
     e = await asyncio.to_thread(examen.etat, cid)
-    if e["etat"] == "correction":
+    if e["etat"] == "correction" and (e["oral"] or {}).get("actif"):
+        oral.corriger(cid, auth_web.owner_id(), lambda: _runtime(cid))
+    elif e["etat"] == "correction":
         await asyncio.to_thread(examen.corriger, cid, auth_web.owner_id())
         e = await asyncio.to_thread(examen.etat, cid)
     return e
@@ -73,21 +87,15 @@ async def examen_etat(cid: str):
 
 @router.post("/api/cours/{cid}/examen")
 async def examen_agir(cid: str, req: Request):
-    """{action: preparer | commencer (plus: temps doublé) | repondre (id, reponse) | sortie | abandonner}"""
-    from . import images_web, server
+    """{action: preparer (oral: épreuve orale) | commencer (plus: temps doublé) | repondre (id, reponse) | sortie | abandonner}"""
     _candidat(cid)
     b = await req.json()
     dit, a = None, b.get("action")
     try:
         if a == "preparer":
-            await asyncio.to_thread(examen.verifier_ouverture, cid)
-            conv, st = store.get(cid), config.load()
-            m = images_web._modele(server.user_model(st))
-            if not m:
-                raise HTTPException(400, "Aucun modèle n'est prêt pour préparer l'examen.")
-            if not gouvernance.modele_permis(st, gouvernance.etiquette_conversation(conv), m["id"]):
-                raise HTTPException(403, "Ce modèle n'est pas permis pour cette conversation : choisis-en un autre.")
-            examen.lancer(cid, auth_web.owner_id(), await images_web.contexte(m), _textes(conv))
+            parle = b.get("oral") is True
+            await asyncio.to_thread(examen.verifier_ouverture, cid, parle)
+            examen.lancer(cid, auth_web.owner_id(), await _runtime(cid), {} if parle else _textes(store.get(cid)), parle)
         elif a == "commencer":
             await asyncio.to_thread(examen.commencer, cid, auth_web.owner_id(), bool(b.get("plus")))
         elif a == "repondre":
@@ -100,6 +108,22 @@ async def examen_agir(cid: str, req: Request):
             raise HTTPException(400, "Action inconnue.")
     except (cours.CoursError, labo.LaboError) as e:
         raise HTTPException(400, str(e)) from e
+    return {**await _etat(cid), "dit": dit}
+
+
+@router.post("/api/cours/{cid}/examen/oral")
+async def examen_oral(cid: str, req: Request, id: str = ""):
+    """WAV 16 kHz de la réponse à la question `id`. dit : null (enregistrée), silence, langue (autre langue entendue) ou retard. Le son n'est pas gardé."""
+    _candidat(cid)
+    wav = await req.body()
+    if len(wav) > oral.OCTETS_MAX:
+        raise HTTPException(413, "Enregistrement trop long : une minute et demie au plus.")
+    try:
+        dit = await asyncio.to_thread(oral.repondre, cid, id, wav)
+    except cours.CoursError as e:
+        raise HTTPException(400, str(e)) from e
+    except (RuntimeError, httpx.HTTPError) as e:
+        raise HTTPException(503, "La dictée n'a pas répondu : réessaie.") from e
     return {**await _etat(cid), "dit": dit}
 
 

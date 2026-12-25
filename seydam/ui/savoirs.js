@@ -44,7 +44,7 @@
     const t = e.target.closest('[data-tab]'); if (t) { V.view = 'list'; show(t.dataset.tab); }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || modal.hidden) return;
+    if (e.key !== 'Escape' || modal.hidden || $('.g-modal')) return;
     e.stopPropagation();
     if (V.view !== 'list' && !V.evalRun) { V.view = 'list'; render(); } else close();
   }, true);
@@ -629,5 +629,5 @@
     document.querySelectorAll('#svTabs [data-tab]').forEach((b) => { const t = TABS.find((x) => x[0] === b.dataset.tab); if (t) b.querySelector('span').textContent = tr(t[2]); });
     if (!modal.hidden && V.tab) { $('#svTitle').textContent = tr(TABS.find((t) => t[0] === V.tab)[2]); render(); }
   });
-  window.Savoirs = { open, close, isOpen: () => !modal.hidden };
+  window.Savoirs = { open, close, isOpen: () => !modal.hidden, onglet: () => V.tab };
 })();

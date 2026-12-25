@@ -9,6 +9,7 @@
   const kit = (k) => !!st().kits?.[k];
   const onglet = (t) => window.Reglages?.visible(t);
   const reglage = (t) => (onglet(t) ? { r: t } : null);          // lien seulement si la personne a accès à cet onglet
+  const actif = (f) => window.Fonctions?.active(f) ?? true;
   const distant = () => st().clientLocal === false;
 
   // Une ligne « sur cette machine » : [marche ?, texte si oui, texte si non, lien pour l'activer]
@@ -19,9 +20,10 @@
       debut: () => [
         ['paperclip', tr('Résumer un document'), tr('Joins un fichier avec le trombone, puis envoie.'), { p: tr('Résume ce document en cinq points.') }],
         ['word', tr('Écrire un document'), tr('Word, Excel, PowerPoint, PDF ou Markdown : il s\'ouvre à côté, tu le retouches en cliquant dans le texte ou en le demandant.'), { p: tr('Rédige un document Word sur ') }],
+        actif('cours') && ['grad', tr('Apprendre une matière'), tr('Le bouton « Apprendre » ouvre un cours suivi : leçons, exercices, puis examen.')],
         ['telescope', tr('Comparer des sources'), tr('Active « Recherche approfondie » pour un rapport avec ses sources.'), { p: tr('Compare les avantages et les limites de ') }],
         ['code', tr('Calculer ou vérifier'), tr('Seydam écrit un petit programme Python et l\'exécute.'), { p: tr('Calcule, en montrant les étapes : ') }],
-      ],
+      ].filter(Boolean),
       machine: () => [
         [true, tr('Fichiers lus : PDF, Word, Excel, PowerPoint, OpenDocument, CSV, texte et code.')],
         [kit('vision') && (st().models || []).some((m) => m.vision), tr('Images : Seydam peut les regarder et les décrire.'), tr('Images : aucun modèle installé ne sait les lire.'), reglage('models')],
@@ -32,7 +34,7 @@
       ],
       limites: [nt('Seydam peut se tromper : vérifie les chiffres, les dates et les citations importantes.'),
         nt('Sans recherche web, il ne connaît pas l\'actualité.'),
-        nt('Il ne crée pas encore d\'images ni de vidéos.'),
+        nt('Les images et les vidéos se créent dans Studio, pas ici.'),
         nt('Un fichier joint ne peut pas dépasser 50 Mo.')],
     },
     atelier: {
@@ -83,6 +85,56 @@
         nt('La surveillance s\'arrête quand Seydam est fermé.'),
         nt('« Protégé » veut dire que les points vérifiés vont bien, pas qu\'aucune attaque n\'est possible.')],
     },
+    veille: {
+      icone: 'telescope', nom: nt('Veille'), permis: () => ['reglages.admin', 'modeles.admin', 'modeles.choose', 'savoirs.read'].some(peut),
+      but: nt('Ce qui sort dans le monde de l\'IA, et ce qui peut améliorer ton Seydam. Tu regardes, tu essaies, tu décides.'),
+      debut: () => [
+        peut('modeles.choose') && ['box', tr('Comparer deux modèles'), tr('Pose les mêmes questions aux deux, puis garde celui qui répond le mieux.'), { v: 1 }],
+        peut('savoirs.read') && actif('progres') && ['sparkles', tr('Tirer une méthode d\'un article'), tr('Seydam en fait une compétence à essayer, que tu lis avant de l\'appliquer.'), { v: 1 }],
+        peut('reglages.admin') && ['shield', tr('Vérifier la sécurité de Seydam'), tr('Les failles connues de ses composants, à la demande ou chaque jour.'), { v: 1 }],
+        peut('reglages.admin') && ['download', tr('Mettre Seydam à jour'), tr('Tu choisis le moment, et tu peux revenir à la version précédente.'), { v: 1 }],
+      ].filter(Boolean),
+      astuces: [nt('La cloche en haut de l\'écran signale les nouveautés sans que tu aies à ouvrir cette page.')],
+      limites: [nt('Rien ne s\'installe sans ton accord.'), nt('Cette page a besoin d\'Internet : sans connexion, les derniers résultats restent affichés.'),
+        nt('Un article peut se tromper : lis la méthode proposée avant de l\'appliquer.')],
+    },
+    competences: {
+      icone: 'sparkles', nom: nt('Compétences'), permis: () => peut('savoirs.read'),
+      but: nt('Une compétence, c\'est un savoir-faire : la façon de faire un travail précis, écrite une fois et réutilisée.'),
+      debut: () => [
+        ['pencil', tr('1. Écris la consigne'), tr('Dis ce que Seydam doit faire, avec un ou deux exemples de bonnes réponses.'), { s: 'competences' }],
+        ['chat', tr('2. Appelle-la'), tr('Dans une discussion, écris @ puis son nom. Seydam peut aussi la choisir seul, si tu l\'autorises.')],
+        ['target', tr('3. Vérifie-la'), tr('Ajoute quelques questions d\'essai : Seydam montre si les réponses sont bonnes.'), { s: 'competences' }],
+      ],
+      astuces: [nt('Une compétence courte et précise marche mieux qu\'une longue liste de règles.'), nt('Un kit regroupe des compétences et des connaissances, pour les partager ou les installer ailleurs.')],
+      limites: [nt('Une compétence guide le modèle, elle ne lui apprend pas de faits nouveaux : pour cela, utilise les Connaissances.'),
+        nt('N\'installe un kit que si tu fais confiance à la personne qui l\'a créé.')],
+    },
+    connaissances: {
+      icone: 'book', nom: nt('Connaissances'), permis: () => peut('savoirs.read'),
+      but: nt('Ce que Seydam peut consulter pour te répondre : une encyclopédie hors ligne et tes propres documents.'),
+      debut: () => [
+        ['flask', tr('Installer les sciences'), tr('Mathématiques, physique, chimie, biologie… consultables sans Internet.'), { s: 'connaissances' }],
+        ['book', tr('Ajouter une encyclopédie'), tr('Choisis un paquet dans le catalogue. Regarde sa taille avant de le télécharger.'), { s: 'connaissances' }],
+        ['folder', tr('Créer une collection'), tr('Regroupe des documents sur un sujet, puis relie-les à une compétence.'), { s: 'connaissances' }],
+      ],
+      machine: () => [
+        [(st().knowledgePackages || 0) > 0, tr('Encyclopédie hors ligne : disponible.'), tr('Encyclopédie hors ligne : aucun paquet installé.'), { s: 'connaissances' }],
+        [kit('docs') && !!(st().folders?.length || st().docs?.chunks), tr('Tes documents : Seydam les consulte et cite les passages.'), tr('Tes documents : aucun dossier choisi.'), reglage('docs')],
+      ],
+      limites: [nt('Un paquet date du jour de sa publication : il ne contient pas l\'actualité.'), nt('Seydam cite ce qu\'il a trouvé. Ouvre la source quand la réponse compte.')],
+    },
+    progres: {
+      icone: 'grad', nom: nt('Progrès'), permis: () => peut('savoirs.read') && actif('progres'),
+      but: nt('Seydam relit tes corrections et propose de meilleures habitudes. Tu gardes celles qui aident vraiment.'),
+      debut: () => [
+        ['pencil', tr('1. Corrige une réponse'), tr('Dans une discussion, clique sur le crayon et écris ce que tu attendais.')],
+        ['grad', tr('2. Cherche un progrès'), tr('Seydam cherche ce que tes corrections ont en commun.'), { s: 'progres' }],
+        ['target', tr('3. Essaie, puis décide'), tr('Compare les réponses avant et après. Tu appliques, ou tu refuses.'), { s: 'progres' }],
+      ],
+      astuces: [nt('Quelques corrections sur le même sujet donnent de meilleurs résultats qu\'une seule.'), nt('Une habitude appliquée peut être retirée à tout moment dans l\'historique.')],
+      limites: [nt('Le modèle lui-même ne change pas : Seydam améliore les consignes qu\'il lui donne.'), nt('Seydam ne modifie jamais seul sa sécurité, ses droits ni son code.')],
+    },
     reglages: {
       icone: 'settings', nom: nt('Réglages'),
       but: nt('L\'essentiel se règle tout seul selon la machine. Voici ce qui vaut la peine d\'être ajusté.'),
@@ -97,8 +149,10 @@
     },
   };
   const ORDRE = Object.keys(GUIDES).filter((g) => g !== 'reglages').concat('reglages');
-  const permis = (g) => !GUIDES[g].perm || peut(GUIDES[g].perm);
-  const courant = () => (!$('#settings').hidden ? 'reglages' : GUIDES[S.mode] ? S.mode : 'chat');
+  const permis = (g) => (GUIDES[g].permis ? GUIDES[g].permis() : !GUIDES[g].perm || peut(GUIDES[g].perm));
+  const MODES = ['chat', 'atelier', 'studio', 'sentinelle'];
+  // les kits réunissent compétences et connaissances : leur aide est dans le guide des compétences
+  const courant = () => (!$('#settings').hidden ? 'reglages' : $('#veilleModal')?.hidden === false ? 'veille' : window.Savoirs?.isOpen() ? (GUIDES[Savoirs.onglet()] ? Savoirs.onglet() : 'competences') : GUIDES[S.mode] ? S.mode : 'chat');
 
   // ── Panneau ──
   let panneau = null;
@@ -143,11 +197,14 @@
   function fermer() { const p = panneau; panneau = null; p?.fin(); }
 
   function agir(a, espace) {
+    if (!a.v) window.Veille?.fermer();
+    if (!a.s && window.Savoirs?.isOpen()) Savoirs.close();
     if (a.r) return openSettings(a.r);
     $('#settings').hidden = true;
+    if (a.v) return $('#veilleModal').hidden ? Veille.ouvrir() : undefined;
     if (a.k) return setKits(true);
     if (a.s) return window.Savoirs?.open(a.s);
-    if (espace !== 'reglages' && S.mode !== espace) setMode(espace);
+    if (MODES.includes(espace) && S.mode !== espace) setMode(espace);
     if (a.f === 'dossier') { const b = document.querySelector('[data-home="pick"]'); return b ? b.click() : $('#wsBtn').click(); }
     if (a.p) {
       const i = $('#input');
@@ -169,7 +226,7 @@
   function proposer() {
     const id = courant();
     if (invite && (invite.dataset.id !== id || S.conv)) cacherInvite();
-    if (invite || !st().user || id === 'reglages' || !permis(id) || S.conv || S.streaming || ici.has(id) || vus().includes(id) || document.querySelector('.modal:not([hidden])')) return;
+    if (invite || !st().user || !MODES.includes(id) || !permis(id) || S.conv || S.streaming || ici.has(id) || vus().includes(id) || document.querySelector('.modal:not([hidden])')) return;
     invite = document.createElement('div');
     invite.className = 'g-invite'; invite.dataset.id = id; invite.setAttribute('role', 'note');
     invite.innerHTML = `<b>${esc(tr('Première visite ici ?'))}</b><p>${esc(tr('Le guide « {nom} » se lit en une minute.', { nom: tr(GUIDES[id].nom) }))}</p>
@@ -182,6 +239,13 @@
   refreshStatus = async function () { try { await _refresh(); } finally { proposer(); } };
   window.addEventListener('seydam:lang', () => { cacherInvite(); if (panneau) ouvrir(); else proposer(); });
 
+  // Veille, Compétences, Connaissances et Progrès s'ouvrent dans une fenêtre : le bouton « ? » est dans son en-tête
+  for (const id of ['veilleModal', 'svModal']) {
+    const x = $(`#${id} .sheet-head > button:last-child`); if (!x) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn g-fen'; b.innerHTML = icon('aide'); b.dataset.ouvrirGuide = '';
+    const nommer = () => { b.title = tr('Guide de cette page'); b.setAttribute('aria-label', b.title); };
+    nommer(); window.addEventListener('seydam:lang', nommer); x.before(b);
+  }
   for (const b of document.querySelectorAll('[data-ouvrir-guide]')) b.onclick = () => { if (b.closest('.sidebar')) closeOverlays(); ouvrir(); };
   window.Guides = { ouvrir, GUIDES };
 })();

@@ -184,7 +184,7 @@ def test_routes(modele, monkeypatch):
     finir_cours(); preparer()
     c = TestClient(server.app, base_url="http://localhost", client=("127.0.0.1", 5555), headers=H)
     u = "/api/cours/c1/examen"
-    assert c.get("/api/cours/c1").json()["examen"] == {"ouvert": True, "reussi": False, "etat": "pret"}
+    assert c.get("/api/cours/c1").json()["examen"] == {"ouvert": True, "reussi": False, "etat": "pret", "oral": False}
     assert c.get(u).json()["etat"] == "pret" and c.post(u, json={"action": "rien"}).status_code == 400
     assert c.post(u, json={"action": "commencer"}).json()["question"]
     with pytest.raises(server.HTTPException, match="examen") as refus:         # toute question passe par là, quel que soit l'appareil

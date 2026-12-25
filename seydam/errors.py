@@ -225,6 +225,11 @@ MESSAGES: dict[str, str] = {
     "examen.proprietaire": "Seule la personne à qui appartient ce cours peut passer l'examen.",
     "examen.modele": "Aucun modèle n'est prêt pour préparer l'examen.",
     "examen.permis": "Ce modèle n'est pas permis pour cette conversation : choisis-en un autre.",
+    "oral.langue": "L'épreuve orale n'existe que pour les cours de langue.",
+    "oral.ecrit": "Réussis d'abord l'examen écrit.",
+    "oral.ecoute": "Seydam écoute déjà ta réponse.",
+    "oral.long": "Enregistrement trop long : une minute et demie au plus.",
+    "oral.dictee": "La dictée n'a pas répondu : réessaie.",
     "examen.pendant": "Tu passes un examen : Seydam répondra de nouveau quand il sera terminé.",
     # ── Accès hors de chez soi (dehors.py) ──
     "dehors.session": "La Freebox a fermé la session. Réessaie.",

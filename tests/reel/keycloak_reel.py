@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from commun import Seydam, attendre, dire, port_libre, verifier  # noqa: E402
@@ -171,6 +171,12 @@ with Seydam(T / "données") as S, sync_playwright() as jeu:
             page.route("**/api/auth/saml/acs", poste)
         page.goto(S.base + "/login")
         page.click(bouton)
+        try:
+            page.wait_for_selector("#username", timeout=15000)
+        except PlaywrightError:
+            j = subprocess.run(["docker", "logs", "--tail", "15", NOM], capture_output=True, text=True)
+            print(f"── page affichée ──\n{page.url[:300]}\n{page.inner_text('body')[:800]}\n── Keycloak ──\n{j.stdout[-3000:]}{j.stderr[-1000:]}", flush=True)
+            raise
         page.fill("#username", "zoe")
         page.fill("#password", MOT)
         page.click("#kc-login")

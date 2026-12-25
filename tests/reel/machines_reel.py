@@ -4,11 +4,8 @@
 
 Demande Docker sous Linux (les conteneurs sont joints par leur adresse). Le moteur est celui des tests."""
 import json
-import socket
-import ssl
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -20,7 +17,7 @@ from commun import MDP, RACINE, attendre, dire, verifier  # noqa: E402
 T = Path(sys.argv[1]).resolve()
 T.mkdir(parents=True)
 IMAGE, RESEAU = "seydam-reel", "seydam-reel"
-IP = {"preteur": "10.77.0.10", "emprunteur": "10.77.0.20"}
+IP = {"preteur": "10.77.0.10", "emprunteur": "10.77.0.20", "espion": "10.77.0.30"}
 PASSERELLE = "10.77.0.1"
 
 
@@ -71,41 +68,6 @@ def types(ev: list[dict]) -> set:
     return {e["type"] for e in ev}
 
 
-def espion(vers: str) -> int:
-    """Quelqu'un entre les deux machines : il présente son propre certificat et fait suivre tout le reste."""
-    import os
-    os.environ["SEYDAM_HOME"] = str(T / "espion")
-    from seydam import auth_web
-    cert, cle = auth_web.ensure_cert()
-    ici = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ici.load_cert_chain(cert, cle)
-    la = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    la.check_hostname, la.verify_mode = False, ssl.CERT_NONE
-    ecoute = socket.create_server((PASSERELLE, 0))
-
-    def passer(a, b):
-        try:
-            while m := a.recv(65536):
-                b.sendall(m)
-        except OSError:
-            pass
-        finally:
-            for x in (a, b):
-                x.close()
-
-    def servir():
-        while True:
-            s, _ = ecoute.accept()
-            try:
-                a, b = ici.wrap_socket(s, server_side=True), la.wrap_socket(socket.create_connection((vers, 8090)))
-            except OSError:
-                continue
-            for x, y in ((a, b), (b, a)):
-                threading.Thread(target=passer, args=(x, y), daemon=True).start()
-    threading.Thread(target=servir, daemon=True).start()
-    return ecoute.getsockname()[1]
-
-
 t = time.time()
 subprocess.run(["docker", "build", "-q", "-t", IMAGE, "-f", "tests/reel/Dockerfile", "."], cwd=RACINE, check=True)
 dire("image construite", f"{time.time() - t:.0f} s")
@@ -127,8 +89,10 @@ try:
     verifier(f"{IP['preteur']}:8090" in code["adresses"], "adresse à recopier affichée", code["adresses"])
     r = lier(code["adresses"][0], "AAAA-AAAA")
     verifier(r.status_code == 400 and "Code refusé" in r.text, "mauvais code refusé")
-    r = lier(f"{PASSERELLE}:{espion(IP['preteur'])}", code["code"])
-    verifier(r.status_code == 400 and not B.get("/api/machines").json()["clients"], "quelqu'un entre les deux machines : liaison refusée", r.json()["detail"])
+    docker("run", "-d", "--name", "espion", "--network", RESEAU, "--ip", IP["espion"], IMAGE, "python", "-u", "tests/reel/espion.py", IP["preteur"])
+    attendre(lambda: "PRET" in docker("logs", "espion"), "espion en place", 30)
+    r = lier(f"{IP['espion']}:8090", code["code"])
+    verifier("INTERCEPTE" in docker("logs", "espion") and r.status_code == 400 and "Code refusé" in r.text and not B.get("/api/machines").json()["clients"], "quelqu'un entre les deux machines : liaison refusée", r.json()["detail"])
     r = lier(code["adresses"][0], code["code"])
     verifier(r.status_code == 200, "machines reliées", r.text[:300])
     pid = r.json()["ajoute"]

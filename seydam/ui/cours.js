@@ -53,13 +53,14 @@
     const fil = $('#messages .thread'); if (!fil || S.streaming) return;
     const s = suivante(c), d = document.createElement('div'); d.id = 'crSuite'; d.className = 'cr-suite'; d.onclick = clic;
     const l = lecons(c).find((x) => x.n === c.courante);
-    d.innerHTML = `${s ? `<button type="button" class="btn${!l || l.acquise ? ' primary' : ''}" data-cr="lecon" data-n="${s.n}">${icon('play')} ${l ? tr('Leçon suivante : {title}', { title: esc(s.titre) }) : tr('Commencer : {title}', { title: esc(s.titre) })}</button>` : `<p class="fine">${tr('Toutes les leçons sont acquises. Bravo !')}</p>`}${window.Examen?.boutonHTML(c) || ''}${l ? `<button type="button" class="btn" data-cr="encore">${tr('Un autre exercice')}</button>` : ''}${l?.vue && c.langue && (window.Fonctions?.active('voix') ?? true) ? `<button type="button" class="btn" data-cr="parler">${icon('chat')} ${l.pratique ? tr('Pratiquer encore en conversation') : tr('Pratiquer en conversation')}</button>` : ''}`;
+    d.innerHTML = `${s ? `<button type="button" class="btn${!l || l.acquise ? ' primary' : ''}" data-cr="lecon" data-n="${s.n}">${icon('play')} ${l ? tr('Leçon suivante : {title}', { title: esc(s.titre) }) : tr('Commencer : {title}', { title: esc(s.titre) })}</button>` : `<p class="fine">${tr('Toutes les leçons sont acquises. Bravo !')}</p>`}${window.Examen?.boutonHTML(c) || ''}${l ? `<button type="button" class="btn" data-cr="encore">${tr('Un autre exercice')}</button>` : ''}${l?.vue && c.langue && (window.Fonctions?.active('voix') ?? true) ? `<button type="button" class="btn" data-cr="parler">${icon('chat')} ${l.pratique ? tr('Pratiquer encore en conversation') : tr('Pratiquer en conversation')}</button>${c.langue !== 'ar' ? `<button type="button" class="btn" data-cr="prononcer">${icon('mic')} ${tr('Prononciation')}</button>` : ''}` : ''}`;
     fil.append(d);
   }
   async function clic(e) {
     const b = e.target.closest('[data-cr]'); if (!b) return; const g = b.dataset.cr, c = courant();
     if (g === 'sommaire') { C.ouvert = !$('#chat').classList.contains('cr-vu'); return sync(); }
     if (g === 'encore') { if (!S.streaming) C.encore = true; return dire(tr('Donne-moi un autre exercice sur cette leçon.')); }
+    if (g === 'prononcer') return Prononciation.ouvrir({ lang: c.langue, cours: S.conv.id, n: c.courante });
     if (g === 'parler') {
       if (S.streaming) return toast(tr('Attends la fin de la réponse.'));
       const l = lecons(c).find((x) => x.n === c.courante); return Voice.pratiquer({ id: S.conv.id, n: l.n, titre: l.titre, lang: c.langue, level: { debutant: 'A1', intermediaire: 'B1', avance: 'C1' }[c.niveau] || 'A2' });

@@ -6,7 +6,9 @@
   'use strict';
   const VS = '/ui/vendor/monaco/vs';
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-  const MOD = MAC ? '⌘' : 'Ctrl';
+  const mod = () => (MAC ? '⌘' : tr('Ctrl'));
+  /** raccourci écrit dans la langue de l'interface : rac('Maj', 'E') → « Ctrl+Maj+E » */
+  const rac = (...k) => [mod(), ...k.map((x) => (x === 'Maj' ? tr('Maj') : x))].join('+');
   const PREF = 'seydam.ide.editor';
   const q = (s, r = document) => r.querySelector(s);
   const qa = (s, r = document) => [...r.querySelectorAll(s)];
@@ -34,7 +36,7 @@
   let loading = null;
   function loadMonaco() {
     if (window.monaco?.editor) return Promise.resolve(window.monaco);
-    const script = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Éditeur introuvable (ui/vendor/monaco).')); document.head.append(s); });
+    const script = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(tr('Éditeur introuvable (ui/vendor/monaco).'))); document.head.append(s); });
     return loading ||= (async () => {
       // textes de l'éditeur dans la langue de l'interface (anglais : textes d'origine de Monaco) : ce fichier définit
       // _VSCODE_NLS_MESSAGES (script simple, pas un module AMD), à charger avant l'éditeur ; langue figée jusqu'au rechargement
@@ -139,6 +141,21 @@
   const extCls = (p) => { const e = (p.split('.').pop() || '').toLowerCase(); return /^(js|mjs|cjs|jsx)$/.test(e) ? 'js' : /^(ts|tsx)$/.test(e) ? 'ts' : /^(py|pyw)$/.test(e) ? 'py' : /^(html?|vue|svelte)$/.test(e) ? 'html' : /^(css|scss|less)$/.test(e) ? 'css' : /^(json|ya?ml|toml|ini)$/.test(e) ? 'json' : /^(md|txt|rst)$/.test(e) ? 'md' : /^(sh|ps1|bat|cmd)$/.test(e) ? 'sh' : ''; };
 
   // ── montage ──
+  const vuesHTML = () => `
+          <button type="button" data-view="files" title="${tr('Explorateur')} (${rac('Maj', 'E')})">${ic('files')}</button>
+          <button type="button" data-view="search" title="${tr('Rechercher dans les fichiers')} (${rac('Maj', 'F')})">${ic('search')}</button>
+          <button type="button" data-view="git" title="${tr('Contrôle de code source, Git')} (${rac('Maj', 'G')})">${ic('git')}<em class="ide-badge" hidden></em></button>
+          <button type="button" data-view="run" title="${tr('Exécuter')}">${ic('play')}</button>
+          <button type="button" data-view="projet" title="${tr('Projet : consignes et actions automatiques')}">${icon('sliders')}</button>
+          <span class="spacer"></span>
+          <button type="button" data-act="panel" title="${tr('Panneau du bas : sortie, problèmes')}">${ic('panel')}</button>`;
+  const sansSelection = () => { const s = I.editor?.getSelection(); return !s || s.isEmpty(); };
+  const titreLarge = () => (I.wide ? tr("Réduire l'éditeur") : tr("Agrandir l'éditeur"));
+  const outilsHTML = () => `
+              <button type="button" class="ide-tbtn" data-act="ask" title="${tr('Demander à Seydam à propos de la sélection')}" ${sansSelection() ? 'disabled' : ''}>${icon('sparkles')}<span>${tr('Demander à Seydam')}</span></button>
+              <button type="button" class="ide-tbtn" data-act="openin" title="${tr('Ouvrir dans un éditeur installé')}" aria-haspopup="menu">${ic('external')}<span>${tr('Ouvrir dans…')}</span></button>
+              ${I.opts.onWide ? `<button type="button" class="ide-tbtn icon" data-act="wide" title="${titreLarge()}">${ic(I.wide ? 'shrink' : 'expand')}</button>` : ''}
+              ${I.ctx === 'atelier' ? `<button type="button" class="ide-tbtn icon" data-act="close" title="${tr('Fermer la vue Code')}">${icon('x')}</button>` : ''}`;
   async function mount(host, { root, ctx = 'atelier', onWide = null, title = '' } = {}) {
     if (!host || !root) return;
     if (I.el && I.host !== host) unmount();
@@ -147,30 +164,18 @@
     I.host = host; I.ctx = ctx; I.opts = { onWide, title };
     if (I.root !== root) { I.root = root; restoreSession(); }
     if (!I.el || !I.el.isConnected) {
-      host.innerHTML = `<div class="ide" id="ide" tabindex="-1">
-        <nav class="ide-act" aria-label="Vues de l'éditeur">
-          <button type="button" data-view="files" title="Explorateur (${MOD}+Maj+E)">${ic('files')}</button>
-          <button type="button" data-view="search" title="Rechercher dans les fichiers (${MOD}+Maj+F)">${ic('search')}</button>
-          <button type="button" data-view="git" title="Contrôle de code source, Git (${MOD}+Maj+G)">${ic('git')}<em class="ide-badge" hidden></em></button>
-          <button type="button" data-view="run" title="Exécuter">${ic('play')}</button>
-          <button type="button" data-view="projet" title="${tr('Projet : consignes et actions automatiques')}">${icon('sliders')}</button>
-          <span class="spacer"></span>
-          <button type="button" data-act="panel" title="Panneau du bas : sortie, problèmes">${ic('panel')}</button>
-        </nav>
+      // data-i18n-skip : tout est écrit avec tr(), et le code ou les noms de fichiers ne doivent jamais être traduits
+      host.innerHTML = `<div class="ide" id="ide" tabindex="-1" data-i18n-skip>
+        <nav class="ide-act" aria-label="${tr("Vues de l'éditeur")}">${vuesHTML()}</nav>
         <aside class="ide-side" id="ideSide"></aside>
         <section class="ide-main">
           <div class="ide-head"><div class="ide-tabs" id="ideTabs" role="tablist"></div>
-            <div class="ide-tools">
-              <button type="button" class="ide-tbtn" data-act="ask" title="Demander à Seydam à propos de la sélection" disabled>${icon('sparkles')}<span>Demander à Seydam</span></button>
-              <button type="button" class="ide-tbtn" data-act="openin" title="Ouvrir dans un éditeur installé" aria-haspopup="menu">${ic('external')}<span>Ouvrir dans…</span></button>
-              ${onWide ? `<button type="button" class="ide-tbtn icon" data-act="wide" title="Agrandir l'éditeur">${ic('expand')}</button>` : ''}
-              ${ctx === 'atelier' ? `<button type="button" class="ide-tbtn icon" data-act="close" title="Fermer la vue Code">${icon('x')}</button>` : ''}
-            </div></div>
+            <div class="ide-tools">${outilsHTML()}</div></div>
           <div class="ide-crumbs" id="ideCrumbs"></div>
           <div class="ide-stage">
             <div class="ide-editor" id="ideEditor"></div><div class="ide-diff" id="ideDiff" hidden></div>
             <div class="ide-empty" id="ideEmpty"></div>
-            <div class="ide-loading" id="ideLoading">Chargement de l'éditeur…</div>
+            <div class="ide-loading" id="ideLoading">${tr("Chargement de l'éditeur…")}</div>
           </div>
           <div class="ide-panel" id="idePanel" hidden></div>
         </section>
@@ -181,7 +186,7 @@
       bindDom();
     }
     renderAll();
-    try { await loadMonaco(); } catch (e) { q('#ideLoading', I.el).textContent = e.message; return; }
+    try { await loadMonaco(); } catch (e) { const c = I.el && q('#ideLoading', I.el); if (c) { c.textContent = e.message; c.dataset.erreur = '1'; } return; }
     q('#ideLoading', I.el)?.remove();
     createEditors();
     if (fresh) { await loadTree(); refreshGit(); } else { renderSide(); }
@@ -191,7 +196,7 @@
     saveSession();
     stopPoll();
     try { I.editor?.dispose(); I.diff?.dispose(); I.propDiff?.dispose(); } catch {}
-    I.editor = I.diff = I.propDiff = null;
+    I.editor = I.diff = I.propDiff = I.actions = I.propTextes = null;
     I.el?.remove(); I.el = null; I.host = null;
   }
   function saveSession() {
@@ -219,12 +224,18 @@
     E.onDidChangeCursorSelection(() => { const s = E.getSelection(); const b = q('[data-act="ask"]', I.el); if (b) b.disabled = !s || s.isEmpty(); renderCrumbs(); });
     E.onDidChangeModelContent(() => { const t = activeTab(); if (t) { renderTabs(); renderStatus(); } });
     E.onDidChangeModel(() => renderStatus());
-    // actions « Demander à Seydam » dans le menu contextuel de l'éditeur
-    const A = [['explain', 'Expliquer'], ['fix', 'Corriger'], ['refactor', 'Refactoriser']];
-    A.forEach(([k, l], i) => E.addAction({ id: `seydam.${k}`, label: `Seydam : ${l.toLowerCase()} la sélection`, contextMenuGroupId: '0_seydam', contextMenuOrder: i + 1,
-      precondition: 'editorHasSelection', run: () => ask(k) }));
-    E.addAction({ id: 'seydam.openin', label: 'Ouvrir ce fichier dans un éditeur installé…', contextMenuGroupId: '9_cutcopypaste', contextMenuOrder: 99, run: () => openInMenu(q('[data-act="openin"]', I.el)) });
+    menuEditeur();
     monaco.editor.onDidChangeMarkers(() => { renderStatus(); if (I.panel.open && I.panel.tab === 'problems') renderPanel(); });
+  }
+
+  // actions « Demander à Seydam » dans le menu contextuel de l'éditeur (déclarées à nouveau quand la langue change)
+  function menuEditeur() {
+    const E = I.editor;
+    (I.actions || []).forEach((a) => a.dispose());
+    const A = [['explain', tr('Seydam : expliquer la sélection')], ['fix', tr('Seydam : corriger la sélection')], ['refactor', tr('Seydam : refactoriser la sélection')]];
+    I.actions = A.map(([k, label], i) => E.addAction({ id: `seydam.${k}`, label, contextMenuGroupId: '0_seydam', contextMenuOrder: i + 1,
+      precondition: 'editorHasSelection', run: () => ask(k) }));
+    I.actions.push(E.addAction({ id: 'seydam.openin', label: tr('Ouvrir ce fichier dans un éditeur installé…'), contextMenuGroupId: '9_cutcopypaste', contextMenuOrder: 99, run: () => openInMenu(q('[data-act="openin"]', I.el)) }));
   }
 
   // ── explorateur ──
@@ -254,20 +265,20 @@
         out.push(`<div class="ide-row ${f.dir ? 'dir' : 'file ext-' + extCls(f.path)} ${I.active === f.path ? 'on' : ''} ${g ? 'g-' + (g === '•' ? 'dot' : g === '?' ? 'u' : g) : ''}" role="treeitem" tabindex="-1"
           data-path="${esc(f.path)}" data-dir="${f.dir ? 1 : ''}" style="--d:${depth}" ${f.dir ? `aria-expanded="${open}"` : ''} title="${esc(f.path)}">
           ${f.dir ? `<span class="tw ${open ? 'open' : ''}">${icon('chevron')}</span>${icon('folder')}` : `<span class="tw"></span><span class="fi"></span>`}
-          <span class="nm">${esc(base(f.path))}</span>${dirty.has(f.path) ? '<i class="dot" title="Modifié, non enregistré"></i>' : ''}${g ? `<b class="gs">${g === '?' ? 'U' : esc(g)}</b>` : ''}</div>`);
+          <span class="nm">${esc(base(f.path))}</span>${dirty.has(f.path) ? `<i class="dot" title="${tr('Modifié, non enregistré')}"></i>` : ''}${g ? `<b class="gs">${g === '?' ? 'U' : esc(g)}</b>` : ''}</div>`);
         if (f.dir && open) walk(f.path, depth + 1);
       }
     };
     walk('', 0);
-    return out.join('') || '<p class="ide-note">Dossier vide. Crée un premier fichier avec le bouton ＋ ci-dessus.</p>';
+    return out.join('') || `<p class="ide-note">${tr('Dossier vide. Crée un premier fichier avec le bouton ＋ ci-dessus.')}</p>`;
   }
   function renderFiles(S) {
     const name = I.root.split(/[\\/]/).filter(Boolean).pop();
-    S.innerHTML = `<div class="ide-sh"><span>Explorateur</span><span class="spacer"></span>
-        <button type="button" class="ide-ib" data-act="newfile" title="Nouveau fichier">${ic('newfile')}</button>
-        <button type="button" class="ide-ib" data-act="newdir" title="Nouveau dossier">${ic('newdir')}</button>
-        <button type="button" class="ide-ib" data-act="refresh" title="Actualiser">${icon('refresh')}</button>
-        <button type="button" class="ide-ib" data-act="collapse" title="Tout replier">${ic('collapse')}</button></div>
+    S.innerHTML = `<div class="ide-sh"><span>${tr('Explorateur')}</span><span class="spacer"></span>
+        <button type="button" class="ide-ib" data-act="newfile" title="${tr('Nouveau fichier')}">${ic('newfile')}</button>
+        <button type="button" class="ide-ib" data-act="newdir" title="${tr('Nouveau dossier')}">${ic('newdir')}</button>
+        <button type="button" class="ide-ib" data-act="refresh" title="${tr('Actualiser')}">${icon('refresh')}</button>
+        <button type="button" class="ide-ib" data-act="collapse" title="${tr('Tout replier')}">${ic('collapse')}</button></div>
       <div class="ide-proj" title="${esc(I.root)}">${icon('folder')}<b>${esc(name)}</b></div>
       <div class="ide-ask" id="ideAsk" hidden></div>
       <div class="ide-tree" role="tree">${treeHTML()}</div>`;
@@ -278,7 +289,7 @@
       const box = q('#ideAsk', I.el);
       if (!box) { res(prompt(label, value)); return; }
       box.hidden = false;
-      box.innerHTML = `<label>${esc(label)}</label><input type="text" spellcheck="false" value="${esc(value)}"><small>Entrée pour valider · Échap pour annuler</small>`;
+      box.innerHTML = `<label>${esc(label)}</label><input type="text" spellcheck="false" value="${esc(value)}"><small>${tr('Entrée pour valider · Échap pour annuler')}</small>`;
       const inp = q('input', box); inp.focus();
       const dot = value.lastIndexOf('.'); inp.setSelectionRange(value.lastIndexOf('/') + 1, dot > value.lastIndexOf('/') + 1 ? dot : value.length);
       const done = (v) => { box.hidden = true; box.innerHTML = ''; res(v); };
@@ -293,7 +304,7 @@
   }
   async function newEntry(dir) {
     const d = targetDir();
-    const name = await askName(dir ? 'Nom du nouveau dossier' : 'Nom du nouveau fichier', d ? d + '/' : '');
+    const name = await askName(dir ? tr('Nom du nouveau dossier') : tr('Nom du nouveau fichier'), d ? d + '/' : '');
     if (!name) return;
     try {
       const r = await call('create', { file: name, dir });
@@ -303,23 +314,24 @@
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function renameEntry(p) {
-    const to = await askName(`Renommer « ${base(p)} »`, p);
+    const to = await askName(tr('Renommer « {nom} »', { nom: base(p) }), p);
     if (!to || to === p) return;
-    if (I.tabs.some((t) => (t.path === p || t.path.startsWith(p + '/')) && isDirty(t))) return toast('Enregistre d\'abord les fichiers modifiés de cet élément.', { error: true });
+    if (I.tabs.some((t) => (t.path === p || t.path.startsWith(p + '/')) && isDirty(t))) return toast(tr("Enregistre d'abord les fichiers modifiés de cet élément."), { error: true });
     try {
       const r = await call('rename', { from: p, to });
       for (const t of I.tabs.filter((x) => x.path === p || x.path.startsWith(p + '/'))) closeTab(t.path, true);
-      await loadTree(); refreshGit(); toast(`Renommé en ${r.to}`);
+      await loadTree(); refreshGit(); toast(tr('Renommé en {nom}', { nom: r.to }));
       if (I.files.find((x) => x.path === r.to && !x.dir)) openFile(r.to);
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function deleteEntry(p) {
     const f = I.files.find((x) => x.path === p);
-    if (!confirm(`Mettre « ${p} »${f?.dir ? ' et tout son contenu' : ''} à la corbeille de Seydam ?\nTu pourras le récupérer (annulation des modifications).`)) return;
+    const question = f?.dir ? tr('Mettre « {nom} » et tout son contenu à la corbeille de Seydam ?', { nom: p }) : tr('Mettre « {nom} » à la corbeille de Seydam ?', { nom: p });
+    if (!confirm(`${question}\n${tr('Tu pourras le récupérer (annulation des modifications).')}`)) return;
     try {
       await call('delete', { file: p });
       for (const t of I.tabs.filter((x) => x.path === p || x.path.startsWith(p + '/'))) closeTab(t.path, true);
-      await loadTree(); refreshGit(); toast(`« ${base(p)} » placé dans la corbeille de Seydam.`);
+      await loadTree(); refreshGit(); toast(tr('« {nom} » placé dans la corbeille de Seydam.', { nom: base(p) }));
     } catch (e) { toast(e.message, { error: true }); }
   }
 
@@ -380,8 +392,7 @@
       I.diff.setModel({ original: t.orig, modified: t.mod });
     } else if (t.binary) {
       ed.hidden = true; df.hidden = true; em.hidden = false;
-      em.innerHTML = `<div class="ide-hero">${icon('file')}<h3>${esc(base(t.path))}</h3><p>Fichier binaire (${fmtSize(t.size || 0)}) : il ne s'affiche pas dans l'éditeur de texte.</p>
-        <button type="button" class="btn sm" data-act="openin">${ic('external')} Ouvrir dans…</button></div>`;
+      renderBinaire(t);
     } else {
       df.hidden = true; ed.hidden = false;
       I.editor.setModel(t.model);
@@ -390,9 +401,13 @@
     }
     renderStatus();
   }
+  function renderBinaire(t) {
+    q('#ideEmpty', I.el).innerHTML = `<div class="ide-hero">${icon('file')}<h3>${esc(base(t.path))}</h3><p>${tr("Fichier binaire ({taille}) : il ne s'affiche pas dans l'éditeur de texte.", { taille: fmtSize(t.size || 0) })}</p>
+      <button type="button" class="btn sm" data-act="openin">${ic('external')} ${tr('Ouvrir dans…')}</button></div>`;
+  }
   function closeTab(path, force = false) {
     const t = tabOf(path); if (!t) return;
-    if (!force && isDirty(t) && !confirm(`« ${base(t.path)} » a des modifications non enregistrées. Fermer sans enregistrer ?`)) return;
+    if (!force && isDirty(t) && !confirm(tr('« {nom} » a des modifications non enregistrées. Fermer sans enregistrer ?', { nom: base(t.path) }))) return;
     const i = I.tabs.indexOf(t);
     I.tabs.splice(i, 1);
     if (t.diff) { t.orig.dispose(); t.mod.dispose(); }
@@ -409,7 +424,7 @@
       t.saved = v; t.enc = 'UTF-8';
       renderTabs(); renderStatus(); if (I.view === 'files') renderSide();
       refreshGit();
-      toast(`Enregistré : ${base(t.path)}`, { ms: 1600 });
+      toast(tr('Enregistré : {nom}', { nom: base(t.path) }), { ms: 1600 });
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function saveAll() { for (const t of I.tabs.filter(isDirty)) await save(t); }
@@ -452,10 +467,10 @@
   function renderTabs() {
     const T = I.el && q('#ideTabs', I.el); if (!T) return;
     T.innerHTML = I.tabs.map((t) => {
-      const d = isDirty(t), name = t.diff ? `${base(t.file)} (comparaison)` : base(t.path);
-      return `<div class="ide-tab ${t.path === I.active ? 'on' : ''} ${d ? 'dirty' : ''} ${t.diff ? 'is-diff' : 'ext-' + extCls(t.path)}" role="tab" aria-selected="${t.path === I.active}" data-tab="${esc(t.path)}" title="${esc(t.diff ? t.file : t.path)}${d ? ' · modifié' : ''}">
+      const d = isDirty(t), name = t.diff ? tr('{nom} (comparaison)', { nom: base(t.file) }) : base(t.path);
+      return `<div class="ide-tab ${t.path === I.active ? 'on' : ''} ${d ? 'dirty' : ''} ${t.diff ? 'is-diff' : 'ext-' + extCls(t.path)}" role="tab" aria-selected="${t.path === I.active}" data-tab="${esc(t.path)}" title="${esc(t.diff ? t.file : t.path)}${d ? ` · ${tr('modifié')}` : ''}">
         ${t.diff ? ic('git') : '<span class="fi"></span>'}<span class="nm">${esc(name)}</span>
-        <button type="button" class="x" data-close="${esc(t.path)}" title="${d ? 'Modifié, non enregistré · Fermer' : 'Fermer'}" aria-label="Fermer ${esc(name)}">${d ? '<i class="dot"></i>' : ''}${icon('x')}</button></div>`;
+        <button type="button" class="x" data-close="${esc(t.path)}" title="${d ? tr('Modifié, non enregistré · Fermer') : tr('Fermer')}" aria-label="${tr('Fermer {nom}', { nom: esc(name) })}">${d ? '<i class="dot"></i>' : ''}${icon('x')}</button></div>`;
     }).join('');
     q('.ide-tab.on', T)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -475,15 +490,16 @@
       }
     }
     C.innerHTML = parts.map((p, i) => `<button type="button" data-crumb="${esc(parts.slice(0, i + 1).join('/'))}" class="${i === parts.length - 1 ? 'last' : ''}">${esc(p)}</button>`).join(`<span class="sep">${icon('chevron')}</span>`)
-      + (sym ? `<span class="sep">${icon('chevron')}</span><span class="sym">${esc(sym)}</span>` : '') + (t.diff ? '<span class="tag">HEAD ↔ copie de travail</span>' : '');
+      + (sym ? `<span class="sep">${icon('chevron')}</span><span class="sym">${esc(sym)}</span>` : '') + (t.diff ? `<span class="tag">${tr('HEAD ↔ copie de travail')}</span>` : '');
   }
+  const kbd = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join('');
   function renderEmpty() {
     const em = I.el && q('#ideEmpty', I.el); if (!em) return;
     em.hidden = false;
     em.innerHTML = `<div class="ide-hero"><div class="logo">${icon('code')}</div><h3>${esc(I.opts.title || I.root.split(/[\\/]/).filter(Boolean).pop())}</h3>
-      <dl class="ide-keys"><dt>Ouvrir un fichier</dt><dd><kbd>${MOD}</kbd><kbd>P</kbd></dd><dt>Rechercher dans les fichiers</dt><dd><kbd>${MOD}</kbd><kbd>Maj</kbd><kbd>F</kbd></dd>
-      <dt>Enregistrer</dt><dd><kbd>${MOD}</kbd><kbd>S</kbd></dd><dt>Palette de commandes</dt><dd><kbd>F1</kbd></dd><dt>Terminal</dt><dd><kbd>${MOD}</kbd><kbd>\`</kbd></dd></dl>
-      <p>Sélectionne du code puis clic droit : <b>Seydam : expliquer, corriger, refactoriser</b>.</p></div>`;
+      <dl class="ide-keys"><dt>${tr('Ouvrir un fichier')}</dt><dd>${kbd(mod(), 'P')}</dd><dt>${tr('Rechercher dans les fichiers')}</dt><dd>${kbd(mod(), tr('Maj'), 'F')}</dd>
+      <dt>${tr('Enregistrer')}</dt><dd>${kbd(mod(), 'S')}</dd><dt>${tr('Palette de commandes')}</dt><dd>${kbd('F1')}</dd><dt>${tr('Terminal')}</dt><dd>${kbd(mod(), '`')}</dd></dl>
+      <p>${tr('Sélectionne du code puis clic droit : {actions}.', { actions: `<b>${tr('Seydam : expliquer, corriger, refactoriser')}</b>` })}</p></div>`;
   }
   function renderStatus() {
     const B = I.el && q('#ideStatus', I.el); if (!B) return;
@@ -496,47 +512,47 @@
       const selN = s && !s.isEmpty() ? t.model.getValueInRange(s).length : 0;
       const o = t.model.getOptions(), langId = t.model.getLanguageId();
       const lang = window.monaco.languages.getLanguages().find((l) => l.id === langId)?.aliases?.[0] || langId;
-      right = `<button type="button" data-act="goto" title="Aller à la ligne (${MOD}+G)">Ln ${p.lineNumber}, Col ${p.column}${selN ? ` (${selN} sélectionnés)` : ''}</button>
-        <button type="button" data-act="indent" title="Indentation">${o.insertSpaces ? 'Espaces' : 'Tabulations'} : ${o.tabSize}</button>
-        <span title="Encodage du fichier (enregistré en UTF-8)">${esc(t.enc || 'UTF-8')}</span>
-        <button type="button" data-act="eol" title="Fin de ligne : cliquer pour basculer">${t.model.getEOL() === '\r\n' ? 'CRLF' : 'LF'}</button>
-        <span class="lang" title="Langage">${esc(lang)}</span>`;
-    } else if (t?.diff) right = '<span>Comparaison en lecture seule</span>';
-    B.innerHTML = `<div class="l">${g?.repo ? `<button type="button" data-view="git" title="Branche Git">${ic('branch')} ${esc(g.branch)}${g.files.length ? ` · ${g.files.length} modif.` : ''}</button>` : g && g.available === false ? '<span title="Git n\'est pas installé">Git absent</span>' : ''}
-      <button type="button" data-act="problems" title="Problèmes détectés dans les fichiers ouverts">${icon('x')} ${errs} ${ic('warn')} ${warns}</button>
-      ${I.run?.running ? `<button type="button" data-act="output" class="live" title="Programme en cours">${ic('play')} En cours</button>` : ''}</div><div class="r">${right}</div>`;
+      right = `<button type="button" data-act="goto" title="${tr('Aller à la ligne')} (${rac('G')})">${tr('Ln {l}, Col {c}', { l: String(p.lineNumber), c: String(p.column) })}${selN ? ` ${tr('(sélection : {n})', { n: selN })}` : ''}</button>
+        <button type="button" data-act="indent" title="${tr('Indentation')}">${o.insertSpaces ? tr('Espaces : {n}', { n: o.tabSize }) : tr('Tabulations : {n}', { n: o.tabSize })}</button>
+        <span data-enc title="${tr('Encodage du fichier (enregistré en UTF-8)')}">${esc(t.enc || 'UTF-8')}</span>
+        <button type="button" data-act="eol" title="${tr('Fin de ligne : cliquer pour basculer')}">${t.model.getEOL() === '\r\n' ? 'CRLF' : 'LF'}</button>
+        <span class="lang" title="${tr('Langage')}">${esc(lang)}</span>`;
+    } else if (t?.diff) right = `<span>${tr('Comparaison en lecture seule')}</span>`;
+    B.innerHTML = `<div class="l">${g?.repo ? `<button type="button" data-view="git" title="${tr('Branche Git')}">${ic('branch')} ${esc(g.branch)}${g.files.length ? ` · ${tr('{n} modif.', { n: g.files.length })}` : ''}</button>` : g && g.available === false ? `<span title="${tr("Git n'est pas installé.")}">${tr('Git absent')}</span>` : ''}
+      <button type="button" data-act="problems" title="${tr('Problèmes détectés dans les fichiers ouverts')}">${icon('x')} ${errs} ${ic('warn')} ${warns}</button>
+      ${I.run?.running ? `<button type="button" data-act="output" class="live" title="${tr('Programme en cours')}">${ic('play')} ${tr('En cours')}</button>` : ''}</div><div class="r">${right}</div>`;
   }
 
   // ── recherche dans les fichiers ──
   function renderSearch(S) {
     const s = I.search;
-    S.innerHTML = `<div class="ide-sh"><span>Rechercher</span><span class="spacer"></span>
-        <button type="button" class="ide-ib" data-act="search-refresh" title="Relancer la recherche">${icon('refresh')}</button></div>
+    S.innerHTML = `<div class="ide-sh"><span>${tr('Rechercher')}</span><span class="spacer"></span>
+        <button type="button" class="ide-ib" data-act="search-refresh" title="${tr('Relancer la recherche')}">${icon('refresh')}</button></div>
       <div class="ide-sform">
-        <div class="row"><button type="button" class="ide-ib tog ${s.showRep ? 'on' : ''}" data-act="toggle-rep" title="Afficher le remplacement">${icon('chevron')}</button>
-          <div class="fld"><input id="ideQ" type="text" spellcheck="false" placeholder="Rechercher" value="${esc(s.query)}">
-            <button type="button" class="opt ${s.case ? 'on' : ''}" data-opt="case" title="Respecter la casse">${ic('case')}</button>
-            <button type="button" class="opt ${s.word ? 'on' : ''}" data-opt="word" title="Mot entier">${ic('word')}</button>
-            <button type="button" class="opt ${s.regex ? 'on' : ''}" data-opt="regex" title="Expression régulière">${ic('regex')}</button></div></div>
-        ${s.showRep ? `<div class="row"><span class="ide-ib ghost"></span><div class="fld"><input id="ideR" type="text" spellcheck="false" placeholder="Remplacer" value="${esc(s.replace)}">
-          <button type="button" class="opt" data-act="replace-all" title="Tout remplacer (sauvegardes conservées)" ${s.res?.total ? '' : 'disabled'}>${ic('replace')}</button></div></div>` : ''}
-        <div class="row sub"><input id="ideInc" type="text" spellcheck="false" placeholder="Fichiers à inclure (ex. *.py, src/)" value="${esc(s.include)}"></div>
-        <div class="row sub"><input id="ideExc" type="text" spellcheck="false" placeholder="Fichiers à exclure (ex. tests/, *.min.js)" value="${esc(s.exclude)}"></div>
+        <div class="row"><button type="button" class="ide-ib tog ${s.showRep ? 'on' : ''}" data-act="toggle-rep" title="${tr('Afficher le remplacement')}">${icon('chevron')}</button>
+          <div class="fld"><input id="ideQ" type="text" spellcheck="false" placeholder="${tr('Rechercher')}" value="${esc(s.query)}">
+            <button type="button" class="opt ${s.case ? 'on' : ''}" data-opt="case" title="${tr('Respecter la casse')}">${ic('case')}</button>
+            <button type="button" class="opt ${s.word ? 'on' : ''}" data-opt="word" title="${tr('Mot entier')}">${ic('word')}</button>
+            <button type="button" class="opt ${s.regex ? 'on' : ''}" data-opt="regex" title="${tr('Expression régulière')}">${ic('regex')}</button></div></div>
+        ${s.showRep ? `<div class="row"><span class="ide-ib ghost"></span><div class="fld"><input id="ideR" type="text" spellcheck="false" placeholder="${tr('Remplacer')}" value="${esc(s.replace)}">
+          <button type="button" class="opt" data-act="replace-all" title="${tr('Tout remplacer (sauvegardes conservées)')}" ${s.res?.total ? '' : 'disabled'}>${ic('replace')}</button></div></div>` : ''}
+        <div class="row sub"><input id="ideInc" type="text" spellcheck="false" placeholder="${tr('Fichiers à inclure (ex. *.py, src/)')}" value="${esc(s.include)}"></div>
+        <div class="row sub"><input id="ideExc" type="text" spellcheck="false" placeholder="${tr('Fichiers à exclure (ex. tests/, *.min.js)')}" value="${esc(s.exclude)}"></div>
       </div>
       <div class="ide-sres" id="ideSres">${searchResHTML()}</div>`;
   }
   function searchResHTML() {
     const r = I.search.res;
-    if (!r) return I.search.query ? '<p class="ide-note">Recherche…</p>' : '<p class="ide-note">Tape un texte : la recherche porte sur tout le dossier (hors .git, node_modules, fichiers binaires).</p>';
+    if (!r) return `<p class="ide-note">${I.search.query ? tr('Recherche…') : tr('Tape un texte : la recherche porte sur tout le dossier (hors .git, node_modules, fichiers binaires).')}</p>`;
     if (r.error) return `<p class="ide-note bad">${esc(r.error)}</p>`;
-    if (!r.total) return '<p class="ide-note">Aucun résultat.</p>';
+    if (!r.total) return `<p class="ide-note">${tr('Aucun résultat.')}</p>`;
     const s = I.search;
-    return `<p class="ide-note">${r.total}${r.truncated ? '+' : ''} résultat${r.total > 1 ? 's' : ''} dans ${r.files.length} fichier${r.files.length > 1 ? 's' : ''}</p>` + r.files.map((f) => `
+    return `<p class="ide-note">${tr('Résultats : {n} · Fichiers : {f}', { n: I18N.number(r.total) + (r.truncated ? '+' : ''), f: r.files.length })}</p>` + r.files.map((f) => `
       <div class="ide-sfile"><div class="hd" data-path="${esc(f.file)}" data-line="${f.matches[0].line}"><span class="fi ext-${extCls(f.file)}"></span><b>${esc(base(f.file))}</b><small>${esc(parentOf(f.file))}</small><em>${f.matches.length}</em>
-        ${s.showRep ? `<button type="button" class="ide-ib" data-replace-file="${esc(f.file)}" title="Remplacer dans ce fichier">${ic('replace')}</button>` : ''}</div>
+        ${s.showRep ? `<button type="button" class="ide-ib" data-replace-file="${esc(f.file)}" title="${tr('Remplacer dans ce fichier')}">${ic('replace')}</button>` : ''}</div>
         ${f.matches.slice(0, 200).map((m) => {
           const a = Math.max(0, m.col - 1 - 30), pre = m.text.slice(a, m.col - 1), hit = m.text.slice(m.col - 1, m.col - 1 + m.len), post = m.text.slice(m.col - 1 + m.len, m.col - 1 + m.len + 80);
-          return `<div class="hit" data-path="${esc(f.file)}" data-line="${m.line}" data-col="${m.col}" data-len="${m.len}" title="Ligne ${m.line}">${a ? '…' : ''}${esc(pre.trimStart())}<mark class="${s.showRep && s.replace !== undefined ? 'rep' : ''}">${esc(hit)}</mark>${s.showRep && s.replace ? `<ins>${esc(s.replace)}</ins>` : ''}${esc(post)}</div>`;
+          return `<div class="hit" data-path="${esc(f.file)}" data-line="${m.line}" data-col="${m.col}" data-len="${m.len}" title="${tr('Ligne {n}', { n: String(m.line) })}">${a ? '…' : ''}${esc(pre.trimStart())}<mark class="${s.showRep && s.replace !== undefined ? 'rep' : ''}">${esc(hit)}</mark>${s.showRep && s.replace ? `<ins>${esc(s.replace)}</ins>` : ''}${esc(post)}</div>`;
         }).join('')}</div>`).join('');
   }
   let searchT = 0, searchSeq = 0;
@@ -559,13 +575,13 @@
     const s = I.search, r = s.res; if (!r?.total) return;
     const n = files ? r.files.filter((f) => files.includes(f.file)).reduce((a, f) => a + f.matches.length, 0) : r.total;
     const nf = files ? files.length : r.files.length;
-    if (!confirm(`Remplacer ${n} occurrence${n > 1 ? 's' : ''} de « ${s.query} » par « ${s.replace} » dans ${nf} fichier${nf > 1 ? 's' : ''} ?\nChaque fichier est sauvegardé avant modification.`)) return;
+    if (!confirm(`${tr('Remplacer « {a} » par « {b} » ?', { a: s.query, b: s.replace })}\n${tr('Occurrences : {n} · Fichiers : {f}', { n, f: nf })}\n${tr('Chaque fichier est sauvegardé avant modification.')}`)) return;
     const dirty = I.tabs.filter((t) => isDirty(t) && (files || r.files.map((f) => f.file)).includes(t.path));
-    if (dirty.length && !confirm(`${dirty.map((t) => base(t.path)).join(', ')} : modifications non enregistrées. Les enregistrer d'abord ?`)) return;
+    if (dirty.length && !confirm(tr("{noms} : modifications non enregistrées. Les enregistrer d'abord ?", { noms: dirty.map((t) => base(t.path)).join(', ') }))) return;
     for (const t of dirty) await save(t);
     try {
       const out = await call('replace', { query: s.query, replace: s.replace, regex: s.regex, case: s.case, word: s.word, include: s.include, exclude: s.exclude, files });
-      toast(`${out.count} remplacement${out.count > 1 ? 's' : ''} dans ${out.files.length} fichier${out.files.length > 1 ? 's' : ''}.`);
+      toast(tr('Remplacements : {n} · Fichiers : {f}', { n: out.count, f: out.files.length }));
       await reloadClean(out.files); refreshGit(); runSearch(true);
     } catch (e) { toast(e.message, { error: true }); }
   }
@@ -586,14 +602,14 @@
     const studio = I.ctx === 'studio' && window.Studio?.cur;
     const cmd = I.runCmd ?? (studio ? window.Studio.cur.meta?.stack?.run || '' : '');
     const sugg = I.scripts || [];
-    S.innerHTML = `<div class="ide-sh"><span>Exécuter</span></div>
-      <div class="ide-pad"><label class="ide-lbl" for="ideCmd">Commande</label>
-        <input id="ideCmd" type="text" spellcheck="false" value="${esc(cmd)}" placeholder="ex. python main.py, npm run dev">
-        <div class="ide-runbtns">${studio ? (I.run?.running ? `<button type="button" class="btn sm" data-act="run-stop">${icon('stop')} Arrêter</button>` : `<button type="button" class="btn primary sm" data-act="run">${ic('play')} Lancer</button>`)
-          : `<button type="button" class="btn primary sm" data-act="run-ask" title="Seydam lance la commande dans le dossier (avec ton accord selon les autorisations)">${icon('sparkles')} Faire lancer par Seydam</button>`}
-          <button type="button" class="btn sm" data-act="run-term" title="Copie la commande et ouvre le terminal">${icon('terminal')} Terminal</button></div>
-        ${studio ? '<p class="ide-note">La sortie s\'affiche dans le panneau du bas. En cas d\'erreur, Seydam peut la corriger.</p>' : '<p class="ide-note">Dans l\'Atelier, les commandes passent par Seydam (avec ton accord) ou par le terminal.</p>'}
-        ${sugg.length ? `<div class="ide-lbl">Scripts du projet</div><div class="ide-chips">${sugg.map((s) => `<button type="button" class="chip" data-cmd="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}</div>`;
+    S.innerHTML = `<div class="ide-sh"><span>${tr('Exécuter')}</span></div>
+      <div class="ide-pad"><label class="ide-lbl" for="ideCmd">${tr('Commande')}</label>
+        <input id="ideCmd" type="text" spellcheck="false" value="${esc(cmd)}" placeholder="${tr('ex. python main.py, npm run dev')}">
+        <div class="ide-runbtns">${studio ? (I.run?.running ? `<button type="button" class="btn sm" data-act="run-stop">${icon('stop')} ${tr('Arrêter')}</button>` : `<button type="button" class="btn primary sm" data-act="run">${ic('play')} ${tr('Lancer')}</button>`)
+          : `<button type="button" class="btn primary sm" data-act="run-ask" title="${tr('Seydam lance la commande dans le dossier (avec ton accord selon les autorisations)')}">${icon('sparkles')} ${tr('Faire lancer par Seydam')}</button>`}
+          <button type="button" class="btn sm" data-act="run-term" title="${tr('Copie la commande et ouvre le terminal')}">${icon('terminal')} ${tr('Terminal')}</button></div>
+        <p class="ide-note">${studio ? tr("La sortie s'affiche dans le panneau du bas. En cas d'erreur, Seydam peut la corriger.") : tr("Dans l'Atelier, les commandes passent par Seydam (avec ton accord) ou par le terminal.")}</p>
+        ${sugg.length ? `<div class="ide-lbl">${tr('Scripts du projet')}</div><div class="ide-chips">${sugg.map((s) => `<button type="button" class="chip" data-cmd="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}</div>`;
     q('#ideCmd', S).oninput = (e) => { I.runCmd = e.target.value; };
     q('#ideCmd', S).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); (q('[data-act="run"]', S) || q('[data-act="run-ask"]', S))?.click(); } };
     if (!I.scripts) detectScripts();
@@ -628,12 +644,12 @@
   }
   function runInTerminal() {
     const cmd = (q('#ideCmd', I.el)?.value || '').trim();
-    if (cmd) navigator.clipboard?.writeText(cmd).then(() => toast(`Commande copiée : colle-la dans le terminal (${MOD}+V).`), () => {});
+    if (cmd) navigator.clipboard?.writeText(cmd).then(() => toast(tr('Commande copiée : colle-la dans le terminal ({touches}).', { touches: rac('V') })), () => {});
     window.Term?.toggle?.(true);
   }
   async function runAsk() {
     const cmd = (q('#ideCmd', I.el)?.value || '').trim(); if (!cmd) return;
-    await toChat(`Lance la commande \`${cmd}\` dans le dossier de travail et montre-moi le résultat. En cas d'erreur, explique-la.`);
+    await toChat(tr("Lance la commande {commande} dans le dossier de travail et montre-moi le résultat. En cas d'erreur, explique-la.", { commande: `\`${cmd}\`` }));
   }
 
   // ── panneau du bas : sortie, problèmes, terminal ──
@@ -645,28 +661,28 @@
     const markers = window.monaco ? window.monaco.editor.getModelMarkers({}).filter((m) => I.tabs.some((x) => x.model?.uri.toString() === m.resource.toString())) : [];
     const pathOf = (uri) => I.tabs.find((x) => x.model?.uri.toString() === uri.toString())?.path || '';
     const o = I.run || {};
-    P.innerHTML = `<div class="ide-ph"><button type="button" data-ptab="output" class="${tab === 'output' ? 'on' : ''}">Sortie</button>
-        <button type="button" data-ptab="problems" class="${tab === 'problems' ? 'on' : ''}">Problèmes${markers.length ? ` <em>${markers.length}</em>` : ''}</button>
-        <button type="button" data-act="term" title="Terminal du système (${MOD}+\`)">${icon('terminal')} Terminal</button>
-        <span class="spacer"></span>${tab === 'output' && o.code ? `<button type="button" class="btn danger sm" data-act="run-fix">${icon('bug')} Corriger avec Seydam</button>` : ''}
-        <button type="button" class="ide-ib" data-act="panel" title="Fermer le panneau">${icon('x')}</button></div>
+    P.innerHTML = `<div class="ide-ph"><button type="button" data-ptab="output" class="${tab === 'output' ? 'on' : ''}">${tr('Sortie')}</button>
+        <button type="button" data-ptab="problems" class="${tab === 'problems' ? 'on' : ''}">${tr('Problèmes')}${markers.length ? ` <em>${markers.length}</em>` : ''}</button>
+        <button type="button" data-act="term" title="${tr('Terminal du système')} (${rac('`')})">${icon('terminal')} ${tr('Terminal')}</button>
+        <span class="spacer"></span>${tab === 'output' && o.code ? `<button type="button" class="btn danger sm" data-act="run-fix">${icon('bug')} ${tr('Corriger avec Seydam')}</button>` : ''}
+        <button type="button" class="ide-ib" data-act="panel" title="${tr('Fermer le panneau')}">${icon('x')}</button></div>
       <div class="ide-pb">${tab === 'output'
-        ? `<pre class="ide-out">${(o.lines || []).length ? esc(o.lines.join('\n')) : `<span class="muted">${I.ctx === 'studio' ? 'Lance le programme depuis la vue Exécuter : sa sortie s\'affiche ici.' : 'Les commandes de l\'Atelier s\'exécutent dans la conversation ou dans le terminal.'}</span>`}${o.running === false && o.code != null ? `\n<span class="${o.code ? 'bad' : 'good'}">— terminé, code ${o.code}</span>` : ''}</pre>`
+        ? `<pre class="ide-out">${(o.lines || []).length ? esc(o.lines.join('\n')) : `<span class="muted" dir="auto">${I.ctx === 'studio' ? tr("Lance le programme depuis la vue Exécuter : sa sortie s'affiche ici.") : tr("Les commandes de l'Atelier s'exécutent dans la conversation ou dans le terminal.")}</span>`}${o.running === false && o.code != null ? `\n<span class="${o.code ? 'bad' : 'good'}" dir="auto">— ${tr('terminé, code {code}', { code: String(o.code) })}</span>` : ''}</pre>`
         : markers.length ? `<div class="ide-probs">${markers.map((m) => `<div class="pr ${m.severity === 8 ? 'err' : 'warn'}" data-path="${esc(pathOf(m.resource))}" data-line="${m.startLineNumber}" data-col="${m.startColumn}">
             ${m.severity === 8 ? icon('x') : ic('warn')}<span>${esc(m.message)}</span><small>${esc(base(pathOf(m.resource)))} : ${m.startLineNumber}</small></div>`).join('')}</div>`
-          : '<p class="ide-note">Aucun problème détecté dans les fichiers ouverts.</p>'}</div>`;
+          : `<p class="ide-note">${tr('Aucun problème détecté dans les fichiers ouverts.')}</p>`}</div>`;
     const pre = q('.ide-out', P); if (pre) pre.scrollTop = pre.scrollHeight;
   }
 
   // ── « Demander à Seydam » sur une sélection ──
   const ASK = {
-    explain: 'Explique ce code : ce qu\'il fait, comment, et les points à surveiller',
-    fix: 'Trouve et corrige les problèmes de ce code',
-    refactor: 'Refactorise ce code pour le rendre plus clair et plus simple, sans changer son comportement',
+    explain: nt("Explique ce code : ce qu'il fait, comment, et les points à surveiller."),
+    fix: nt('Trouve et corrige les problèmes de ce code.'),
+    refactor: nt('Refactorise ce code pour le rendre plus clair et plus simple, sans changer son comportement.'),
   };
   async function toChat(text) {
-    if (typeof S === 'undefined' || typeof send !== 'function') return toast('La conversation n\'est pas disponible.', { error: true });
-    if (S.streaming) { toast('Seydam est déjà en train de répondre.', { error: true }); return null; }
+    if (typeof S === 'undefined' || typeof send !== 'function') return toast(tr("La conversation n'est pas disponible."), { error: true });
+    if (S.streaming) { toast(tr('Seydam est déjà en train de répondre.'), { error: true }); return null; }
     if (I.wide) setWide(false);
     const input = q('#input'); input.value = text; input.dispatchEvent(new Event('input'));
     await send();
@@ -676,14 +692,15 @@
     const t = activeTab(), E = I.editor;
     if (!t?.model || t.diff || !E) return;
     let sel = E.getSelection();
-    if (!sel || sel.isEmpty()) return toast('Sélectionne d\'abord le code concerné.', { error: true });
+    if (!sel || sel.isEmpty()) return toast(tr("Sélectionne d'abord le code concerné."), { error: true });
     const model = t.model;
     sel = new window.monaco.Range(sel.startLineNumber, 1, sel.endLineNumber, model.getLineMaxColumn(sel.endLineNumber)); // lignes entières
     const text = model.getValueInRange(sel), lang = model.getLanguageId();
     const a = sel.startLineNumber, b = sel.endLineNumber;
+    const ou = { fichier: `\`${t.path}\``, a: String(a), b: String(b) };
     const fence = text.includes('```') ? '~~~~' : '```';
-    let prompt = `${ASK[kind]}. Fichier \`${t.path}\`, ${a === b ? `ligne ${a}` : `lignes ${a} à ${b}`} :\n\n${fence}${lang}\n${text}\n${fence}`;
-    if (kind !== 'explain') prompt += '\n\nNe modifie pas le fichier toi-même. Explique brièvement, puis donne le code qui remplace exactement ces lignes, en entier, dans un seul bloc de code. Je verrai la différence avant de l\'appliquer.';
+    let prompt = `${tr(ASK[kind])} ${a === b ? tr('Fichier {fichier}, ligne {a} :', ou) : tr('Fichier {fichier}, lignes {a} à {b} :', ou)}\n\n${fence}${lang}\n${text}\n${fence}`;
+    if (kind !== 'explain') prompt += `\n\n${tr("Ne modifie pas le fichier toi-même. Explique brièvement, puis donne le code qui remplace exactement ces lignes, en entier, dans un seul bloc de code. Je verrai la différence avant de l'appliquer.")}`;
     // repère qui suit la zone même si le fichier change pendant la réponse
     const deco = model.deltaDecorations([], [{ range: sel, options: { stickiness: 1, className: 'ide-asking', isWholeLine: true } }]);
     const m = await toChat(prompt);
@@ -691,8 +708,8 @@
     if (!model.isDisposed()) model.deltaDecorations(deco, []);
     if (kind === 'explain' || !m || !range) return;
     const code = lastCode(m.feedback?.correction || m.content || '');
-    if (code == null) { toast('La réponse ne contient pas de bloc de code à appliquer.'); return; }
-    propose({ tab: t, range, original: model.getValueInRange(range), proposed: code, lang, label: `${t.path} · ${a === b ? `ligne ${a}` : `lignes ${a}–${b}`}` });
+    if (code == null) { toast(tr('La réponse ne contient pas de bloc de code à appliquer.')); return; }
+    propose({ tab: t, range, original: model.getValueInRange(range), proposed: code, lang, lieu: () => `${t.path} · ${a === b ? tr('ligne {a}', ou) : tr('lignes {a} à {b}', ou)}` });
   }
   function lastCode(s) {
     s = s.replace(/<think>[\s\S]*?<\/think>/g, '');
@@ -704,19 +721,24 @@
     const monaco = window.monaco;
     I.el.querySelector('.ide-modal')?.remove();
     const box = document.createElement('div');
-    box.className = 'ide-modal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Modification proposée par Seydam');
-    box.innerHTML = `<div class="card"><div class="hd">${icon('sparkles')}<div><b>Modification proposée par Seydam</b><small>${esc(p.label)}</small></div><span class="spacer"></span>
-        <button type="button" class="btn sm" data-p="no">Rejeter</button><button type="button" class="btn primary sm" data-p="yes">${icon('check')} Appliquer</button></div>
-      <div class="bd" id="idePropDiff"></div><div class="ft">À gauche : le code actuel. À droite : la proposition. Une fois appliquée, ${MOD}+Z l'annule ; ${MOD}+S l'enregistre.</div></div>`;
+    box.className = 'ide-modal'; box.setAttribute('role', 'dialog');
+    box.innerHTML = '<div class="card"><div class="hd"></div><div class="bd" id="idePropDiff"></div><div class="ft"></div></div>';
+    I.propTextes = () => {
+      box.setAttribute('aria-label', tr('Modification proposée par Seydam'));
+      q('.hd', box).innerHTML = `${icon('sparkles')}<div><b>${tr('Modification proposée par Seydam')}</b><small>${esc(p.lieu())}</small></div><span class="spacer"></span>
+        <button type="button" class="btn sm" data-p="no">${tr('Rejeter')}</button><button type="button" class="btn primary sm" data-p="yes">${icon('check')} ${tr('Appliquer')}</button>`;
+      q('.ft', box).textContent = tr("À gauche : le code actuel. À droite : la proposition. Une fois appliquée, {annuler} l'annule ; {enregistrer} l'enregistre.", { annuler: rac('Z'), enregistrer: rac('S') });
+    };
+    I.propTextes();
     I.el.append(box);
     const o = monaco.editor.createModel(p.original, p.lang), n = monaco.editor.createModel(p.proposed, p.lang);
     I.propDiff = monaco.editor.createDiffEditor(q('#idePropDiff', box), { automaticLayout: true, readOnly: false, originalEditable: false, renderSideBySide: true, minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13 });
     I.propDiff.setModel({ original: o, modified: n });
-    const close = () => { try { I.propDiff?.dispose(); } catch {} I.propDiff = null; o.dispose(); n.dispose(); box.remove(); I.editor?.focus(); };
+    const close = () => { try { I.propDiff?.dispose(); } catch {} I.propDiff = I.propTextes = null; o.dispose(); n.dispose(); box.remove(); I.editor?.focus(); };
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-p]'); if (!b) return;
       if (b.dataset.p === 'yes') {
-        if (p.tab.model.isDisposed()) { toast('Le fichier a été fermé.', { error: true }); return close(); }
+        if (p.tab.model.isDisposed()) { toast(tr('Le fichier a été fermé.'), { error: true }); return close(); }
         const text = n.getValue(); // la proposition peut être retouchée avant d'appliquer
         if (I.active !== p.tab.path) showTab(p.tab.path);
         I.editor.pushUndoStop();
@@ -724,7 +746,7 @@
         I.editor.pushUndoStop();
         I.editor.setSelection(new monaco.Range(p.range.startLineNumber, 1, p.range.startLineNumber + text.split('\n').length - 1, 1));
         I.editor.revealRangeInCenter(I.editor.getSelection());
-        toast('Modification appliquée (non enregistrée).');
+        toast(tr('Modification appliquée (non enregistrée).'));
       }
       close();
     });
@@ -746,7 +768,7 @@
     if (!I.el) return;
     I.el.querySelector('.ide-qo')?.remove();
     const box = document.createElement('div'); box.className = 'ide-qo';
-    box.innerHTML = `<div class="card"><input type="text" spellcheck="false" placeholder="Rechercher un fichier par son nom (ajoute :12 pour aller à la ligne 12)" aria-label="Ouvrir un fichier"><div class="list" role="listbox"></div></div>`;
+    box.innerHTML = `<div class="card"><input type="text" spellcheck="false" placeholder="${tr('Rechercher un fichier par son nom (ajoute :12 pour aller à la ligne 12)')}" aria-label="${tr('Ouvrir un fichier')}"><div class="list" role="listbox"></div></div>`;
     I.el.append(box);
     const inp = q('input', box), list = q('.list', box);
     let items = [], idx = 0;
@@ -756,7 +778,7 @@
       const files = I.files.filter((f) => !f.dir).map((f) => f.path);
       items = qs ? files.map((p) => [p, fuzzy(qs, p)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]).slice(0, 60).map((x) => x[0]) : [...new Set([...recent, ...files])].slice(0, 60);
       idx = Math.min(idx, Math.max(0, items.length - 1));
-      list.innerHTML = items.map((p, i) => `<div class="it ${i === idx ? 'on' : ''}" data-i="${i}" role="option"><span class="fi ext-${extCls(p)}"></span><b>${esc(base(p))}</b><small>${esc(parentOf(p))}</small>${recent.includes(p) && !qs ? '<em>ouvert</em>' : ''}</div>`).join('') || '<p class="ide-note">Aucun fichier.</p>';
+      list.innerHTML = items.map((p, i) => `<div class="it ${i === idx ? 'on' : ''}" data-i="${i}" role="option"><span class="fi ext-${extCls(p)}"></span><b>${esc(base(p))}</b><small>${esc(parentOf(p))}</small>${recent.includes(p) && !qs ? `<em>${tr('ouvert')}</em>` : ''}</div>`).join('') || `<p class="ide-note">${tr('Aucun fichier.')}</p>`;
       box.dataset.line = ln || '';
       q('.it.on', list)?.scrollIntoView({ block: 'nearest' });
     };
@@ -786,25 +808,25 @@
     try {
       const r = await api('/api/ide/open', { json: { path: root, editor, file, line } });
       localStorage.setItem(PREF, editor);
-      toast(`Ouverture dans ${r.editor}…`);
+      toast(tr('Ouverture dans {nom}…', { nom: r.editor }));
     } catch (e) { toast(e.message, { error: true }); }
   }
   async function openInMenu(anchor, { root = null } = {}) {
     if (window.Telephone?.distant()) return toast(tr("Les éditeurs s'ouvrent sur l'ordinateur de Seydam : utilise cette action depuis l'ordinateur."));
     const pop = anchorPop(anchor);
     const R = root || I.root; if (!R) return;
-    pop.innerHTML = '<div class="mm-title">Recherche des éditeurs installés…</div>';
+    pop.innerHTML = `<div class="mm-title">${tr('Recherche des éditeurs installés…')}</div>`;
     const list = await editors();
     const t = !root ? activeTab() : null, file = t && !t.diff ? t.path : t?.file || null;
     const line = t?.model && I.editor?.getModel() === t.model ? I.editor.getPosition()?.lineNumber : null;
     const pref = localStorage.getItem(PREF);
     const sorted = [...list].sort((a, b) => (b.id === pref) - (a.id === pref));
-    const row = (e, withFile) => `<button type="button" class="mm-link" data-ed="${esc(e.id)}" ${withFile ? 'data-withfile="1"' : ''}>${ic('external')}<span>${esc(e.name)}${e.id === pref ? ' <small>· préféré</small>' : ''}</span></button>`;
-    pop.innerHTML = list.length ? `<div class="mm-title">Ouvrir le dossier dans</div>${sorted.map((e) => row(e, false)).join('')}
-        ${file ? `<div class="mm-sep"></div><div class="mm-title">Ouvrir ${esc(base(file))}${line ? ` à la ligne ${line}` : ''} dans</div>${sorted.map((e) => row(e, true)).join('')}` : ''}
-        <div class="mm-sep"></div><button type="button" class="mm-link" data-ed-refresh="1">${icon('refresh')}<span>Détecter à nouveau</span></button>`
-      : `<div class="ide-note">Aucun éditeur détecté. Seydam reconnaît VS Code, Cursor, Windsurf, les IDE JetBrains, Sublime Text, Zed, Visual Studio et Neovim, installés aux emplacements habituels ou présents dans le PATH.</div>
-        <button type="button" class="mm-link" data-ed-refresh="1">${icon('refresh')}<span>Détecter à nouveau</span></button>`;
+    const row = (e, withFile) => `<button type="button" class="mm-link" data-ed="${esc(e.id)}" ${withFile ? 'data-withfile="1"' : ''}>${ic('external')}<span>${esc(e.name)}${e.id === pref ? ` <small>· ${tr('préféré')}</small>` : ''}</span></button>`;
+    pop.innerHTML = list.length ? `<div class="mm-title">${tr('Ouvrir le dossier dans')}</div>${sorted.map((e) => row(e, false)).join('')}
+        ${file ? `<div class="mm-sep"></div><div class="mm-title">${line ? tr('Ouvrir {fichier} à la ligne {ligne} dans', { fichier: esc(base(file)), ligne: String(line) }) : tr('Ouvrir {fichier} dans', { fichier: esc(base(file)) })}</div>${sorted.map((e) => row(e, true)).join('')}` : ''}
+        <div class="mm-sep"></div><button type="button" class="mm-link" data-ed-refresh="1">${icon('refresh')}<span>${tr('Détecter à nouveau')}</span></button>`
+      : `<div class="ide-note">${tr('Aucun éditeur détecté. Seydam reconnaît VS Code, Cursor, Windsurf, les IDE JetBrains, Sublime Text, Zed, Visual Studio et Neovim, installés aux emplacements habituels ou présents dans le PATH.')}</div>
+        <button type="button" class="mm-link" data-ed-refresh="1">${icon('refresh')}<span>${tr('Détecter à nouveau')}</span></button>`;
     pop.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.edRefresh) { edCache = null; await editors(true); return openInMenu(anchor, { root }); }
@@ -817,7 +839,9 @@
     const pop = document.createElement('div'); pop.className = 'model-menu ide-menu'; pop.setAttribute('role', 'menu');
     document.body.append(pop);
     const r = anchor.getBoundingClientRect();
-    pop.style.top = `${Math.round(r.bottom + 6)}px`; pop.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+    // aligné sur la fin du bouton : bord droit, ou bord gauche quand la page se lit de droite à gauche
+    const fin = document.documentElement.dir === 'rtl' ? r.left : innerWidth - r.right;
+    pop.style.top = `${Math.round(r.bottom + 6)}px`; pop.style.insetInlineEnd = `${Math.max(8, Math.round(fin))}px`;
     setTimeout(() => document.addEventListener('mousedown', outside, true));
     return pop;
   }
@@ -825,10 +849,10 @@
   function closePop() { document.querySelectorAll('.ide-menu').forEach((x) => x.remove()); document.removeEventListener('mousedown', outside, true); }
   function askMenu(anchor) {
     const pop = anchorPop(anchor);
-    pop.innerHTML = `<div class="mm-title">Demander à Seydam (sélection)</div>
-      <button type="button" class="mm-link" data-ask="explain">${icon('book')}<span>Expliquer</span></button>
-      <button type="button" class="mm-link" data-ask="fix">${icon('wrench')}<span>Corriger <small>· comparaison avant application</small></span></button>
-      <button type="button" class="mm-link" data-ask="refactor">${icon('sparkles')}<span>Refactoriser <small>· comparaison avant application</small></span></button>`;
+    pop.innerHTML = `<div class="mm-title">${tr('Demander à Seydam (sélection)')}</div>
+      <button type="button" class="mm-link" data-ask="explain">${icon('book')}<span>${tr('Expliquer')}</span></button>
+      <button type="button" class="mm-link" data-ask="fix">${icon('wrench')}<span>${tr('Corriger')} <small>· ${tr('comparaison avant application')}</small></span></button>
+      <button type="button" class="mm-link" data-ask="refactor">${icon('sparkles')}<span>${tr('Refactoriser')} <small>· ${tr('comparaison avant application')}</small></span></button>`;
     pop.onclick = (e) => { const b = e.target.closest('[data-ask]'); if (b) { closePop(); ask(b.dataset.ask); } };
   }
 
@@ -839,19 +863,19 @@
     const pop = document.createElement('div'); pop.className = 'model-menu ide-menu'; document.body.append(pop);
     pop.style.left = `${Math.min(e.clientX, innerWidth - 240)}px`; pop.style.top = `${Math.min(e.clientY, innerHeight - 260)}px`;
     I.sel = path;
-    pop.innerHTML = `${!isDir ? `<button type="button" class="mm-link" data-m="open">${icon('file')}<span>Ouvrir</span></button>` : ''}
-      <button type="button" class="mm-link" data-m="newfile">${ic('newfile')}<span>Nouveau fichier ici</span></button>
-      <button type="button" class="mm-link" data-m="newdir">${ic('newdir')}<span>Nouveau dossier ici</span></button>
+    pop.innerHTML = `${!isDir ? `<button type="button" class="mm-link" data-m="open">${icon('file')}<span>${tr('Ouvrir')}</span></button>` : ''}
+      <button type="button" class="mm-link" data-m="newfile">${ic('newfile')}<span>${tr('Nouveau fichier ici')}</span></button>
+      <button type="button" class="mm-link" data-m="newdir">${ic('newdir')}<span>${tr('Nouveau dossier ici')}</span></button>
       <div class="mm-sep"></div>
-      <button type="button" class="mm-link" data-m="rename">${icon('pencil')}<span>Renommer…</span></button>
-      <button type="button" class="mm-link danger" data-m="delete">${icon('trash')}<span>Mettre à la corbeille</span></button>
+      <button type="button" class="mm-link" data-m="rename">${icon('pencil')}<span>${tr('Renommer…')}</span></button>
+      <button type="button" class="mm-link danger" data-m="delete">${icon('trash')}<span>${tr('Mettre à la corbeille')}</span></button>
       <div class="mm-sep"></div>
-      <button type="button" class="mm-link" data-m="copy">${icon('copy')}<span>Copier le chemin relatif</span></button>
-      ${!isDir && I.git?.repo ? `<button type="button" class="mm-link" data-m="diff">${ic('git')}<span>Comparer avec le dernier commit</span></button>` : ''}`;
+      <button type="button" class="mm-link" data-m="copy">${icon('copy')}<span>${tr('Copier le chemin relatif')}</span></button>
+      ${!isDir && I.git?.repo ? `<button type="button" class="mm-link" data-m="diff">${ic('git')}<span>${tr('Comparer avec le dernier commit')}</span></button>` : ''}`;
     pop.onclick = (ev) => {
       const b = ev.target.closest('[data-m]'); if (!b) return; closePop();
       ({ open: () => openFile(path), newfile: () => newEntry(false), newdir: () => newEntry(true), rename: () => renameEntry(path), delete: () => deleteEntry(path),
-        copy: () => navigator.clipboard?.writeText(path).then(() => toast('Chemin copié.')), diff: () => openDiff(path) })[b.dataset.m]?.();
+        copy: () => navigator.clipboard?.writeText(path).then(() => toast(tr('Chemin copié.'))), diff: () => openDiff(path) })[b.dataset.m]?.();
     };
     setTimeout(() => document.addEventListener('mousedown', outside, true));
   }
@@ -865,7 +889,7 @@
   }
   function setWide(on) {
     I.wide = on; I.opts.onWide?.(on);
-    const b = I.el && q('[data-act="wide"]', I.el); if (b) { b.innerHTML = ic(on ? 'shrink' : 'expand'); b.title = on ? 'Réduire l\'éditeur' : 'Agrandir l\'éditeur'; }
+    const b = I.el && q('[data-act="wide"]', I.el); if (b) { b.innerHTML = ic(on ? 'shrink' : 'expand'); b.title = titreLarge(); }
   }
   function bindDom() {
     const el = I.el;
@@ -897,7 +921,7 @@
         'toggle-rep': () => { I.search.showRep = !I.search.showRep; renderSide(); q(I.search.showRep ? '#ideR' : '#ideQ', el)?.focus(); },
         'replace-all': () => replaceIn(null), 'search-refresh': () => runSearch(true),
         run: () => runStudio(), 'run-stop': async () => { try { await studioCall('stop'); } catch {} }, 'run-term': () => runInTerminal(), 'run-ask': () => runAsk(),
-        'run-fix': () => toChat(`Le programme (commande : ${I.run.command}) s'est terminé avec le code ${I.run.code}. Voici la fin de sa sortie, corrige le problème :\n\n\`\`\`\n${(I.run.lines || []).slice(-40).join('\n')}\n\`\`\``),
+        'run-fix': () => toChat(`${tr("Le programme (commande : {commande}) s'est terminé avec le code {code}. Voici la fin de sa sortie, corrige le problème :", { commande: I.run.command, code: String(I.run.code) })}\n\n\`\`\`\n${(I.run.lines || []).slice(-40).join('\n')}\n\`\`\``),
         ask: () => askMenu(b), openin: () => openInMenu(b), wide: () => setWide(!I.wide), close: () => closeAtelier(),
         goto: () => { I.editor?.focus(); I.editor?.trigger('status', 'editor.action.gotoLine'); },
         indent: () => { I.editor?.focus(); I.editor?.trigger('status', 'editor.action.indentationToSpaces'); },
@@ -950,10 +974,10 @@
   function openAtelier() {
     window.Navigateur?.fermerDock();
     const root = atelierRoot();
-    if (!root) return toast('Choisis d\'abord un dossier de travail (bouton « Dossier » sous la zone de saisie).', { error: true });
+    if (!root) return toast(tr("Choisis d'abord un dossier de travail (bouton « Dossier » sous la zone de saisie)."), { error: true });
     const main = q('.main');
     let dock = q('#ideDock');
-    if (!dock) { dock = document.createElement('section'); dock.id = 'ideDock'; dock.className = 'ide-dock'; dock.setAttribute('aria-label', 'Éditeur de code'); main.append(dock); }
+    if (!dock) { dock = document.createElement('section'); dock.id = 'ideDock'; dock.className = 'ide-dock'; dock.setAttribute('aria-label', tr('Éditeur de code')); main.append(dock); }
     main.classList.add('ide-split');
     mount(dock, { root, ctx: 'atelier', title: window.dossiersOuverts().find((f) => f.path === root)?.name || S.ws.name, onWide: (on) => main.classList.toggle('ide-wide', on) });
     renderTop();
@@ -969,10 +993,10 @@
     const right = q('.tb-right'); if (!right || typeof S === 'undefined') return;
     let g = q('#ideTop');
     if (!g) {
-      g = document.createElement('div'); g.id = 'ideTop'; g.className = 'ide-top';
-      g.innerHTML = `<button type="button" class="tb-btn" id="ideCodeBtn" title="Éditeur de code intégré" aria-pressed="false">${icon('code')}<span class="lbl">Code</span></button>
-        <button type="button" class="tb-btn" id="ideNavBtn" title="Navigateur intégré" aria-pressed="false">${icon('globe')}<span class="lbl">Navigateur</span></button>
-        <button type="button" class="tb-btn" id="ideOpenBtn" title="Ouvrir le dossier dans un éditeur installé (VS Code, Cursor, JetBrains…)" aria-haspopup="menu">${ic('external')}<span class="lbl">Ouvrir dans…</span></button>`;
+      g = document.createElement('div'); g.id = 'ideTop'; g.className = 'ide-top'; g.dataset.i18nSkip = '';
+      g.innerHTML = `<button type="button" class="tb-btn" id="ideCodeBtn" title="${tr('Éditeur de code intégré')}" aria-pressed="false">${icon('code')}<span class="lbl">${tr('Code')}</span></button>
+        <button type="button" class="tb-btn" id="ideNavBtn" title="${tr('Navigateur intégré')}" aria-pressed="false">${icon('globe')}<span class="lbl">${tr('Navigateur')}</span></button>
+        <button type="button" class="tb-btn" id="ideOpenBtn" title="${tr('Ouvrir le dossier dans un éditeur installé (VS Code, Cursor, JetBrains…)')}" aria-haspopup="menu">${ic('external')}<span class="lbl">${tr('Ouvrir dans…')}</span></button>`;
       right.prepend(g);
       q('#ideCodeBtn', g).onclick = () => (q('#ideDock') ? closeAtelier() : openAtelier());
       q('#ideNavBtn', g).onclick = () => (window.Navigateur.dock ? window.Navigateur.fermerDock() : window.Navigateur.ouvrirDock());
@@ -986,6 +1010,25 @@
     q('#ideOpenBtn', g).hidden = !(atelier || studio);
     g.hidden = !(atelier || studio);
   }
+
+  // ── changement de langue : libellés redessinés sur place ; éditeurs, onglets, sélection et textes non enregistrés restent ──
+  window.addEventListener('seydam:lang', () => {
+    q('#ideTop')?.remove(); renderTop();
+    closePop();
+    q('#ideDock')?.setAttribute('aria-label', tr('Éditeur de code'));
+    if (!I.el) return;
+    I.el.querySelector('.ide-qo')?.remove();
+    const vues = q('.ide-act', I.el), charge = q('#ideLoading', I.el);
+    vues.innerHTML = vuesHTML(); vues.setAttribute('aria-label', tr("Vues de l'éditeur"));
+    q('.ide-tools', I.el).innerHTML = outilsHTML();
+    if (charge && !charge.dataset.erreur) charge.textContent = tr("Chargement de l'éditeur…");
+    renderAll();
+    I.propTextes?.();
+    if (!I.editor) return;
+    menuEditeur();
+    const t = activeTab();
+    if (!t) renderEmpty(); else if (t.binary) renderBinaire(t);
+  });
 
   // ── API publique ──
   window.IDE = {

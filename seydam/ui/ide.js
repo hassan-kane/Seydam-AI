@@ -45,6 +45,8 @@
       await script(`${VS}/loader.js`);
       window.require.config({ paths: { vs: VS } });
       await new Promise((res, rej) => window.require(['vs/editor/editor.main'], res, rej));
+      // son chargeur ne doit pas capter les bibliothèques ouvertes ensuite : sans cela, un document Word ne s'affiche plus
+      if (window.define) window.define.amd = undefined;
       try { applyTheme(); watchTheme(); } catch (e) { console.error('Thème de l\'éditeur', e); }
       return window.monaco;
     })().catch((e) => { loading = null; throw e; });
@@ -975,6 +977,7 @@
     window.Navigateur?.fermerDock();
     const root = atelierRoot();
     if (!root) return toast(tr("Choisis d'abord un dossier de travail (bouton « Dossier » sous la zone de saisie)."), { error: true });
+    window.Documents?.fermer();
     const main = q('.main');
     let dock = q('#ideDock');
     if (!dock) { dock = document.createElement('section'); dock.id = 'ideDock'; dock.className = 'ide-dock'; dock.setAttribute('aria-label', tr('Éditeur de code')); main.append(dock); }

@@ -246,6 +246,7 @@
     const autre = D.doc?.id !== doc.id;
     D.doc = doc; D.n = doc.n;
     if (doc.ext !== '.md') await window.Charte?.charger();
+    window.IDE?.fermerDock?.(); window.Navigateur?.fermerDock?.();   // un seul panneau à côté de la conversation
     pan().hidden = false; $('.main').classList.add('doc-open');
     await rendre();
     if (!D.doc) return;
@@ -515,9 +516,11 @@
     // Seydam vient de créer ou de modifier un document : on montre le résultat et ce qui a changé
     async maj(conv, ev) {
       if (!conv?.id || S.conv !== conv) return;
+      if ($('.main').classList.contains('ide-split')) return;   // éditeur ou navigateur ouvert : on ne lui prend pas la place, « Ouvrir à côté » reste dans la réponse
       D.conv = conv.id;
       try { await charger(ev.id, null, ev.n > 1); } catch (e) { pas(e); }
     },
+    fermer: () => { if (D.doc) { if (pan().contains(document.activeElement)) document.activeElement.blur(); fermer(); } },
     quitter: (conv) => { if (D.conv && D.conv !== conv?.id) fermer(); },
     html, texte,
   };

@@ -348,7 +348,7 @@
         <span class="spacer"></span>
         ${ST.errors.length ? `<button type="button" class="btn danger sm" id="pvFix" title="${esc(ST.errors.slice(-3).join('\n'))}">${icon('bug')} ${ST.errors.length} erreur${ST.errors.length > 1 ? 's' : ''} · Corriger</button>` : ''}
         <button type="button" class="icon-btn" id="pvReload" title="Recharger">${icon('refresh')}</button>
-        <button type="button" class="icon-btn" id="pvOpen" title="Ouvrir dans un onglet">${icon('external')}</button></div>`;
+        <button type="button" class="icon-btn" id="pvOpen" title="${tr('Ouvrir dans un onglet')}">${icon('external')}</button></div>`;
   }
   function renderPanel() {
     renderTabs();

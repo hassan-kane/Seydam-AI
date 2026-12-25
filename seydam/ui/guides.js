@@ -57,7 +57,7 @@
         ['steps', tr('Projet guidé'), tr('Huit étapes, que tu valides une à une. Aucun code avant la validation du plan.')],
         ['sparkles', tr('Projet libre'), tr('Seydam construit tout de suite, et vous ajustez en discutant.')],
         ['pencil', tr('Design'), tr('Dessine des écrans sur une toile, puis transforme-les en code.')],
-        ['flask', tr('Laboratoire'), tr('Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.')],
+        ['flask', tr('Laboratoire'), tr('Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.')],
         ['globe', tr('Navigateur'), tr('Ton projet s\'ouvre dans Seydam, qui l\'essaie et corrige les erreurs.')],
       ],
       astuces: [nt('Commence petit : une première version avec une seule fonction, puis ajoute le reste.'),

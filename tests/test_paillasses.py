@@ -14,9 +14,9 @@ UI = Path(__file__).resolve().parents[1] / "seydam" / "ui"
 FAUX_NAVIGATEUR = r"""
 global.window = global; const fs = require('fs'), ui = %s;
 global.nt = (s) => s; global.tr = (s, a) => s.replace(/\{(\w+)\}/g, (m, k) => (a && a[k] !== undefined ? a[k] : m)); global.esc = (s) => String(s).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
-global.I18N = { number: (x, o) => new Intl.NumberFormat('fr', o).format(x), lang: 'fr' }; global.icon = () => ''; global.md = (s) => s; global.S = {}; global.localStorage = { getItem() { return null; }, setItem() {} };
+global.I18N = { number: (x, o) => new Intl.NumberFormat('fr', o).format(x), lang: 'fr' }; global.icon = () => ''; global.md = (s) => s; global.S = {}; global.api = async () => ({ modeles: [] }); global.localStorage = { getItem() { return null; }, setItem() {} };
 global.MutationObserver = class { observe() {} }; global.document = { documentElement: {}, createElement: () => ({}) }; global.Labo = { prete: () => true, L: {} }; global.$ = () => null; global.$$ = () => [];
-for (const f of ['sciences.js', 'paillasses.js', 'paillasses-chimie.js', 'paillasses-autres.js']) (0, eval)(fs.readFileSync(ui + '/' + f, 'utf-8'));
+for (const f of ['sciences.js', 'paillasses.js', 'paillasses-chimie.js', 'paillasses-autres.js', 'virtuelles.js']) (0, eval)(fs.readFileSync(ui + '/' + f, 'utf-8'));
 const dire = (x) => console.log(JSON.stringify(x));
 """
 

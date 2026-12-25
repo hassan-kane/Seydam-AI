@@ -99,6 +99,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/images", False, None, ("chat.use",)),
     ("/api/cours", False, None, ("chat.use",)),
     ("/api/labo/installer", True, None, ("reglages.admin",)),
+    ("/api/labo/installer/", False, None, ("reglages.admin",)),
     ("/api/labo", False, None, ("chat.use",)),
     ("/api/video/installer", True, None, ("reglages.admin",)),
     ("/api/video", False, None, ("chat.use",)),
@@ -317,6 +318,8 @@ def _security_headers(scope, ctype: str) -> list[tuple[bytes, bytes]]:
                "frame-src 'self' blob: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; object-src 'none'; "
                "base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
         h.append((b"content-security-policy", csp.encode()))
+    if scope.get("path") == "/ui/virtuelles-moteur.js":        # fil d'une machine virtuelle : lui seul peut compiler du WebAssembly (blob : son horloge)
+        h.append((b"content-security-policy", b"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src blob:"))
     if scope.get("path", "").startswith("/api/auth"):
         h.append((b"cache-control", b"no-store"))
     return h

@@ -51,7 +51,12 @@ CATALOGUE: dict[str, tuple[str, str, dict]] = {
     "logique": ("table de vérité", "logique verite booleen algebre-de-boole porte xor", {"expr": None}),
     "bases": ("binaire, octal, hexadécimal", "binaire hexadecimal octal base-2 conversion bit", {"nombre": None, "base": ("2", "8", "10", "16")}),
     "tri": ("voir un algorithme de tri", "tri trier algorithm complexite bulles insertion quicksort", {"methode": ("bulles", "insertion", "selection", "rapide"), "n": (4, 60), "depart": ("hasard", "envers", "presque")}),
-    "chiffre": ("chiffrer avec César ou Vigenère", "chiffr cryptograph cesar vigenere dechiffr", {"texte": None, "methode": ("cesar", "vigenere"), "decalage": (0, 25), "cle": None})}
+    "chiffre": ("chiffrer avec César ou Vigenère", "chiffr cryptograph cesar vigenere dechiffr", {"texte": None, "methode": ("cesar", "vigenere"), "decalage": (0, 25), "cle": None}),
+    "linux": ("machine virtuelle : premiers pas dans un terminal Linux", "linux terminal shell bash ligne-de-commande chmod unix", {}),
+    "reseau": ("deux machines virtuelles reliées : adresses, ports, pare-feu", "reseau-informatique reseaux-informatiques tcp ip port pare-feu firewall ping nmap iptables sous-reseau", {}),
+    "intrusion": ("test d'intrusion légal sur une machine virtuelle d'exercice, puis réparation", "pentest intrusion ethical-hacking hacking vulnerabilit cybersecurite faille privilege", {}),
+    "enquete": ("enquêter dans les journaux d'un serveur virtuel attaqué", "forensi journaux incident brute-force cyberattaque intrus soc", {}),
+    "annuaire": ("vrai domaine compatible Active Directory : comptes, groupes, Kerberos", "active-directory annuaire kerberos ldap controleur-de-domaine samba", {})}
 _VERROU = threading.RLock()
 MAX_NOTES, MAX_NOTE = 500, 60_000
 

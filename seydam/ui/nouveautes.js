@@ -6,6 +6,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'examen', ico: 'grad', t: nt('Un examen à la fin de chaque cours'), d: nt('Toutes les notions sont vérifiées avec des questions nouvelles. Une fois validé, le cours rejoint tes notions acquises.'), go: () => window.Cours?.dialogue() },
     { id: 'conseil', ico: 'sparkles', t: nt('Le bon modèle, sans envoi surprise'), d: nt("Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis."), go: reglage('models') },
     { id: 'machines', ico: 'server', t: nt('Partager la puissance de deux machines'), d: nt("Relie un autre ordinateur avec un code : quand l'un est occupé, l'autre répond."), go: reglage('machines') },
     { id: 'odf', ico: 'word', t: nt('Fichiers OpenDocument'), d: nt('Les fichiers .odt, .ods et .odp s\'ouvrent à côté de la conversation, se modifient et se créent.'), go: () => setMode('chat') },

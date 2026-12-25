@@ -187,7 +187,7 @@
 
   const _render = renderTab;
   renderTab = async function () {
-    if (currentTab === 'account') return renderAccount($('#tabBody'));
+    if (currentTab === 'account') { const r = await renderAccount($('#tabBody')); window.Examen?.profil($('#tabBody')); return r; }
     return _render();
   };
   // changement de langue : onglets et carte redessinés

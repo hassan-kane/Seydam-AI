@@ -13,7 +13,7 @@
   async function maj(conv) {
     if (!conv?.id) return;
     try { C.cours[conv.id] = await api('/api/cours/' + conv.id); } catch { C.cours[conv.id] = null; }
-    if (S.conv === conv) { sync(); $$('.cr-ex').forEach(redessiner); }
+    if (S.conv === conv) { sync(); $$('.cr-ex').forEach(redessiner); if (C.cours[conv.id]?.examen?.etat === 'encours' && !$('#exDialog')?.open) window.Examen?.ouvrir(conv.id); }
   }
   /** Joint au prochain message envoyé : la leçon commencée, ou l'ouverture d'un cours. */
   function envoi() { const e = { ...(C.lecon ? { lecon: C.lecon } : {}), ...(C.apprendre ? { apprendre: true } : {}), ...(C.encore ? { exercice: true } : {}) }; C.lecon = null; C.encore = false; C.apprendre = false; return e; }
@@ -33,7 +33,7 @@
     const l = lecons(c).find((x) => x.n === c.courante);
     b.innerHTML = `${icon('grad')}<b>${esc(c.matiere)}</b><span class="cr-l">${l ? `${l.n} · ${esc(l.titre)}` : tr(NIV[c.niveau])}</span><span class="spacer"></span><progress max="${c.total}" value="${c.faites}" aria-label="${tr('Progression')}"></progress><small>${c.faites}/${c.total}</small><button type="button" class="btn sm" data-cr="sommaire" aria-expanded="${vu}">${icon('book')} <span>${tr('Sommaire')}</span></button>`;
     const haut = p.scrollTop;
-    p.innerHTML = avant(c) + c.chapitres.map((h, i) => `<section><h4>${i + 1}. ${esc(h.titre)}</h4>${h.lecons.map((x) => `<div class="cr-item${x.n === c.courante ? ' ici' : ''}"><button type="button" data-cr="lecon" data-n="${x.n}"><span class="cr-etat ${x.acquise ? 'ok' : x.vue ? 'vu' : ''}">${x.acquise ? icon('check') : ''}</span><span>${esc(x.titre)}</span>${x.exercices ? `<small>${x.reussis}/${x.exercices}</small>` : ''}</button>${x.vue ? `<button type="button" class="icon-btn" data-cr="faite" data-n="${x.n}" data-v="${x.acquise ? '' : 1}" title="${x.acquise ? tr('Remettre à faire') : tr('Marquer comme acquise')}">${icon(x.acquise ? 'undo' : 'check')}</button>` : ''}</div>`).join('')}</section>`).join('');
+    p.innerHTML = avant(c) + c.chapitres.map((h, i) => `<section><h4>${i + 1}. ${esc(h.titre)}</h4>${h.lecons.map((x) => `<div class="cr-item${x.n === c.courante ? ' ici' : ''}"><button type="button" data-cr="lecon" data-n="${x.n}"><span class="cr-etat ${x.acquise ? 'ok' : x.vue ? 'vu' : ''}">${x.acquise ? icon('check') : ''}</span><span>${esc(x.titre)}</span>${x.exercices ? `<small>${x.reussis}/${x.exercices}</small>` : ''}</button>${x.vue ? `<button type="button" class="icon-btn" data-cr="faite" data-n="${x.n}" data-v="${x.acquise ? '' : 1}" title="${x.acquise ? tr('Remettre à faire') : tr('Marquer comme acquise')}">${icon(x.acquise ? 'undo' : 'check')}</button>` : ''}</div>`).join('')}</section>`).join('') + (window.Examen?.sommaireHTML(c) || '');
     p.scrollTop = haut; suite(c);
   }
   // ce qu'il vaut mieux connaître avant : chaque notion se coche, ou se revoit en quelques lignes
@@ -53,7 +53,7 @@
     const fil = $('#messages .thread'); if (!fil || S.streaming) return;
     const s = suivante(c), d = document.createElement('div'); d.id = 'crSuite'; d.className = 'cr-suite'; d.onclick = clic;
     const l = lecons(c).find((x) => x.n === c.courante);
-    d.innerHTML = `${s ? `<button type="button" class="btn${!l || l.acquise ? ' primary' : ''}" data-cr="lecon" data-n="${s.n}">${icon('play')} ${l ? tr('Leçon suivante : {title}', { title: esc(s.titre) }) : tr('Commencer : {title}', { title: esc(s.titre) })}</button>` : `<p class="fine">${tr('Toutes les leçons sont acquises. Bravo !')}</p>`}${l ? `<button type="button" class="btn" data-cr="encore">${tr('Un autre exercice')}</button>` : ''}`;
+    d.innerHTML = `${s ? `<button type="button" class="btn${!l || l.acquise ? ' primary' : ''}" data-cr="lecon" data-n="${s.n}">${icon('play')} ${l ? tr('Leçon suivante : {title}', { title: esc(s.titre) }) : tr('Commencer : {title}', { title: esc(s.titre) })}</button>` : `<p class="fine">${tr('Toutes les leçons sont acquises. Bravo !')}</p>`}${window.Examen?.boutonHTML(c) || ''}${l ? `<button type="button" class="btn" data-cr="encore">${tr('Un autre exercice')}</button>` : ''}`;
     fil.append(d);
   }
   async function clic(e) {
@@ -133,7 +133,7 @@
     let info = { cours: [], labo: [] }; try { info = await api('/api/cours'); } catch { /* hors ligne : formulaire seul */ }
     d.innerHTML = `<form method="dialog"><header><h2>${tr('Apprendre')}</h2><button type="submit" class="icon-btn" value="fermer" formnovalidate aria-label="${tr('Fermer')}">${icon('x')}</button></header>
       ${info.cours.length ? `<h3>${tr('Mes cours')}</h3><ul class="cr-mes">${info.cours.slice(0, 8).map((c) => `<li><button type="button" data-id="${c.id}"><span><b>${esc(c.matiere)}</b><small>${tr(NIV[c.niveau])}</small></span><progress max="${c.total}" value="${c.faites}"></progress><small>${c.faites}/${c.total}</small></button></li>`).join('')}</ul><h3>${tr('Nouveau cours')}</h3>` : `<p class="fine">${tr('Seydam prépare un plan complet, puis tu avances leçon par leçon, avec des exercices corrigés.')}</p>`}
-      <label class="fld"><span>${tr('Que veux-tu apprendre ?')}</span><input type="text" id="crMat" maxlength="80" placeholder="${tr('ex. Python, les probabilités, la chimie organique')}"></label>
+      ${info.acquis?.length ? `<details class="cr-acquis"><summary>${tr('Notions acquises')} (${info.acquis.length})</summary>${window.Examen?.acquisHTML(info.acquis) || ''}</details>` : ''}<label class="fld"><span>${tr('Que veux-tu apprendre ?')}</span><input type="text" id="crMat" maxlength="80" placeholder="${tr('ex. Python, les probabilités, la chimie organique')}"></label>
       <div class="cr-puces">${MATIERES.map((m) => `<button type="button" class="chip" data-mat="${esc(tr(m))}">${esc(tr(m))}</button>`).join('')}</div>
       <fieldset class="cr-niv"><legend>${tr('Ton niveau')}</legend>${Object.entries(NIV).map(([k, l], i) => `<label><input type="radio" name="crNiv" value="${k}" ${i ? '' : 'checked'}><span>${tr(l)}</span></label>`).join('')}</fieldset>
       <label class="fld"><span>${tr('Ton but (facultatif)')}</span><input type="text" id="crBut" maxlength="200" placeholder="${tr('ex. préparer un examen, analyser des données')}"></label>
@@ -157,6 +157,7 @@
   }
   function bouton() { const b = $('#coursBtn'); b.hidden = !(S.mode === 'chat' && actif() && !S.conv?.messages.length); b.onclick = dialogue; }
   new ResizeObserver(() => { if (courant()) { const c = $('#chat'); if ((c.clientWidth >= 900) !== c.classList.contains('cr-large')) sync(); } }).observe($('#chat'));
-  window.Cours = { maj, envoi, sync, messageHTML, bouton, dialogue, C };
+  const aller = (n) => $(`#messages .msg[data-i="${S.conv?.messages.findLastIndex((m) => m.lecon === n)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  window.Cours = { maj, aller, envoi, sync, messageHTML, bouton, dialogue, C };
   bouton();
 })();

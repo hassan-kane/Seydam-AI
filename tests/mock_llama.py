@@ -91,6 +91,9 @@ class H(BaseHTTPRequestHandler):
                 content = json.dumps({"kind": "choice", "title": "Type", "statement": "Quel est le type de `3.0` ?", "choices": ["int", "float"], "answer": "float"} if "À ne pas refaire" in prompt else
                                      {"kind": "code", "title": "Double", "statement": "Écris `double(n)`.", "language": "python", "starter": "def double(n):\n    pass", "solution": "def double(n):\n    return 2 * n",
                                       "tests": "assert double(2) == 4", "hint": "Utilise `return`."})
+            elif prompt.startswith("Tu prépares UNE question d'examen"):   # une question différente à chaque demande
+                n = globals()["_EXAMEN"] = globals().get("_EXAMEN", 0) + 1
+                content = json.dumps({"kind": "choice", "title": f"Question {n}", "statement": f"Que vaut `float({n})` ?", "choices": [f"'{n}'", f"{n}.0"], "answer": f"{n}.0", "solution": "float rend un nombre à virgule."})
             elif prompt.startswith("Prépare le plan d'un cours"):
                 content = json.dumps({"subject": "Python", "level": "debutant", "goal": "", "chapters": [{"title": "Bases", "lessons": ["Afficher", "Variables"]}, {"title": "Suite", "lessons": ["Boucles", "Listes"]}]})
             elif "REPONSE: suivi" in prompt:

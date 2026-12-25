@@ -152,6 +152,9 @@ async def assistant(req: Request):
     phrase = _texte(b.get("phrase"), 2000)
     if not phrase:
         raise HTTPException(400, "Je n'ai rien entendu.")
+    from . import examen
+    if examen.occupe(auth_web.owner_id()):
+        raise HTTPException(409, "Tu passes un examen : Seydam répondra de nouveau quand il sera terminé.")
     m = images_web._modele()
     if not m:
         raise HTTPException(400, "Aucun modèle n'est prêt : choisis-en un, puis réessaie.")

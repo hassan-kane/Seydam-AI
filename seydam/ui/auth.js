@@ -84,12 +84,12 @@
         <button class="btn" id="pwSave">${tr('Changer')}</button></div>
       <p class="sub"><a href="/login#oubli">${tr('Mot de passe oublié ?')}</a></p>`}
 
-      <h3 style="margin-top:18px">${tr("Clés d'accès")}</h3>
+      <div ${u.ldap && !u.owner && !u.passkeys.length ? 'hidden' : ''}><h3 style="margin-top:18px">${tr("Clés d'accès")}</h3>
       <p class="sub">${tr('Connecte-toi sans mot de passe avec Windows Hello, une clé de sécurité ou ton téléphone. Enrôle chaque appareil que tu utilises.')}</p>
       ${u.passkeys.map((k) => `<div class="row"><div class="grow"><b>${esc(k.name)}</b><small>${tr('Ajoutée le {date} · dernière utilisation : {last}', { date: when(k.created), last: when(k.lastUsed) })}</small></div>
         <button class="btn" data-pkren="${k.id}">${tr('Renommer')}</button><button class="btn danger" data-pkdel="${k.id}">${tr('Supprimer')}</button></div>`).join('') || `<p class="sub">${tr("Aucune clé d'accès.")}</p>`}
       ${pk && !ipHost ? `<div class="field"><input id="pkName" placeholder="${tr("Nom de l'appareil (ex. PC portable, téléphone)")}"><button class="btn primary" id="pkAdd">${tr('Enrôler cet appareil')}</button></div>`
-        : `<p class="sub">${ipHost ? tr("Ouvre Seydam avec un nom d'hôte ({link}) pour enrôler une clé d'accès.", { link: `<a href="http://localhost:${location.port}">localhost</a>` }) : tr("Ce navigateur ou cette connexion (HTTP hors de localhost) ne permet pas les clés d'accès.")}</p>`}
+        : `<p class="sub">${ipHost ? tr("Ouvre Seydam avec un nom d'hôte ({link}) pour enrôler une clé d'accès.", { link: `<a href="http://localhost:${location.port}">localhost</a>` }) : tr("Ce navigateur ou cette connexion (HTTP hors de localhost) ne permet pas les clés d'accès.")}</p>`}</div>
 
       <h3 style="margin-top:18px">${tr('Connecter un téléphone')}</h3>
       <p class="sub">${tr("Ouvre ton compte sur un téléphone ou une tablette sans retaper ton mot de passe. L'appareil apparaît ensuite dans les sessions ouvertes, où tu peux le déconnecter.")}</p>

@@ -18,7 +18,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from . import auth_web, config, fonctions, store
+from . import auth_web, config, cours, cours_web, fonctions, gouvernance, store
 from .kits import langlearn, tts, vad, voice, voix_gpu
 
 router = APIRouter()
@@ -489,8 +489,37 @@ async def learn_recap(req: Request):
     if b.get("conversationId"):
         c = auth_web.conv_access(store.get(b["conversationId"]), "read")
         msgs = c["messages"]
-    return await asyncio.to_thread(langlearn.recap, msgs, b.get("lang") or "en", b.get("level") or "A2", b.get("conversationId"),
-                                   auth_web.owner_id(), b.get("started"), int(b.get("startIndex") or 0))
+    lecon = b.get("cours") if isinstance(b.get("cours"), dict) else None
+    if lecon:   # séance ouverte depuis une leçon : son bilan compte dans le cours
+        lecon = {"id": str(lecon.get("id")), "n": str(lecon.get("n"))}
+        cours_web._acces(lecon["id"], "edit")
+    debut, releve = int(b.get("startIndex") or 0), None
+    if any(m.get("role") == "user" for m in msgs[debut:]):
+        try:
+            from . import images_web, server
+            st = config.load()
+            m = images_web._modele(server.user_model(st))
+            if m and gouvernance.modele_permis(st, gouvernance.etiquette_conversation(c), m["id"]):
+                releve = await asyncio.wait_for(langlearn.corriger(await images_web.contexte(m), msgs[debut:], b.get("lang") or "en", b.get("native") or "fr"), 60)
+        except Exception:  # noqa: BLE001 - modèle occupé ou réponse illisible : les notes prises pendant la séance restent
+            pass
+    r = await asyncio.to_thread(langlearn.recap, msgs, b.get("lang") or "en", b.get("level") or "A2", b.get("conversationId"),
+                                auth_web.owner_id(), b.get("started"), debut, lecon, releve)
+    if lecon:
+        await asyncio.to_thread(cours.noter_pratique, lecon["id"], lecon["n"], r["turns"], r["errors"], r["words"])
+    return r
+
+
+@router.post("/api/voice/learn/sessions/{sid}/retirer")
+async def learn_retirer(sid: str, req: Request):
+    """{said} : « J'avais dit autre chose », la correction ne compte pas."""
+    dit = str((await req.json()).get("said") or "")
+    s = await asyncio.to_thread(langlearn.retirer, sid, dit, auth_web.owner_id())
+    if not s:
+        raise HTTPException(404, "Séance introuvable.")
+    if s.get("cours"):
+        await asyncio.to_thread(cours.retirer_erreur, s["cours"]["id"], dit)
+    return s
 
 
 @router.get("/api/voice/learn/sessions")

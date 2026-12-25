@@ -81,6 +81,15 @@ def learn_prompt(learn: dict) -> str:
     if target == "ar":
         p += ("Enseigne l'arabe standard moderne, écrit en lettres arabes sans voyelles brèves. Dans les lignes MOT, ajoute la prononciation "
               "en lettres latines entre parenthèses après la traduction.\n")
+    p += ("- Tu reçois une transcription, parfois fausse. Un mot étrange ou une phrase sans rapport vient souvent de là : demande de répéter, et ne note une ERREUR "
+          "que pour une faute de langue certaine, jamais pour un doute, la ponctuation ou les majuscules.\n")
+    if isinstance(l := learn.get("lecon"), dict):
+        p += (f"\nCette conversation fait pratiquer la leçon « {l['titre']} » du cours « {l['matiere']} ». Choisis une situation concrète où elle sert vraiment. L'apprenant y tient le rôle "
+              "de la leçon (client, voyageur, visiteur…) et toi l'autre rôle (serveur, employé, ami…). Annonce les deux rôles en une phrase, puis dis ta première réplique. "
+              "Ne dis jamais ses répliques à sa place et ne change pas de rôle. Pose des questions qui obligent à employer le vocabulaire et les tournures de la leçon ; n'emploie pas de notion plus difficile. "
+              "Quand tout a été pratiqué, dis-le et propose de terminer la séance.\n"
+              + ("Fautes déjà faites sur cette leçon, à faire réemployer correctement sans le dire : " + " ; ".join(f"{e['said']} → {e['fix']}" for e in l["erreurs"][-6:]) + ".\n" if l["erreurs"] else "")
+              + f"[Leçon]\n{l['texte']}\n[Fin de la leçon]\n\n")
     p += ("À la fin de chaque réponse, ajoute un bloc écrit qui ne sera PAS lu à voix haute, exactement sous cette forme "
          "(omets les lignes inutiles, omets tout le bloc s'il n'y a rien à noter) :\n"
          "<note>\n"

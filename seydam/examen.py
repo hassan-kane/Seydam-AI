@@ -153,10 +153,12 @@ async def _preparer(cid: str, runtime: dict, textes: dict[str, str]) -> None:
     try:
         for n in lecons:
             faites = 0
-            for k in range(par):
+            for k in range(par + 2):   # deux essais de plus si rien de fiable n'est sorti
+                if k >= par and faites:
+                    break
                 deja = [e["enonce"] for e in cours._exos(c, n)] + [x["t"] for x in d["posees"] if x["n"] == n] + [q["enonce"] for q in questions if q["lecon"] == n]
-                dit = _consigne(c, titres[n], textes.get(n) or titres[n], deja, k)
-                e, _why = await cours.fabriquer(cid, runtime, dit, n)
+                dit = _consigne(c, titres[n], textes.get(n) or titres[n], deja, k) + cours._consigne_langue(c, n)
+                e, _why = await cours.fabriquer(cid, runtime, dit, n, "choice" if cours.langue_apprise(c) else None)
                 if not e:   # le plus sûr pour un petit modèle : une question à choix
                     e, _why = await cours.fabriquer(cid, runtime, dit + "\n\nPour cette question, kind est obligatoirement \"choice\".", n, "choice")
                 if e and e["enonce"] not in deja:
@@ -170,7 +172,7 @@ async def _preparer(cid: str, runtime: dict, textes: dict[str, str]) -> None:
                     x = lire(cid)
                     if (x["actuel"] or {}).get("etat") != "prepare":
                         return   # abandonné entre-temps
-                    x["actuel"]["faites"] = x["actuel"].get("faites", 0) + 1
+                    x["actuel"]["faites"] = x["actuel"].get("faites", 0) + (k < par)
                     _ecrire(cid, x)
             if not faites:
                 vides.append(n)

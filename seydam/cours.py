@@ -81,11 +81,82 @@ def solution(e: dict) -> str:
     return e["choix"][e["bonne"]] if e["genre"] == "choix" else e.get("solution") or e.get("attendu") or ""
 
 
+# ── Cours de langue : pratique en conversation ────────────────────────────────
+_LANGUES = {   # langues que le mode conversation sait pratiquer, nommées dans les 13 langues de l'interface
+    "en": "anglais|english|englisch|inglés|inglês|inglese|engels|ingilizce|angielski|английский|英语|英語|الإنجليزية",
+    "es": "espagnol|spanish|spanisch|español|espanhol|spagnolo|spaans|ispanyolca|hiszpański|испанский|西班牙语|スペイン語|الإسبانية",
+    "de": "allemand|german|deutsch|alemán|alemão|tedesco|duits|almanca|niemiecki|немецкий|德语|ドイツ語|الألمانية",
+    "it": "italien|italian|italienisch|italiano|italiaans|italyanca|włoski|итальянский|意大利语|イタリア語|الإيطالية",
+    "pt": "portugais|portuguese|portugiesisch|portugués|português|portoghese|portugees|portekizce|portugalski|португальский|葡萄牙语|ポルトガル語|البرتغالية",
+    "fr": "français|french|französisch|francés|francês|francese|frans|fransızca|francuski|французский|法语|フランス語|الفرنسية",
+    "ar": "arabe|arabic|arabisch|árabe|arabo|arapça|arabski|арабский|阿拉伯语|アラビア語|العربية"}
+# ce qui peut accompagner le nom de la langue dans la matière : « Italian cooking » ou « Histoire de l'arabe » ne sont pas des cours de langue
+_AUTOUR = re.compile(r"^(apprendre|cours|langue|l|le|la|d|de|du|des|les|bases?|initiation|introduction|à|au|en|a|pour|débutants?|intermédiaire|avancé|affaires|professionnel|courant|voyage|conversation|parlé|moderne|standard|"
+                     r"learn(ing)?|the|language|course|basics?|of|to|for|beginners?|intermediate|advanced|business|everyday|spoken|modern|"
+                     r"lernen|sprache|kurs|für|anfänger|fortgeschrittene|aprender|idioma|curso|básico|principiantes|iniciantes|negocios|negócios|imparare|lingua|corso|base|principianti|affari|per|"
+                     r"leren|taal|cursus|voor|beginners|öğren(mek|iyorum)?|dersi|başlangıç|język|nauka|kurs|dla|początkujących|язык|курс|для|начинающих|[abc][0-2]|\d+)$")
+
+
+def langue_apprise(c: dict) -> str | None:
+    """Langue enseignée par ce cours, si la conversation sait la pratiquer."""
+    m = c["matiere"].lower().replace("i̇", "i")
+    for code, noms in _LANGUES.items():
+        for nom in noms.split("|"):
+            if not nom.isascii() and not re.search(r"[a-z]", nom) and nom in m and len(m) <= len(nom) + 8:
+                return code
+            reste = re.sub(rf"(?<!\w){re.escape(nom)}(?!\w)", " ", m)
+            if reste != m and all(_AUTOUR.match(x) for x in re.findall(r"\w+", reste)):
+                return code
+    return None
+
+
+def pratique(c: dict, n: str) -> dict:
+    """Conversations faites sur la leçon n. Rangées par titre : un plan refait les garde."""
+    l = dict(_lecons(c)).get(n)
+    return (c.get("pratiques") or {}).get(l["titre"].lower(), {}) if l else {}
+
+
+def noter_pratique(cid: str, n: str, tours: int, erreurs: list[dict], mots: list[dict]) -> dict | None:
+    with _verrou:
+        c = lire(cid)
+        l = c and dict(_lecons(c)).get(n)
+        if not l or not tours:
+            return c
+        p = c.setdefault("pratiques", {}).setdefault(l["titre"].lower(), {"tours": 0, "erreurs": [], "mots": []})
+        vues = {e["said"].lower() for e in erreurs}
+        p.update(tours=p["tours"] + tours, date=time.time(), erreurs=([e for e in p["erreurs"] if e["said"].lower() not in vues] + erreurs)[-20:],
+                 mots=(p["mots"] + [m["word"] for m in mots if m["word"] not in p["mots"]])[-40:])
+        _ecrire(cid, c)
+        return c
+
+
+def retirer_erreur(cid: str, dit: str) -> None:
+    """« J'avais dit autre chose » : la phrase a été mal reconnue, elle ne revient pas dans les exercices."""
+    with _verrou:
+        c = lire(cid)
+        for p in ((c or {}).get("pratiques") or {}).values():
+            p["erreurs"] = [e for e in p["erreurs"] if e["said"].lower() != dit.lower()]
+        if c:
+            _ecrire(cid, c)
+
+
+def _consigne_langue(c: dict, n: str) -> str:
+    """Pour un cours de langue : de vraies questions de langue, qui reprennent les fautes faites en conversation."""
+    if not langue_apprise(c):
+        return ""
+    e = pratique(c, n).get("erreurs") or []
+    return ("\n\nC'est un cours de langue : kind est obligatoirement \"choice\". Un seul de ces formats : une phrase à trou notée ___ (les réponses sont les mots du trou, un seul est correct), "
+            "le sens d'un mot ou d'une phrase, ou la réplique qui répond à une question donnée. Trois réponses : la bonne, et deux clairement fausses (faute de grammaire nette ou sens tout autre), jamais une variante acceptable. "
+            "Si deux réponses se disent mais que l'une est plus polie ou plus naturelle, l'énoncé précise ce qu'on cherche (« la plus polie »). N'écris pas la bonne réponse dans l'énoncé."
+            + (" En conversation, la personne a fait ces fautes ; construis la question sur l'une d'elles, avec une autre phrase : "
+               + " ; ".join(f"« {x['said'][:120]} » au lieu de « {x['fix'][:120]} »" for x in e[-6:]) if e else ""))
+
+
 def vue(c: dict) -> dict:
     """Le cours pour l'écran, sans les réponses."""
     ls = list(_lecons(c))
-    return {"matiere": c["matiere"], "niveau": c["niveau"], "but": c["but"], "courante": c.get("courante"), "prerequis": c.get("prerequis"),
-            "chapitres": [{"titre": ch["titre"], "lecons": [{"n": f"{i}.{j}", "titre": l["titre"], "vue": bool(l.get("vue")), "acquise": _acquise(c, f"{i}.{j}", l),
+    return {"matiere": c["matiere"], "niveau": c["niveau"], "but": c["but"], "courante": c.get("courante"), "prerequis": c.get("prerequis"), "langue": langue_apprise(c),
+            "chapitres": [{"titre": ch["titre"], "lecons": [{"n": f"{i}.{j}", "titre": l["titre"], "vue": bool(l.get("vue")), "acquise": _acquise(c, f"{i}.{j}", l), "pratique": pratique(c, f"{i}.{j}").get("tours", 0),
                                                             "exercices": len(_exos(c, f"{i}.{j}")), "reussis": sum(e["etat"] == "reussi" for e in _exos(c, f"{i}.{j}"))}
                                                            for j, l in enumerate(ch["lecons"], 1)]} for i, ch in enumerate(c["chapitres"], 1)],
             "faites": sum(_acquise(c, n, l) for n, l in ls), "total": len(ls), "exercices": {k: _public(e) for k, e in c["exercices"].items()}}
@@ -161,6 +232,8 @@ def creer(cid: str, owner: str | None, a: dict) -> dict:
          "chapitres": chapitres, "prerequis": _deja_su(owner, _prerequis(a.get("prerequisites"))), "exercices": {}, "courante": None, "cree": time.time()}
     with _verrou:
         ancien = lire(cid)
+        if ancien and ancien.get("pratiques"):
+            c["pratiques"] = ancien["pratiques"]
         if ancien:   # plan refait : ce qui est déjà acquis sous le même titre le reste
             etats = {x["titre"].lower(): x["etat"] for x in ancien.get("prerequis") or []}
             for x in c["prerequis"]:
@@ -381,6 +454,12 @@ def exercice(cid: str, a: dict, garder: bool = True, lecon: str | None = None) -
         i = choix.index(_t(bonne, 400)) if _t(bonne, 400) in choix else None
         if i is None or len(choix) < 2 or len(set(choix)) != len(choix):
             raise CoursError("choices doit contenir 2 à 8 réponses différentes, et answer recopier exactement la bonne.")
+        if langue_apprise(c):
+            nus = [re.sub(r"[\W_]+", " ", x).strip().casefold() for x in choix]
+            if len(set(nus)) != len(nus):
+                raise CoursError("Des réponses ne diffèrent que par la ponctuation ou les majuscules : fais-les différer par les mots.")
+            if len(nus[i]) > 12 and nus[i] in re.sub(r"[\W_]+", " ", enonce).casefold():
+                raise CoursError("L'énoncé contient déjà la bonne réponse : retire-la, avec un trou ou une situation à la place.")
         e.update(choix=choix, bonne=i)
     elif genre == "calcul":
         e["attendu"] = str(a.get("answer") if a.get("answer") is not None else "").strip()[:500]
@@ -611,7 +690,7 @@ async def donner(cid: str, runtime: dict, texte: str, combien: int):
             return
         n = c.get("courante") or "1.1"
         yield {"type": "tool_start", "name": "create_exercise", "args": {}}
-        e, pourquoi = await fabriquer(cid, runtime, _consigne_exo(c, texte, _exos(c, n), 1 if combien > 1 and k == 0 else 2), n)
+        e, pourquoi = await fabriquer(cid, runtime, _consigne_exo(c, texte, _exos(c, n), 1 if combien > 1 and k == 0 else 2) + _consigne_langue(c, n), n, "choice" if langue_apprise(c) else None)
         if e:
             await asyncio.to_thread(ranger, cid, e)
         yield {"type": "tool_end", "name": "create_exercise", "summary": e["titre"] if e else "aucun exercice fiable trouvé", **({"exercice": e["id"]} if e else {"stderr": pourquoi[:1500]})}

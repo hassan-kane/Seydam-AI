@@ -3957,5 +3957,14 @@
  "error.examen.modele": "Er is geen model klaar om het examen voor te bereiden.",
  "error.examen.permis": "Dit model is niet toegestaan voor dit gesprek: kies een ander.",
  "error.examen.pendant": "Je doet een examen: Seydam antwoordt weer als het klaar is.",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Geen camera, geen microfoon: alleen het verlaten van de pagina telt. Een ander apparaat is niet te zien: het examen is zoveel waard als je eerlijkheid."
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Geen camera, geen microfoon: alleen het verlaten van de pagina telt. Een ander apparaat is niet te zien: het examen is zoveel waard als je eerlijkheid.",
+ "Pratiquer encore en conversation": "Nog eens oefenen in gesprek",
+ "Pratiquer en conversation": "Oefenen in gesprek",
+ "Parler pour apprendre une langue": "Praten om een taal te leren",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "Oefen een taalles daarna in een gesprek. Je fouten komen terug in de oefeningen en het examen.",
+ "Pratiquons la leçon « {title} » en conversation.": "Laten we de les ‘{title}’ in een gesprek oefenen.",
+ "Revenir au cours": "Terug naar de cursus",
+ "J'avais dit autre chose": "Ik zei iets anders",
+ "error.voix.seance": "Sessie niet gevonden.",
+ "Seydam relit ta séance…": "Seydam neemt je sessie door…"
 }

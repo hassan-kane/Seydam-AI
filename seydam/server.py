@@ -1793,6 +1793,9 @@ async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente
     `attente` : message écrit pendant la réponse précédente, retiré de la file au moment où il rejoint la conversation."""
     if examen.occupe(auth_web.owner_id()):
         raise HTTPException(409, "Tu passes un examen : Seydam répondra de nouveau quand il sera terminé.")
+    ap = (b.get("settings") or {}).get("learn")
+    if isinstance(ap, dict):   # leçon de langue pratiquée en conversation : son contenu vient du cours, jamais de la page
+        ap["lecon"] = cours_web.pour_pratique(ap.get("cours"))
     # pilotage : quota de jetons ou budget atteint → refus clair (avant d'écrire quoi que ce soit)
     try:
         quota = pilotage.exiger(auth_web.owner_id())

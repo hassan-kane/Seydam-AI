@@ -3957,5 +3957,14 @@
  "error.examen.modele": "Nessun modello è pronto per preparare l'esame.",
  "error.examen.permis": "Questo modello non è consentito in questa conversazione: scegline un altro.",
  "error.examen.pendant": "Stai facendo un esame: Seydam risponderà di nuovo quando sarà finito.",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Né fotocamera né microfono: si contano solo le uscite. Un altro dispositivo non si vede: l'esame vale quanto la tua onestà."
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Né fotocamera né microfono: si contano solo le uscite. Un altro dispositivo non si vede: l'esame vale quanto la tua onestà.",
+ "Pratiquer encore en conversation": "Esercitati ancora conversando",
+ "Pratiquer en conversation": "Esercitati conversando",
+ "Parler pour apprendre une langue": "Parlare per imparare una lingua",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "Dopo una lezione di lingua, esercitati conversando. I tuoi errori tornano negli esercizi e nell'esame.",
+ "Pratiquons la leçon « {title} » en conversation.": "Esercitiamoci sulla lezione «{title}» conversando.",
+ "Revenir au cours": "Torna al corso",
+ "J'avais dit autre chose": "Avevo detto altro",
+ "error.voix.seance": "Sessione non trovata.",
+ "Seydam relit ta séance…": "Seydam rilegge la tua sessione…"
 }

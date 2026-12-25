@@ -3913,5 +3913,14 @@
  "error.examen.modele": "没有可用于准备考试的模型。",
  "error.examen.permis": "此对话不允许使用该模型，请另选一个。",
  "error.examen.pendant": "你正在考试：结束后 Seydam 才会继续回答。",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "不使用摄像头和麦克风，只统计离开次数。无法察觉其他设备：考试的价值取决于你的诚实。"
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "不使用摄像头和麦克风，只统计离开次数。无法察觉其他设备：考试的价值取决于你的诚实。",
+ "Pratiquer encore en conversation": "再次通过对话练习",
+ "Pratiquer en conversation": "通过对话练习",
+ "Parler pour apprendre une langue": "开口学语言",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "学完语言课后，用对话练习。你的错误会在练习和考试中再次出现。",
+ "Pratiquons la leçon « {title} » en conversation.": "我们用对话练习课程“{title}”吧。",
+ "Revenir au cours": "返回课程",
+ "J'avais dit autre chose": "我说的不是这个",
+ "error.voix.seance": "未找到该练习。",
+ "Seydam relit ta séance…": "Seydam 正在回顾你的练习…"
 }

@@ -874,7 +874,7 @@ async function vmLearnSetup() {
   sh.hidden = false; draw();
   review = await api('/api/voice/learn/review?lang=' + VPREF.learnLang).catch(() => null); if (!sh.hidden) draw();
 }
-function vmLearnStart(review) {
+function vmLearnStart(review, cours = null) {
   $('#vmSheet').hidden = true;
   vmInterrupt();
   // nouvelle conversation dédiée : le récapitulatif porte sur cette séance seulement
@@ -883,6 +883,10 @@ function vmLearnStart(review) {
   VM.convLang = VM.learn.lang;
   VM.notes = { errors: [], words: [], translations: [] };
   vmHeader(); vmSide(); vmBeat();
+  if (cours) {
+    Object.assign(VM.learn, { cours: { id: cours.id, n: cours.n }, lang: cours.lang, level: cours.level }); VM.convLang = cours.lang; vmHeader();
+    return vmAsk(tr('Pratiquons la leçon « {title} » en conversation.', { title: cours.titre }), VM.learn.native);
+  }
   const hello = { en: 'Hi! Shall we chat a little? How are you today?', es: '¡Hola! ¿Charlamos un poco? ¿Qué tal estás hoy?', de: 'Hallo! Wollen wir ein bisschen plaudern? Wie geht es dir heute?',
     ar: 'مرحبا! هل نتحدث قليلا؟ كيف حالك اليوم؟', it: 'Ciao! Facciamo due chiacchiere? Come stai oggi?', pt: 'Olá! Vamos conversar um pouco? Como você está hoje?', fr: 'Bonjour ! On discute un peu ? Comment vas-tu aujourd\'hui ?' }[VM.learn.lang];
   if (VM.learn.level === 'A0') return vmAsk(tr('Commençons depuis le début : apprends-moi mes premiers mots.'), VM.learn.native);
@@ -930,13 +934,20 @@ async function vmLearnEnd(close = false) {
   const L = VM.learn; if (!L) return;
   vmInterrupt();
   let r = null;
-  try { r = await api('/api/voice/learn/recap', { json: { conversationId: S.conv?.id, lang: L.lang, level: L.level, started: L.started } }); } catch (e) { toast(e.message, { error: true }); }
+  if (L.bilan) return; L.bilan = true;   // un seul bilan, même si l'on appuie deux fois
+  $('#vmSheet').hidden = false; $('#vmSheet').innerHTML = `<div class="vm-card"><p class="sub"><span class="spin"></span> ${tr('Seydam relit ta séance…')}</p></div>`;
+  try { r = await api('/api/voice/learn/recap', { json: { conversationId: S.conv?.id, lang: L.lang, native: L.native, level: L.level, started: L.started, ...(L.cours ? { cours: L.cours, startIndex: 1 } : {}) } }); } catch (e) { toast(e.message, { error: true }); }
   VM.learn = null; VM.convLang = vmBaseLang(); vmHeader(); vmSide();
   const sh = $('#vmSheet'); sh.hidden = false;
   sh.innerHTML = `<div class="vm-card recap"><h3>${tr('Récapitulatif de la séance')}</h3>
     <p class="sub">${tr('{lang} · niveau {level} · {n} échanges', { lang: VOICE_LANGS[L.lang], level: L.level, n: r?.turns ?? 0 })}${r?.turns ? ' · ' + tr('enregistré pour la révision') : ''}</p>
     ${recapHTML(r)}
-    <div class="vm-card-actions"><button class="btn" id="rcClose">${close ? tr('Fermer') : tr('Continuer en conversation libre')}</button></div></div>`;
+    <div class="vm-card-actions"><button class="btn" id="rcClose">${close ? tr('Fermer') : tr('Continuer en conversation libre')}</button>${L.cours ? `<button class="btn primary" id="rcCours">${tr('Revenir au cours')}</button>` : ''}</div></div>`;
+  if (L.cours) $('#rcCours').onclick = () => { sh.hidden = true; stopVoiceMode(); openConv(L.cours.id); };
+  if (r?.turns) $$('.vm-corr', sh).forEach((x, i) => {   // phrase mal reconnue : la correction ne compte pas
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = tr("J'avais dit autre chose"); x.append(b);
+    b.onclick = async () => { b.disabled = true; try { await api(`/api/voice/learn/sessions/${r.id}/retirer`, { json: { said: r.errors[i].said } }); x.remove(); } catch (e) { b.disabled = false; toast(e.message, { error: true }); } };
+  });
   $('#rcClose').onclick = () => { sh.hidden = true; if (close) stopVoiceMode(); };
 }
 function recapHTML(r) {
@@ -1018,9 +1029,11 @@ window.addEventListener('seydam:lang', () => { if (VM.on) { const keep = { said:
 
 // ── Accroches pour app.js ────────────────────────────────────────────────────
 window.Voice = {
+  /** leçon d'un cours de langue pratiquée en conversation : {id, n, titre, lang, level} */
+  async pratiquer(cours) { if (!VM.on) await startVoiceMode(); if (VM.on) vmLearnStart(null, cours); },
   /** réglages ajoutés à /api/chat pendant le mode conversation */
   chatSettings: () => ({ voiceLang: VM.learn ? VM.learn.lang : VM.turnLang, voiceLangFixed: !VM.learn, maxTokens: VM.learn ? 700 : 400,
-    ...(VM.learn ? { learn: { lang: VM.learn.lang, level: VM.learn.level, native: VM.learn.native, review: VM.learn.review || undefined } } : {}) }),
+    ...(VM.learn ? { learn: { lang: VM.learn.lang, level: VM.learn.level, native: VM.learn.native, review: VM.learn.review || undefined, cours: VM.learn.cours } } : {}) }),
   /** retire les notes d'apprentissage du texte affiché ou lu */
   stripNotes: (s) => (s || '').replace(/<note>[\s\S]*?(<\/note>|$)/gi, ''),
   /** notes d'apprentissage d'un message, affichées sous la réponse */

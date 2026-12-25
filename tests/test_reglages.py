@@ -11,7 +11,7 @@ GROUPES = [re.findall(r"'(\w+)'", g) for g in re.findall(r"nt\('[^']*'\), \[([^\
 def test_chaque_page_a_sa_place():
     assert len(GROUPES) == 6 and sorted(p for g in GROUPES for p in g) == sorted(PAGES)
     code = "".join((UI / f"{f}.js").read_text(encoding="utf-8") for f in ("app", "auth", "org", "gouvernance", "charte"))
-    for p in set(PAGES) - {"raccourcis", "capacites"}:      # ces deux-là ouvrent un autre panneau
+    for p in set(PAGES) - {"raccourcis", "capacites", "maj"}:      # ceux-là ouvrent un autre panneau
         assert f"currentTab === '{p}'" in code, p
 
 

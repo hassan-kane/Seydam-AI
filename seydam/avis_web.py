@@ -73,6 +73,16 @@ def _failles() -> list[dict]:
             for f in v["failles"]]
 
 
+def _maj() -> list[dict]:
+    from . import maj
+    d = maj.etat()
+    out = [{"id": f"maj:{d['disponible']['version']}", "genre": "maj", "ts": d["vu"] or 0, "nom": d["disponible"]["version"]}] if d["disponible"] else []
+    r = d["resultat"]
+    if r and not r["ok"]:
+        out.append({"id": f"maj:echec:{int(r['date'])}", "genre": "maj", "ts": r["date"], "nom": r["version"], "echec": r["avant"]})
+    return out
+
+
 def _sentinelle() -> list[dict]:
     from .sentinelle import centre, surveillance
     if not surveillance.nombre():
@@ -87,7 +97,7 @@ def rassembler() -> list[dict]:
     if auth_web.can("modeles.admin"):
         out += _modeles()
     if auth_web.can("reglages.admin"):
-        out += _failles()
+        out += _failles() + _maj()
     if auth_web.can("sentinelle.use") and fonctions.active("sentinelle"):
         out += _sentinelle()
     return sorted(out, key=lambda x: -x["ts"])[:MAX_AVIS]
@@ -104,7 +114,7 @@ def notifications():
 @router.post("/api/notifications/vues")
 async def notifications_vues(req: Request):
     ids = (await req.json()).get("ids")
-    if not isinstance(ids, list) or len(ids) > 100 or not all(isinstance(i, str) and re.fullmatch(r"(tache|modele|faille|sentinelle|nouv):[^\x00-\x1f]{1,200}", i) for i in ids):
+    if not isinstance(ids, list) or len(ids) > 100 or not all(isinstance(i, str) and re.fullmatch(r"(tache|modele|faille|sentinelle|maj|nouv):[^\x00-\x1f]{1,200}", i) for i in ids):
         raise HTTPException(400, "Valeur invalide : ids.")
     marquer(auth_web.owner_id(), ids)
     return {"ok": True}

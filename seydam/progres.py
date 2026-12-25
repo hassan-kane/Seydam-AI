@@ -363,6 +363,13 @@ def failles(client, comps: list[tuple[str, str]], ecosysteme: str = "PyPI", bila
 
 def lancer_veille() -> dict:
     import httpx
+
+    from . import maj
+    maj.menage(time.time())
+    try:
+        maj.chercher()
+    except maj.MajError:        # dit dans la page Veille quand la personne vérifie elle-même
+        pass
     avant, erreurs, articles = veille(), [], []
     comps, trouvees = composants(), avant["failles"]
     with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": "Seydam"}) as c:

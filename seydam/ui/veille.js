@@ -62,8 +62,9 @@
     if (modal.hidden) return;
     const ouvert = B.querySelector('.hub-orgs')?.open;
     B.innerHTML = `<p class="sub">${tr("Ce qui sort dans le monde de l'IA et ce qui peut améliorer ton Seydam. Rien n'est installé sans ton accord.")}</p>
-      ${hub ? `<section>${hub}</section>` : ''}${comparer() ? '<section id="veComp"></section>' : ''}${idees()}${v ? securite(v) + actualite(v) : ''}`;
+      ${admin() ? '<section id="veMaj"></section>' : ''}${hub ? `<section>${hub}</section>` : ''}${comparer() ? '<section id="veComp"></section>' : ''}${idees()}${v ? securite(v) + actualite(v) : ''}`;
     if (comparer()) Comparer.charger();
+    if (admin()) Maj.charger();
     if (ouvert) B.querySelector('.hub-orgs').open = true;
   }
   function ouvrir() { modal.hidden = false; $('#veCorps').innerHTML = ''; rendre(); $('#veFermer').focus(); }
@@ -79,6 +80,7 @@
     }
     if (b.dataset.ve === 'methode') return methode(b.dataset.lien);
     if (b.dataset.ve === 'voir') return voir();
+    if (b.dataset.ve?.startsWith('maj-')) return Maj.clic(b);
     if (b.closest('#veComp')) return Comparer.clic(b);
     if (b.dataset.hubOpen) { fermer(); openSettings('models'); return Hub.onClick(e, $('#tabBody')); }
     if (window.Hub) Hub.onClick(e, $('#veCorps'));

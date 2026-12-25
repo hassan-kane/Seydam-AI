@@ -85,6 +85,7 @@ CAPACITES = [
     ("dehors", "servir sur le téléphone de la personne hors de chez elle, par le VPN de sa Freebox", "Réglages → Accès hors de chez moi", None, None, "reglages.admin", _dehors),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
     ("veille", "signaler les nouveaux modèles et l'actualité de l'IA, comparer deux modèles, tirer d'un article une compétence à essayer", "Veille ; nouveautés et avis dans la cloche", None, None, None, None),
+    ("maj", "installer une nouvelle version de Seydam quand la personne le demande, et revenir à la précédente ; jamais modifier son propre code", "Veille → Mise à jour de Seydam", None, None, "reglages.admin", None),
     ("taches", "lancer des demandes à heure fixe", "Tâches programmées", "taches", None, None, None),
     ("sentinelle", "analyser la sécurité de l'ordinateur", "Sentinelle", "sentinelle", None, "sentinelle.use", None),
 ]

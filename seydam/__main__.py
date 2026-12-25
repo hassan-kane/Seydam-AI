@@ -1,9 +1,16 @@
 """seydam — ligne de commande de Seydam AI."""
 from __future__ import annotations
 
+import os
+import sys
+
+if __name__ == "__main__" and sys.argv[1:2] in ([], ["serve"]) and "SEYDAM_RELAIS" not in os.environ:
+    # avant tout autre import : ce processus reste ouvert pendant une mise à jour, il ne doit retenir aucun fichier (voir relais.py)
+    from .relais import tenir
+    sys.exit(tenir(sys.argv[1:]))
+
 import argparse
 import json
-import sys
 
 from . import config
 from .catalog import CATALOG, by_id
@@ -376,6 +383,9 @@ def main(argv=None) -> None:
         elif a.cmd == "serve":
             from .server import serve
             serve(port=a.port, host=a.host or ("0.0.0.0" if a.lan else None), proxy=True if a.proxy else None, open_browser=not a.no_browser)
+            from . import maj
+            if maj.code_sortie():
+                sys.exit(maj.code_sortie())
         elif a.cmd in ("fournisseurs", "providers"):
             providers_cmd(state, a)
         elif a.cmd == "compte":

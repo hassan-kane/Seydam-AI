@@ -6,7 +6,6 @@
     plus: () => [
       ['#attachBtn', 'paperclip', tr('Joindre un fichier'), tr('Images, PDF, Word, Excel, données…')],
       ['#deepBtn', 'telescope', tr('Recherche approfondie'), tr('Un rapport avec ses sources')],
-      ['#coursBtn', 'grad', tr('Apprendre une matière'), tr('Des leçons, des exercices, un examen')],
       ['#equipeBtn', 'users', tr('Plusieurs agents'), tr('Partager un gros travail')],
       ['#labelBtn', 'lock', tr('Confidentialité : {label}', { label: $('#labelName')?.textContent || '' }), tr('Jusqu\'où peuvent partir tes messages')],
       [() => setKits(true), 'sliders', tr('Capacités : {n}', { n: S.outils || '' }), tr('Web, mémoire, documents, code…')],

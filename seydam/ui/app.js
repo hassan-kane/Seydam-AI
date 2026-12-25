@@ -102,8 +102,23 @@ function toast(text, { error = false, ms = 3500 } = {}) {
   el.className = 'toast' + (error ? ' err' : '');
   el.setAttribute('role', error ? 'alert' : 'status');
   el.textContent = text;
+  // au-dessus de la zone de saisie, dont il cachait les boutons
+  const b = $('#settings').hidden && $('.composer .box'), y = b && b.checkVisibility() ? b.getBoundingClientRect().top : 0;
+  $('#toasts').style.setProperty('--pied', y > 140 && y < innerHeight ? `${innerHeight - y + 10}px` : '22px');
   $('#toasts').append(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, ms);
+}
+
+// ── Barre de saisie : les libellés s'effacent dès que la place manque, quelle que soit leur longueur dans la langue choisie ──
+{
+  const barre = $('.box .toolbar'), nom = $('#modelBtnName');
+  const ajuster = () => {
+    if (!barre.clientWidth) return;
+    barre.classList.remove('serre');
+    barre.classList.toggle('serre', barre.scrollWidth > barre.clientWidth || nom.scrollWidth > nom.clientWidth + 1);
+  };
+  new ResizeObserver(ajuster).observe(barre);
+  new MutationObserver(ajuster).observe(barre, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 }
 
 // ── État ──────────────────────────────────────────────────────────────────────
@@ -499,6 +514,7 @@ function renderMessages(scroll = true) {
   }
   if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) scroll = true;  // déjà en bas : on y reste
   box.innerHTML = `<div class="thread">${S.conv.messages.map((m, i) => `<div class="msg ${m.role}${i === S.conv.messages.length - 1 ? ' last' : ''}" data-i="${i}">${m.role === 'user' ? userHTML(m) : assistantHTML(m, i)}</div>`).join('')}</div>`;
+  box.classList.toggle('longue', S.conv?.messages?.length > 40);  // vieux messages en veille (style.css)
   if (scroll) box.scrollTop = box.scrollHeight;
   updateToBottom(); window.Cours?.sync();
 }

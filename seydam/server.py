@@ -382,7 +382,7 @@ from . import images, images_web  # noqa: E402
 app.include_router(images_web.router)  # création et retouche d'images
 from . import video, video_web  # noqa: E402
 app.include_router(video_web.router)  # montage vidéo
-from . import assistant  # noqa: E402
+from . import assistant, fichiers_ui  # noqa: E402
 app.include_router(assistant.router)  # assistant vocal
 from . import connecteurs, connecteurs_web, projets, projets_web  # noqa: E402
 app.include_router(projets_web.router)  # liste, entretien et documentation des projets du Studio
@@ -398,8 +398,8 @@ app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machi
 
 
 @app.get("/")
-def index():
-    return FileResponse(UI / "index.html", headers={"Cache-Control": "no-store"})
+def index(req: Request):
+    return fichiers_ui.servir(req, UI / "index.html", "no-store")
 
 
 @app.get("/api/terminal/shells")
@@ -475,7 +475,7 @@ def favicon():
 
 
 @app.get("/ui/{folder}/{name}")
-def ui_asset(folder: str, name: str):
+def ui_asset(folder: str, name: str, req: Request):
     """Ressources de l'interface rangées dans un sous-dossier : charte (brand), polices locales (fonts), traductions (locales),
     affichage des documents Word (docx) et des présentations (pptx)."""
     if folder not in ("brand", "fonts", "locales", "docx", "pptx"):
@@ -484,15 +484,15 @@ def ui_asset(folder: str, name: str):
     if f.parent != (UI / folder).resolve() or not f.is_file():
         raise HTTPException(404)
     # traductions : revalidées à chaque chargement, pour qu'une mise à jour soit vue tout de suite
-    return FileResponse(f, headers={"Cache-Control": "no-cache" if folder == "locales" else "max-age=86400"})
+    return fichiers_ui.servir(req, f, "no-cache" if folder == "locales" else "max-age=86400")
 
 
 @app.get("/ui/{name}")
-def ui_file(name: str):
+def ui_file(name: str, req: Request):
     f = (UI / name).resolve()
     if f.parent != UI.resolve() or not f.exists():
         raise HTTPException(404)
-    return FileResponse(f, headers={"Cache-Control": "no-store"})
+    return fichiers_ui.servir(req, f)
 
 
 def _model_card(st: dict, x: dict) -> dict:

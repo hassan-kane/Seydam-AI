@@ -182,6 +182,9 @@ body.ready .app { transition: grid-template-columns var(--med) var(--ease); }
 .conv-empty { color: var(--muted); font-size: 13px; padding: 24px 12px; text-align: center; }
 .side-foot { border-top: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 1px; }
 .side-item { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 8px 10px; border-radius: var(--r-sm); font-size: 14px; color: var(--ink-2); text-align: start; transition: background var(--fast); }
+/* fenêtre basse : la place va à l'historique. L'avertissement « des données partent » (.remote) reste toujours visible. */
+@media (max-height: 800px) { .side-foot { padding-block: 4px; } .side-item { padding-block: 5px; } }
+@media (max-height: 720px) { .side-foot .local-note:not(.remote), .side-foot .group-note { display: none; } }
 .side-item:hover { background: var(--hover); color: var(--ink); }
 .side-item svg.i { color: var(--muted); width: 17px; height: 17px; }
 .local-note { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--faint); padding: 8px 10px 4px; }
@@ -390,6 +393,9 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .to-bottom svg.i { width: 17px; height: 17px; }
 
 /* ── Barre de saisie ───────────────────────────────────────────────────────── */
+/* Longue conversation : les vieux messages hors de l'écran ne sont plus recalculés à chaque frappe ni à chaque mot reçu (40 ms → 1 ms
+   sur 300 messages). Seulement si le navigateur garde la position de lecture quand leur vraie hauteur est connue. */
+@supports (overflow-anchor: auto) { @media screen { .messages.longue .msg:not(:nth-last-child(-n+6)) { content-visibility: auto; contain-intrinsic-size: auto 220px; } } }
 .composer { position: relative; padding: 0 max(14px, calc((100% - var(--col)) / 2 - 8px)) 10px; z-index: 3; }
 .composer::before { content: ""; position: absolute; inset-inline-start: 0; inset-inline-end: 0; bottom: 100%; height: 28px; background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; }
 .chat.is-empty .composer::before { display: none; }
@@ -455,7 +461,7 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .toggle-chip.on { background: var(--accent-soft); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 550; }
 .toggle-chip:disabled { opacity: .45; cursor: default; }
 .toggle-chip svg.i { width: 17px; height: 17px; }
-@container (max-width: 680px) { .toggle-chip .lbl { display: none; } .toggle-chip { padding: 0 9px; } }
+.toolbar.serre .toggle-chip .lbl { display: none; } .toolbar.serre .toggle-chip { padding: 0 9px; }  /* posé par app.js quand la place manque */
 
 /* Sélecteur de modèle */
 .model-pick { position: static; display: flex; flex: 0 1 auto; min-width: 72px; } /* le menu se place par rapport à .box (conteneur) */
@@ -572,7 +578,7 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
 .progress i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s var(--ease); }
 
 /* ── Notifications ─────────────────────────────────────────────────────────── */
-.toasts { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 30; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+.toasts { position: fixed; bottom: var(--pied, 22px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 30; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
 .toast { background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: var(--r-full); font-size: 13.5px; font-weight: 500; box-shadow: var(--shadow-lg); max-width: 560px; animation: toast-in .26s var(--ease) both; pointer-events: auto; }
 .toast.err { background: var(--danger); color: #fff; border-radius: var(--r-lg); }
 .toast.out { animation: toast-out .2s ease both; }

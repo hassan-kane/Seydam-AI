@@ -163,6 +163,7 @@ MESSAGES: dict[str, str] = {
     "odf.abime": "Document illisible : le fichier est abîmé ou n'est pas un document {ext}.",
     "odf.mot_de_passe": "Ce document est protégé par un mot de passe : enlève-le, puis rouvre-le.",
     "cours.notion": "Notion introuvable.",
+    "voix.seance": "Séance introuvable.",
     "examen.lecons": "Termine d'abord toutes les leçons du cours.",
     "examen.reussi": "Tu as déjà réussi cet examen.",
     "examen.ouvert": "Un examen est déjà ouvert pour ce cours.",

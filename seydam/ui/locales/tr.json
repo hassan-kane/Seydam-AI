@@ -3957,5 +3957,14 @@
  "error.examen.modele": "Sınavı hazırlamaya hazır model yok.",
  "error.examen.permis": "Bu modele bu sohbette izin yok: başka birini seç.",
  "error.examen.pendant": "Bir sınavdasın: Seydam bittiğinde yeniden yanıt verecek.",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Kamera da mikrofon da yok: yalnızca çıkışlar sayılır. Başka bir cihaz görülemez: sınavın değeri dürüstlüğün kadardır."
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Kamera da mikrofon da yok: yalnızca çıkışlar sayılır. Başka bir cihaz görülemez: sınavın değeri dürüstlüğün kadardır.",
+ "Pratiquer encore en conversation": "Sohbetle yeniden pratik yap",
+ "Pratiquer en conversation": "Sohbetle pratik yap",
+ "Parler pour apprendre une langue": "Dil öğrenmek için konuş",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "Bir dil dersinden sonra onu sohbetle pratik et. Hataların alıştırmalarda ve sınavda yeniden karşına çıkar.",
+ "Pratiquons la leçon « {title} » en conversation.": "“{title}” dersini sohbetle pratik edelim.",
+ "Revenir au cours": "Kursa dön",
+ "J'avais dit autre chose": "Başka bir şey söylemiştim",
+ "error.voix.seance": "Oturum bulunamadı.",
+ "Seydam relit ta séance…": "Seydam oturumunu gözden geçiriyor…"
 }

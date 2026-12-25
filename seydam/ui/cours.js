@@ -53,13 +53,17 @@
     const fil = $('#messages .thread'); if (!fil || S.streaming) return;
     const s = suivante(c), d = document.createElement('div'); d.id = 'crSuite'; d.className = 'cr-suite'; d.onclick = clic;
     const l = lecons(c).find((x) => x.n === c.courante);
-    d.innerHTML = `${s ? `<button type="button" class="btn${!l || l.acquise ? ' primary' : ''}" data-cr="lecon" data-n="${s.n}">${icon('play')} ${l ? tr('Leçon suivante : {title}', { title: esc(s.titre) }) : tr('Commencer : {title}', { title: esc(s.titre) })}</button>` : `<p class="fine">${tr('Toutes les leçons sont acquises. Bravo !')}</p>`}${window.Examen?.boutonHTML(c) || ''}${l ? `<button type="button" class="btn" data-cr="encore">${tr('Un autre exercice')}</button>` : ''}`;
+    d.innerHTML = `${s ? `<button type="button" class="btn${!l || l.acquise ? ' primary' : ''}" data-cr="lecon" data-n="${s.n}">${icon('play')} ${l ? tr('Leçon suivante : {title}', { title: esc(s.titre) }) : tr('Commencer : {title}', { title: esc(s.titre) })}</button>` : `<p class="fine">${tr('Toutes les leçons sont acquises. Bravo !')}</p>`}${window.Examen?.boutonHTML(c) || ''}${l ? `<button type="button" class="btn" data-cr="encore">${tr('Un autre exercice')}</button>` : ''}${l?.vue && c.langue && (window.Fonctions?.active('voix') ?? true) ? `<button type="button" class="btn" data-cr="parler">${icon('chat')} ${l.pratique ? tr('Pratiquer encore en conversation') : tr('Pratiquer en conversation')}</button>` : ''}`;
     fil.append(d);
   }
   async function clic(e) {
     const b = e.target.closest('[data-cr]'); if (!b) return; const g = b.dataset.cr, c = courant();
     if (g === 'sommaire') { C.ouvert = !$('#chat').classList.contains('cr-vu'); return sync(); }
     if (g === 'encore') { if (!S.streaming) C.encore = true; return dire(tr('Donne-moi un autre exercice sur cette leçon.')); }
+    if (g === 'parler') {
+      if (S.streaming) return toast(tr('Attends la fin de la réponse.'));
+      const l = lecons(c).find((x) => x.n === c.courante); return Voice.pratiquer({ id: S.conv.id, n: l.n, titre: l.titre, lang: c.langue, level: { debutant: 'A1', intermediaire: 'B1', avance: 'C1' }[c.niveau] || 'A2' });
+    }
     if (g === 'faite') { try { C.cours[S.conv.id] = await api(`/api/cours/${S.conv.id}/lecon`, { json: { n: b.dataset.n, faite: !!b.dataset.v } }); sync(); } catch (x) { toast(x.message, { error: true }); } return; }
     if (g === 'avant') return dire(tr('Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.'));
     if (g === 'connu') { const i = +b.dataset.i; return noter(c, [i], c.prerequis[i].etat ? null : 'connu'); }

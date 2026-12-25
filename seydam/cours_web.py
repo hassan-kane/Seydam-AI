@@ -32,6 +32,23 @@ def acquis_retirer(aid: str):
     return {"acquis": examen.acquis(auth_web.owner_id())}
 
 
+def _textes(conv: dict) -> dict[str, str]:
+    """Texte de chaque leçon, par numéro."""
+    ms = conv["messages"]
+    return {x["lecon"]: ms[i + 1].get("content") or "" for i, x in enumerate(ms[:-1]) if x.get("lecon") and ms[i + 1]["role"] == "assistant"}
+
+
+def pour_pratique(x) -> dict | None:
+    """La leçon {id, n} à pratiquer en conversation : ce que le partenaire doit savoir."""
+    if not isinstance(x, dict):
+        return None
+    c, n = _acces(str(x.get("id")), "read"), str(x.get("n"))
+    l = dict(cours._lecons(c)).get(n)
+    if not l:
+        return None
+    return {"titre": l["titre"], "matiere": c["matiere"], "texte": _textes(store.get(str(x["id"]))).get(n, "")[:5000], "erreurs": cours.pratique(c, n).get("erreurs") or []}
+
+
 # ── Examen de fin de cours ────────────────────────────────────────────────────
 def _candidat(cid: str) -> None:
     """Seule la personne à qui appartient le cours passe son examen : il compte dans son profil."""
@@ -70,9 +87,7 @@ async def examen_agir(cid: str, req: Request):
                 raise HTTPException(400, "Aucun modèle n'est prêt pour préparer l'examen.")
             if not gouvernance.modele_permis(st, gouvernance.etiquette_conversation(conv), m["id"]):
                 raise HTTPException(403, "Ce modèle n'est pas permis pour cette conversation : choisis-en un autre.")
-            ms = conv["messages"]
-            textes = {x["lecon"]: ms[i + 1].get("content") or "" for i, x in enumerate(ms[:-1]) if x.get("lecon") and ms[i + 1]["role"] == "assistant"}
-            examen.lancer(cid, auth_web.owner_id(), await images_web.contexte(m), textes)
+            examen.lancer(cid, auth_web.owner_id(), await images_web.contexte(m), _textes(conv))
         elif a == "commencer":
             await asyncio.to_thread(examen.commencer, cid, auth_web.owner_id(), bool(b.get("plus")))
         elif a == "repondre":

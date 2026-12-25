@@ -3913,5 +3913,14 @@
  "error.examen.modele": "試験を準備できるモデルがありません。",
  "error.examen.permis": "この会話ではこのモデルは使えません。別のモデルを選んでください。",
  "error.examen.pendant": "試験中です。終わると Seydam は再び答えます。",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "カメラもマイクも使わず、離れた回数だけを数えます。別の端末は分かりません。試験の価値はあなたの誠実さ次第です。"
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "カメラもマイクも使わず、離れた回数だけを数えます。別の端末は分かりません。試験の価値はあなたの誠実さ次第です。",
+ "Pratiquer encore en conversation": "もう一度会話で練習する",
+ "Pratiquer en conversation": "会話で練習する",
+ "Parler pour apprendre une langue": "話して言語を学ぶ",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "言語レッスンの後は会話で練習しましょう。間違いは練習問題と試験で再び出てきます。",
+ "Pratiquons la leçon « {title} » en conversation.": "レッスン「{title}」を会話で練習しましょう。",
+ "Revenir au cours": "コースに戻る",
+ "J'avais dit autre chose": "別のことを言いました",
+ "error.voix.seance": "セッションが見つかりません。",
+ "Seydam relit ta séance…": "Seydam が練習を見直しています…"
 }

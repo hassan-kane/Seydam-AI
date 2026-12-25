@@ -3957,5 +3957,14 @@
  "error.examen.modele": "Aucun modèle n'est prêt pour préparer l'examen.",
  "error.examen.permis": "Ce modèle n'est pas permis pour cette conversation : choisis-en un autre.",
  "error.examen.pendant": "Tu passes un examen : Seydam répondra de nouveau quand il sera terminé.",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté."
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.",
+ "Pratiquer encore en conversation": "Pratiquer encore en conversation",
+ "Pratiquer en conversation": "Pratiquer en conversation",
+ "Parler pour apprendre une langue": "Parler pour apprendre une langue",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.",
+ "Pratiquons la leçon « {title} » en conversation.": "Pratiquons la leçon « {title} » en conversation.",
+ "Revenir au cours": "Revenir au cours",
+ "J'avais dit autre chose": "J'avais dit autre chose",
+ "error.voix.seance": "Séance introuvable.",
+ "Seydam relit ta séance…": "Seydam relit ta séance…"
 }

@@ -4045,5 +4045,14 @@
  "error.examen.modele": "Нет модели, готовой подготовить экзамен.",
  "error.examen.permis": "Эта модель не разрешена в этой беседе: выбери другую.",
  "error.examen.pendant": "Ты сдаёшь экзамен: Seydam снова ответит, когда он закончится.",
- "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Ни камеры, ни микрофона: считаются только выходы. Другое устройство не видно: экзамен стоит столько, сколько твоя честность."
+ "Ni caméra ni micro : seules les sorties sont comptées. Un autre appareil ne se voit pas : l'examen vaut ce que vaut ton honnêteté.": "Ни камеры, ни микрофона: считаются только выходы. Другое устройство не видно: экзамен стоит столько, сколько твоя честность.",
+ "Pratiquer encore en conversation": "Ещё раз потренироваться в разговоре",
+ "Pratiquer en conversation": "Потренироваться в разговоре",
+ "Parler pour apprendre une langue": "Говорить, чтобы выучить язык",
+ "Après une leçon de langue, pratique-la en conversation. Tes fautes reviennent dans les exercices et à l'examen.": "После урока языка потренируйся в разговоре. Твои ошибки вернутся в упражнениях и на экзамене.",
+ "Pratiquons la leçon « {title} » en conversation.": "Потренируем урок «{title}» в разговоре.",
+ "Revenir au cours": "Вернуться к курсу",
+ "J'avais dit autre chose": "Сказано было другое",
+ "error.voix.seance": "Занятие не найдено.",
+ "Seydam relit ta séance…": "Seydam просматривает твоё занятие…"
 }

@@ -60,3 +60,9 @@ jobs:
         env:
           SEYDAM_VM_ESSAI: "1"
         run: python -m pytest tests/test_virtuelles.py -q -p no:cacheprovider -k vraies
+      - name: C# réel, installé depuis les paquets de Microsoft et exécuté dans le bac à sable
+        timeout-minutes: 5
+        shell: bash
+        env:
+          SEYDAM_LABO_ESSAI: ${{ github.workspace }}/.ci-seydam-home
+        run: python -c "from seydam import labo; labo.installer(['csharp'])" && python -m pytest tests/test_labo.py -q -p no:cacheprovider -k csharp

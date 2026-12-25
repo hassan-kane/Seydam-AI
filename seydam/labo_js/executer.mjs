@@ -171,6 +171,41 @@ const LANGUES = {
     const r = await p.eval("open(my $__saisie, '<', '/essai.txt'); *STDIN = $__saisie;\n#line 1 \"essai.pl\"\n" + D.code); p.flush(); s.fin(); e.fin();
     if (!r.success) err(String(r.error || '').trim()); return r.success;
   },
+  /** Le .NET officiel complet fait d'abord tourner le compilateur officiel (csc), puis, dans un second moteur neuf, le programme. */
+  async csharp(D) {
+    delete globalThis.process; globalThis.window = globalThis;   // .NET choisit ainsi sa version pour navigateur, la seule qui se passe de tout droit
+    const M = new Map(); globalThis.fetch = async (a) => { const h = String(a?.url ?? a); return new Response(M.get(h) ?? Deno.readFileSync(new URL(h)), { headers: { 'content-type': h.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } }); };
+    let voir = () => {}; for (const k of ['log', 'info', 'debug', 'warn', 'error']) console[k] = (...a) => voir(k === 'warn' || k === 'error' ? err : out, a.map(String).join(' '));
+    const nat = 'dotnet/runtimes/browser-wasm/native/', lib = 'dotnet/runtimes/browser-wasm/lib/net10.0/', bin = 'csc/tasks/netcore/bincore/', coeur = 'System.Private.CoreLib.dll', pont = 'System.Runtime.InteropServices.JavaScript.dll';
+    const biblio = [...Deno.readDirSync(ici(lib))].map((x) => x.name).filter((n) => n.endsWith('.dll')).sort(), res = (n, u) => ({ virtualPath: n, name: n, resolvedUrl: u ?? lien(lib + n) });
+    const moteur = async (n, nom, plus) => {
+      const [{ dotnet }, rt, nv] = await Promise.all(['dotnet.js', 'dotnet.runtime.js', 'dotnet.native.js'].map((f) => import(lien(nat + f) + '?' + n)));
+      const g = await dotnet.withConfig({ mainAssemblyName: nom, disableIntegrityCheck: true, globalizationMode: 'all', resources: { hash: 'x', jsModuleNative: [{ name: 'dotnet.native.js', moduleExports: nv }], jsModuleRuntime: [{ name: 'dotnet.runtime.js', moduleExports: rt }],
+        wasmNative: [{ name: 'dotnet.native.wasm', resolvedUrl: lien(nat + 'dotnet.native.wasm') }], icu: [res('icudt.dat', lien(nat + 'icudt.dat'))], coreAssembly: [res(coeur, lien(nat + coeur)), res(pont)], assembly: [...biblio.filter((x) => x !== pont).map((x) => res(x)), ...plus], satelliteResources: {} } }).create();
+      g.Module.FS_createPath('/', 'essai', true, true); return g;
+    };
+    const ecrire = (g, d, n, u) => g.Module.FS_createDataFile(d, n, u, true, true, true);
+    // csc note le numéro de son processus dans un journal : cet appel n'existe pas ici, il devient « 0 » (en mémoire seulement)
+    const csc = octets(bin + 'csc.dll'), appel = [0x12, 1, 0x28, 0x41, 0, 0, 0x0a, 0x6f, 0x42, 0, 0, 0x0a, 0x28], ou = csc.findIndex((_, i) => appel.every((x, j) => csc[i + j] === x)); if (ou < 0) throw Error('csc');
+    csc.set([0x16, 0, 0, 0, 0, 0, 0, 0, 0, 0], ou + 2); M.set('file:///csc.dll', csc);
+    let g = await moteur(1, 'csc', [res('csc.dll', 'file:///csc.dll'), ...['Microsoft.CodeAnalysis.dll', 'Microsoft.CodeAnalysis.CSharp.dll'].map((n) => res(n, lien(bin + n)))]);
+    g.Module.FS_createPath('/', 'ref', true, true); for (const n of biblio) ecrire(g, '/ref', n, octets(lib + n)); ecrire(g, '/ref', coeur, octets(nat + coeur));
+    ecrire(g, '/essai', 'essai.cs', enc.encode(D.code));
+    ecrire(g, '/essai', 'seydam.cs', enc.encode(`global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks;
+file static class Seydam { [System.Runtime.CompilerServices.ModuleInitializer] internal static void Debut() { Console.SetIn(new StringReader(${JSON.stringify(D.entree || '')})); Directory.SetCurrentDirectory("/essai"); var vues = new HashSet<string>(); AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (e.Exception is System.Reflection.TargetInvocationException) return; if (vues.Count > 500) { vues.Clear(); File.Delete("/tmp/.exceptions"); } var n = e.Exception.GetType().FullName + "\\t" + e.Exception.Message.ReplaceLineEndings(" "); if (vues.Add(n)) File.AppendAllText("/tmp/.exceptions", n + "\\n"); }; } }`));
+    voir = (_, x) => err(x.replace(/^essai\/(essai\.cs\(|seydam\.cs\()/, '$1'));
+    if (await g.runMain('csc', ['/noconfig', '/nostdlib+', '/nologo', '/parallel-', '/warn:0', '/langversion:preview', '/nullable:annotations', '/unsafe+', '/optimize+', '/utf8output', ...[...biblio, coeur].map((n) => '/r:/ref/' + n), '/out:/essai/essai.dll', '/essai/essai.cs', '/essai/seydam.cs'])) return false;
+    M.set('file:///essai.dll', Uint8Array.from(g.Module.FS.readFile('/essai/essai.dll'))); voir = (f, x) => f(x);
+    g = await moteur(2, 'essai', [res('essai.dll', 'file:///essai.dll')]); const FS = g.Module.FS; for (const x of D.fichiers) ecrire(g, '/essai', x.nom, deb64(x.data));
+    let r = 1; try { r = await g.runMain('essai', []); } catch (e) {
+      let n = 'Exception'; const m = String(e.message).replace(/\r\n|[\r\n\f\x85\u2028\u2029]/g, ' ');   // .NET en lève aussi pour lui-même : la bonne se reconnaît à son message
+      try { n = FS.readFile('/tmp/.exceptions', { encoding: 'utf8' }).split('\n').findLast((l) => l.endsWith('\t' + m))?.split('\t')[0] ?? n; } catch { /* type inconnu */ }
+      err([`${n}: ${e.message}`, ...String(e.stack).split('\n').filter((l) => /^\s+at /.test(l) && !/at System\.Reflection\.|https?:|file:/.test(l))].join('\n'));
+    }
+    for (const f of [1, 2]) { const t = FS.streams[f]; t?.stream_ops.fsync?.(t); }   // la dernière ligne, même sans retour
+    const donnes = new Set(D.fichiers.map((x) => x.nom)); for (const n of FS.readdir('/essai')) if (!n.startsWith('.') && !donnes.has(n) && FS.isFile(FS.stat('/essai/' + n).mode)) fichier(n, FS.readFile('/essai/' + n));
+    return !r;
+  },
   async octave(D) {
     const f = new Function('process', 'require', '__dirname', '__filename', Deno.readTextFileSync(ici('octave/dist/octave.js')) + '\nreturn OCTAVE;')(), donnees = octets('octave/dist/octave.data'); let pret = false, fin = false;
     const o = await f({ wasmBinary: octets('octave/dist/octave.wasm'), getPreloadedPackage: () => donnees.buffer, print: (x) => pret && (x || !fin) && out(x), printErr: (x) => pret && (x || !fin) && err(x) });

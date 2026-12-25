@@ -4518,7 +4518,7 @@
  "error.maj.format": "前の版は現在のデータを読み取れないため、戻せません。",
  "Seydam se met à jour": "Seydam を更新できます",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "ボタンひとつで新しい版をインストール。起動しない場合は自動で元に戻ります。",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "コードを書かずにできる科学実験と、17 言語対応のサンドボックス。",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "コードを書かずにできる科学実験と、18 言語対応のサンドボックス。",
  "Lancer un projectile": "物体を投げる",
  "Angle, vitesse, planète, frottements de l'air.": "角度、速度、惑星、空気抵抗。",
  "Vitesse de départ": "初速度",
@@ -5168,7 +5168,7 @@
  "error.labo.paillasse": "この実験はありません。",
  "error.labo.cahier": "この実験は大きすぎてノートに記録できません。",
  "Expériences sans code": "コードなしの実験",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "コードなしの科学実験、ノート、プログラミング用の 17 言語。",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "コードなしの科学実験、ノート、プログラミング用の 18 言語。",
  "Un vrai laboratoire, sans écrire de code": "コードを書かない本物のラボ",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "滴定、分子、回路、遺伝、統計、ニューラルネット：38 の実験とノート、そしてそれを使う授業。",
  "Branchement": "つなぎ方",
@@ -5272,7 +5272,7 @@
  "error.tunnel.plein": "トンネルがいっぱいです。機器を 1 台削除してください。",
  "error.tunnel.appareil": "この機器はもうありません。",
  "Machines virtuelles": "仮想マシン",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "コード不要の科学実験、仮想マシン、実験ノート、そして17のプログラミング言語。",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "コード不要の科学実験、仮想マシン、実験ノート、そして18のプログラミング言語。",
  "Des ordinateurs à prendre en main": "実際に触って学べるコンピューター",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux、ネットワーク、侵入テスト、調査、Active Directoryドメイン：ラボで動く、隔離された本物の仮想マシン。",
  "Systèmes et réseaux": "システムとネットワーク",
@@ -5342,5 +5342,6 @@
  "error.labo.signature": "コンポーネントの署名が正しくありません。インストールを中止しました。",
  "error.labo.composant": "仮想マシンのコンポーネントが足りません。Seydam の更新後にもう一度試してください。",
  "error.labo.preparer": "仮想マシンを準備できませんでした。もう一度試してください。",
- "error.labo.installe_deja": "ラボは別のものをインストール中です。少し待ってからもう一度試してください。"
+ "error.labo.installe_deja": "ラボは別のものをインストール中です。少し待ってからもう一度試してください。",
+ "Des mesures avec C#": "C#で測定データを扱う"
 }

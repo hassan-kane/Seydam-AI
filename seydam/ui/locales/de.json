@@ -4562,7 +4562,7 @@
  "error.maj.format": "Die vorherige Version kann die heutigen Daten nicht lesen: Eine Rückkehr ist nicht mehr möglich.",
  "Seydam se met à jour": "Seydam aktualisiert sich",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "Eine Schaltfläche installiert die neue Version. Startet sie nicht, kehrt die alte von selbst zurück.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "Wissenschaftliche Experimente ohne Code und eine Sandbox für 17 Sprachen.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "Wissenschaftliche Experimente ohne Code und eine Sandbox für 18 Sprachen.",
  "Lancer un projectile": "Ein Geschoss abschießen",
  "Angle, vitesse, planète, frottements de l'air.": "Winkel, Geschwindigkeit, Planet, Luftreibung.",
  "Vitesse de départ": "Anfangsgeschwindigkeit",
@@ -5212,7 +5212,7 @@
  "error.labo.paillasse": "Dieses Experiment gibt es nicht.",
  "error.labo.cahier": "Dieses Experiment ist zu groß für das Laborbuch.",
  "Expériences sans code": "Experimente ohne Code",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "Wissenschaftliche Experimente ohne Code, ein Laborbuch und 17 Programmiersprachen.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "Wissenschaftliche Experimente ohne Code, ein Laborbuch und 18 Programmiersprachen.",
  "Un vrai laboratoire, sans écrire de code": "Ein echtes Labor, ohne Code zu schreiben",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "Titrationen, Moleküle, Stromkreise, Genetik, Statistik, neuronale Netze: 38 Experimente, ein Laborbuch und Lektionen, die sie nutzen.",
  "Branchement": "Schaltung",
@@ -5316,7 +5316,7 @@
  "error.tunnel.plein": "Der Tunnel ist voll: Entferne ein Gerät.",
  "error.tunnel.appareil": "Dieses Gerät gibt es nicht mehr.",
  "Machines virtuelles": "Virtuelle Maschinen",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "Wissenschaftliche Experimente ohne Code, virtuelle Maschinen, ein Laborbuch und 17 Programmiersprachen.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "Wissenschaftliche Experimente ohne Code, virtuelle Maschinen, ein Laborbuch und 18 Programmiersprachen.",
  "Des ordinateurs à prendre en main": "Computer zum Ausprobieren",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux, Netzwerk, Penetrationstest, Untersuchung, Active-Directory-Domäne: echte, isolierte virtuelle Maschinen im Labor.",
  "Systèmes et réseaux": "Systeme und Netzwerke",
@@ -5386,5 +5386,6 @@
  "error.labo.signature": "Die Signatur einer Komponente stimmt nicht: Installation abgebrochen.",
  "error.labo.composant": "Eine Komponente der virtuellen Maschinen fehlt: Versuche es nach einem Seydam-Update erneut.",
  "error.labo.preparer": "Die virtuellen Maschinen konnten nicht vorbereitet werden: Versuche es erneut.",
- "error.labo.installe_deja": "Das Labor installiert bereits etwas anderes: Versuche es gleich noch einmal."
+ "error.labo.installe_deja": "Das Labor installiert bereits etwas anderes: Versuche es gleich noch einmal.",
+ "Des mesures avec C#": "Messwerte mit C#"
 }

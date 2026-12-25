@@ -8,6 +8,7 @@ import sys
 import tarfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -90,6 +91,27 @@ def test_archive_sans_sortie(tmp_path):
     assert not list(tmp_path.rglob("mauvais.js")) and not list(tmp_path.rglob("lien"))
 
 
+def test_archive_nuget_sans_sortie(tmp_path):
+    a = tmp_path / "a.nupkg"
+    with zipfile.ZipFile(a, "w") as z:
+        for n in ("lib/bon.dll", "lib/inutile.xml", "../mauvais.dll", "/mauvais.dll", "C:/mauvais.dll"): z.writestr(n, b"1")
+    labo._extraire(a, tmp_path / "x" / "y", r"\.xml$")
+    assert [p.name for p in (tmp_path / "x").rglob("*") if p.is_file()] == ["bon.dll"] and not list(tmp_path.rglob("mauvais.dll"))
+
+
+@pytest.mark.skipif(not os.environ.get("SEYDAM_LABO_ESSAI"), reason="laboratoire non installé")
+def test_csharp_erreurs_saisie_et_fichiers(monkeypatch):
+    monkeypatch.setattr(config.P, "home", Path(os.environ["SEYDAM_LABO_ESSAI"]))
+    r = labo.executer("c#", "var x = Console.ReadLine(); File.WriteAllText(\"r.txt\", x + File.ReadAllText(\"d.txt\"));", entree="Awa", fichiers=[{"nom": "d.txt", "data": b" 7"}])
+    assert r["ok"] and [(e["nom"], base64.b64decode(e["data"])) for e in r["elements"] if e["t"] == "fichier"] == [("r.txt", b"Awa 7")]
+    ligne = next(l for l in (Path(labo.__file__).parent / "ui" / "labo.js").read_text(encoding="utf-8").splitlines() if "'csharp', '" in l)   # l'exemple proposé à l'écran
+    r = labo.executer("csharp", ligne.split("'csharp', '")[1].rsplit("']", 1)[0].replace("\\n", "\n")); assert r["ok"] and labo.texte(r).startswith("Bamako   39"), labo.texte(r)
+    r = labo.executer("csharp", "int x = 1;\nint y = \"a\";"); assert not r["ok"] and "essai.cs(2,9): error CS0029" in labo.texte(r)
+    r = labo.executer("csharp", "Console.WriteLine(1); throw new InvalidOperationException(\"boum\");"); assert not r["ok"] and "System.InvalidOperationException: boum" in labo.texte(r) and "http" not in labo.texte(r)
+    r = labo.executer("csharp", 'try { int.Parse("a"); } catch { }\nfor (var i = 0; i < 700; i++) try { throw new Exception("n" + i); } catch { }\ntry { throw new ArgumentException("deux\\nlignes"); } finally { try { File.ReadAllText("rien"); } catch { } }')
+    assert not r["ok"] and "System.ArgumentException: deux\nlignes" in labo.texte(r), labo.texte(r)
+
+
 def test_droits_et_reglage():
     regle = lambda chemin: next(r for r in auth_web.RULES if chemin.startswith(r[0]))
     assert regle("/api/labo/installer")[3] == ("reglages.admin",) and regle("/api/labo/executer")[3] == ("chat.use",)
@@ -114,6 +136,7 @@ VRAI = os.environ.get("SEYDAM_LABO_ESSAI")
     ("ts", "const n:number=42; console.log(n)", "42"), ("ruby", "puts 6*7", "42"), ("lua", "print(6*7)", "42"), ("prolog", "a(42).\n?- a(X).", "X = 42"), ("smiles", "O eau", "H2O"),
     ("octave", "x=fzero(@(x) x^2-2,[0 2]); printf('%.4f',x)", "1.4142"), ("java", "public class A{public static void main(String[] a){System.out.println(6*7);}}", "42"),
     ("go", "package main\nimport \"fmt\"\nfunc main(){fmt.Println(6*7)}", "42"), ("rust", "fn main(){println!(\"{}\",6*7)}", "42"), ("php", "<?php echo mb_strtoupper('é'), 6*7;", "É42"), ("perl", "print 6*7;", "42"),
+    ("csharp", "var n = int.Parse(\"42\"); Console.WriteLine(Enumerable.Range(1, n).Sum()); Console.Write($\"é{Math.Sqrt(2):F3}\");", "903\né1.414"),
     ("js", "try{Deno.readTextFileSync('/etc/hosts')}catch(e){console.log(e.name)}\ntry{await fetch('http://127.0.0.1:8099')}catch(e){console.log(e.name)}", "NotCapable\nNotCapable"),
     ("python", "import js\ntry:\n    js.Deno.readTextFileSync('/etc/hosts'); print('FUITE')\nexcept Exception as e: print('refus')", "refus")])
 def test_vrai_moteur(monkeypatch, langue, code, attendu):

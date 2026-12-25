@@ -4562,7 +4562,7 @@
  "error.maj.format": "La version précédente ne sait pas lire les données d'aujourd'hui : le retour n'est plus possible.",
  "Seydam se met à jour": "Seydam se met à jour",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.",
  "Lancer un projectile": "Lancer un projectile",
  "Angle, vitesse, planète, frottements de l'air.": "Angle, vitesse, planète, frottements de l'air.",
  "Vitesse de départ": "Vitesse de départ",
@@ -5212,7 +5212,7 @@
  "error.labo.paillasse": "Cette expérience n'existe pas.",
  "error.labo.cahier": "Cette expérience est trop volumineuse pour le cahier.",
  "Expériences sans code": "Expériences sans code",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.",
  "Un vrai laboratoire, sans écrire de code": "Un vrai laboratoire, sans écrire de code",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.",
  "Branchement": "Branchement",
@@ -5316,7 +5316,7 @@
  "error.tunnel.plein": "Le tunnel est plein : retire un appareil.",
  "error.tunnel.appareil": "Cet appareil n'existe plus.",
  "Machines virtuelles": "Machines virtuelles",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.",
  "Des ordinateurs à prendre en main": "Des ordinateurs à prendre en main",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.",
  "Systèmes et réseaux": "Systèmes et réseaux",
@@ -5386,5 +5386,6 @@
  "error.labo.signature": "La signature d'un composant n'est pas la bonne : installation arrêtée.",
  "error.labo.composant": "Un composant des machines virtuelles manque : réessaie après une mise à jour de Seydam.",
  "error.labo.preparer": "Les machines virtuelles n'ont pas pu être préparées : réessaie.",
- "error.labo.installe_deja": "Le laboratoire installe déjà autre chose : réessaie dans un instant."
+ "error.labo.installe_deja": "Le laboratoire installe déjà autre chose : réessaie dans un instant.",
+ "Des mesures avec C#": "Des mesures avec C#"
 }

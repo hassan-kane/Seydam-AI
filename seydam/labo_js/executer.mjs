@@ -192,12 +192,18 @@ const LANGUES = {
   /** une molécule (ou une réaction « A.B>>C ») par ligne, en notation SMILES, suivie si l'on veut de son nom */
   async smiles(D) {
     const K = await commun('chimie/dist/RDKit_minimal.js')({ wasmBinary: octets('chimie/dist/RDKit_minimal.wasm'), print() {}, printErr() {} }), T = []; let ok = true;
+    const decrire = (m, nom) => { const d = JSON.parse(m.get_descriptors()); T.push([nom, m.get_inchi().split('/')[1] || '', +d.amw.toFixed(3), +d.CrippenClogP.toFixed(2), d.NumHBD, d.NumHBA, d.NumRings]); };
+    if (/V[23]000/.test(D.code)) {      // molécule dessinée à la main (format MDL)
+      const m = K.get_mol(D.code); if (!m?.is_valid()) { err('Valence ?'); m?.delete(); return false; }
+      const s = m.get_smiles(), n = K.get_mol(s); image(SVG, n.get_svg(300, 220)); decrire(m, s); dire({ t: 'table', cols: ['Molécule', 'Formule', 'g/mol', 'logP', 'Donneurs H', 'Accepteurs H', 'Cycles'], lignes: T, total: 1 }); m.delete(); n.delete(); return true;
+    }
     for (const l of D.code.split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#')).slice(0, 40)) {
       const [s, ...n] = l.split(/\s+/), nom = n.join(' ') || s;
       if (s.includes('>>')) { const r = K.get_rxn(s, JSON.stringify({ useSmiles: true })); if (r) { image(SVG, r.get_svg(680, 200)); r.delete(); } else { ok = false; err('? ' + s); } continue; }
       const m = K.get_mol(s); if (!m?.is_valid()) { ok = false; err('? ' + s); m?.delete(); continue; }
-      const d = JSON.parse(m.get_descriptors()), f = (m.get_inchi().split('/')[1] || '');
-      image(SVG, m.get_svg(300, 220)); T.push([nom, f, +d.amw.toFixed(3), +d.CrippenClogP.toFixed(2), d.NumHBD, d.NumHBA, d.NumRings]); m.delete();
+      image(SVG, m.get_svg(300, 220)); decrire(m, nom);
+      if (D.entree === 'mol') { m.set_new_coords(); dire({ t: 'fichier', nom: 'molecule.mol', data: btoa(m.get_molblock()) }); }
+      m.delete();
     }
     if (T.length) dire({ t: 'table', cols: ['Molécule', 'Formule', 'g/mol', 'logP', 'Donneurs H', 'Accepteurs H', 'Cycles'], lignes: T, total: T.length });
     return ok;

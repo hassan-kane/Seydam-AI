@@ -104,6 +104,8 @@ def test_csharp_erreurs_saisie_et_fichiers(monkeypatch):
     monkeypatch.setattr(config.P, "home", Path(os.environ["SEYDAM_LABO_ESSAI"]))
     r = labo.executer("c#", "var x = Console.ReadLine(); File.WriteAllText(\"r.txt\", x + File.ReadAllText(\"d.txt\"));", entree="Awa", fichiers=[{"nom": "d.txt", "data": b" 7"}])
     assert r["ok"] and [(e["nom"], base64.b64decode(e["data"])) for e in r["elements"] if e["t"] == "fichier"] == [("r.txt", b"Awa 7")]
+    ligne = next(l for l in (Path(labo.__file__).parent / "ui" / "labo.js").read_text(encoding="utf-8").splitlines() if "'csharp', '" in l)   # l'exemple proposé à l'écran
+    r = labo.executer("csharp", ligne.split("'csharp', '")[1].rsplit("']", 1)[0].replace("\\n", "\n")); assert r["ok"] and labo.texte(r).startswith("Bamako   39"), labo.texte(r)
     r = labo.executer("csharp", "int x = 1;\nint y = \"a\";"); assert not r["ok"] and "essai.cs(2,9): error CS0029" in labo.texte(r)
     r = labo.executer("csharp", "Console.WriteLine(1); throw new InvalidOperationException(\"boum\");"); assert not r["ok"] and "System.InvalidOperationException: boum" in labo.texte(r) and "http" not in labo.texte(r)
 

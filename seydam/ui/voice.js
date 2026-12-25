@@ -945,7 +945,9 @@ async function vmLearnEnd(close = false) {
     <div class="vm-card-actions"><button class="btn" id="rcClose">${close ? tr('Fermer') : tr('Continuer en conversation libre')}</button>${L.cours ? `<button class="btn primary" id="rcCours">${tr('Revenir au cours')}</button>` : ''}</div></div>`;
   if (L.cours) $('#rcCours').onclick = () => { sh.hidden = true; stopVoiceMode(); openConv(L.cours.id); };
   if (r?.turns) $$('.vm-corr', sh).forEach((x, i) => {   // phrase mal reconnue : la correction ne compte pas
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = tr("J'avais dit autre chose"); x.append(b);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = tr("J'avais dit autre chose");
+    if (L.lang !== 'ar') { const p = document.createElement('button'); p.type = 'button'; p.className = 'btn sm'; p.textContent = tr('Prononcer'); p.onclick = () => Prononciation.ouvrir({ lang: L.lang, phrase: r.errors[i].fix }); x.append(p); }
+    x.append(b);
     b.onclick = async () => { b.disabled = true; try { await api(`/api/voice/learn/sessions/${r.id}/retirer`, { json: { said: r.errors[i].said } }); x.remove(); } catch (e) { b.disabled = false; toast(e.message, { error: true }); } };
   });
   $('#rcClose').onclick = () => { sh.hidden = true; if (close) stopVoiceMode(); };
@@ -991,12 +993,14 @@ async function renderVoiceSettings(B, s) {
     <label class="switch-row"><span class="switch"><input type="checkbox" id="vtDebug" ${VPREF.debug ? 'checked' : ''}><i></i></span> ${tr('Afficher les latences de la voix (débogage)')}</label>
     <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Voix du système (repli)')}</label><select id="ttsVoice" style="flex:1">${vs.map((v) => `<option ${v.name === S.gen.ttsVoice ? 'selected' : ''}>${esc(v.name)}</option>`).join('') || `<option>${tr('Aucune voix locale trouvée')}</option>`}</select></div>
     <h3 style="margin-top:18px">${tr('Apprendre une langue')}</h3>
+    <button class="btn" id="vtProno">${icon('mic')} ${tr('Travailler ma prononciation')}</button>
     <p class="sub">${tr('Dans le mode conversation, « Apprendre une langue » : Seydam converse à ton niveau, corrige tes erreurs à l\'écrit et enregistre un récapitulatif à la fin de chaque séance.')}</p>
     <div class="vt-sessions">${sessions.slice(0, 12).map((x) => `<details class="vt-session"><summary><b>${VOICE_LANGS[x.lang] || x.lang} ${esc(x.level)}</b><span>${new Date(x.ts * 1000).toLocaleString(I18N.lang)}</span><span class="sub">${tr('{e} erreurs · {w} mots', { e: x.errors.length, w: x.words.length })}</span></summary>${recapHTML(x)}
       <div class="vm-card-actions"><button class="icon-btn" data-ln-del="${x.id}" title="${tr('Supprimer')}">${icon('trash')}</button></div></details>`).join('') || `<p class="sub">${tr('Aucune séance pour le moment.')}</p>`}</div>`;
   B.onclick = async (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'instVoice') { await api('/api/voice/install', { json: {} }); toast(tr('Installation de la dictée…')); refreshStatus(); setTimeout(renderTab, 500); }
+    if (t.id === 'vtProno') return Prononciation.ouvrir({});
     if (t.id === 'ttsInstAll' || t.dataset.ttsInst) {
       await api('/api/voice/tts/install', { json: { langs: t.dataset.ttsInst ? [t.dataset.ttsInst] : ['fr', 'en', 'es', 'de'] } }).catch((er) => toast(er.message, { error: true }));
       toast(tr('Installation des voix…')); refreshStatus(); setTimeout(renderTab, 500);

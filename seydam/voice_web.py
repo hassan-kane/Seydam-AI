@@ -13,13 +13,14 @@ import json
 import statistics
 import threading
 import time
+import wave
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
 from . import auth_web, config, cours, cours_web, fonctions, gouvernance, store
-from .kits import langlearn, tts, vad, voice, voix_gpu
+from .kits import langlearn, prononciation, tts, vad, voice, voix_gpu
 
 router = APIRouter()
 SESSION = {"open": False, "beat": 0.0, "since": 0.0, "langs": [], "warm": {}, "dictBeat": 0.0}
@@ -530,6 +531,52 @@ def learn_sessions(lang: str = ""):
 @router.get("/api/voice/learn/review")
 def learn_review(lang: str = ""):
     return langlearn.review(auth_web.owner_id(), lang or None)
+
+
+# ── Prononciation ────────────────────────────────────────────────────────────
+@router.get("/api/voice/prononciation")
+def prononciation_etat(lang: str = "", cours_id: str = "", n: str = ""):
+    """État de l'aide et phrases à travailler : celles de la leçon, puis les phrases corrigées en conversation."""
+    phrases = []
+    if cours_id:
+        c, textes = cours_web._acces(cours_id, "read"), cours_web._textes(store.get(cours_id))
+        phrases = [e["fix"] for e in cours.pratique(c, n).get("erreurs") or []][-4:] + prononciation.phrases(textes.get(n, ""), lang)
+    phrases += [e["fix"] for e in langlearn.review(auth_web.owner_id(), lang or None)["errors"]]
+    return {"pret": prononciation.pret(), "mo": prononciation.MO, "langues": sorted(prononciation.SONS), "voix": tts.installed_langs() if tts.deps_ok() else [],
+            "phrases": list(dict.fromkeys(p for p in phrases if len(p) <= 200))[:15]}
+
+
+@router.post("/api/voice/prononciation/installer")
+def prononciation_installer():
+    if auth_web.current().get("role") == "invite":
+        raise HTTPException(403, "Réservé aux administrateurs.")
+    return _job_running("prononciation") or _srv().job("prononciation", "Aide à la prononciation", lambda progress, _j: prononciation.installer(progress))
+
+
+@router.delete("/api/voice/prononciation")
+def prononciation_retirer():
+    auth_web.require_admin()
+    prononciation.retirer()
+    return {"pret": prononciation.pret()}
+
+
+@router.post("/api/voice/prononciation")
+async def prononciation_analyser(req: Request):
+    """WAV 16 kHz de la phrase lue (?phrase=&lang= en en-tête X-Phrase, encodée) → sons à revoir. L'enregistrement n'est pas gardé."""
+    from urllib.parse import unquote
+    if not prononciation.pret():
+        raise HTTPException(409, "Installe d'abord l'aide à la prononciation.")
+    wav = await req.body()
+    if len(wav) > 2_000_000:
+        raise HTTPException(413, "Enregistrement trop long : vingt secondes au plus.")
+    try:
+        return await asyncio.to_thread(prononciation.analyser, wav, unquote(req.headers.get("x-phrase") or ""), req.query_params.get("lang") or "")
+    except (ValueError, EOFError) as e:
+        raise HTTPException(400, str(e) if isinstance(e, ValueError) else "Enregistrement illisible.") from e
+    except wave.Error as e:
+        raise HTTPException(400, "Enregistrement illisible.") from e
+    except RuntimeError as e:
+        raise HTTPException(503, str(e)) from e
 
 
 @router.delete("/api/voice/learn/sessions/{sid}")

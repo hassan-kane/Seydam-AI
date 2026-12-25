@@ -432,7 +432,9 @@ def link_account(claims: dict, c: dict | None = None, ip: str | None = None) -> 
         else:
             name = u["name"]
     if created:
-        u = auth.create_user(name, None, role, str(claims.get("name") or login)[:60], ip=ip, source="oidc", email=email,
+        if not iam.owners(d, active_only=False):
+            raise OidcError(auth.SANS_ADMIN, "sans_admin")
+        u = auth.create_user(name, None, role, str(claims.get("name") or login)[:60], ip=ip, source=c.get("source", "oidc"), email=email,
                              extra={"oidc": {"iss": iss, "sub": sub}})
         how = "creation"
     with auth._LOCK:
@@ -463,8 +465,8 @@ def _apply_groups(d: dict, u: dict, groups: list[str], c: dict) -> None:
 
 def password_login_allowed(u: dict) -> bool:
     """Connexion unique obligatoire : seuls les propriétaires gardent le mot de passe local (compte de secours)."""
-    c = config()
-    return not (c["enabled"] and c["enforce"]) or iam.is_owner(u)
+    from . import saml
+    return not any(c["enabled"] and c["enforce"] for c in (config(), saml.config())) or iam.is_owner(u)
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────

@@ -115,6 +115,25 @@ alors refusés, sauf pour les propriétaires (compte de secours). Le secret clie
 Google Workspace (émetteur `https://accounts.google.com`, pas de claim de groupes) et Authentik (émetteur
 `https://<authentik>/application/o/<application>/`) fonctionnent de la même façon.
 
+## Connexion SAML 2.0 (AD FS, Shibboleth…)
+
+Pour les annuaires sans OpenID Connect. Si le tien propose les deux, préfère OpenID Connect. Désactivée par défaut.
+
+1. **Réglages → Organisation → Connexion SAML** : donne à l'annuaire l'*identifiant de Seydam* et l'*adresse de réponse*, ou le
+   fichier « métadonnées de Seydam ». L'adresse affichée est celle par laquelle tu as ouvert Seydam : règle *Adresse de Seydam
+   imposée* si les autres utilisent une autre adresse.
+2. Chez l'annuaire, règle la signature des assertions en SHA-256 et **désactive leur chiffrement**. Envoie un identifiant fixe
+   (NameID persistant ou adresse e-mail) et, si besoin, un attribut `groups`.
+3. Donne à Seydam les métadonnées de l'annuaire (fichier XML, ou son adresse en HTTPS), puis active.
+
+- **Vérifié à chaque connexion** : signature avec le certificat enregistré (jamais celui du message), émetteur, destinataire,
+  audience, dates, et demande d'origine à usage unique, dans le navigateur qui l'a commencée.
+- **Portail de l'annuaire** : une réponse que Seydam n'a pas demandée n'ouvre pas de session, elle relance une connexion normale.
+- **Changement de certificat** : *Lire à cette adresse* le relit. Un certificat expiré est signalé, mais pas refusé, car c'est
+  la clé que tu as choisie qui compte.
+- **Non pris en charge** : assertions chiffrées, déconnexion unique (SLO), demandes signées, réponse en HTTP-Artifact.
+- Passer d'OpenID Connect à SAML crée de nouveaux comptes : les identifiants envoyés ne sont pas les mêmes.
+
 ## Compte d'annuaire (LDAP, Active Directory)
 
 Pour les annuaires sans OpenID Connect. La page de connexion propose alors deux sortes de compte : « Compte de l'entreprise »
@@ -201,6 +220,5 @@ texte ; export CSV (protégé contre l'injection de formules dans un tableur) ou
 
 ## Phase 2 (prévue, non faite)
 
-- **SAML 2.0** côté fournisseur de services, pour les annuaires sans OpenID Connect (ADFS ancien…).
 - **Seydam fournisseur d'identité** : connexion unique vers les applications internes branchées sur le relais `/v1`.
 - **Synchronisation LDAP / Active Directory** en arrière-plan, pour les entreprises sans SCIM (la connexion LDAP existe déjà).

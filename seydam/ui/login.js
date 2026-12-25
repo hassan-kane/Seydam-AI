@@ -24,6 +24,9 @@
     no_account: nt("Aucun compte Seydam n'est associé à cette identité : demande à un administrateur de t'inviter."),
     disabled_account: nt('Ce compte est désactivé.'), domain: nt("Ce domaine n'est pas autorisé à se connecter."),
     expired: nt("Jeton de l'annuaire expiré : vérifie l'horloge de cet ordinateur."), clock: nt("Jeton de l'annuaire émis dans le futur : vérifie l'horloge de cet ordinateur."),
+    sans_admin: nt("Le compte administrateur de Seydam n'existe pas encore : il doit être créé d'abord, sur l'ordinateur qui fait tourner Seydam."),
+    chiffre: nt("L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam."),
+    identifiant: nt("L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages."),
     disabled: nt("La connexion unique n'est pas activée."), busy: nt('Trop de connexions en cours : réessaie dans quelques minutes.'),
   };
   const ssoError = (c) => (SSO_ERR[c] ? tr(SSO_ERR[c]) : tr("Connexion par l'annuaire impossible ({code}). Un administrateur trouvera le détail dans le journal d'audit.", { code: c }));
@@ -114,7 +117,7 @@
     state = await fetch('/api/auth/state').then((r) => r.json());
     // des conversations peuvent partir vers des serveurs de modèles distants : mention générique (aucun nom ni adresse ici)
     // mention honnête : avec l'annuaire, le mot de passe est saisi chez lui ; avec des modèles distants, les conversations sortent
-    const sso = state.sso?.enabled || state.sso?.ldap, out = state.dataLocal === false;
+    const sso = state.sso?.enabled || state.sso?.saml?.enabled || state.sso?.ldap, out = state.dataLocal === false;
     if (sso && out) $('#loginNote').textContent = tr("Connexion par l'annuaire de l'entreprise · les conversations peuvent être envoyées à des serveurs de modèles distants");
     else if (sso) $('#loginNote').textContent = tr("Connexion par l'annuaire de l'entreprise · tes conversations restent sur ce serveur");
     else if (out) $('#loginNote').textContent = tr('Tes identifiants restent sur cette machine · les conversations peuvent être envoyées à des serveurs de modèles distants');
@@ -131,13 +134,14 @@
     try { if (localStorage.getItem('seydam.compte') === 'seydam') $('#lVia').value = 'seydam'; } catch { /* stockage refusé */ }
     $('#lVia').onchange = () => { try { localStorage.setItem('seydam.compte', $('#lVia').value); } catch { /* stockage refusé */ } err(''); };
     // connexion unique par l'annuaire de l'entreprise (texte du bouton réglé par l'administrateur, sinon traduit)
-    if (state.sso?.enabled) {
+    for (const [id, s, voie] of [['#bSso', state.sso, 'oidc'], ['#bSaml', state.sso?.saml, 'saml']]) {
+      if (!s?.enabled) continue;
       const n = new URLSearchParams(location.search).get('next');
-      $('#bSso').hidden = false;
-      $('#bSso').href = '/api/auth/oidc/start' + (n && n.startsWith('/') && !n.startsWith('//') ? '?next=' + encodeURIComponent(n) : '');
-      $('#bSso').textContent = state.sso.label || tr("Se connecter avec l'annuaire de l'entreprise");
+      $(id).hidden = false;
+      $(id).href = `/api/auth/${voie}/start` + (n && n.startsWith('/') && !n.startsWith('//') ? '?next=' + encodeURIComponent(n) : '');
+      $(id).textContent = s.label || tr("Se connecter avec l'annuaire de l'entreprise");
       // obligatoire : le formulaire local ne reste qu'en secours (propriétaires)
-      if (state.sso.enforce) $('#bSso').parentElement.insertBefore($('#bSso'), $('#fLogin h1').nextElementSibling.nextElementSibling);
+      if (s.enforce) $(id).parentElement.insertBefore($(id), $('#fLogin h1').nextElementSibling.nextElementSibling);
     }
     const tel = location.hash.match(/tel=([\w-]+)/);
     const se = location.hash.match(/sso_error=([\w-]+)/);

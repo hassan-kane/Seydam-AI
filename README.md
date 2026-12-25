@@ -75,6 +75,7 @@ ou à une équipe. Il reste toujours au moins un propriétaire.
 - **Connexion unique OpenID Connect** (« Se connecter avec l'annuaire de l'entreprise ») : Microsoft Entra ID, Okta,
   Keycloak, Google Workspace, Authentik… ; groupes de l'annuaire → équipes et rôle, création des comptes à la première
   connexion, mot de passe local de secours pour les propriétaires.
+- **Connexion SAML 2.0** pour les annuaires sans OpenID Connect (AD FS, Shibboleth…), désactivée par défaut.
 - **Compte d'annuaire LDAP / Active Directory** : connexion chiffrée obligatoire, groupes → équipes et rôle, bouton de test.
 - **Provisionnement SCIM 2.0** (`/scim/v2`) : l'annuaire crée, met à jour et désactive les comptes et les équipes ;
   une désactivation coupe aussitôt sessions, clés d'API et réponses en cours.

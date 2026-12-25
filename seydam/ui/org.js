@@ -1,4 +1,4 @@
-// Réglages → Organisation : utilisateurs, équipes, rôles, invitations, connexion unique (OIDC), annuaire (LDAP), provisionnement (SCIM),
+// Réglages → Organisation : utilisateurs, équipes, rôles, invitations, connexion unique (OIDC et SAML), annuaire (LDAP), provisionnement (SCIM),
 // journal d'audit filtrable et exportable, politique et accès réseau. Visible avec iam.admin (tout) ou audit.read (journal).
 // Toute l'interface suit les permissions reçues dans /api/status (user.perms) : ce qui n'est pas permis n'est pas montré
 // (le serveur refuse de toute façon). Se branche sur app.js comme auth.js : renderTab et selectTab sont enveloppées.
@@ -47,7 +47,7 @@
     consommation_exportee: nt('consommation exportée'), quota_bloque: nt('quota atteint (bloqué)'), quota_alerte: nt("quota : seuil d'alerte"),
   };
   const SECTIONS = [['users', nt('Utilisateurs'), 'iam.admin'], ['teams', nt('Équipes'), 'iam.admin'], ['roles', nt('Rôles'), 'iam.admin'],
-    ['invites', nt('Invitations'), 'iam.admin'], ['sso', nt('Connexion unique'), 'iam.admin'], ['ldap', nt('Annuaire (LDAP)'), 'iam.admin'], ['scim', nt('Provisionnement'), 'iam.admin'],
+    ['invites', nt('Invitations'), 'iam.admin'], ['sso', nt('Connexion unique'), 'iam.admin'], ['saml', nt('Connexion SAML'), 'iam.admin'], ['ldap', nt('Annuaire (LDAP)'), 'iam.admin'], ['scim', nt('Provisionnement'), 'iam.admin'],
     ['audit', nt("Journal d'audit"), 'audit.read'], ['security', nt('Sécurité et réseau'), 'iam.admin']];
   let section = 'users', O = null, open = null;   // section affichée, données /api/iam, élément déplié
 
@@ -106,7 +106,7 @@
     B.querySelector('.org-nav').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) { section = b.dataset.sec; open = null; draw(); } };
     if ($('#orgNameSave')) $('#orgNameSave').onclick = () => act(() => api('/api/iam/org', { method: 'PUT', json: { name: $('#orgNameIn').value } }), tr('Enregistré.'));
     const body = $('#orgBody');
-    ({ users: drawUsers, teams: drawTeams, roles: drawRoles, invites: drawInvites, sso: drawSso, ldap: drawLdap, scim: drawScim, audit: drawAudit, security: drawSecurity })[section](body);
+    ({ users: drawUsers, teams: drawTeams, roles: drawRoles, invites: drawInvites, sso: drawSso, saml: drawSaml, ldap: drawLdap, scim: drawScim, audit: drawAudit, security: drawSecurity })[section](body);
   }
 
   // ── Utilisateurs ──
@@ -301,6 +301,63 @@
   const ruleRow = (r, i) => `<div class="sso-rule org-panel"><div class="field"><input name="rg" value="${esc(r.group)}" placeholder="${tr('Groupe (nom ou identifiant, ex. seydam-ingenieurs)')}" style="flex:2">
       <select name="rr" aria-label="${tr('Rôle')}">${roleOpts(r.role, { none: true })}</select><button class="btn danger" data-rmrule="${i}">${tr('Retirer')}</button></div>
       ${O.teams.length ? `<div class="org-grid">${checks('rt', O.teams.map((t) => [t.id, t.name]), r.teams || [])}</div>` : ''}</div>`;
+
+  // ── Connexion unique (SAML) ──
+  async function drawSaml(B) {
+    const c = await api('/api/iam/saml'), quand = Date.now() / 1000;
+    const champ = (n, l, ph = '', attr = '') => `<label>${l} <input name="${n}" value="${esc(c[n])}" placeholder="${esc(ph)}" ${attr}></label>`;
+    const coche = (n, l) => `<label class="chk"><input type="checkbox" name="${n}" ${c[n] ? 'checked' : ''}> ${l}</label>`;
+    B.innerHTML = `<p class="sub">${tr("Pour les annuaires qui ne proposent pas OpenID Connect, comme AD FS ou Shibboleth. Si le tien le propose, préfère l'onglet « Connexion unique », plus simple. Pas à pas : docs/iam.md.")}</p>
+      <h4>${tr("1. Donne ces adresses à l'annuaire")}</h4>
+      <div class="pol org-form">
+        <label>${tr('Identifiant de Seydam (entity ID)')} <code class="secret">${esc(c.spEntityId)}</code></label>
+        <label>${tr('Adresse de réponse (ACS)')} <code class="secret">${esc(c.acs)}</code></label>
+        ${champ('baseUrl', tr('Adresse de Seydam imposée (derrière un proxy)'), location.origin)}
+      </div>
+      <div class="field"><a class="btn" href="/api/auth/saml/metadata" download="seydam-saml.xml">${tr('Télécharger les métadonnées de Seydam')}</a></div>
+      <h4>${tr("2. Donne à Seydam les métadonnées de l'annuaire")}</h4>
+      <div class="field"><button class="btn" id="samlFichier">${tr('Choisir le fichier XML')}</button><input type="file" id="samlXml" accept=".xml,text/xml,application/xml" hidden></div>
+      <div class="field"><input name="metadataUrl" value="${esc(c.metadataUrl)}" placeholder="${esc(tr('ou son adresse (https://…)'))}" aria-label="${esc(tr('Adresse des métadonnées'))}"><button class="btn" id="samlRelire">${tr('Lire à cette adresse')}</button></div>
+      ${c.entityId ? `<div class="org-panel"><b>${esc(c.entityId)}</b><p class="sub">${esc(c.ssoUrl)}</p>
+        ${c.certs.map((x) => `<p class="${x.fin < quand + 30 * 86400 ? 'auth-warn' : 'sub'}">${x.fin < quand ? tr("Certificat expiré le {date} : demande les nouvelles métadonnées à l'annuaire.", { date: I18N.date(x.fin * 1000) }) : tr("Certificat valable jusqu'au {date}", { date: I18N.date(x.fin * 1000) })}<br><small title="SHA-256">${esc(x.empreinte.slice(0, 47))}…</small></p>`).join('')}</div>` : ''}
+      <h4>${tr('3. Règle les comptes')}</h4>
+      <div class="pol org-form">
+        ${coche('enabled', tr('Activer la connexion SAML'))}
+        ${champ('buttonLabel', tr('Texte du bouton'), tr("Se connecter avec l'annuaire de l'entreprise"))}
+        ${coche('jit', tr('Créer le compte à la première connexion'))}
+        <label>${tr('Rôle des comptes créés')} <select name="defaultRole">${roleOpts(c.defaultRole)}</select></label>
+        <label>${tr('Domaines autorisés (séparés par des virgules, vide : tous)')} <input name="allowedDomains" value="${esc((c.allowedDomains || []).join(', '))}"></label>
+        ${coche('enforce', tr('Connexion unique obligatoire (les propriétaires gardent leur mot de passe local de secours)'))}
+      </div>
+      <details class="org-panel"><summary>${tr('Attributs et horloge')}</summary><div class="pol org-form">
+        ${champ('idAttribute', tr("Attribut de l'identifiant fixe"), 'NameID')}
+        ${champ('usernameAttribute', tr("Attribut du nom d'utilisateur"), tr('trouvé tout seul'))}
+        ${champ('emailAttribute', tr("Attribut de l'adresse e-mail"), tr('trouvé tout seul'))}
+        ${champ('nameAttribute', tr('Attribut du nom affiché'), tr('trouvé tout seul'))}
+        ${champ('groupsAttribute', tr('Attribut des groupes'), tr('trouvé tout seul'))}
+        ${champ('clockSkew', tr("Tolérance d'horloge (secondes)"), '', 'type="number" min="0" max="600"')}
+      </div></details>
+      <h4>${tr("Groupes de l'annuaire → équipes et rôle")}</h4>
+      <div id="samlRules">${(c.groupMap || []).map((r, i) => ruleRow(r, i)).join('')}</div>
+      <button class="btn" id="samlRuleAdd">${tr('Ajouter une règle')}</button>
+      <div class="field"><button class="btn primary" id="samlSave">${tr('Enregistrer')}</button></div>`;
+    const f = (n) => B.querySelector(`[name="${n}"]`);
+    const lire = () => ({
+      ...Object.fromEntries(['baseUrl', 'metadataUrl', 'buttonLabel', 'idAttribute', 'usernameAttribute', 'emailAttribute', 'nameAttribute', 'groupsAttribute'].map((n) => [n, f(n).value.trim()])),
+      ...Object.fromEntries(['enabled', 'jit', 'enforce'].map((n) => [n, f(n).checked])), defaultRole: f('defaultRole').value, clockSkew: +f('clockSkew').value || 0,
+      allowedDomains: f('allowedDomains').value.split(',').map((x) => x.trim()).filter(Boolean),
+      groupMap: [...B.querySelectorAll('.sso-rule')].map((r) => ({ group: r.querySelector('[name=rg]').value.trim(), role: r.querySelector('[name=rr]').value || null, teams: picked(r, 'rt') })).filter((r) => r.group) });
+    const envoyer = async (json) => {
+      if (json.enforce && !c.enforce && !confirm(tr('Rendre la connexion unique obligatoire ? Seuls les propriétaires pourront encore se connecter avec leur mot de passe local.'))) return;
+      try { await api('/api/iam/saml', { method: 'PUT', json }); toast(tr('Enregistré.')); drawSaml(B); } catch (e) { toast(e.message, { error: true }); }
+    };
+    $('#samlFichier').onclick = () => $('#samlXml').click();
+    $('#samlXml').onchange = async (e) => { const x = e.target.files[0]; if (x) envoyer({ ...lire(), metadataXml: await x.text() }); };
+    $('#samlRelire').onclick = () => envoyer({ ...lire(), relire: true });
+    $('#samlSave').onclick = () => envoyer(lire());
+    $('#samlRuleAdd').onclick = () => $('#samlRules').insertAdjacentHTML('beforeend', ruleRow({ group: '', role: null, teams: [] }, Date.now()));
+    $('#samlRules').onclick = (e) => { const b = e.target.closest('[data-rmrule]'); if (b) b.closest('.sso-rule').remove(); };
+  }
 
   // ── Annuaire (LDAP) ──
   const LDAP_MODELES = {

@@ -165,8 +165,9 @@ def role_delete(rid: str):
 
 
 def install(app) -> None:
-    from . import ldap, oidc, scim
+    from . import ldap, oidc, saml, scim
     app.include_router(router)
     oidc.install(app)
+    saml.install(app)
     ldap.install(app)
     scim.install(app)

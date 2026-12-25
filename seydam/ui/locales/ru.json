@@ -4324,5 +4324,8 @@
  "error.ide.no_content": "Нет содержимого.",
  "error.ide.outside": "Путь вне рабочей папки отклонён: {path}",
  "error.ide.not_found": "Не найдено: {path}",
- "error.ide.target_exists": "Место назначения уже существует: {path}"
+ "error.ide.target_exists": "Место назначения уже существует: {path}",
+ "Dictée en bambara": "Диктовка на бамбара",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Черновик, который нужно перечитать: примерно каждое третье слово требует правки, знаков препинания нет. Только для диктовки: у Seydam нет голоса на бамбара. Модель RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "Диктовка на бамбара не установлена (Настройки → Голос)."
 }

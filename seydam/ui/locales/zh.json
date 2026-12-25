@@ -4192,5 +4192,8 @@
  "error.ide.no_content": "缺少内容。",
  "error.ide.outside": "已拒绝工作文件夹之外的路径：{path}",
  "error.ide.not_found": "未找到：{path}",
- "error.ide.target_exists": "目标已存在：{path}"
+ "error.ide.target_exists": "目标已存在：{path}",
+ "Dictée en bambara": "班巴拉语听写",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "需要校对的初稿：大约三分之一的词需要修改，且没有标点。仅用于听写：Seydam 没有班巴拉语语音。模型来自 RobotsMali（CC-BY-4.0）。",
+ "error.bambara.installer": "班巴拉语听写尚未安装（设置 → 语音）。"
 }

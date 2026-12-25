@@ -4412,5 +4412,8 @@
  "error.ide.no_content": "المحتوى مفقود.",
  "error.ide.outside": "رفض مسار خارج مجلد العمل: {path}",
  "error.ide.not_found": "غير موجود: {path}",
- "error.ide.target_exists": "الوجهة موجودة من قبل: {path}"
+ "error.ide.target_exists": "الوجهة موجودة من قبل: {path}",
+ "Dictée en bambara": "الإملاء بلغة البمبارا",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "مسودة أولى تحتاج إلى مراجعة: نحو كلمة من كل ثلاث كلمات تحتاج إلى تصحيح، ولا توجد علامات ترقيم. للإملاء فقط: لا يملك سيدام صوتا بلغة البمبارا. نموذج من RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "الإملاء بلغة البمبارا غير مثبت (الإعدادات ← الصوت)."
 }

@@ -324,7 +324,10 @@ def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None 
     """Un tour (ou un morceau) de parole → {text, lang, ms, model, logprob, dropped, seconds}.
     `language` : code de langue (verrouillée), « auto » (dictée seulement) ou None (réglage).
     conv=True : modèle rapide de conversation s'il est prêt, sinon le modèle de dictée.
-    Le texte passe par le filtre anti-hallucination (clean_transcript)."""
+    Le texte passe par le filtre anti-hallucination (clean_transcript). Bambara : modèle à part (bambara.py)."""
+    if (language or load()["voice"].get("lang")) == "bm":
+        from . import bambara
+        return bambara.transcrire(wav)
     use_conv = conv and _launch(True)
     if not use_conv and not _start():
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")

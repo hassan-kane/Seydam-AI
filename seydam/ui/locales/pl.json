@@ -4324,5 +4324,8 @@
  "error.ide.no_content": "Brak zawartości.",
  "error.ide.outside": "Odrzucono ścieżkę spoza folderu roboczego: {path}",
  "error.ide.not_found": "Nie znaleziono: {path}",
- "error.ide.target_exists": "Miejsce docelowe już istnieje: {path}"
+ "error.ide.target_exists": "Miejsce docelowe już istnieje: {path}",
+ "Dictée en bambara": "Dyktowanie w języku bambara",
+ "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Pierwszy szkic do sprawdzenia: mniej więcej co trzecie słowo wymaga poprawy i nie ma interpunkcji. Tylko do dyktowania: Seydam nie ma głosu w bambara. Model RobotsMali (CC-BY-4.0).",
+ "error.bambara.installer": "Dyktowanie w języku bambara nie jest zainstalowane (Ustawienia → Głos)."
 }

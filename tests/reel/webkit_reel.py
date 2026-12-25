@@ -3,6 +3,7 @@
     python tests/reel/webkit_reel.py DOSSIER_JETABLE
 
 Demande Playwright (webkit). Les captures vont dans DOSSIER_JETABLE/captures."""
+import contextlib
 import re
 import sys
 from pathlib import Path
@@ -30,7 +31,10 @@ DEBORDE = """() => {
   }
   return out.slice(0, 12);
 }"""
+PASTILLE = """() => { const b = document.querySelector('.mode-switch [aria-selected="true"]').getBoundingClientRect(), t = document.querySelector('.mode-thumb').getBoundingClientRect();
+  return Math.abs(b.left - t.left) < 3 && Math.abs(b.right - t.right) < 3; }"""
 souci: list[str] = []
+derniere: list = []
 
 
 def suivre(page, ou: list) -> None:
@@ -39,7 +43,22 @@ def suivre(page, ou: list) -> None:
     page.on("response", lambda r: souci.append(f"{ou[0]} : {r.status} {r.url}") if r.status >= 500 or (r.status == 404 and "/ui/" in r.url) else None)
 
 
-with Seydam(T / "données") as S, sync_playwright() as jeu:
+
+
+@contextlib.contextmanager
+def montrer_echec():
+    """En cas d'arrêt, garde l'écran et ce qui a été relevé jusque-là."""
+    try:
+        yield
+    except BaseException:
+        print("── relevé avant l'arrêt ──\n" + "\n".join(dict.fromkeys(souci)), flush=True)
+        if derniere:
+            derniere[0].screenshot(path=VUES / "arret.png")
+            print("── texte affiché ──\n" + derniere[0].inner_text("body")[:1500], flush=True)
+        raise
+
+
+with Seydam(T / "données") as S, sync_playwright() as jeu, montrer_echec():
     S.administrateur()
     nav = jeu.webkit.launch()
     print("WebKit", nav.version)
@@ -50,6 +69,7 @@ with Seydam(T / "données") as S, sync_playwright() as jeu:
             ctx = nav.new_context(**jeu.devices[appareil], locale=langue)
             page, ou = ctx.new_page(), [""]
             page.set_default_timeout(15000)
+            derniere[:] = [page]
             suivre(page, ou)
             nom = f"{appareil}, {langue}"
 
@@ -83,6 +103,8 @@ with Seydam(T / "données") as S, sync_playwright() as jeu:
 
             ou[0] = f"{nom}, Discussion"
             voir("Discussion")
+            if not page.evaluate(PASTILLE):
+                souci.append(f"{nom} : la pastille du sélecteur ne couvre pas l'espace choisi")
             page.fill("#input", "bonjour, explique une variable")
             page.tap("#sendBtn")
             attendre(lambda: page.evaluate("document.querySelector('#messages').innerText.includes('print(age + 1)')"), "réponse affichée", 30)

@@ -124,6 +124,8 @@ Pour les annuaires sans OpenID Connect. Si le tien propose les deux, préfère O
    imposée* si les autres utilisent une autre adresse.
 2. Chez l'annuaire, règle la signature des assertions en SHA-256 et **désactive leur chiffrement**. Envoie un identifiant fixe
    (NameID persistant ou adresse e-mail) et, si besoin, un attribut `groups`.
+   Avec Keycloak : *Clients* → *Import client* avec le fichier de Seydam, puis désactive *Client signature required* (onglet
+   *Keys*), sinon Keycloak répond « Invalid requester ».
 3. Donne à Seydam les métadonnées de l'annuaire (fichier XML, ou son adresse en HTTPS), puis active.
 
 - **Vérifié à chaque connexion** : signature avec le certificat enregistré (jamais celui du message), émetteur, destinataire,

@@ -55,3 +55,10 @@ def test_l_editeur_ne_capte_pas_les_autres_bibliotheques():
 def test_design_ferme_ses_menus_en_partant():
     js = lire("design.js")
     assert "closeMenus()" in js[js.index("function unmount"):][:160]
+
+
+def test_pastille_du_selecteur_suit_les_boutons():
+    """Sur téléphone, la barre retire ses libellés après coup : la pastille gardait l'ancienne largeur et couvrait trois espaces."""
+    js = lire("app.js")
+    corps = js[js.index("const ajusterBarre"):js.index("let prevu = 0")]
+    assert corps.index("classList.add('s' + n)") < corps.index("placeModeThumb()")

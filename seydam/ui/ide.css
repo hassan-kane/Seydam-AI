@@ -3,7 +3,7 @@
 /* ── emplacements ── */
 .st-pbody:has(> .st-ide) { grid-template-rows: minmax(0, 1fr); }
 .st-ide, .ide-dock { min-width: 0; min-height: 0; height: 100%; container-type: inline-size; }
-.studio.ide-wide .st-body { grid-template-columns: minmax(0, 1fr); }
+.studio.project.ide-wide .st-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .studio.ide-wide .st-left, .studio.ide-wide .st-chat { display: none; }
 .studio.ide-wide .st-panel { border-inline-start: 0; }
 
@@ -33,6 +33,7 @@
   background: var(--bg); color: var(--ink); font-size: 13px; outline: none; }
 .ide.side-off { grid-template-columns: 44px 0 minmax(0, 1fr); }
 .ide.side-off .ide-side { display: none; }
+.ide > .ide-main { grid-column: 3; }  /* sans le panneau latéral, le code glisserait dans sa colonne, large de zéro */
 @container (max-width: 820px) { .ide { grid-template-columns: 40px 200px minmax(0, 1fr); } .ide-tbtn span { display: none; } }
 /* étroit : le panneau latéral passe par-dessus le code, et se referme quand un fichier s'ouvre (ide.js) */
 @container (max-width: 560px) { .ide { grid-template-columns: 40px 0 minmax(0, 1fr); } .ide:not(.side-off) .ide-side { position: absolute; z-index: 6; inset-block: 0 24px; inset-inline: 40px 0; border-inline-end: 0; } }
@@ -52,6 +53,7 @@
 
 .ide-side { grid-row: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--side); border-inline-end: 1px solid var(--line); }
 .ide-sh { display: flex; align-items: center; gap: 2px; height: 34px; padding-block: 0 0; padding-inline: 12px 6px; flex: none; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ide-sh > span:not(.spacer) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ide-ib { width: 24px; height: 24px; display: inline-grid; place-items: center; flex: none; border: 0; border-radius: var(--r-xs); background: none; color: var(--muted); }
 .ide-ib:hover { background: var(--hover); color: var(--ink); }
 .ide-ib.ghost { visibility: hidden; }
@@ -158,6 +160,8 @@
 .ide-tab .nm { overflow: hidden; text-overflow: ellipsis; }
 .ide-tab.is-diff svg.i { width: 14px; height: 14px; color: var(--accent-text); }
 .ide-tab .x { width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: var(--r-xs); background: none; color: var(--muted); visibility: hidden; position: relative; }
+/* au doigt : cibles assez grandes */
+@media (pointer: coarse) { .ide .ide-ib { width: 32px; height: 32px; } .ide-tab .x { width: 30px; height: 30px; visibility: visible; } .ide-tbtn { height: 32px; } }
 .ide-tab .x svg.i { width: 14px; height: 14px; }
 .ide-tab:hover .x, .ide-tab.on .x, .ide-tab.dirty .x { visibility: visible; }
 .ide-tab .x:hover { background: var(--hover); color: var(--ink); }
@@ -176,7 +180,7 @@
 .ide-crumbs[hidden] { display: none; }
 .ide-crumbs button { border: 0; background: none; padding: 1px 3px; border-radius: 4px; color: var(--muted); }
 .ide-crumbs button:hover { color: var(--ink); background: var(--hover); }
-.ide-crumbs button.last { color: var(--ink-2); }
+.ide-crumbs button.last { color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ide-crumbs .sep svg.i { width: 12px; height: 12px; transform: rotate(-90deg); opacity: .6; }
 .ide-crumbs .sym { color: var(--accent-text); padding: 0 3px; }
 .ide-crumbs .tag { margin-inline-start: 10px; font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--soft); }

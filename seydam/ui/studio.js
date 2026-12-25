@@ -294,7 +294,7 @@
   async function refresh() {
     if (!ST.cur) return;
     try { ST.cur = await api('/api/studio/open', { json: { path: P() } }); } catch { return; }
-    if (isFree() && !ST.panneau && !ST.panneauFerme && (ST.cur.preview || ST.aChange)) { ST.tab = ST.cur.preview ? 'preview' : 'code'; ST.panneau = innerWidth > 1000; disposer(); }  // le résultat apparaît dès qu'il existe
+    if (isFree() && !ST.panneau && !ST.panneauFerme && (ST.cur.preview || ST.aChange)) { ST.tab = ST.cur.preview ? 'preview' : 'code'; ST.panneau = $('#studio').clientWidth > 700; disposer(); }  // le résultat apparaît dès qu'il existe
     ST.aChange = false;
     renderTop(); renderLeft(); if (ST.tab !== 'code') renderPanel(); placeholder();
   }

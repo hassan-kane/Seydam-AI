@@ -162,7 +162,7 @@
   const dock = () => q('#navDock');
   function ouvrirDock(url) {
     if (S.mode !== 'atelier' || !actif()) return;
-    window.IDE?.fermerDock?.();
+    window.IDE?.fermerDock?.(); window.Documents?.fermer();
     let d = dock(); const main = q('.main');
     if (!d) { d = document.createElement('section'); d.id = 'navDock'; d.className = 'ide-dock'; d.setAttribute('aria-label', tr('Navigateur')); main.append(d); }
     main.classList.add('ide-split');

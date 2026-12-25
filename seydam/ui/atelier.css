@@ -2,7 +2,7 @@
 
 /* ── en-tête de l'Atelier ── */
 .at-head { position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 4; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 8px max(20px, calc((100% - var(--col)) / 2)); background: linear-gradient(to bottom, var(--bg) 70%, transparent); }
+  padding: 8px max(20px, calc((100% - var(--col)) / 2)); background: linear-gradient(to bottom, var(--bg) calc(100% - 8px), transparent); }
 .at-head[hidden] { display: none; }
 .app.at-has-head .messages { padding-top: calc(var(--at-head-h, 48px) + 10px); }
 .at-folder { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding-block: 0 0; padding-inline: 10px 12px; border-radius: var(--r-full); border: 1px solid var(--line);

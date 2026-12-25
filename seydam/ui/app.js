@@ -114,8 +114,9 @@ function toast(text, { error = false, ms = 3500 } = {}) {
   const barre = $('.box .toolbar'), nom = $('#modelBtnName');
   const ajuster = () => {
     if (!barre.clientWidth) return;
-    barre.classList.remove('serre');
+    barre.classList.remove('serre', 'deux');
     barre.classList.toggle('serre', barre.scrollWidth > barre.clientWidth || nom.scrollWidth > nom.clientWidth + 1);
+    barre.classList.toggle('deux', barre.scrollWidth > barre.clientWidth);   // même sans libellés : deux lignes, plutôt qu'un bouton d'envoi hors du cadre
   };
   new ResizeObserver(ajuster).observe(barre);
   new MutationObserver(ajuster).observe(barre, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
@@ -1079,7 +1080,7 @@ function setMode(mode, { keep = false } = {}) {
   if (mode === 'sentinelle') window.Sentinelle?.enter(); else if (wasSn) window.Sentinelle?.leave();
   placeModeThumb();
   window.IDE?.onMode(mode);
-  if (!keep) { S.conv = null; rememberConv(); renderMessages(); }
+  if (!keep) { window.Documents?.quitter(null); S.conv = null; rememberConv(); renderMessages(); }
   renderConvs();
   if (mode === 'atelier' && !S.ws) $('#input').placeholder = tr("Choisis d'abord un dossier de travail");
   if (S.equipe !== undefined) renderEquipe();  // (pas encore défini au tout premier affichage)

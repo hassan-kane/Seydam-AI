@@ -1,5 +1,5 @@
 /* Seydam Studio — espace Design (design.js). Couleurs : uniquement les variables du thème (clair et sombre). */
-.studio.design-wide .st-body { grid-template-columns: minmax(0, 1fr); }
+.studio.project.design-wide .st-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .studio.design-wide .st-left, .studio.design-wide .st-chat { display: none; }
 .studio.design-wide .st-panel { border-left: 0; }
 .st-pbody:has(> .dz) { grid-template-rows: minmax(0, 1fr); }
@@ -28,6 +28,7 @@
 /* éditeur */
 .dz-ed { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; }
 .dz-bar { display: flex; align-items: center; gap: 2px; padding: 5px 8px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; row-gap: 4px; }
+.dz-bar { container-type: inline-size; } @container (max-width: 1000px) { .dz-bar :is(#dzToCode, #dzFromCode, #dzExport) span { display: none; } }  /* deux lignes au plus */
 .dz-bar .icon-btn { width: 32px; height: 32px; }
 .dz-bar .icon-btn.on, .dz-align .icon-btn.on { background: var(--accent-soft); color: var(--accent-text); }
 .dz-bar .btn.sm { margin-left: 4px; }
@@ -51,6 +52,8 @@
 .dz-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; padding: 7px 4px; font-size: 12px; color: var(--muted); border-radius: var(--r-xs) var(--r-xs) 0 0; min-width: 0; }
 .dz-tabs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dz-tabs button.on { color: var(--accent-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.dz-left { container-type: inline-size; }
+@container (max-width: 250px) { .dz-left .dz-tabs button:not(.on) span { display: none; } .dz-left .dz-tabs button:not(.on) { flex: 0 0 34px; } }  /* sinon « Composants » passe sous la toile */
 .dz-tabs svg.i { width: 14px; height: 14px; flex: none; }
 .dz-lbody, .dz-rbody { overflow: auto; padding: 8px 10px 16px; min-height: 0; }
 
@@ -89,7 +92,8 @@
 .dz-lname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dz-lbtn { border: 0; background: none; width: 22px; height: 22px; display: inline-grid; place-items: center; color: var(--faint); border-radius: var(--r-xs); flex: none; }
 .dz-lbtn:hover { color: var(--ink); background: var(--hover); } .dz-lbtn svg.i { width: 13px; height: 13px; }
-.dz-layer .dz-lbtn { opacity: 0; } .dz-layer:hover .dz-lbtn, .dz-layer.off .dz-lbtn { opacity: 1; }
+.dz-layer .dz-lbtn { opacity: 0; } .dz-layer:hover .dz-lbtn, .dz-layer.off .dz-lbtn, .dz-layer:focus-within .dz-lbtn { opacity: 1; }
+.dz-layer:not(:hover, .off, :focus-within) .dz-lbtn { width: 0; min-width: 0; padding: 0; margin: 0; overflow: hidden; }  /* la place va au nom */
 .dz-addframe { margin-top: 8px; }
 .dz-style { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .dz-style input:not([type=color]) { flex: 1; padding: 4px 6px; }

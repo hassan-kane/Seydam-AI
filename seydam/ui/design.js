@@ -190,7 +190,7 @@
   }
   function unmount() {
     if (!D.mounted) return;
-    flushSave(); D.mounted = false; D.host = null; D.opts?.onWide?.(false);
+    closeMenus(); flushSave(); D.mounted = false; D.host = null; D.opts?.onWide?.(false);
   }
   function update(opts) {  // le Studio a changé (mode Projet / Libre, étape, projet lié…) : la toile reste en place
     D.opts = { ...D.opts, ...opts };
@@ -270,9 +270,9 @@
         <span class="spacer"></span>
         <span class="dz-saved muted" id="dzSaved">${D.saved ? tr('Enregistré') : tr('Modifications en cours…')}</span>
         <button type="button" class="btn sm primary" id="dzLancer" title="${tr('Essayer les écrans comme une vraie application')}">${icon('play')} ${tr('Lancer')}</button>
-        <button type="button" class="btn sm" id="dzToCode" title="${tr('HTML/CSS responsive dans le projet, avec aperçu')}">${icon('code')} ${tr('Transformer en code')}</button>
-        <button type="button" class="btn sm" id="dzFromCode" title="${tr('Une page HTML du projet devient une toile modifiable')}">${icon('upload')} ${tr('Importer depuis le code')}</button>
-        <button type="button" class="btn sm" id="dzExport">${icon('download')} ${tr('Exporter')}</button>
+        <button type="button" class="btn sm" id="dzToCode" title="${tr('HTML/CSS responsive dans le projet, avec aperçu')}" aria-label="${tr('Transformer en code')}">${icon('code')} <span>${tr('Transformer en code')}</span></button>
+        <button type="button" class="btn sm" id="dzFromCode" title="${tr('Une page HTML du projet devient une toile modifiable')}" aria-label="${tr('Importer depuis le code')}">${icon('upload')} <span>${tr('Importer depuis le code')}</span></button>
+        <button type="button" class="btn sm" id="dzExport" title="${tr('Exporter')}" aria-label="${tr('Exporter')}">${icon('download')} <span>${tr('Exporter')}</span></button>
         ${D.opts?.design ? '' : `<button type="button" class="icon-btn" id="dzWide" title="${tr('Afficher ou masquer la discussion du Studio')}">${icon('expand')}</button>`}
       </div>
       <div class="dz-main ${D.split ? 'has-split' : ''}">

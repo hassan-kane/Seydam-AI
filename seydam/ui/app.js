@@ -1586,7 +1586,9 @@ const ajusterBarre = () => {
 {
   let prevu = 0;
   const demander = () => { prevu ||= requestAnimationFrame(() => { prevu = 0; ajusterBarre(); }); };
-  new ResizeObserver(demander).observe($('.topbar'));
+  // la barre et chacune de ses zones : une largeur peut changer sans que son contenu bouge (feuille de style ou police arrivée après)
+  const taille = new ResizeObserver(demander);
+  for (const z of [$('.topbar'), ...$('.topbar').children]) taille.observe(z);
   for (const z of $('.topbar').children) new MutationObserver(demander).observe(z, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
   document.fonts?.ready.then(demander);
 }

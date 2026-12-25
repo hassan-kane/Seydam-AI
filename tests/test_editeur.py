@@ -176,6 +176,24 @@ def test_secret_jamais_envoye(app, sources, monkeypatch):
         assert "evolution" not in git(sources[1], "branch")
 
 
+def test_erreur_ecrite_avant_l_annonce_de_la_fin(app, sources, monkeypatch):
+    from seydam import editeur
+    c = client(app, "127.0.0.1")
+    c.put("/api/fonctions", json={"editeur": True})
+    modele(monkeypatch, lambda d: None, "Déjà fait.")
+    vrai, vus = editeur._noter, []
+
+    def noter(cid, **v):
+        if v.get("erreur"):
+            vus.append(editeur._COURS is not None)
+        return vrai(cid, **v)
+    monkeypatch.setattr(editeur, "_noter", noter)
+    with c:
+        c.post("/api/editeur", json={"demande": "Une chose déjà présente"})
+        attendre(c)
+    assert vus == [True]
+
+
 def test_arret_et_modele_sans_changement(app, sources, monkeypatch):
     import asyncio
 

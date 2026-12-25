@@ -526,13 +526,14 @@ def _demarrer(c: dict, geste: str, travail) -> None:
             warn(f"Mode éditeur : {type(e).__name__}: {e}")
             erreur = "Cette étape a échoué : rien n'est parti de cet ordinateur."
         finally:
-            auth_web.busy_exit(busy)
-            _COURS = None
-        if erreur:
             try:
-                _noter(c["id"], erreur=erreur)
+                if erreur:      # avant d'annoncer la fin : l'écran cesse de demander des nouvelles dès qu'elle est dite
+                    _noter(c["id"], erreur=erreur)
             except EditeurError:
                 pass
+            finally:
+                auth_web.busy_exit(busy)
+                _COURS = None
     _TACHE = asyncio.create_task(tout())
 
 

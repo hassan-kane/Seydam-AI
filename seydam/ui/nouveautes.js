@@ -28,6 +28,6 @@
     { id: 'video', j: '2026-12-24', ico: 'play', f: 'studio', t: nt('Images et vidéos'), d: nt('Crée des images et de courtes vidéos sur ta machine, puis monte-les.'), go: studio('images') },
     { id: 'fonctions', j: '2026-12-24', ico: 'sliders', t: nt('Garder seulement ce qui te sert'), d: nt('Chaque grande fonction peut être arrêtée ou cachée.'), go: reglage('fonctions') },
   ];
-  const visibles = () => LISTE.filter((n) => (n.f !== 'editeur' || 'editeur' in (S.status?.fonctions || {})) && (n.f === 'editeur' || !n.f || S.status?.fonctions?.[n.f] !== false);
+  const visibles = () => LISTE.filter((n) => (n.f !== 'editeur' || 'editeur' in (S.status?.fonctions || {})) && (n.f === 'editeur' || !n.f || S.status?.fonctions?.[n.f] !== false));
   window.Nouveautes = { liste: visibles };
 })();

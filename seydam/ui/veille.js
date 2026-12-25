@@ -1,7 +1,9 @@
 /* Seydam AI — Veille : nouveaux modèles pour cette machine (hub.js), sécurité des composants de Seydam et nouveautés de l'IA. */
 (() => {
-  const admin = () => window.can?.('reglages.admin') ?? true, modeles = () => window.can?.('modeles.admin') ?? true;
-  let D = null, occupe = false;
+  const peut = (d) => window.can?.(d) ?? true, admin = () => peut('reglages.admin'), modeles = () => peut('modeles.admin');
+  const methodes = () => peut('savoirs.read') && (window.Fonctions?.active('progres') ?? true), comparer = () => peut('modeles.choose');
+  let D = null, IA = null, occupe = false, lecture = null, colle = '';
+  const ETATS = { proposee: nt('à essayer'), appliquee: nt('appliquée'), refusee: nt('refusée'), annulee: nt('annulée') };
   const lien = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`;
   const date = (s) => I18N.date(new Date(s * 1000), { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -27,19 +29,41 @@
   }
   function actualite(v) {
     const col = (g, t) => { const l = v.articles.filter((a) => a.genre === g); return l.length ? `<div><h5>${t}</h5><ul>${l.map((a) => `<li>${lien(a.lien, a.titre)} <small>${esc(a.source)} · ${date(a.date)}</small></li>`).join('')}</ul></div>` : ''; };
-    const c = col('ia', tr('Nouveautés IA')) + col('securite', tr('Alertes de sécurité'));
+    const c = (IA ? '' : col('ia', tr('Nouveautés IA'))) + col('securite', tr('Alertes de sécurité'));
     return c ? `<section><h3>${tr('Actualité')}</h3><div class="pg-cols">${c}</div>${v.erreurs.length ? `<small>${tr('Sources injoignables : {noms}', { noms: esc(v.erreurs.join(', ')) })}</small>` : ''}</section>` : '';
+  }
+  // Une méthode décrite dans un article devient une compétence à essayer (Progrès) : rien ne s'applique sans accord.
+  function idees() {
+    if (!IA) return '';
+    return `<section><h3>${tr('Nouveautés IA')}</h3><p class="sub">${tr("Un article décrit une bonne méthode ? Seydam peut en faire une compétence, l'essayer avant et après, puis te laisser décider.")}</p>
+      <form class="field" id="veArticle"><input type="url" id="veLien" required maxlength="2000" placeholder="${tr("Lien d'un article que tu as trouvé")}" aria-label="${tr("Lien d'un article que tu as trouvé")}" value="${esc(colle)}"><button class="btn" type="submit" ${lecture ? 'disabled' : ''}>${lecture && lecture === colle ? `<span class="spin"></span> ${tr('Je lis…')}` : tr('En tirer une méthode')}</button></form>
+      <ul class="ve-ia">${IA.map((a) => `<li><div>${lien(a.lien, a.titre)} <small>${esc(a.source)} · ${date(a.date)}${a.etat ? ` · ${tr(ETATS[a.etat])}` : ''}</small></div>
+        ${a.etat === 'proposee' ? `<button type="button" class="btn" data-ve="voir">${tr('Voir la proposition')}</button>` : `<button type="button" class="btn" data-ve="methode" data-lien="${esc(a.lien)}" ${lecture ? 'disabled' : ''}>${lecture === a.lien ? `<span class="spin"></span> ${tr('Je lis…')}` : tr('En tirer une méthode')}</button>`}</li>`).join('')}</ul></section>`;
+  }
+  const voir = () => { fermer(); Savoirs.open('progres'); };
+  async function methode(l) {
+    lecture = l; rendre();
+    try {
+      const r = await api('/api/progres/article', { json: { lien: l, langue: I18N.lang } });
+      lecture = null;
+      if (l === colle) colle = '';
+      if (r.trouvee && !modal.hidden) { toast(tr("Une compétence est prête à essayer. Lis-la avant : elle vient d'un article extérieur.")); return voir(); }
+      if (!r.trouvee) toast(tr('Pas de méthode à tirer de cet article.'));
+    } catch (x) { toast(x.message, { error: true }); }
+    lecture = null; rendre();
   }
   async function rendre() {
     if (modal.hidden) return;
     const B = $('#veCorps');
     if (!B.innerHTML) B.innerHTML = `<p class="sub">${tr('Chargement…')}</p>`;
-    const [hub, v] = await Promise.all([modeles() && window.Hub ? Hub.watchHTML() : '', admin() ? api('/api/veille').catch(() => D) : null]);
-    D = v;
+    const [hub, v, ia] = await Promise.all([modeles() && window.Hub ? Hub.watchHTML() : '', admin() ? api('/api/veille').catch(() => D) : null,
+      methodes() ? api('/api/progres/articles').then((r) => r.articles).catch(() => null) : null]);
+    D = v; IA = ia;
     if (modal.hidden) return;
     const ouvert = B.querySelector('.hub-orgs')?.open;
     B.innerHTML = `<p class="sub">${tr("Ce qui sort dans le monde de l'IA et ce qui peut améliorer ton Seydam. Rien n'est installé sans ton accord.")}</p>
-      ${hub ? `<section>${hub}</section>` : ''}${v ? securite(v) + actualite(v) : ''}${hub || v ? '' : `<p class="sub">${tr("La veille est gérée par l'administrateur de Seydam.")}</p>`}`;
+      ${hub ? `<section>${hub}</section>` : ''}${comparer() ? '<section id="veComp"></section>' : ''}${idees()}${v ? securite(v) + actualite(v) : ''}`;
+    if (comparer()) Comparer.charger();
     if (ouvert) B.querySelector('.hub-orgs').open = true;
   }
   function ouvrir() { modal.hidden = false; $('#veCorps').innerHTML = ''; rendre(); $('#veFermer').focus(); }
@@ -53,16 +77,22 @@
       try { D = await api('/api/veille/lancer', { method: 'POST' }); } catch (x) { toast(x.message, { error: true }); }
       occupe = false; window.Avis?.charger(); return rendre();
     }
+    if (b.dataset.ve === 'methode') return methode(b.dataset.lien);
+    if (b.dataset.ve === 'voir') return voir();
+    if (b.closest('#veComp')) return Comparer.clic(b);
     if (b.dataset.hubOpen) { fermer(); openSettings('models'); return Hub.onClick(e, $('#tabBody')); }
     if (window.Hub) Hub.onClick(e, $('#veCorps'));
   });
+  modal.addEventListener('submit', (e) => { if (e.target.id === 'veArticle') { e.preventDefault(); if (!lecture) methode(colle.trim()); } });
+  modal.addEventListener('input', (e) => { if (e.target.id === 'veLien') colle = e.target.value; if (e.target.closest('#veComp')) Comparer.saisie(e); });
   modal.addEventListener('change', (e) => {
+    if (e.target.closest('#veComp')) return Comparer.saisie(e);
     if (e.target.id === 'veAuto') api('/api/veille', { json: { active: e.target.checked } }).catch((x) => toast(x.message, { error: true }));
     else window.Hub?.onChange(e, $('#veCorps'));
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) { e.stopPropagation(); fermer(); } }, true);
   window.addEventListener('seydam:lang', () => { nommer(); rendre(); });
   nommer();
-  window.Veille = { ouvrir, fermer, rendre, sync: () => { bouton.hidden = !(admin() || modeles()); } };
+  window.Veille = { ouvrir, fermer, rendre, sync: () => { bouton.hidden = !(admin() || modeles() || comparer() || methodes()); } };
   Veille.sync();
 })();

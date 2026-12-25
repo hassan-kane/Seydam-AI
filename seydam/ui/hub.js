@@ -180,6 +180,7 @@
   }
 
   window.Hub = {
+    dernier: () => H.lastInstalled,
     exploring: () => H.view === 'explore',
     watchHTML,
     mount(B) {  // liste des modèles : bouton d'ouverture et évènements
@@ -193,7 +194,7 @@
       const done = H.pending && S.jobs.get(H.pending);
       if (done && done.status !== 'running') {
         H.pending = null;
-        if (done.status === 'done' && done.model) { H.lastInstalled = done.model; H.detail && H.detail !== 'loading' && (H.detail.installed = [...(H.detail.installed || []), done.model]); }
+        if (done.status === 'done' && done.model) { H.lastInstalled = done.model; H.detail && H.detail !== 'loading' && (H.detail.installed = [...(H.detail.installed || []), done.model]); window.Comparer?.neuf(); }
         const B = $('#tabBody'); if (B?.dataset.hub) paint(B);
       }
     },

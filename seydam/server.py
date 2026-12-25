@@ -393,6 +393,8 @@ from . import progres, progres_web  # noqa: E402
 app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, sous contrôle
 from . import avis_web  # noqa: E402
 app.include_router(avis_web.router)  # cloche des notifications, veille
+from . import comparaison  # noqa: E402
+app.include_router(comparaison.router)  # comparer deux modèles avant d'en changer
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 
 import httpx
@@ -92,6 +93,49 @@ async def chercher():
     finally:
         _CHERCHE.discard(uid)
     return {"trouvees": len(props), **etat()}
+
+
+@router.get("/api/progres/articles")
+def articles():
+    """Actualité de l'IA repérée par la veille : publique, donc lisible par tous ceux qui voient les compétences."""
+    faits = {p["source"]["lien"]: p["etat"] for p in reversed(progres.liste(auth_web.owner_id())) if p.get("source")}
+    return {"articles": [{**a, "etat": faits.get(a["lien"])} for a in progres.veille()["articles"] if a["genre"] == "ia"]}
+
+
+@router.post("/api/progres/article")
+async def article(req: Request):
+    """Lit un article et en tire une habitude à essayer : un article de la veille, ou un lien collé par la personne (lire_page refuse
+    toute adresse du réseau privé)."""
+    from . import sources
+    from .kits import websearch
+    b, uid = await req.json(), auth_web.owner_id()
+    lien = b.get("lien").strip() if isinstance(b.get("lien"), str) else ""
+    if not re.fullmatch(r"https?://[^\s/]+\S*", lien) or len(lien) > 2000:
+        raise HTTPException(400, "Colle le lien complet de l'article, avec https://.")
+    a = next((x for x in progres.veille()["articles"] if x["genre"] == "ia" and x["lien"] == lien), None) or {"titre": "", "lien": lien, "source": ""}
+    if any((p.get("source") or {}).get("lien") == a["lien"] and p["etat"] == "proposee" for p in progres.liste(uid)):
+        return {"trouvee": True}
+    if uid in _CHERCHE:
+        raise HTTPException(409, "Une recherche est déjà en cours.")
+    _, rt = _modele(uid)
+    _CHERCHE.add(uid)
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": sources.MOI}) as c:
+            page = await websearch.lire_page(c, a["lien"])
+        if len(page["texte"]) < 300:
+            raise progres.ProgresError("Cet article ne se laisse pas lire : ouvre-le dans ton navigateur.")
+        a = {**a, "titre": a["titre"] or (page.get("titre") or lien)[:200]}
+        texte = re.sub(r"</?article", "", page["texte"][:14000], flags=re.I)
+        langue = b.get("langue") if isinstance(b.get("langue"), str) and re.fullmatch(r"[a-z]{2}", b["langue"]) else "fr"
+        rep = await insister(lambda: _appel(rt, [{"role": "system", "content": progres.CONSIGNE_ARTICLE + langue}, {"role": "user", "content": f"<article>\n{a['titre']}\n\n{texte}\n</article>"}], 2000))
+        p = progres.depuis_article(rep, a)
+        if p:
+            await asyncio.to_thread(progres.ajouter, uid, [p])
+    except progres.ProgresError as e:
+        _refus(e)
+    finally:
+        _CHERCHE.discard(uid)
+    return {"trouvee": bool(p)}
 
 
 @router.post("/api/progres/{pid}/essayer")

@@ -57,7 +57,7 @@ def _bases(req: Request) -> list[str]:
 def _svg(texte: str) -> str:
     import segno
     buf = io.BytesIO()
-    segno.make(texte, error="m").save(buf, kind="svg", scale=5, border=3, dark="#000000", light="#ffffff", xmldecl=False, svgns=True)
+    segno.make(texte, error="m").save(buf, kind="svg", scale=5, border=3, dark="#000000", light="#ffffff", xmldecl=False, svgns=True, omitsize=True)  # la page donne la taille : sans viewBox, un code dense serait rogné
     return buf.getvalue().decode()
 
 

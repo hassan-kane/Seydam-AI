@@ -81,6 +81,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/iam", True, None, ("iam.admin",)),
     ("/api/providers", False, None, ("fournisseurs.admin",)),
     ("/api/machines", False, None, ("fournisseurs.admin",)),
+    ("/api/dehors", False, None, ("reglages.admin",)),         # VPN de la box : ouvre une porte sur la maison
     ("/api/kits", True, WRITE, ("reglages.admin",)),
     ("/api/capabilities", True, WRITE, ("reglages.admin",)),
     ("/api/settings", True, WRITE, ("reglages.admin",)),

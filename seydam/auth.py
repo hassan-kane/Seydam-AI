@@ -686,7 +686,7 @@ def totp_begin(uid: str) -> dict:
         import io
         import segno
         buf = io.BytesIO()
-        segno.make(uri, error="m").save(buf, kind="svg", scale=5, border=2, dark="#0f766e", xmldecl=False, svgns=True)
+        segno.make(uri, error="m").save(buf, kind="svg", scale=5, border=2, dark="#0f766e", xmldecl=False, svgns=True, omitsize=True)  # la page donne la taille : sans viewBox, le code serait rogné
         svg = buf.getvalue().decode()
     except ImportError:
         pass

@@ -1,0 +1,13 @@
+/* Réglages → Accès hors de chez moi */
+.dh-etapes { margin: 10px 0; padding-inline-start: 22px; }
+.dh-etapes li { margin-block: 6px; }
+.dh-code { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; padding: 16px; margin-block: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.dh-code svg { inline-size: min(260px, 100%); block-size: auto; aspect-ratio: 1; background: #fff; border-radius: var(--r-sm); padding: 4px; flex: none; }
+.dh-code > div { flex: 1 1 220px; min-inline-size: 0; }
+.dh-code code { overflow-wrap: anywhere; }
+.dh-attente { display: flex; gap: 12px; align-items: center; padding: 14px 16px; margin-block: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.dh .row { flex-wrap: wrap; }
+.dh .row .grow { min-inline-size: 180px; }
+.dh .field { flex-wrap: wrap; }
+.dh .field input { flex: 1 1 180px; min-inline-size: 0; }
+.dh .fine + .btn { margin-block-start: 10px; }

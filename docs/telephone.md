@@ -31,6 +31,29 @@ Règles (`seydam/direct.py`) :
 
 Les deux appareils doivent pouvoir joindre l'ordinateur de Seydam (même réseau, ou adresse de l'entreprise).
 
+## Hors de chez soi, avec une Freebox
+
+Réglages → « Accès hors de chez moi » (administrateurs) règle le serveur VPN WireGuard de la Freebox. Seydam n'est pas ouvert sur
+Internet : seul le port WireGuard de la box l'est, et la box ne répond qu'aux appareils dont elle connaît la clé.
+
+1. « Relier ma Freebox », puis accepter « Seydam AI » sur l'écran du boîtier.
+2. Dans Freebox OS (Paramètres → Gestion des accès → Applications), cocher « Modification des réglages de la Freebox ». Seule la
+   personne peut donner ce droit ; elle peut le retirer une fois ses appareils ajoutés.
+3. « Ajouter un appareil » : le téléphone scanne le code avec l'application WireGuard, puis ouvre la même adresse qu'à la maison.
+
+Règles (`seydam/dehors.py`) :
+- la box est jointe en HTTPS, identité vérifiée avec les autorités de certification publiées par Free (`seydam/certificats/freebox.pem`) ;
+- Seydam ne modifie que le serveur WireGuard, les accès qu'il a créés (nom en `seydam-`) et, sur demande, l'adresse fixe de cet
+  ordinateur ; les autres accès de la box ne sont ni montrés ni touchés ;
+- le réglage du téléphone est limité à l'adresse de cet ordinateur (`AllowedIPs = <adresse>/32`, sans DNS) : le reste de sa
+  navigation ne passe pas par la maison. C'est une limite posée sur le téléphone, pas sur la box : qui possède la clé peut la changer
+  et joindre le réseau de la maison, d'où l'importance de retirer un téléphone perdu ;
+- la clé d'un appareil n'est ni gardée ni journalisée ; l'autorisation de la box est écrite dans un fichier privé (`dehors.json`) ;
+- chaque changement est inscrit au journal d'audit ; une clé d'API ne peut rien y faire.
+
+Le pare-feu de l'ordinateur doit laisser entrer le port de Seydam depuis le réseau privé. Avec une autre box, utiliser son propre VPN
+ou celui de l'entreprise, puis ouvrir l'adresse de Seydam. Ne pas rediriger le port de Seydam vers Internet.
+
 ## Dossiers et éditeurs
 
 Le sélecteur de dossier du système s'ouvre seulement si tu es devant l'ordinateur de Seydam. Depuis un autre appareil, la page

@@ -1,0 +1,9 @@
+/* Aide à la prononciation */
+.pr-dialog { width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 20px 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow-lg); }
+.pr-dialog::backdrop { background: rgb(0 0 0 / .45); } .pr-dialog > header { display: flex; align-items: center; gap: 12px; margin-block-end: 14px; } .pr-dialog h2 { flex: 1; margin: 0; font-size: 20px; } .pr-dialog h3 { margin: 0 0 8px; font-size: 15px; }
+.pr-haut { display: flex; align-items: center; gap: 10px; } .pr-haut span { flex: 1; text-align: end; }
+.pr-phrase { margin: 18px 0 10px; font-size: 25px; line-height: 1.4; font-weight: 600; text-align: center; overflow-wrap: anywhere; } .pr-phrase .doute { text-decoration: underline wavy var(--accent); text-underline-offset: 6px; text-decoration-thickness: 2px; }
+.pr-mienne { text-align: center; font-size: 13.5px; color: var(--muted); } .pr-mienne summary { cursor: pointer; } .pr-mienne form { display: flex; gap: 8px; margin-block-start: 8px; } .pr-mienne input { flex: 1; min-width: 0; }
+.pr-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 18px 0 12px; } .pr-actions .rec { background: var(--danger); color: #fff; }
+.pr-res { margin-block-start: 14px; } .pr-res ul { display: grid; gap: 10px; margin: 0 0 10px; padding: 0; list-style: none; } .pr-res li { padding: 12px 14px; border-radius: 12px; background: var(--elev); } .pr-res li p { margin: 4px 0 8px; line-height: 1.5; } .pr-son { font-weight: 650; }
+.pr-bien { display: flex; align-items: center; gap: 8px; font-weight: 550; } .pr-bien svg { width: 18px; height: 18px; color: var(--ok, #15803d); }

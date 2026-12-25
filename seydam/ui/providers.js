@@ -25,8 +25,8 @@
         <label class="switch" title="${tr('Activer')}"><input type="checkbox" data-enable ${s.enabled ? 'checked' : ''}><i></i></label>
         <button class="btn" data-test>${tr('Tester')}</button><button class="btn" data-key>${tr('Clé')}</button>
         <button class="btn danger" data-remove title="${tr('Retirer')}" aria-label="${tr('Retirer')}">${icon('trash')}</button></div>
-      <label class="switch-row" title="${tr('Désactivé : ses modèles ne servent que si on les choisit à la main (menu des modèles, rôles).')}"><span class="switch"><input type="checkbox" data-autopick ${s.autoPick ? 'checked' : ''}><i></i></span>
-        ${tr('Choix automatique : peut retenir ses modèles')}</label>
+      <label class="switch-row" title="${s.kind === 'external' ? tr("Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.") : tr('Désactivé : ses modèles ne servent que si on les choisit à la main (menu des modèles, rôles).')}"><span class="switch"><input type="checkbox" data-autopick ${s.autoPick ? 'checked' : ''}><i></i></span>
+        ${s.kind === 'external' ? tr("Secours : seulement si aucun modèle n'est installé ici") : tr('Choix automatique : peut retenir ses modèles')}</label>
       <details class="mcp-tools" ${openModels.has(s.id) ? 'open' : ''} data-models><summary>${tr('{n} modèles proposés', { n })} · ${tr('{n} annoncés', { n: (s.models || []).length })}</summary>
         ${(s.models || []).map((m) => modelHTML(s, m)).join('') || `<p class="fine">${tr('Aucun modèle lu : clique sur « Tester ».')}</p>`}</details></div>`;
   }

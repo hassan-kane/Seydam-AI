@@ -303,11 +303,18 @@ def all_models(state: dict) -> list[dict]:
 def auto_models(state: dict, keep: str | None = None) -> list[dict]:
     """Modèles parmi lesquels le choix automatique et le routeur peuvent choisir : modèles installés, modèles distants
     des serveurs permis au choix automatique, plus les modèles distants choisis à la main (modèle actif `keep`,
-    choix manuels du modèle par défaut ou d'un rôle) : un choix explicite est toujours respecté."""
+    choix manuels du modèle par défaut ou d'un rôle) : un choix explicite est toujours respecté.
+    Une API externe n'est jamais prise d'office quand un modèle de cette machine existe : voir d_office()."""
     ch = state.get("choice") or {}
     manual = {c.get("id") for c in [ch.get("default"), *(ch.get("roles") or {}).values()] if c and c.get("manual")}
     manual.add(keep)
-    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or (auto_ok(server(state, e["provider"])) and not evite(state, e))]
+    return list(state.get("models") or []) + [e for e in entries(state) if e["id"] in manual or (auto_ok(server(state, e["provider"])) and d_office(state, e, keep) and not evite(state, e))]
+
+
+def d_office(state: dict, e: dict, actuel: str | None = None) -> bool:
+    """Ce modèle distant peut-il servir sans que la personne l'ait choisi ? Serveur du réseau : oui. API externe : seulement sans
+    aucun modèle sur cette machine, ou si la personne utilise déjà ce même service."""
+    return e.get("kind") != "external" or not state.get("models") or (is_remote(actuel) and split(actuel)[0] == e["provider"])
 
 
 def lookup(state: dict, mid: str) -> tuple[dict | None, dict | None]:

@@ -557,6 +557,12 @@ def user_preferred(st: dict, u: dict | None = None, d: dict | None = None) -> di
     return out
 
 
+def _modele_code(st: dict, u: dict | None = None, d: dict | None = None) -> str | None:
+    """Modèle choisi à la main pour l'Atelier et le Studio (None : le même que partout, ou le choix automatique)."""
+    c = user_preferred(st, u, d).get("code") or {}
+    return c["id"] if c.get("manual") else None
+
+
 def _set_user_default(u: dict, mid: str | None) -> None:
     """Enregistre le modèle par défaut personnel du compte (« Cet ordinateur » sans compte : préférences locales)."""
     with auth._LOCK:
@@ -614,6 +620,7 @@ def status():
                             "gpus": [{"name": g["name"], "vram": g["vram"], "integrated": g["integrated"], "bw": g.get("bandwidthGBs")} for g in hw["gpus"]],
                             "os": hw["os"]["name"]},
         "models": [_model_card(st, x) for x in st["models"] if x["id"] in ok_ids] + [providers.card(st, x) for x in providers.entries(st) if x["id"] in ok_ids],
+        "modelCode": (lambda x: x and _card(st, x))(_modele_code(st, me, d)),   # choisi pour l'Atelier et le Studio
         "autoModel": st.get("autoModel", True),
         "choice": __import__("seydam.autopick", fromlist=["x"]).public(st),
         "kits": st["kits"], "kitPreset": st["kitPreset"], "capabilities": st["kits"], "capabilityPreset": st["kitPreset"], "goal": st["goal"],
@@ -1842,15 +1849,16 @@ async def _preparer(b: dict, me: dict, c: dict | None, base: str | None, attente
             studio.save(sroot, smeta)
             studio_role = "code" if smeta.get("mode") == "libre" else next(r for i, n, r, g in studio.STEPS if i == smeta["step"])
             tasks_before = {t["id"] for t in studio.parse_tasks(sroot) if t["done"]}
+    if smeta or (c.get("workspace") or {}).get("path"):   # Atelier, Studio : le modèle que la personne y a choisi
+        base = _modele_code(st, me) or base
     # Choix automatique du modèle (image → vision, code → spécialiste, raisonnement difficile → modèle qui réfléchit)
     last = c["messages"][-1] if c["messages"][-1]["role"] == "user" else next((m for m in reversed(c["messages"]) if m["role"] == "user"), {})
     switch_to, why = (None, "")
     if (b.get("settings") or {}).get("autoModel", st.get("autoModel", True)):
         has_img = any(a.get("kind") == "image" for a in last.get("attachments") or [])
-        # modèle local choisi : le choix automatique n'envoie jamais la demande à une API externe de lui-même
         cur = base  # le modèle du compte ; modèles distants : seulement ceux permis au choix automatique (ou choisis à la main)
         ok_ids = {m["id"] for m in allowed_models(st, me)}
-        switch_to, why = router.choose(last.get("content", ""), has_img, [m for m in providers.auto_models(st, cur) if m["id"] in ok_ids and (m.get("kind") != "external" or providers.is_remote(cur))], cur,
+        switch_to, why = router.choose(last.get("content", ""), has_img, [m for m in providers.auto_models(st, cur) if m["id"] in ok_ids], cur,
                                        want=studio_role, **{**_route_kw(st), "preferred": user_preferred(st, me),
                                                             "voice": bool((b.get("settings") or {}).get("voice")) or voice_web.session_open()})
     if switch_to and scheduler.SCHED.running:  # une tâche programmée utilise le moteur : on garde le modèle chargé

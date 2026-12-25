@@ -3842,5 +3842,13 @@
  "Tout revoir rapidement": "まとめて手早くおさらい",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "このコースの前に何を知っておくべきですか？足りない部分を手早くおさらいさせてください。",
  "Fais-moi un rappel rapide avant le cours : {liste}": "コースの前に手早くおさらいさせてください：{liste}",
- "error.cours.notion": "項目が見つかりません。"
+ "error.cours.notion": "項目が見つかりません。",
+ "Conseillé": "おすすめ",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name} はワークショップとスタジオで使われます。チャットのモデルはそのままです。",
+ "conseillé": "おすすめ",
+ "Conseillé, selon ta demande": "おすすめ（依頼に応じて）",
+ "Le bon modèle, sans envoi surprise": "適したモデルを、意図しない送信なしで",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam は用途ごとにこのマシンのモデルをすすめます。外部 API は選んだときだけ使われます。",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "オン：このマシンにモデルがない場合だけ自動で使われます。それ以外は手動で選びます。",
+ "Secours : seulement si aucun modèle n'est installé ici": "予備：ここにモデルがない場合のみ"
 }

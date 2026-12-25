@@ -3886,5 +3886,13 @@
  "Tout revoir rapidement": "Hepsini hızlıca gözden geçir",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "Bu derse başlamadan önce ne bilmeliyim? Eksiklerim için kısa bir hatırlatma öner.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "Dersten önce bana kısa bir hatırlatma yap: {liste}",
- "error.cours.notion": "Konu bulunamadı."
+ "error.cours.notion": "Konu bulunamadı.",
+ "Conseillé": "Önerilen",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name}, Atölye ve Stüdyo'da kullanılacak. Sohbet kendi modelini korur.",
+ "conseillé": "önerilen",
+ "Conseillé, selon ta demande": "Önerilen, isteğine göre",
+ "Le bon modèle, sans envoi surprise": "Doğru model, sürpriz gönderim yok",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam her kullanım için makinendeki bir modeli önerir. Harici API yalnızca sen seçersen kullanılır.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "Açık: modelleri yalnızca bu makinede yüklü model yoksa kendiliğinden kullanılır. Aksi halde elle seçmen gerekir.",
+ "Secours : seulement si aucun modèle n'est installé ici": "Yedek: yalnızca burada yüklü model yoksa"
 }

@@ -1050,6 +1050,7 @@ window.addEventListener('resize', placeModeThumb);
 function setMode(mode, { keep = false } = {}) {
   if (!keep) detachLive();  // la réponse en cours continue en arrière-plan
   S.mode = mode; localStorage.setItem('seydam.mode', mode);
+  if (S.status) { modeleDuMode(); renderModelBtn(); renderLocalNote(S.status.egress); refreshStatus(); }
   const was = $('#app').classList.contains('mode-studio'), wasSn = $('#app').classList.contains('mode-sentinelle');
   $('#app').classList.toggle('mode-atelier', mode === 'atelier');
   $('#app').classList.toggle('mode-studio', mode === 'studio');
@@ -1120,12 +1121,13 @@ function renderModelBtn() {
 function renderModelMenu() {
   const s = S.status || {}, busy = !!(S.streaming || S.switching || s.status === 'loading');
   const perms = s.user?.perms || [], choose = perms.includes('modeles.choose');   // choix personnel (n'affecte pas les autres comptes)
+  const avis = s.choice?.roles?.[enCode() ? 'code' : 'general'], bon = avis && !avis.manual ? avis.id : null;
   const items = (s.models || []).map((m) => {
     const on = m.id === s.model?.id;
     const tags = (m.tags || []).filter((t) => t !== 'vision').slice(0, 2);
     const desc = [m.tps ? `${m.measured ? '' : '~'}${I18N.number(m.tps)} tok/s` : null, m.ctx ? tr('{k}k de contexte', { k: Math.round(m.ctx / 1024) }) : null, m.quant, ...tags.map((x) => tr(x))].filter(Boolean).join(' · ');
     return `<button type="button" class="mm-item" role="menuitemradio" aria-checked="${on}" data-mid="${m.id}" ${(busy || !choose) && !on ? 'disabled' : ''}>
-      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
+      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.id === bon ? `<span class="tag-s acc">${tr('Conseillé')}</span>` : ''}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
   }).join('') || `<div class="mm-row"><span class="txt">${tr('Aucun modèle installé')}</span></div>`;
   const think = s.models?.find((m) => m.id === s.model?.id)?.thinking
     ? `<label class="mm-row"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Raisonne avant de répondre : plus juste, plus lent')}</small></span><span class="switch"><input type="checkbox" id="mmThink" ${reflexion() ? 'checked' : ''}><i></i></span></label>`
@@ -1145,6 +1147,10 @@ async function switchModel(id) {
   toggleModelMenu(false);
   if (!m || id === s.model?.id) return;
   if (S.streaming) return toast(tr('Attends la fin de la réponse en cours.'));
+  if (enCode()) {   // retenu pour ce travail seulement ; chargé au prochain message
+    try { await api('/api/me/models', { method: 'PUT', json: { code: id } }); toast(tr("{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.", { name: shortName(m.name) }), { ms: 6000 }); } catch (e) { toast(e.message, { error: true }); }
+    return refreshStatus();
+  }
   S.switching = m; renderModelBtn();
   toast(m.remote ? tr('Connexion à {name}…', { name: shortName(m.name) }) : tr('Chargement de {name}… (le modèle précédent est libéré de la mémoire)', { name: shortName(m.name) }), { ms: 5000 });
   setTimeout(refreshStatus, 400);
@@ -1235,10 +1241,17 @@ function renderLocalNote(eg, id = S.status?.model?.id) {
   el.title = local || !(cible.length || auto.length) ? '' : tr('Les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) quittent cette machine.');
 }
 
+// Atelier et Studio gardent leur propre modèle s'il a été choisi là ; ailleurs, celui de la Discussion
+const enCode = () => S.mode === 'atelier' || S.mode === 'studio';
+function modeleDuMode() {
+  const s = S.status; if (!s) return;
+  if (!('modelBase' in s)) s.modelBase = s.model;
+  s.model = (enCode() && s.modelCode) || s.modelBase;
+}
 async function refreshStatus() {
   let s; try { s = await api('/api/status'); } catch { $('#dot').className = 'dot error'; $('#statusTxt').textContent = tr('serveur injoignable'); return; }
   const hadModel = !!S.status?.model;
-  S.status = s;
+  S.status = s; modeleDuMode();
   window.Sentinelle?.pastille(s.sentinelleAlertes || 0);
   window.Direct?.bouton(s.autresAppareils || 0);
   $('#dot').className = 'dot ' + s.status;

@@ -100,6 +100,16 @@ def dossier_moteur() -> Path:
     return P.home / "engine-images" / VERSION
 
 
+_AVEC_TEXTE = re.compile(r"[«»“”\"]|\b(texte|titre|slogan|affiche|enseigne|logo|écrit|text|title|poster|sign|written|headline|cartel|letrero|Schild|Plakat)\b", re.I)
+
+
+def conseil(demande: str, retouche: bool = False) -> str:
+    """Modèle installé le mieux adapté : retouche ou image simple → le plus rapide ; mots à écrire dans l'image → celui qui les écrit bien."""
+    if not retouche and _AVEC_TEXTE.search(demande or "") and installee("z-image-turbo"):
+        return "z-image-turbo"
+    return modele(None, retouche)
+
+
 def modele(mid: str | None, retouche: bool = False) -> str:
     """Modèle demandé s'il est connu, sinon le premier installé (qui sait retoucher, s'il le faut), sinon celui par défaut."""
     if mid in IMAGES:

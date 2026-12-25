@@ -3886,5 +3886,13 @@
  "Tout revoir rapidement": "Tout revoir rapidement",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "Fais-moi un rappel rapide avant le cours : {liste}",
- "error.cours.notion": "Notion introuvable."
+ "error.cours.notion": "Notion introuvable.",
+ "Conseillé": "Conseillé",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.",
+ "conseillé": "conseillé",
+ "Conseillé, selon ta demande": "Conseillé, selon ta demande",
+ "Le bon modèle, sans envoi surprise": "Le bon modèle, sans envoi surprise",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.",
+ "Secours : seulement si aucun modèle n'est installé ici": "Secours : seulement si aucun modèle n'est installé ici"
 }

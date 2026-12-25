@@ -55,7 +55,7 @@
 .ide-ib { width: 24px; height: 24px; display: inline-grid; place-items: center; flex: none; border: 0; border-radius: var(--r-xs); background: none; color: var(--muted); }
 .ide-ib:hover { background: var(--hover); color: var(--ink); }
 .ide-ib.ghost { visibility: hidden; }
-.ide-ib.tog svg.i { transform: rotate(-90deg); transition: transform var(--fast); }
+.ide-ib.tog svg.i { transform: rotate(calc(-90deg * var(--sens, 1))); transition: transform var(--fast); }
 .ide-ib.tog.on svg.i { transform: none; }
 .ide-note { margin: 8px 12px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .ide-note.bad { color: var(--danger); }
@@ -72,7 +72,7 @@
 .ide-row.on { background: var(--accent-soft); color: var(--ink); }
 .ide-row:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .ide-row .tw { width: 16px; display: inline-grid; place-items: center; flex: none; color: var(--muted); }
-.ide-row .tw svg.i { width: 14px; height: 14px; transform: rotate(-90deg); transition: transform var(--fast); }
+.ide-row .tw svg.i { width: 14px; height: 14px; transform: rotate(calc(-90deg * var(--sens, 1))); transition: transform var(--fast); }
 .ide-row .tw.open svg.i { transform: none; }
 .ide-row.dir > svg.i { width: 15px; height: 15px; color: var(--accent-text); opacity: .85; }
 .ide-row .nm { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
@@ -224,7 +224,7 @@
 .ide-status svg.i { width: 13px; height: 13px; }
 .ide-status .live { animation: idePulse 1.4s ease-in-out infinite; }
 @keyframes idePulse { 50% { opacity: .55; } }
-@container (max-width: 700px) { .ide-status [data-act="indent"], .ide-status [title^="Encodage"] { display: none; } }
+@container (max-width: 700px) { .ide-status [data-act="indent"], .ide-status [data-enc] { display: none; } }
 
 /* ouvrir rapide, proposition de Seydam */
 .ide-qo { position: absolute; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 44px; background: color-mix(in srgb, var(--bg) 25%, transparent); }
@@ -277,3 +277,7 @@
 .ide-tourne { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: ide-tourne .8s linear infinite; }
 @keyframes ide-tourne { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .ide-tourne { animation-duration: 3s; } }
+
+/* interface écrite de droite à gauche : chemins et lignes de code restent de gauche à droite, chaque nom garde son propre sens (« .gitignore ») */
+.ide-crumbs, .ide-sfile .hit { direction: ltr; }
+.ide-row .nm, .ide-tab .nm, .ide-grow .nm, .ide-grow small, .ide-proj b, .ide-sfile .hd b, .ide-sfile .hd small, .ide-qo .it b, .ide-qo .it small { unicode-bidi: plaintext; text-align: -webkit-match-parent; text-align: match-parent; }

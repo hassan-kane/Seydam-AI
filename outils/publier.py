@@ -26,7 +26,8 @@ from seydam.relais import GERES  # noqa: E402
 
 
 def _git(*a: str) -> bytes:
-    return subprocess.run(["git", "-C", str(RACINE), *a], check=True, capture_output=True).stdout
+    # fins de ligne du dépôt, pas celles du poste de l'éditeur : préparé sous Windows, install.sh ne marcherait plus sur Mac ni Linux
+    return subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-C", str(RACINE), *a], check=True, capture_output=True).stdout
 
 
 def creer_cle(dossier: Path, phrase: str) -> str:

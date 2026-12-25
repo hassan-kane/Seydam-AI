@@ -182,3 +182,18 @@ def test_messages_et_droits():
     for m in dehors.MESSAGES.values():
         assert (errors.classify(m)[0] or "").startswith("dehors.")
     assert "dehors" in {c[0] for c in conscience.CAPACITES}
+
+
+def test_nom_de_la_machine_sans_reponse(monkeypatch):
+    """Sur certains Mac, traduire le nom de la machine bloque plus de 30 s : l'adresse utile reste donnée tout de suite."""
+    import time
+
+    from seydam import auth_web, telephone
+    monkeypatch.setattr(auth_web, "_NOMS", {"fil": None, "adresses": []})
+    monkeypatch.setattr(auth_web, "DELAI_NOM", 0.2)
+    monkeypatch.setattr(auth_web, "adresse_principale", lambda: "192.168.1.20")
+    appels = []
+    monkeypatch.setattr(auth_web.socket, "getaddrinfo", lambda *a, **k: (appels.append(1), time.sleep(2), [])[2])
+    t = time.monotonic()
+    assert telephone.adresses() == ["192.168.1.20"] == auth_web.local_addresses()
+    assert time.monotonic() - t < 1.5 and len(appels) == 1

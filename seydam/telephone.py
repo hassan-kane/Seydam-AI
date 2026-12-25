@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import io
 import secrets
-import socket
 import threading
 import time
 from pathlib import Path
@@ -30,17 +29,9 @@ router = APIRouter()
 
 def adresses() -> list[str]:
     """Adresses de cette machine, la plus utile d'abord : celle de la carte qui mène au réseau (Wi-Fi, câble), avant celles des
-    cartes virtuelles (machines virtuelles, WSL). Aucun paquet n'est envoyé : « connect » en UDP choisit seulement la route."""
-    out = auth_web.local_addresses()
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("192.0.2.1", 9))  # adresse réservée à la documentation
-            ip = s.getsockname()[0]
-        if not ip.startswith("127."):
-            out = [ip] + [a for a in out if a != ip]
-    except OSError:
-        pass
-    return out
+    cartes virtuelles (machines virtuelles, WSL)."""
+    ip, out = auth_web.adresse_principale(), auth_web.local_addresses()
+    return [ip, *(a for a in out if a != ip)] if ip else out
 
 
 def _bases(req: Request) -> list[str]:

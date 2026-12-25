@@ -912,14 +912,41 @@ async def admin_network_set(req: Request):
 
 
 # ── Réseau : HTTPS obligatoire hors de la boucle locale ───────────────────────
-def local_addresses() -> list[str]:
-    out = set()
+DELAI_NOM = 1.5                            # secondes laissées au système pour traduire le nom de la machine en adresses
+_NOMS: dict = {"fil": None, "adresses": []}
+_NOMS_VERROU = threading.Lock()
+
+
+def adresse_principale() -> str | None:
+    """Adresse de la carte qui mène au réseau. Aucun paquet n'est envoyé : « connect » en UDP choisit seulement la route."""
     try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            out.add(info[4][0])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # adresse réservée à la documentation
+            ip = s.getsockname()[0]
+        return None if ip.startswith(("127.", "0.")) else ip
     except OSError:
-        pass
-    return sorted(a for a in out if not a.startswith("127."))
+        return None
+
+
+def _adresses_du_nom() -> list[str]:
+    """Adresses liées au nom de la machine. Sur certains Mac, cette question bloque plus de 30 s : elle se pose à part, et sans
+    réponse à temps on garde la dernière connue."""
+    def demander():
+        try:
+            _NOMS["adresses"] = [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+        except OSError:
+            _NOMS["adresses"] = []
+    with _NOMS_VERROU:
+        fil = _NOMS["fil"]
+        if not (fil and fil.is_alive()):      # une seule question à la fois
+            fil = _NOMS["fil"] = threading.Thread(target=demander, daemon=True)
+            fil.start()
+    fil.join(DELAI_NOM)
+    return list(_NOMS["adresses"])
+
+
+def local_addresses() -> list[str]:
+    return sorted({a for a in [adresse_principale(), *_adresses_du_nom()] if a and not a.startswith("127.")})
 
 
 def cert_is_self_signed() -> bool:

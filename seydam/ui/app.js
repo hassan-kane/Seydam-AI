@@ -1494,6 +1494,8 @@ async function renderTab() {
     window.ProvidersUI?.render(B);
   } else if (currentTab === 'machines') {
     await Machines.render(B);
+  } else if (currentTab === 'dehors') {
+    await Dehors.render(B);
   } else if (currentTab === 'machine') {
     B.innerHTML = window.Studio ? Studio.machineHTML(null) : '';
     api('/api/profile').then((p) => { if (currentTab === 'machine') B.innerHTML = Studio.machineHTML(p) + `<p class="fine">${tr('Après un changement de matériel, lance <code>seydam tune</code> pour mesurer à nouveau.')}</p>`; }).catch(() => {});

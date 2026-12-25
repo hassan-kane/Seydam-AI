@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, allure, auth, auth_web, config, courrier, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
+from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -395,6 +395,7 @@ app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, s
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
 app.include_router(recherche_web.router)  # Réglages → Recherche web : moteur, clé, sources directes
+app.include_router(dehors.router)  # accès hors de chez soi par le VPN de la box
 app.include_router(machines.router)  # prêter son moteur à un autre Seydam, emprunter le sien
 app.include_router(sentinelle_web.router)  # Sentinelle : diagnostic de la machine (lecture seule, rapports « secret »)
 

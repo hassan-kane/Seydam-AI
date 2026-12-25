@@ -53,6 +53,11 @@ def _android() -> bool:
     return android.installe()
 
 
+def _dehors() -> bool:
+    from . import dehors
+    return bool(dehors._charger().get("jeton"))
+
+
 def _voix() -> bool:
     return bool(config.load()["voice"].get("installed"))
 
@@ -77,6 +82,7 @@ CAPACITES = [
     ("design", "dessiner affiches, logos et maquettes, y compris plusieurs écrans reliés à essayer comme une application", "Studio → Design", "design", None, "studio.use", None),
     ("navigateur", "ouvrir et vérifier une page dans un navigateur", "Atelier et Studio", "navigateur", None, "atelier.use", _nav),
     ("android", "essayer une application Android dans un téléphone virtuel", "Studio → Téléphone, à activer dans Réglages → Fonctions", "android", None, "studio.use", _android),
+    ("dehors", "servir sur le téléphone de la personne hors de chez elle, par le VPN de sa Freebox", "Réglages → Accès hors de chez moi", None, None, "reglages.admin", _dehors),
     ("connecteurs", "utiliser des services reliés par la personne", "Réglages → Outils connectés", "connecteurs", None, "outils.use", None),
     ("taches", "lancer des demandes à heure fixe", "Tâches programmées", "taches", None, None, None),
     ("sentinelle", "analyser la sécurité de l'ordinateur", "Sentinelle", "sentinelle", None, "sentinelle.use", None),

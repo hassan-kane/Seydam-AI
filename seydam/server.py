@@ -391,6 +391,8 @@ app.include_router(projets_web.router)  # liste, entretien et documentation des 
 app.include_router(connecteurs_web.router)  # comptes reliés par chaque personne (Atlassian, Notion…)
 from . import progres, progres_web  # noqa: E402
 app.include_router(progres_web.router)  # progrès : apprendre de ses erreurs, sous contrôle
+from . import avis_web  # noqa: E402
+app.include_router(avis_web.router)  # cloche des notifications, veille
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
@@ -2224,7 +2226,7 @@ def schedule_history(tid: str):
 async def _sched_start():
     from . import modelwatch
     scheduler.SCHED.add_system("model-watch", "Veille des modèles", lambda now: modelwatch.due(now), hub_web.watch_job)
-    scheduler.SCHED.add_system("progres-veille", "Veille de sécurité", lambda now: fonctions.active("progres") and progres.veille_due(now), progres.lancer_veille)
+    scheduler.SCHED.add_system("progres-veille", "Veille de sécurité", progres.veille_due, progres.lancer_veille)
     # rétention (gouvernance) : purge quotidienne, seulement si un administrateur a réglé une durée ; jamais une
     # conversation dont une réponse est en cours
     scheduler.SCHED.add_system("retention", "Rétention des données", gouvernance.purge_due,

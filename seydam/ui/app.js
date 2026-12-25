@@ -71,6 +71,7 @@ const ICONS = {
   aide: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.5-2.8 4M12 17.2h.01"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
   handoff: '<rect x="2" y="4" width="13" height="10" rx="2"/><path d="M5 18h6"/><rect x="16" y="9" width="6" height="12" rx="1.5"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
   'arrow-down': '<path d="M12 5v14M19 12l-7 7-7-7"/>',
   box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
@@ -506,8 +507,8 @@ function renderMessages(scroll = true) {
   if (empty && S.mode === 'studio' && window.Studio?.cur) { box.innerHTML = Studio.emptyHTML(); updateToBottom(); return; }
   if (empty && S.mode === 'sentinelle' && window.Sentinelle) { box.innerHTML = Sentinelle.emptyHTML(); updateToBottom(); return; }
   if (empty) {
-    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><div class="signature empty-sig">by Seydam Group</div><h2>${greeting()}</h2>
-      <p class="empty-sub">${S.status?.model ? `<span class="dot ready"></span>${tr('{name} tourne en local sur ta machine', { name: esc(shortName(S.status.model.name)) })}` : `<span class="spin"></span> ${tr('Chargement du modèle…')}`}</p>
+    box.innerHTML = `<div class="empty"><div class="logo">${$('.logo').innerHTML}</div><h2>${greeting()}</h2>
+      ${S.status?.model ? '' : `<p class="empty-sub"><span class="spin"></span> ${tr('Chargement du modèle…')}</p>`}
       <div class="suggestions">${SUGGESTIONS().map(([ic, t, s, p]) => `<button type="button" data-p="${esc(p)}"><span class="sug-ic">${icon(ic)}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div>
       ${window.Conseiller?.cardHTML() || ''}</div>`;
     updateToBottom();
@@ -1219,7 +1220,7 @@ function renderKits() {
   $('#preset').value = S.status?.kitPreset || 'personnalise';
   $('#micBtn').style.display = $('#talkBtn').style.display = k.voice ? '' : 'none';
   const n = KITS.filter(([id]) => k[id]).length;
-  $('#kitCount').textContent = S.status ? `${n}/${KITS.length}` : '';
+  S.outils = S.status ? `${n}/${KITS.length}` : '';
 }
 $('#kitList').addEventListener('change', async (e) => {
   const id = e.target.dataset.kit; if (!id) return;
@@ -1280,7 +1281,6 @@ async function refreshStatus() {
   if (s.unifiedMemory && s.status === 'ready') $('#statusTxt').textContent += ' · ' + tr('mémoire partagée');
   if (s.user?.prefs?.lang && s.user.prefs.lang !== I18N.pref && !S.langSynced) I18N.set(s.user.prefs.lang); // langue choisie sur un autre appareil
   S.langSynced = true;
-  $('#modelPill').textContent = s.model ? `${s.model.name} · ${s.model.quant}` : '—';
   if (s.plan) {
     const p = s.plan;
     $('#split').textContent = p.mode === 'gpu' ? tr('100 % GPU') : p.mode === 'moe-hybrid' ? tr("GPU + {n} couches d'experts en RAM", { n: p.nCpuMoe }) : p.mode === 'hybrid' ? tr('{n} couches GPU', { n: p.ngl }) : 'CPU';
@@ -1380,14 +1380,13 @@ async function renderTab() {
       <p>${!s.egress || s.egress.local ? tr("Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.")
         : tr("Assistant d'intelligence artificielle : les modèles installés tournent sur ta machine, mais les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) sont envoyées à : {targets}.", { targets: esc(egressTargets(s.egress)) })}</p>
       <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p></div>`;
-    window.Nouveautes?.monter(B);
     return;
   }
   if (currentTab === 'models') {
     B.onchange = (e) => window.Hub?.onChange(e, B);
     B.onsubmit = (e) => { if (e.target.id === 'hubForm') { e.preventDefault(); Hub.onChange({ target: $('#hubSort') }, B); } };
     if (window.Hub?.exploring()) { B.onclick = (e) => Hub.onClick(e, B); Hub.render(B); return; }
-    const [cat, watch, advice] = await Promise.all([api('/api/catalog'), window.Hub ? Hub.watchHTML() : '', window.Conseiller ? Conseiller.html() : '']);
+    const [cat, advice] = await Promise.all([api('/api/catalog'), window.Conseiller ? Conseiller.html() : '']);
     const installed = (s.models || []).filter((m) => !m.remote);  // modèles distants : Réglages → Fournisseurs de modèles
     const ROLE_LABEL = { general: tr('généraliste'), code: tr('code'), reasoning: tr('raisonnement'), vision: tr('vision') };
     delete B.dataset.hub;
@@ -1407,7 +1406,7 @@ async function renderTab() {
         <span class="sub" style="align-self:center">${tr('Tous les modèles GGUF publiés, avec le verdict pour ta machine.')}</span></div>
       ${jobBar(jobFor('model'))}
       ${advice}
-      ${watch}
+      ${window.Veille ? `<h3 style="margin-top:22px">${icon('telescope')} ${tr('Modèles à découvrir')}</h3><p class="sub">${tr('Les nouveaux modèles qui conviennent à ta machine sont dans la Veille.')}</p><button type="button" class="btn" id="versVeille">${tr('Ouvrir la Veille')}</button>` : ''}
       <h3 style="margin-top:22px">${tr('Catalogue')}</h3><p class="sub">${tr('Quantification, contexte et vitesse calculés pour ton matériel. Objectif :')}
         <select id="goal"><option value="speed">${tr('vitesse')}</option><option value="balanced">${tr('équilibré')}</option><option value="quality">${tr('qualité')}</option></select></p>
       ${cat.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name)}</b>${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.tags.filter((t) => t !== 'vision').slice(0, 3).map((t) => `<span class="tag-s">${esc(tr(t))}</span>`).join('')}
@@ -1418,6 +1417,7 @@ async function renderTab() {
     $('#goal').onchange = (e) => api('/api/settings', { method: 'PUT', json: { goal: e.target.value } }).then(refreshStatus).then(renderTab);
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
+      if (e.target.closest('#versVeille')) { $('#settings').hidden = true; return Veille.ouvrir(); }
       if (window.Hub && await Hub.onClick(e, B)) return;
       if (window.Conseiller && await Conseiller.onClick(e, B)) return;
       try {
@@ -1537,17 +1537,9 @@ async function renderTab() {
 // ── Mise en page : thème, barre latérale, panneau Kits ────────────────────────
 const THEMES = ['system', 'light', 'dark'];
 const THEME_NAME = { system: nt('Système (automatique)'), light: nt('Clair'), dark: nt('Sombre') };
-const THEME_UI = { system: ['monitor', nt('Thème : système')], light: ['sun', nt('Thème : clair')], dark: ['moon', nt('Thème : sombre')] };
 function applyTheme(t) {
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  const [ic, label0] = THEME_UI[t] || THEME_UI.system, label = tr(label0);
-  $('#themeBtn').innerHTML = icon(ic); $('#themeBtn').title = tr('{theme} (cliquer pour changer)', { theme: label }); $('#themeBtn').setAttribute('aria-label', label);
 }
-$('#themeBtn').onclick = () => {
-  const cur = localStorage.getItem('seydam.theme') || 'system', next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
-  if (next === 'system') localStorage.removeItem('seydam.theme'); else localStorage.setItem('seydam.theme', next);
-  applyTheme(next); toast(tr(THEME_UI[next][1]), { ms: 1400 });
-};
 const narrow = () => matchMedia('(max-width: 760px)').matches;
 const midWidth = () => matchMedia('(max-width: 1360px)').matches;   // même seuil dans style.css
 function setSidebar(open) {
@@ -1560,16 +1552,13 @@ function setKits(open) {
   const app = $('#app');
   if (midWidth()) app.classList.toggle('kits-float', open);
   else { app.classList.toggle('kits-open', open); localStorage.setItem('seydam.kits', open ? '1' : '0'); }
-  $('#kitsBtn').setAttribute('aria-expanded', String(open)); $('#kitsBtn').classList.toggle('on', open);
   syncScrim();
 }
 const kitsShown = () => $('#app').classList.contains(midWidth() ? 'kits-float' : 'kits-open');
 function syncScrim() { const a = $('#app'); a.classList.toggle('scrim-on', a.classList.contains('side-open') || a.classList.contains('kits-float')); }
-function closeOverlays() { const a = $('#app'); a.classList.remove('side-open', 'kits-float'); if (midWidth()) { $('#kitsBtn').setAttribute('aria-expanded', 'false'); $('#kitsBtn').classList.remove('on'); } syncScrim(); }
+function closeOverlays() { const a = $('#app'); a.classList.remove('side-open', 'kits-float'); syncScrim(); }
 $('#sideClose').onclick = () => setSidebar(false);
 $('#sideOpen').onclick = () => setSidebar(true);
-$('#kitsBtn').onclick = () => setKits(!kitsShown());
-$('#kitsSideBtn').onclick = () => { if (narrow()) closeOverlays(); setKits(true); };
 $('#kitsClose').onclick = () => setKits(false);
 $('#scrim').onclick = closeOverlays;
 $('#settingsBtn').addEventListener('click', () => { if (narrow()) closeOverlays(); });

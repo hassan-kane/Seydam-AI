@@ -1,4 +1,4 @@
-// Seydam AI — Progrès (Savoirs) : propositions tirées des corrections, essai à part, accord, retour arrière ; et veille.
+// Seydam AI — Progrès (Savoirs) : propositions tirées des corrections, essai à part, accord, retour arrière .
 (() => {
   let D = null, corps = null, occupe = false, minuteur = 0;
   const err = (e) => toast(e.message || String(e), { error: true });
@@ -8,7 +8,7 @@
   const visible = () => corps?.isConnected && !$('#svModal').hidden && $('#svTabs [data-tab="progres"]')?.classList.contains('on');
 
   async function rendre(b) {
-    if (corps !== b) { corps = b; b.addEventListener('click', clic); b.addEventListener('change', regler); }
+    if (corps !== b) { corps = b; b.addEventListener('click', clic); }
     if (!D) b.innerHTML = `<p class="sub">${tr('Chargement…')}</p>`;
     try { D = await api('/api/progres'); } catch (e) { if (visible()) b.innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
     dessiner();
@@ -23,8 +23,7 @@
         <small>${tr('Corrections à étudier : {n}', { n: D.aEtudier })}${D.aExpliquer ? ' · ' + tr('Réponses mal notées sans correction : {n}', { n: D.aExpliquer }) : ''}</small></div>
       ${!D.modele ? `<p class="pg-note">${tr("Aucun modèle n'est prêt : choisis-en un, puis réessaie.")}</p>` : D.modele.distant ? `<p class="pg-note">${tr('Tes corrections seront envoyées à {name}, un modèle distant.', { name: esc(D.modele.nom) })}</p>` : ''}
       ${att.map(carte).join('') || (D.aEtudier ? '' : `<div class="sv-empty">${icon('grad')}<h4>${tr('Rien à étudier pour le moment')}</h4><p>${tr('Quand une réponse ne te convient pas, corrige-la avec le crayon : Seydam pourra en tirer une habitude.')}</p></div>`)}
-      ${faites.length ? `<h5>${tr('Historique')}</h5><div class="sv-list">${faites.map((p) => `<div class="pg-ligne"><div><b>${esc(p.titre)}</b><small>${tr(ETATS[p.etat])} · ${date(p.applique || p.cree)}</small></div>${p.etat === 'appliquee' && D.peutAppliquer ? `<button type="button" class="btn sm" data-pg="annuler" data-id="${p.id}">${tr('Revenir en arrière')}</button>` : ''}</div>`).join('')}</div>` : ''}
-      ${D.veille ? veille(D.veille) : ''}`;
+      ${faites.length ? `<h5>${tr('Historique')}</h5><div class="sv-list">${faites.map((p) => `<div class="pg-ligne"><div><b>${esc(p.titre)}</b><small>${tr(ETATS[p.etat])} · ${date(p.applique || p.cree)}</small></div>${p.etat === 'appliquee' && D.peutAppliquer ? `<button type="button" class="btn sm" data-pg="annuler" data-id="${p.id}">${tr('Revenir en arrière')}</button>` : ''}</div>`).join('')}</div>` : ''}`;
     $$('details', corps).forEach((d) => { d.open = ouverts.has(d.dataset.k); });
     if (att.some((p) => p.enCours && !p.enCours.erreur)) minuteur = setTimeout(() => visible() && rendre(corps), 1500);
   }
@@ -43,29 +42,18 @@
         <button type="button" class="btn ghost" data-pg="refuser" data-id="${p.id}" ${marche ? 'disabled' : ''}>${tr('Refuser')}</button>
         ${e ? '' : `<small>${tr('Environ {n} appels au modèle', { n: p.nbQuestions * 4 })}</small>`}</footer></article>`;
   }
-  function veille(v) {
-    const lien = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`, art = (g) => v.articles.filter((a) => a.genre === g);
-    const col = (t, l) => (l.length ? `<div><h5>${t}</h5><ul>${l.map((a) => `<li>${lien(a.lien, a.titre)} <small>${esc(a.source)} · ${date(a.date)}</small></li>`).join('')}</ul></div>` : '');
-    return `<section class="pg-veille"><div class="sv-head"><div><h3>${tr('Veille')}</h3><p class="sub">${tr("Failles connues des composants de Seydam, alertes de sécurité et nouveautés de l'IA. Elle informe, elle n'installe rien. Seuls les noms et versions des composants sont envoyés à la base publique OSV.")}</p></div>
-        <button type="button" class="btn" data-pg="veille" ${occupe ? 'disabled' : ''}>${tr('Vérifier maintenant')}</button></div>
-      <label class="pg-coche"><input type="checkbox" data-pg-veille ${v.active ? 'checked' : ''}> ${tr('Vérifier chaque jour')}</label>
-      ${v.date ? `<p class="${v.failles.length ? 'pg-note bad' : 'pg-note'}">${v.erreurs.includes('OSV') ? tr("La base des failles n'a pas répondu : résultat précédent conservé.") : v.failles.length ? tr('Failles connues dans les composants de Seydam : {n}', { n: v.failles.length }) : tr('Aucune faille connue parmi les composants vérifiés ({n}).', { n: v.composants })} <small>${date(v.date)}</small></p>
-        ${v.failles.length ? `<ul class="pg-failles">${v.failles.map((f) => `<li><b>${esc(f.paquet)} ${esc(f.version)}</b> ${lien(f.lien, f.id)} ${esc(f.resume)} <small>${f.corrige ? tr('Corrigée dans la version {v}', { v: esc(f.corrige) }) : tr('Pas encore de correction')}</small></li>`).join('')}</ul>` : ''}
-        <div class="pg-cols">${col(tr('Sécurité'), art('securite'))}${col(tr('Nouveautés IA'), art('ia'))}</div>${v.erreurs.length ? `<small>${tr('Sources injoignables : {noms}', { noms: esc(v.erreurs.join(', ')) })}</small>` : ''}` : ''}</section>`;
-  }
   async function clic(e) {
     const b = e.target.closest('[data-pg]'); if (!b || b.disabled || !visible()) return;
     const g = b.dataset.pg, id = b.dataset.id;
     try {
-      if (g === 'chercher' || g === 'veille') {
+      if (g === 'chercher') {
         occupe = true; dessiner();
-        const r = await api(g === 'veille' ? '/api/progres/veille/lancer' : '/api/progres/chercher', { method: 'POST' });
-        if (g === 'chercher' && !r.trouvees) toast(tr("Pas d'habitude à tirer de ces corrections pour l'instant."));
+        const r = await api('/api/progres/chercher', { method: 'POST' });
+        if (!r.trouvees) toast(tr("Pas d'habitude à tirer de ces corrections pour l'instant."));
       } else await api(`/api/progres/${id}/${g}`, { method: 'POST' });
       if (g === 'appliquer') toast(tr('Appliquée. Tu peux revenir en arrière à tout moment.'));
     } catch (x) { err(x); }
     occupe = false; if (visible()) rendre(corps);
   }
-  async function regler(e) { if (!e.target.matches('[data-pg-veille]')) return; try { D.veille = await api('/api/progres/veille', { json: { active: e.target.checked } }); } catch (x) { err(x); } dessiner(); }
   window.Progres = { rendre };
 })();

@@ -104,7 +104,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/video", False, None, ("chat.use",)),
     ("/api/assistant", False, None, ("chat.use",)),
     ("/api/connecteurs", False, None, ("outils.use", "outils.admin")),
-    ("/api/progres/veille", False, None, ("reglages.admin",)),
+    ("/api/veille", False, None, ("reglages.admin",)),
     ("/api/progres", False, None, ("savoirs.read",)),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),
     ("/api/ide/", False, None, ("atelier.use", "studio.use")),   # éditeur : lit et écrit sur la machine hôte

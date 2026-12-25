@@ -15,7 +15,7 @@ Quatre niveaux, du moins au plus sensible : **public**, **interne**, **confident
 
 | Où | Comment l'étiquette est posée |
 |---|---|
-| Conversation | pastille à côté de « Recherche approfondie » dans la barre de saisie ; envoyée avec le premier message, puis modifiable (`PUT /api/conversations/{id}/label`) |
+| Conversation | bouton « + » de la saisie → Confidentialité (pastille visible dès le niveau « confidentiel ») ; envoyée avec le premier message, puis modifiable (`PUT /api/conversations/{id}/label`) |
 | Équipe | étiquette par défaut de ses membres (la plus stricte de leurs équipes) ; sinon celle de l'instance (« interne » par défaut) |
 | Collection des Savoirs | Réglages → Gouvernance, ou `PUT /api/gouvernance/collections/{id}` (propriétaire de la collection ou `gouvernance.admin`) |
 | Bibliothèque | dossiers suivis et documents hors collection |

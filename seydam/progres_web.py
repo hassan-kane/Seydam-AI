@@ -1,4 +1,4 @@
-"""Routes des progrès (/api/progres) : chercher, essayer à part, appliquer ou refuser, revenir en arrière, et la veille."""
+"""Routes des progrès (/api/progres) : chercher, essayer à part, appliquer ou refuser, revenir en arrière."""
 from __future__ import annotations
 
 import asyncio
@@ -70,7 +70,7 @@ def etat():
             "corrections": sum(1 for x in avis if x["correction"]), "aEtudier": len(progres.a_etudier(uid)),
             "aExpliquer": sum(1 for x in avis if x["rating"] == "down" and not x["correction"]), "cherche": uid in _CHERCHE,
             "modele": (m := images_web._modele()) and {"nom": m.get("name"), "distant": bool(m.get("remote"))},
-            "peutAppliquer": auth_web.can("savoirs.write"), "veille": progres.veille() if auth_web.can("reglages.admin") else None}
+            "peutAppliquer": auth_web.can("savoirs.write")}
 
 
 @router.post("/api/progres/chercher")
@@ -92,18 +92,6 @@ async def chercher():
     finally:
         _CHERCHE.discard(uid)
     return {"trouvees": len(props), **etat()}
-
-
-@router.post("/api/progres/veille")
-async def veille_reglage(req: Request):
-    return progres.regler_veille(bool((await req.json()).get("active")))
-
-
-@router.post("/api/progres/veille/lancer")
-async def veille_lancer():
-    from . import scheduler
-    await scheduler.SCHED.run_system("progres-veille")
-    return progres.veille()
 
 
 @router.post("/api/progres/{pid}/essayer")

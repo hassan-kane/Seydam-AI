@@ -1,0 +1,19 @@
+/* Réglages : recherche, six groupes, liste de pages, fil de retour */
+.reg-nav { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--side); border-inline-end: 1px solid var(--line); }
+.reg-nav .tabs { border: 0; padding-block-start: 6px; } .reg-nav .tabs button { width: 100%; } .reg-nav .tabs button > span:first-child { display: inline-flex; }
+.reg-champ { margin: 12px 10px 4px; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; }
+.reg-page { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; } .reg-page > .tab-body { grid-row: 2; min-width: 0; } .reg-page > [hidden] { display: none; }
+.reg-fil { padding: 10px 20px 0; } .reg-fil button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13.5px; padding-block: 5px; padding-inline: 4px 10px; border-radius: var(--r-sm); }
+.reg-fil button:hover { background: var(--hover); color: var(--ink); } .reg-fil svg.i { width: 16px; height: 16px; transform: rotate(90deg); } [dir="rtl"] .reg-fil svg.i { transform: rotate(-90deg); }
+.reg-fil:not([hidden]) ~ .tab-body { padding-block-start: 10px; }
+.reg-liste h3 { margin-block-end: 8px; }
+.reg-ligne { display: flex; align-items: center; gap: 13px; width: 100%; text-align: start; border: 0; border-block-end: 1px solid var(--line); background: none; color: var(--ink); font: inherit; padding: 12px 8px; }
+.reg-ligne:last-child { border: 0; } .reg-ligne:hover, .reg-ligne:focus-visible { background: var(--hover); }
+.reg-ligne > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .reg-ligne b { display: block; font-weight: 550; font-size: 14.5px; } .reg-ligne small { color: var(--muted); font-size: 13px; }
+.reg-ligne svg.i { flex: none; width: 18px; height: 18px; color: var(--muted); } .reg-ligne > svg.i:last-child { width: 16px; height: 16px; transform: rotate(-90deg); } [dir="rtl"] .reg-ligne > svg.i:last-child { transform: rotate(90deg); }
+.reg-vise { border-radius: var(--r-xs); animation: reg-vise 2.2s ease both; } @keyframes reg-vise { 0%, 60% { background: var(--accent-soft); box-shadow: 0 0 0 5px var(--accent-soft); } }
+@media (max-width: 760px) {
+  .reg-nav { grid-template-rows: auto auto; border-inline-end: 0; border-block-end: 1px solid var(--line); min-width: 0; } .reg-nav .tabs { padding-block-start: 4px; } .reg-nav .tabs button { width: auto; }
+  .reg-champ { font-size: 16px; } .reg-fil { padding: 8px 10px 0; } .reg-ligne { padding-inline: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .reg-vise { animation: none; background: var(--accent-soft); } }

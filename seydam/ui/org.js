@@ -51,31 +51,18 @@
     ['audit', nt("Journal d'audit"), 'audit.read'], ['security', nt('Sécurité et réseau'), 'iam.admin']];
   let section = 'users', O = null, open = null;   // section affichée, données /api/iam, élément déplié
 
-  // ── onglets des Réglages selon les permissions ──
-  const TAB_PERMS = { providers: ['fournisseurs.admin'], tools: ['outils.use', 'outils.admin'], learn: ['reglages.admin'], web: ['reglages.admin'],
-    system: ['reglages.admin'], charte: ['reglages.admin'], docs: ['savoirs.read'], models: ['modeles.choose', 'modeles.admin'],
-    gouv: ['gouvernance.admin', 'audit.read'], pilot: ['pilotage.read', 'pilotage.admin'] };
+  // ── interface selon les permissions (pages des Réglages : reglages.js) ──
   const actif = (f) => (window.Fonctions ? Fonctions.active(f) : true);
-  const tabHidden = (t) => (t === 'voice' ? !actif('voix') : t === 'org' ? !(can('iam.admin') || can('audit.read')) : (TAB_PERMS[t] ? !TAB_PERMS[t].some(can) : false));
-  function syncTabs() {
-    const tabs = $('#tabs'); if (!tabs) return;
-    let b = tabs.querySelector('[data-tab="org"]');
-    if (!tabHidden('org') && !b) {
-      const after = tabs.querySelector('[data-tab="account"]') || tabs.firstElementChild;
-      after.insertAdjacentHTML('afterend', `<button data-tab="org"><span>${icon('shield')}</span><span>${tr('Organisation')}</span></button>`);
-    } else if (tabHidden('org') && b) b.remove();
-    tabs.querySelectorAll('button[data-tab]').forEach((x) => { if (x.dataset.tab !== 'org') x.hidden = tabHidden(x.dataset.tab); });
+  function syncDroits() {
     // éléments de l'interface principale réservés à une permission
     const show = { '#modeAtelier': can('atelier.use') && actif('atelier'), '#termBtn': can('atelier.use') && actif('terminal'), '#modeStudio': can('studio.use') && actif('studio'),
       '#modeSentinelle': can('sentinelle.use') && actif('sentinelle'), '#micBtn': actif('voix'), '#talkBtn': actif('voix'), '#schedBtn': actif('taches'), '#asBtn': actif('assistant') };
     for (const [sel, ok] of Object.entries(show)) { const x = $(sel); if (x) x.hidden = !ok; }
     if (S.status?.user && S.mode !== 'chat' && $(`.mode-switch [data-mode="${S.mode}"]`)?.hidden) setMode('chat');   // fonction retirée pendant qu'on l'utilise
-    window.placeModeThumb?.(); window.Veille?.sync();
+    window.placeModeThumb?.(); window.Veille?.sync(); window.Reglages?.sync();
   }
-  const _sel = selectTab;
-  selectTab = function (t) { return _sel(tabHidden(t) ? (t === 'models' ? 'account' : 'general') : t); };
   const _refresh = refreshStatus;
-  refreshStatus = async function () { try { await _refresh(); } finally { try { syncTabs(); } catch { /* interface pas encore prête */ } } };
+  refreshStatus = async function () { try { await _refresh(); } finally { try { syncDroits(); } catch { /* interface pas encore prête */ } } };
 
   const act = async (fn, msg) => { try { const r = await fn(); if (msg) toast(msg); await load(); draw(); return r; } catch (e) { toast(e.message, { error: true }); } };
   const checks = (name, items, on) => items.map(([v, label]) => `<label class="org-chk"><input type="checkbox" name="${name}" value="${esc(v)}" ${on.includes(v) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
@@ -503,8 +490,5 @@
     if (currentTab === 'org') return renderOrg($('#tabBody'));
     return _render();
   };
-  window.addEventListener('seydam:lang', () => {
-    const o = $('#tabs [data-tab="org"] span:last-child'); if (o) o.textContent = tr('Organisation');
-  });
   refreshStatus();
 })();

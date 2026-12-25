@@ -56,5 +56,5 @@
     const r = await api('/api/auth/prefs', { method: 'PUT', json: { masquees: l } });
     if (S.status?.user) S.status.user.prefs = r.prefs;
   }
-  window.Fonctions = { active, rendre };
+  window.Fonctions = { active, rendre, liste: () => F.map(([, ic, nom, desc]) => [ic, tr(nom), tr(desc)]) };
 })();

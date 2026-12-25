@@ -7,7 +7,7 @@
   const peut = (p) => (window.can ? window.can(p) : true);
   const st = () => S.status || {};
   const kit = (k) => !!st().kits?.[k];
-  const onglet = (t) => { const b = document.querySelector(`#tabs [data-tab="${t}"]`); return b && !b.hidden; };
+  const onglet = (t) => window.Reglages?.visible(t);
   const reglage = (t) => (onglet(t) ? { r: t } : null);          // lien seulement si la personne a accès à cet onglet
   const distant = () => st().clientLocal === false;
 

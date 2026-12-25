@@ -1310,8 +1310,8 @@ function trackJobs(jobs) {
 }
 
 // ── Réglages ──────────────────────────────────────────────────────────────────
-let currentTab = 'models';
-function openSettings(tab = 'models') { $('#settings').hidden = false; selectTab(tab); }
+let currentTab = 'g:general';   // page affichée, ou « g:… » pour la liste d'un groupe (reglages.js)
+function openSettings(tab = currentTab) { $('#settings').hidden = false; selectTab(tab); }
 $('#settingsBtn').onclick = () => openSettings(currentTab);
 $('#settings').addEventListener('click', (e) => { if (e.target.id === 'settings' || e.target.closest('[data-close]')) $('#settings').hidden = true; });
 document.addEventListener('keydown', (e) => {
@@ -1319,8 +1319,11 @@ document.addEventListener('keydown', (e) => {
   if (!$('#settings').hidden) { $('#settings').hidden = true; return; }
   closeOverlays();
 });
-$('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) selectTab(b.dataset.tab); };
-function selectTab(t) { currentTab = t; $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); $('#tabs button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); renderTab(); }
+function selectTab(t) {
+  currentTab = Reglages.resoudre(t); Reglages.vider(); Reglages.dessiner();
+  const B = $('#tabBody'); B.onclick = B.onchange = B.onsubmit = B.oninput = null; B.scrollTop = 0;
+  if (!currentTab.startsWith('g:')) renderTab();
+}
 // libellé d'une tâche longue : traduit par code quand le serveur en fournit un
 const jobLabel = (j) => (j.labelCode ? I18N.err(j.labelCode, j.labelVars, j.label) : j.label);
 const jobFor = (kind) => [...S.jobs.values()].find((j) => j.kind === kind && j.status === 'running');
@@ -1359,6 +1362,7 @@ function engineHTML(e) {
 }
 
 async function renderTab() {
+  if (currentTab.startsWith('g:')) return;
   const B = $('#tabBody'), s = S.status || {};
   if (currentTab === 'fonctions') { window.Fonctions?.rendre(B); return; }
   if (currentTab === 'general') {

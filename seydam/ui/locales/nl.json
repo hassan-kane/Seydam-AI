@@ -4562,7 +4562,7 @@
  "error.maj.format": "De vorige versie kan de huidige gegevens niet lezen: teruggaan kan niet meer.",
  "Seydam se met à jour": "Seydam werkt zichzelf bij",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "Eén knop installeert de nieuwe versie. Start die niet, dan keert de oude vanzelf terug.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "Wetenschappelijke experimenten zonder code, en een sandbox voor 17 talen.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "Wetenschappelijke experimenten zonder code, en een sandbox voor 18 talen.",
  "Lancer un projectile": "Een projectiel afschieten",
  "Angle, vitesse, planète, frottements de l'air.": "Hoek, snelheid, planeet, luchtwrijving.",
  "Vitesse de départ": "Beginsnelheid",
@@ -5212,7 +5212,7 @@
  "error.labo.paillasse": "Dit experiment bestaat niet.",
  "error.labo.cahier": "Dit experiment is te groot voor het logboek.",
  "Expériences sans code": "Experimenten zonder code",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "Wetenschappelijke experimenten zonder code, een logboek en 17 programmeertalen.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "Wetenschappelijke experimenten zonder code, een logboek en 18 programmeertalen.",
  "Un vrai laboratoire, sans écrire de code": "Een echt lab, zonder code te schrijven",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "Titraties, moleculen, schakelingen, genetica, statistiek, neurale netwerken: 38 experimenten, een logboek en lessen die ze gebruiken.",
  "Branchement": "Aansluiting",
@@ -5316,7 +5316,7 @@
  "error.tunnel.plein": "De tunnel is vol: verwijder een apparaat.",
  "error.tunnel.appareil": "Dit apparaat bestaat niet meer.",
  "Machines virtuelles": "Virtuele machines",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "Wetenschappelijke experimenten zonder code, virtuele machines, een logboek en 17 programmeertalen.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "Wetenschappelijke experimenten zonder code, virtuele machines, een logboek en 18 programmeertalen.",
  "Des ordinateurs à prendre en main": "Computers om zelf mee te oefenen",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux, netwerken, penetratietest, onderzoek, Active Directory-domein: echte, geïsoleerde virtuele machines in het laboratorium.",
  "Systèmes et réseaux": "Systemen en netwerken",
@@ -5386,5 +5386,6 @@
  "error.labo.signature": "De handtekening van een onderdeel klopt niet: installatie gestopt.",
  "error.labo.composant": "Een onderdeel van de virtuele machines ontbreekt: probeer opnieuw na een update van Seydam.",
  "error.labo.preparer": "De virtuele machines konden niet worden voorbereid: probeer opnieuw.",
- "error.labo.installe_deja": "Het laboratorium installeert al iets anders: probeer het zo weer."
+ "error.labo.installe_deja": "Het laboratorium installeert al iets anders: probeer het zo weer.",
+ "Des mesures avec C#": "Metingen met C#"
 }

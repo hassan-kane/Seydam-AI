@@ -4650,7 +4650,7 @@
  "error.maj.format": "Предыдущая версия не читает текущие данные: вернуться больше нельзя.",
  "Seydam se met à jour": "Seydam обновляется",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "Одна кнопка ставит новую версию. Если она не запустится, старая вернётся сама.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "Научные опыты без кода и песочница для 17 языков.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "Научные опыты без кода и песочница для 18 языков.",
  "Lancer un projectile": "Запустить снаряд",
  "Angle, vitesse, planète, frottements de l'air.": "Угол, скорость, планета, сопротивление воздуха.",
  "Vitesse de départ": "Начальная скорость",
@@ -5300,7 +5300,7 @@
  "error.labo.paillasse": "Такого опыта нет.",
  "error.labo.cahier": "Этот опыт слишком велик для журнала.",
  "Expériences sans code": "Опыты без кода",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "Научные опыты без кода, журнал и 17 языков для программирования.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "Научные опыты без кода, журнал и 18 языков для программирования.",
  "Un vrai laboratoire, sans écrire de code": "Настоящая лаборатория без кода",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "Титрование, молекулы, цепи, генетика, статистика, нейросети: 38 опытов, журнал и уроки, которые их используют.",
  "Branchement": "Соединение",
@@ -5404,7 +5404,7 @@
  "error.tunnel.plein": "Туннель заполнен: удали устройство.",
  "error.tunnel.appareil": "Этого устройства больше нет.",
  "Machines virtuelles": "Виртуальные машины",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "Научные опыты без кода, виртуальные машины, журнал и 17 языков программирования.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "Научные опыты без кода, виртуальные машины, журнал и 18 языков программирования.",
  "Des ordinateurs à prendre en main": "Компьютеры для практики",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux, сети, тест на проникновение, расследование, домен Active Directory: настоящие изолированные виртуальные машины в лаборатории.",
  "Systèmes et réseaux": "Системы и сети",
@@ -5474,5 +5474,6 @@
  "error.labo.signature": "Подпись компонента неверна: установка остановлена.",
  "error.labo.composant": "Не хватает компонента виртуальных машин: попробуй после обновления Seydam.",
  "error.labo.preparer": "Не удалось подготовить виртуальные машины: попробуй снова.",
- "error.labo.installe_deja": "Лаборатория уже устанавливает что-то другое: попробуй чуть позже."
+ "error.labo.installe_deja": "Лаборатория уже устанавливает что-то другое: попробуй чуть позже.",
+ "Des mesures avec C#": "Измерения на C#"
 }

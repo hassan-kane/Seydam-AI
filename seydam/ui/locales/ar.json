@@ -4738,7 +4738,7 @@
  "error.maj.format": "لا يستطيع الإصدار السابق قراءة بيانات اليوم: لم تعد العودة ممكنة.",
  "Seydam se met à jour": "Seydam يحدّث نفسه",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "زر واحد لتثبيت الإصدار الجديد. وإذا لم يبدأ، يعود القديم تلقائيًا.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "تجارب علمية دون كتابة شيفرة، وبيئة معزولة لـ 17 لغة برمجة.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "تجارب علمية دون كتابة شيفرة، وبيئة معزولة لـ 18 لغة برمجة.",
  "Lancer un projectile": "إطلاق مقذوف",
  "Angle, vitesse, planète, frottements de l'air.": "الزاوية والسرعة والكوكب واحتكاك الهواء.",
  "Vitesse de départ": "السرعة الابتدائية",
@@ -5388,7 +5388,7 @@
  "error.labo.paillasse": "هذه التجربة غير موجودة.",
  "error.labo.cahier": "هذه التجربة كبيرة جدا على الدفتر.",
  "Expériences sans code": "تجارب دون شيفرة",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "تجارب علمية دون شيفرة، ودفتر، و17 لغة للبرمجة.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "تجارب علمية دون شيفرة، ودفتر، و18 لغة للبرمجة.",
  "Un vrai laboratoire, sans écrire de code": "مختبر حقيقي دون كتابة شيفرة",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "معايرات وجزيئات ودوائر ووراثة وإحصاء وشبكات عصبية: 38 تجربة، ودفتر، ودروس تستخدمها.",
  "Branchement": "طريقة التوصيل",
@@ -5492,7 +5492,7 @@
  "error.tunnel.plein": "النفق ممتلئ: أزل جهازا.",
  "error.tunnel.appareil": "لم يعد هذا الجهاز موجودا.",
  "Machines virtuelles": "أجهزة افتراضية",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "تجارب علمية بلا برمجة، وأجهزة افتراضية، ودفتر، و17 لغة للبرمجة.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "تجارب علمية بلا برمجة، وأجهزة افتراضية، ودفتر، و18 لغة للبرمجة.",
  "Des ordinateurs à prendre en main": "حواسيب للتدرّب عليها بنفسك",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "لينكس والشبكات واختبار الاختراق والتحقيق ونطاق Active Directory: أجهزة افتراضية حقيقية ومعزولة في المختبر.",
  "Systèmes et réseaux": "الأنظمة والشبكات",
@@ -5562,5 +5562,6 @@
  "error.labo.signature": "توقيع أحد المكونات غير صحيح: توقف التثبيت.",
  "error.labo.composant": "أحد مكونات الأجهزة الافتراضية مفقود: أعد المحاولة بعد تحديث Seydam.",
  "error.labo.preparer": "تعذر تجهيز الأجهزة الافتراضية: أعد المحاولة.",
- "error.labo.installe_deja": "المختبر يثبت شيئا آخر حاليا: أعد المحاولة بعد لحظات."
+ "error.labo.installe_deja": "المختبر يثبت شيئا آخر حاليا: أعد المحاولة بعد لحظات.",
+ "Des mesures avec C#": "قياسات باستخدام C#"
 }

@@ -20,6 +20,7 @@ import subprocess
 import tarfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from . import platforms
@@ -35,6 +36,7 @@ _DENO = {   # système, processeur → (nom, SHA-256, octets)
     ("linux", "x64"): ("x86_64-unknown-linux-gnu", "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63", 43006120),
     ("linux", "arm64"): ("aarch64-unknown-linux-gnu", "1bd35139f9c0834e9b79d251584109cbe645954262f6378de313dae527d98e2c", 40843093)}
 NPM = "https://registry.npmjs.org/"
+NUGET = "https://api.nuget.org/v3-flatcontainer/"
 _WASI = ("wasi", "@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz", "9c0281520d0e99f027ec7c1c79b4036c0f8168ed9bf98aba19db4737a1333782", 31373)
 # paquet installable → archives (dossier, adresse, SHA-256, octets) et langages apportés
 PAQUETS: dict[str, dict] = {
@@ -61,15 +63,20 @@ PAQUETS: dict[str, dict] = {
     "php": {"nom": "PHP", "licence": "PHP-3.01, Apache-2.0", "langues": ["php"],
             "archives": [("php", "php-wasm/-/php-wasm-0.2.0.tgz", "c8f15b8dca23da7de3effd40db713efc4abcf8bac7647f1aeaba6943d512b6e2", 23048354),
                          ("mbstring", "php-wasm-mbstring/-/php-wasm-mbstring-0.2.0.tgz", "79a63ab0c8f1e4a418197df802b667d64a0f5149e8ced37eb6e3f04cb5e04145", 4045220)]},
+    "csharp": {"nom": "C#", "licence": "MIT", "langues": ["csharp"],   # .NET 10 et son compilateur, publiés par Microsoft
+               "archives": [("dotnet", NUGET + "microsoft.netcore.app.runtime.mono.browser-wasm/10.0.16/microsoft.netcore.app.runtime.mono.browser-wasm.10.0.16.nupkg", "9415136ca53af191126c92b09cff3be8bd4085c83126305fa35bd8b4dd2af852", 24583825),
+                            ("csc", NUGET + "microsoft.net.compilers.toolset/5.0.0/microsoft.net.compilers.toolset.5.0.0.nupkg", "e3f0207e7a8caf2cf79ad8f276eb20b2b880b3a7bb0e8ad27b4d3183d0a81627", 22199160)]},
     "perl": {"nom": "Perl", "licence": "Artistic-1.0, Apache-2.0", "langues": ["perl"],
              "archives": [("perl", "@6over3/zeroperl-ts/-/zeroperl-ts-1.0.10.tgz", "c46c5ffff4f2c2216137a6b34b4eb03f5554e17a2b88979463c5f61dffb36fed", 15311357)]},
     "rust": {"nom": "Rust", "licence": "MIT, Apache-2.0", "langues": ["rust"],
              "archives": [("rust", "@live-codes/wasm-rustc/-/wasm-rustc-0.2.0.tgz", "70f0fa6ae107b0b3f5e913b46a52cc36d5105734437b46682b7f2fe9ae9a4a82", 59046954), _WASI]}}
 # fichiers d'une archive qui ne servent pas ici : autres versions, autres formats
-INUTILES = {"php": r"php8\.[01235]-|-web\.|^Php(Web|Worker)|(?<!6733ae879e026f8b36961884052b87de4def4e15)\.wasm$", "mbstring": r"php8\.[01235]", "perl": r"^dist/cjs/", "rust": r"\.so\.gz$"}
+INUTILES = {"php": r"php8\.[01235]-|-web\.|^Php(Web|Worker)|(?<!6733ae879e026f8b36961884052b87de4def4e15)\.wasm$", "mbstring": r"php8\.[01235]", "perl": r"^dist/cjs/", "rust": r"\.so\.gz$",
+            "dotnet": r"^(?!runtimes/browser-wasm/lib/.*\.dll$|runtimes/browser-wasm/native/(dotnet(\.native|\.runtime)?\.js|dotnet\.native\.wasm|icudt\.dat|System\.Private\.CoreLib\.dll)$|[A-Z-]+\.TXT$)",
+            "csc": r"^(?!tasks/netcore/bincore/(csc|Microsoft\.CodeAnalysis(\.CSharp)?)\.dll$)"}
 LANGUES = {"python": "Python", "sql": "SQL", "r": "R", "c": "C", "cpp": "C++", "js": "JavaScript", "ts": "TypeScript", "ruby": "Ruby", "lua": "Lua", "prolog": "Prolog", "smiles": "SMILES",
-           "octave": "Octave", "java": "Java", "go": "Go", "rust": "Rust", "php": "PHP", "perl": "Perl"}
-ALIAS = {"py": "python", "python3": "python", "sqlite": "sql", "c++": "cpp", "cc": "cpp", "javascript": "js", "node": "js", "typescript": "ts", "rb": "ruby", "swipl": "prolog", "matlab": "octave", "m": "octave", "golang": "go", "pl": "perl", "rs": "rust", "molecule": "smiles", "chimie": "smiles"}
+           "octave": "Octave", "java": "Java", "go": "Go", "rust": "Rust", "php": "PHP", "perl": "Perl", "csharp": "C#"}
+ALIAS = {"py": "python", "python3": "python", "sqlite": "sql", "c++": "cpp", "cc": "cpp", "javascript": "js", "node": "js", "typescript": "ts", "rb": "ruby", "swipl": "prolog", "matlab": "octave", "m": "octave", "golang": "go", "pl": "perl", "rs": "rust", "c#": "csharp", "cs": "csharp", "dotnet": "csharp", "molecule": "smiles", "chimie": "smiles"}
 PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/"
 SCIENCES = ("numpy", "scipy", "sympy", "matplotlib", "pandas", "networkx", "scikit-learn", "astropy", "biopython", "pycryptodome", "statsmodels", "gmpy2", "uncertainties", "sqlite3")
 DUREE, DUREE_MAX, MAX_CODE, MAX_SORTIE, MAX_FICHIERS = 60, 180, 200_000, 24 << 20, 25 << 20
@@ -130,19 +137,20 @@ def catalogue() -> list[dict]:
 
 # ── Installation ──────────────────────────────────────────────────────────────
 def _extraire(archive: Path, vers: Path, inutile: str | None = None) -> None:
-    """Archive npm : tout est sous « package/ ». Ni lien, ni chemin qui sort du dossier."""
+    """Archive npm (tout est sous « package/ ») ou NuGet (un zip). Ni lien, ni chemin qui sort du dossier."""
     neuf = vers.with_name(vers.name + ".neuf")
     shutil.rmtree(neuf, ignore_errors=True)
-    with tarfile.open(archive, "r:gz") as t:
-        for m in t:
-            nom = m.name.split("/", 1)[1] if "/" in m.name else ""
-            if not m.isfile() or not nom or ".." in nom.split("/") or ":" in nom or "\\" in nom:
+    paquet_zip = zipfile.is_zipfile(archive)
+    with zipfile.ZipFile(archive) if paquet_zip else tarfile.open(archive, "r:gz") as t:
+        for m in t.infolist() if paquet_zip else t:
+            nom = m.filename if paquet_zip else m.name.split("/", 1)[1] if "/" in m.name else ""
+            if (m.is_dir() if paquet_zip else not m.isfile()) or not nom or nom.startswith("/") or ".." in nom.split("/") or ":" in nom or "\\" in nom:
                 continue
             if nom.endswith((".map", ".d.ts")) or "/tests/" in nom or "ruby.debug" in nom or inutile and re.search(inutile, nom):   # inutile pour exécuter
                 continue
             c = neuf / nom
             c.parent.mkdir(parents=True, exist_ok=True)
-            with t.extractfile(m) as src, open(c, "wb") as dst:
+            with (t.open(m) if paquet_zip else t.extractfile(m)) as src, open(c, "wb") as dst:
                 shutil.copyfileobj(src, dst)
     shutil.rmtree(vers, ignore_errors=True)
     neuf.replace(vers)
@@ -209,7 +217,7 @@ def installer(paquets: list[str], progress=None) -> None:
         if k not in PAQUETS or installe(k):
             continue
         for nom, adresse, sha, _n in PAQUETS[k]["archives"]:
-            f = download(NPM + adresse, P.downloads / adresse.rsplit("/", 1)[1], PAQUETS[k]["nom"], progress)
+            f = download(adresse if adresse.startswith("https://") else NPM + adresse, P.downloads / adresse.rsplit("/", 1)[1], PAQUETS[k]["nom"], progress)
             verify_sha256(f, sha)
             _extraire(f, d / nom, INUTILES.get(nom))
             f.unlink(missing_ok=True)

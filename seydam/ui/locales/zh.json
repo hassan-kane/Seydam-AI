@@ -4518,7 +4518,7 @@
  "error.maj.format": "上一版本无法读取当前数据：无法再恢复。",
  "Seydam se met à jour": "Seydam 可以自我更新",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "一个按钮即可安装新版本。如果无法启动，旧版本会自动恢复。",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "无需写代码的科学实验，以及支持 17 种语言的沙盒。",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "无需写代码的科学实验，以及支持 18 种语言的沙盒。",
  "Lancer un projectile": "发射抛体",
  "Angle, vitesse, planète, frottements de l'air.": "角度、速度、行星、空气阻力。",
  "Vitesse de départ": "初速度",
@@ -5168,7 +5168,7 @@
  "error.labo.paillasse": "该实验不存在。",
  "error.labo.cahier": "该实验内容太大，无法记入记录本。",
  "Expériences sans code": "无代码实验",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "无需代码的科学实验、记录本，以及 17 种编程语言。",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "无需代码的科学实验、记录本，以及 18 种编程语言。",
  "Un vrai laboratoire, sans écrire de code": "真正的实验室，无需写代码",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "滴定、分子、电路、遗传、统计、神经网络：38 个可操作的实验、一本记录本，以及使用它们的课程。",
  "Branchement": "接法",
@@ -5272,7 +5272,7 @@
  "error.tunnel.plein": "隧道已满：请移除一台设备。",
  "error.tunnel.appareil": "此设备已不存在。",
  "Machines virtuelles": "虚拟机",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "无需代码即可操作的科学实验、虚拟机、实验记录本，以及 17 种编程语言。",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "无需代码即可操作的科学实验、虚拟机、实验记录本，以及 18 种编程语言。",
  "Des ordinateurs à prendre en main": "可以亲手操作的计算机",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux、网络、渗透测试、调查取证、Active Directory 域：实验室里真实且隔离的虚拟机。",
  "Systèmes et réseaux": "系统与网络",
@@ -5342,5 +5342,6 @@
  "error.labo.signature": "某个组件的签名不正确：安装已停止。",
  "error.labo.composant": "缺少某个虚拟机组件：请在 Seydam 更新后重试。",
  "error.labo.preparer": "无法准备虚拟机：请重试。",
- "error.labo.installe_deja": "实验室正在安装其他内容：请稍后重试。"
+ "error.labo.installe_deja": "实验室正在安装其他内容：请稍后重试。",
+ "Des mesures avec C#": "用 C# 处理测量数据"
 }

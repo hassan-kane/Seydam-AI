@@ -4562,7 +4562,7 @@
  "error.maj.format": "Önceki sürüm bugünkü verileri okuyamıyor: geri dönüş artık mümkün değil.",
  "Seydam se met à jour": "Seydam kendini güncelliyor",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "Tek düğmeyle yeni sürüm yüklenir. Başlamazsa eskisi kendiliğinden döner.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "Kod yazmadan bilim deneyleri ve 17 dil için yalıtılmış bir ortam.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "Kod yazmadan bilim deneyleri ve 18 dil için yalıtılmış bir ortam.",
  "Lancer un projectile": "Bir cisim fırlat",
  "Angle, vitesse, planète, frottements de l'air.": "Açı, hız, gezegen, hava sürtünmesi.",
  "Vitesse de départ": "Başlangıç hızı",
@@ -5212,7 +5212,7 @@
  "error.labo.paillasse": "Bu deney yok.",
  "error.labo.cahier": "Bu deney defter için çok büyük.",
  "Expériences sans code": "Kodsuz deneyler",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "Kodsuz bilim deneyleri, bir defter ve programlama için 17 dil.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "Kodsuz bilim deneyleri, bir defter ve programlama için 18 dil.",
  "Un vrai laboratoire, sans écrire de code": "Kod yazmadan gerçek bir laboratuvar",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "Titrasyonlar, moleküller, devreler, genetik, istatistik, sinir ağları: 38 deney, bir defter ve bunları kullanan dersler.",
  "Branchement": "Bağlantı",
@@ -5316,7 +5316,7 @@
  "error.tunnel.plein": "Tünel dolu: bir cihazı kaldır.",
  "error.tunnel.appareil": "Bu cihaz artık yok.",
  "Machines virtuelles": "Sanal makineler",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "Kod yazmadan yapılan bilim deneyleri, sanal makineler, bir defter ve programlama için 17 dil.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "Kod yazmadan yapılan bilim deneyleri, sanal makineler, bir defter ve programlama için 18 dil.",
  "Des ordinateurs à prendre en main": "Elinle denemen için bilgisayarlar",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux, ağ, sızma testi, inceleme, Active Directory etki alanı: laboratuvarda gerçek ve yalıtılmış sanal makineler.",
  "Systèmes et réseaux": "Sistemler ve ağlar",
@@ -5386,5 +5386,6 @@
  "error.labo.signature": "Bir bileşenin imzası yanlış: yükleme durduruldu.",
  "error.labo.composant": "Sanal makinelerin bir bileşeni eksik: Seydam güncellemesinden sonra yeniden dene.",
  "error.labo.preparer": "Sanal makineler hazırlanamadı: yeniden dene.",
- "error.labo.installe_deja": "Laboratuvar zaten başka bir şey yüklüyor: birazdan yeniden dene."
+ "error.labo.installe_deja": "Laboratuvar zaten başka bir şey yüklüyor: birazdan yeniden dene.",
+ "Des mesures avec C#": "C# ile ölçümler"
 }

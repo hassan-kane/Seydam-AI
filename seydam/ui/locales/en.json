@@ -4562,7 +4562,7 @@
  "error.maj.format": "The previous version cannot read today's data: going back is no longer possible.",
  "Seydam se met à jour": "Seydam updates itself",
  "Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule.": "One button installs the new version. If it does not start, the old one returns by itself.",
- "Des expériences de sciences sans écrire de code, et un bac à sable pour 17 langages.": "Science experiments without writing code, and a sandbox for 17 languages.",
+ "Des expériences de sciences sans écrire de code, et un bac à sable pour 18 langages.": "Science experiments without writing code, and a sandbox for 18 languages.",
  "Lancer un projectile": "Launch a projectile",
  "Angle, vitesse, planète, frottements de l'air.": "Angle, speed, planet, air friction.",
  "Vitesse de départ": "Initial speed",
@@ -5212,7 +5212,7 @@
  "error.labo.paillasse": "This experiment does not exist.",
  "error.labo.cahier": "This experiment is too large for the notebook.",
  "Expériences sans code": "Experiments without code",
- "Des expériences de sciences à manipuler sans code, un cahier, et 17 langages pour programmer.": "Science experiments to work with without code, a notebook, and 17 languages for programming.",
+ "Des expériences de sciences à manipuler sans code, un cahier, et 18 langages pour programmer.": "Science experiments to work with without code, a notebook, and 18 languages for programming.",
  "Un vrai laboratoire, sans écrire de code": "A real lab, without writing code",
  "Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent.": "Titrations, molecules, circuits, genetics, statistics, neural networks: 38 experiments to work with, a notebook, and lessons that use them.",
  "Branchement": "Wiring",
@@ -5316,7 +5316,7 @@
  "error.tunnel.plein": "The tunnel is full: remove a device.",
  "error.tunnel.appareil": "This device no longer exists.",
  "Machines virtuelles": "Virtual machines",
- "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 17 langages pour programmer.": "Science experiments to handle without code, virtual machines, a notebook, and 17 languages for programming.",
+ "Des expériences de sciences à manipuler sans code, des machines virtuelles, un cahier, et 18 langages pour programmer.": "Science experiments to handle without code, virtual machines, a notebook, and 18 languages for programming.",
  "Des ordinateurs à prendre en main": "Computers to get hands-on with",
  "Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire.": "Linux, networking, penetration testing, investigation, Active Directory domain: real, isolated virtual machines in the laboratory.",
  "Systèmes et réseaux": "Systems and networks",
@@ -5386,5 +5386,6 @@
  "error.labo.signature": "A component's signature is wrong: installation stopped.",
  "error.labo.composant": "A virtual machine component is missing: try again after a Seydam update.",
  "error.labo.preparer": "The virtual machines could not be prepared: try again.",
- "error.labo.installe_deja": "The laboratory is already installing something else: try again in a moment."
+ "error.labo.installe_deja": "The laboratory is already installing something else: try again in a moment.",
+ "Des mesures avec C#": "Measurements with C#"
 }

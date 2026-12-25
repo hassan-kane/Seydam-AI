@@ -3,7 +3,7 @@
 Format (version 1) : une archive zip contenant
 - ``manifest.json`` : {"format": "seydamkit", "formatVersion": 1, "id": "editeur.nom-du-kit", "name", "version" (x.y.z),
   "description", "author", "license", "homepage", "created", "contents": {...}, "files": {chemin: sha256}}
-  « contents » : "skills" (fichiers skills/*.json), "collections" ([{id, name, description, files: [chemins]}]),
+  « contents » : "apps" (version 2 : [{id, name, description}], une page HTML autonome dans apps/ID/index.html), "skills" (fichiers skills/*.json), "collections" ([{id, name, description, files: [chemins]}]),
   "zim" (références de paquets Kiwix : name, flavour, title, url, size, sha256 — jamais le .zim lui-même),
   "capabilities" (réglage des capacités proposé, ou null), "mcp" ([{name, kind, entry, secrets: [noms]}] — sans valeur secrète).
 - ``signature.json`` (facultatif) : signature Ed25519 de l'empreinte du manifeste :
@@ -34,13 +34,14 @@ from . import config, knowledge, skills
 from .config import P
 
 FORMAT = "seydamkit"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2          # 2 : applications ; un kit sans application reste en version 1, lisible par un ancien Seydam
+MAX_APP, MAX_APPS = 2 << 20, 8
 EXT = ".seydamkit"
 MAX_TOTAL = 200 * 1024 * 1024
 MAX_FILES = 2000
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
 VER_RE = re.compile(r"^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$")
-PATH_RE = re.compile(r"^(manifest\.json|signature\.json|skills/[A-Za-z0-9_.-]+\.json|collections/[A-Za-z0-9_-]+/[^/\\:*?\"<>|]+)$")
+PATH_RE = re.compile(r"^(manifest\.json|signature\.json|skills/[A-Za-z0-9_.-]+\.json|apps/[a-z0-9-]{1,40}/index\.html|collections/[A-Za-z0-9_-]+/[^/\\:*?\"<>|]+)$")
 
 
 class KitError(Exception):
@@ -53,6 +54,14 @@ def _installed_file() -> Path:
 
 def _staging() -> Path:
     return P.home / "kits" / "attente"
+
+
+def _apps() -> Path:
+    return P.home / "kits" / "apps"
+
+
+def lire_app(a: dict) -> bytes:
+    return (_apps() / a["dossier"] / f"{a['id']}.html").read_bytes()
 
 
 def _keys() -> Path:
@@ -147,7 +156,7 @@ def _skill_export(s: dict) -> dict:
 
 
 def export(meta: dict, skill_ids: list[str], coll_ids: list[str], zim_ids: list[str], capabilities: bool, mcp_names: list[str],
-           user=None, signed: bool = True) -> tuple[str, bytes]:
+           user=None, signed: bool = True, apps: list[dict] | None = None) -> tuple[str, bytes]:
     """Construit le kit ; renvoie (nom de fichier, octets). Les secrets des outils connectés ne sont jamais exportés."""
     kid = (meta.get("id") or "").strip().lower() or "perso." + skills.slugify(meta.get("name") or "kit")
     if not ID_RE.match(kid):
@@ -206,7 +215,14 @@ def export(meta: dict, skill_ids: list[str], coll_ids: list[str], zim_ids: list[
                 if spec.exists():
                     e["spec"] = spec.read_text(encoding="utf-8")
             contents["mcp"].append({"name": n, "kind": kind, "entry": e, "secrets": secrets})
-    manifest = {"format": FORMAT, "formatVersion": FORMAT_VERSION, "id": kid, "name": name, "version": version,
+    for a in apps or []:
+        aid = skills.slugify(str(a.get("name") or "")).replace("_", "-")[:40] or "application"
+        html = str(a.get("html") or "").encode("utf-8")
+        if not html.strip() or len(html) > MAX_APP or len(apps) > MAX_APPS or f"apps/{aid}/index.html" in files:
+            raise KitError("Application vide, trop lourde (2 Mo au plus) ou en double.")
+        files[f"apps/{aid}/index.html"] = html
+        contents.setdefault("apps", []).append({"id": aid, "name": str(a["name"]).strip()[:80], "description": str(a.get("description") or "").strip()[:400]})
+    manifest = {"format": FORMAT, "formatVersion": 2 if apps else 1, "id": kid, "name": name, "version": version,
                 "description": (meta.get("description") or "").strip()[:1000], "author": (meta.get("author") or "").strip()[:120],
                 "license": (meta.get("license") or "").strip()[:60], "homepage": (meta.get("homepage") or "").strip()[:300],
                 "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "seydam": __import__("seydam").__version__,
@@ -300,7 +316,19 @@ def read(data: bytes) -> dict:
     caps = (c.get("capabilities") or {}).get("kits")
     if caps is not None:
         caps = {k: bool(v) for k, v in caps.items() if k in config.DEFAULT_KITS}
-    return {"manifest": m, "fingerprint": sha256(mb), "signature": s, "skills": skill_data, "collections": colls, "zim": zims,
+    apps = []
+    for a in c.get("apps") or []:
+        p = f"apps/{a.get('id')}/index.html" if isinstance(a, dict) else ""
+        if m["formatVersion"] < 2 or p not in listed or z.getinfo(p).file_size > MAX_APP or len(apps) >= MAX_APPS or p in {x["chemin"] for x in apps}:
+            raise KitError("Application mal formée.")
+        try:
+            z.read(p).decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise KitError("Application mal formée.") from e
+        apps.append({"id": a["id"], "name": str(a.get("name") or a["id"])[:80], "description": str(a.get("description") or "")[:400], "chemin": p})
+    if {p for p in listed if p.startswith("apps/")} != {x["chemin"] for x in apps}:
+        raise KitError("Application mal formée.")
+    return {"manifest": m, "fingerprint": sha256(mb), "signature": s, "apps": apps, "skills": skill_data, "collections": colls, "zim": zims,
             "mcp": mcps, "capabilities": caps, "zip": z}
 
 
@@ -326,6 +354,17 @@ def _command_line(x: dict) -> str:
     return " ".join([str(e.get("command") or ""), *[str(a) for a in e.get("args") or []]]).strip()
 
 
+def _valide(data: bytes) -> bool:
+    """Ce fichier exact figure-t-il au catalogue signé de l'équipe ?"""
+    from . import plugins
+    return plugins.fiche(data) is not None
+
+
+def _apps_permises(k: dict, valide: bool) -> bool:
+    """Une application s'installe si l'équipe l'a validée, ou si elle a été faite sur ce Seydam même (pour l'essayer avant de la proposer)."""
+    return valide or bool(k["signature"].get("own"))
+
+
 def preview(data: bytes, user) -> dict:
     """Aperçu avant installation : contenu, risques, ce qui demande un accord. Le kit est mis en attente (jeton)."""
     k = read(data)
@@ -341,7 +380,12 @@ def preview(data: bytes, user) -> dict:
     have_pk = {(p.get("name"), p.get("flavour") or "") for p in knowledge.load()["packages"].values()}
     prev = next((i for i in installed() if i["id"] == m["id"]), None)
     risks = []
-    if k["signature"]["status"] == "non signé":
+    valide = _valide(data)
+    if k["apps"] and not _apps_permises(k, valide):
+        risks.append("Ce kit contient des applications que l'équipe de Seydam n'a pas validées : il ne peut pas être installé.")
+    if valide:
+        pass
+    elif k["signature"]["status"] == "non signé":
         risks.append("Kit non signé : son origine ne peut pas être vérifiée.")
     elif not k["signature"]["trusted"]:
         risks.append("Signé par un éditeur que tu n'as pas encore marqué comme de confiance.")
@@ -351,7 +395,8 @@ def preview(data: bytes, user) -> dict:
     if caps_diff:
         risks.append("Ce kit propose de changer les capacités activées.")
     return {
-        "token": token, "id": m["id"], "name": m["name"], "version": m["version"], "description": m.get("description", ""),
+        "token": token, "valide": valide, "refuse": bool(k["apps"]) and not _apps_permises(k, valide),
+        "apps": [{x: a[x] for x in ("id", "name", "description")} for a in k["apps"]], "id": m["id"], "name": m["name"], "version": m["version"], "description": m.get("description", ""),
         "author": m.get("author", ""), "license": m.get("license", ""), "homepage": m.get("homepage", ""), "created": m.get("created"),
         "fingerprint": k["fingerprint"], "fingerprintPretty": pretty_fp(k["fingerprint"]), "signature": k["signature"],
         "previous": prev and {"version": prev["version"], "installed": prev["installed"]},
@@ -375,8 +420,14 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
         raise KitError("Aperçu expiré : importe de nouveau le fichier.")
     if not consent.get("accept"):
         raise KitError("L'installation demande ton accord explicite.")
-    k = read(f.read_bytes())
-    m = k["manifest"]
+    data = f.read_bytes()
+    k = read(data)
+    m, valide = k["manifest"], _valide(data)
+    if k["apps"] and not _apps_permises(k, valide):
+        raise KitError("Ce kit contient des applications que l'équipe de Seydam n'a pas validées : il ne peut pas être installé.")
+    deja = next((i for i in installed() if i["id"] == m["id"]), None)
+    if deja and not is_admin and deja.get("owner") != owner:
+        raise KitError("Ce kit est déjà installé par un autre compte : demande à un administrateur.")
     want_mcp = [x for x in k["mcp"] if x["name"] in set(consent.get("mcp") or [])]
     want_zim = [x for x in k["zim"] if (x.get("id") or x.get("name")) in set(consent.get("zim") or [])]
     want_caps = bool(consent.get("capabilities")) and k["capabilities"] is not None
@@ -391,12 +442,19 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
     kept_mcp: set[tuple[str, str]] = set()
     rec = {"id": m["id"], "name": m["name"], "version": m["version"], "fingerprint": k["fingerprint"], "signature": k["signature"]["status"],
            "keyFingerprint": k["signature"].get("keyFingerprint"), "owner": owner, "installed": time.time(), "author": m.get("author", ""),
-           "description": m.get("description", ""),
-           "items": {"skills": [], "collections": [], "mcp": [], "zim": [], "zimPending": [], "capabilitiesBefore": None}}
+           "description": m.get("description", ""), "valide": valide,
+           "items": {"apps": [], "skills": [], "collections": [], "mcp": [], "zim": [], "zimPending": [], "capabilitiesBefore": None}}
     try:
+        if k["apps"]:
+            ici = uuid.uuid4().hex
+            rec["items"]["apps"] = [{"id": a["id"], "name": a["name"], "description": a["description"], "dossier": ici} for a in k["apps"]]
+            (_apps() / ici).mkdir(parents=True)
+            for a in k["apps"]:
+                (_apps() / ici / f"{a['id']}.html").write_bytes(k["zip"].read(a["chemin"]))
+        partage = {"visibility": "tous"} if valide and is_admin else {}          # choisi par un administrateur, validé par l'équipe : pour tous les comptes
         idmap = {}
         for c in k["collections"]:
-            new = knowledge.create_collection({"name": c["name"], "description": c["description"]}, owner, kit=m["id"])
+            new = knowledge.create_collection({"name": c["name"], "description": c["description"], **partage}, owner, kit=m["id"])
             idmap[f"collection:{c['id']}"] = f"collection:{new['id']}"
             for p in c["files"]:
                 knowledge.add_file(new["id"], p.rsplit("/", 1)[-1], k["zip"].read(p))
@@ -409,7 +467,7 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
             elif z in want_zim:
                 rec["items"]["zimPending"].append(z)
         for s in k["skills"]:
-            s = {**s, "sources": [idmap.get(r) or zim_ids.get(r) or r for r in s["sources"]]}
+            s = {**s, **partage, "sources": [idmap.get(r) or zim_ids.get(r) or r for r in s["sources"]]}
             rec["items"]["skills"].append(skills.create(s, owner, kit=m["id"])["id"])
         if want_mcp:
             from . import mcp
@@ -452,6 +510,8 @@ def install(token: str, consent: dict, user, owner: str | None, is_admin: bool, 
 
 
 def _rollback(rec: dict) -> None:
+    for d in {a["dossier"] for a in rec["items"].get("apps") or []}:
+        shutil.rmtree(_apps() / d, ignore_errors=True)
     for sid in rec["items"]["skills"]:
         try:
             skills.delete(sid)

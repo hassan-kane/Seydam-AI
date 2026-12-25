@@ -70,7 +70,7 @@
       const r = await api('/api/skills'); V.skills = r.skills; V.tools = r.tools; V.criteria = r.criteria; Mention.set(r.skills);
     }
     if (tab === 'connaissances' || tab === 'kits' || V.view === 'form') V.know = await api('/api/knowledge');
-    if (tab === 'kits') V.kits = await api('/api/kit-packages');
+    if (tab === 'kits') [V.kits] = await Promise.all([api('/api/kit-packages'), window.Plugins?.charger()]);
     if ((tab === 'kits' || V.view === 'form') && isAdmin()) V.mcp = await api('/api/mcp').then((r) => r.sources).catch(() => []);
   }
   function render() {
@@ -467,7 +467,7 @@
     const k = V.kits; if (!k) { body.innerHTML = ''; return; }
     const kn = V.know || { collections: [], packages: [] };
     const box = (name, items) => items.length ? `<div class="sv-checks">${items.map(([v, l]) => `<label class="sv-check"><input type="checkbox" name="${name}" value="${esc(v)}"><span>${esc(l)}</span></label>`).join('')}</div>` : '<p class="sv-none">Rien à proposer.</p>';
-    body.innerHTML = `<section class="sv-sec"><div class="sv-head"><div><h3>${tr('Kits installables')}</h3>
+    body.innerHTML = `${window.Plugins?.html() || ''}<section class="sv-sec"><div class="sv-head"><div><h3>${tr('Kits installables')}</h3>
       <p class="sub">${tr("Un kit (fichier {ext}) regroupe des compétences, des collections, des références de paquets d'encyclopédie, un réglage des capacités et des outils connectés. Tu vois tout son contenu avant de l'installer, et rien de ce qui exécute quelque chose n'est ajouté sans ton accord explicite.", { ext: `<code>${esc(k.ext)}</code>` })}</p></div>
       <label class="btn primary">${icon('upload')}<span>${tr('Importer un kit')}</span><input type="file" id="svKitFile" accept="${esc(k.ext)},.zip" hidden></label></div>
       <div id="svPreview">${V.preview ? previewHTML(V.preview) : ''}</div>
@@ -486,6 +486,7 @@
         <fieldset class="sv-fs"><legend>Collections</legend>${box('collections', kn.collections.map((c) => [c.id, `${c.name} · ${plural(c.fileCount, 'fichier')}`]))}</fieldset>
         <fieldset class="sv-fs"><legend>Paquets d'encyclopédie (références)</legend>${box('zim', kn.packages.map((p) => [p.id, p.title]))}</fieldset>
         ${isAdmin() ? `<fieldset class="sv-fs"><legend>Outils connectés</legend>${box('mcp', V.mcp.map((m) => [m.name, `${m.kind === 'openapi' ? 'API' : 'MCP'} « ${m.name} »`]))}</fieldset>` : ''}
+        <label class="sv-lbl"><span>${tr('Application')} <small>${tr('facultatif : une page HTML qui contient tout, 2 Mo au plus')}</small></span><input type="file" name="apps" accept=".html,.htm" multiple></label>
         <label class="sv-check"><input type="checkbox" name="capabilities"><span>Inclure le réglage actuel des capacités</span></label>
         <label class="sv-check"><input type="checkbox" name="sign" checked><span>Signer le kit avec ma clé d'éditeur (<code>${esc(k.key)}</code>…)</span></label>
         <div class="sv-foot"><button class="btn primary">${icon('download')}<span>Exporter</span></button></div>
@@ -502,6 +503,7 @@
       const b = { name: f.name.value, version: f.version.value, id: f.id.value, author: f.author.value, license: f.license.value, description: f.description.value,
         skills: vals('skills'), collections: vals('collections'), zim: vals('zim'), mcp: vals('mcp'), capabilities: f.capabilities.checked, sign: f.sign.checked };
       try {
+        b.apps = await Promise.all([...f.apps.files].map(async (x) => ({ name: x.name.replace(/\.html?$/i, ''), html: await x.text() })));
         const r = await fetch('/api/kit-packages/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
         const name = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || `kit${k.ext}`;
@@ -514,7 +516,7 @@
     body.onchange = (e) => { if (e.target.closest('#svPreview')) { const ok = $('#svAccept'); const btn = $('#svInstall'); if (ok && btn) btn.disabled = !ok.checked; } };
   }
   function kitRow(i) {
-    const it = i.items, n = [it.skills.length && plural(it.skills.length, 'compétence'), it.collections.length && plural(it.collections.length, 'collection'),
+    const it = i.items, n = [it.apps?.length && tr('Applications : {n}', { n: it.apps.length }), it.skills.length && plural(it.skills.length, 'compétence'), it.collections.length && plural(it.collections.length, 'collection'),
       it.mcp.length && plural(it.mcp.length, 'outil connecté'), it.zim.length && plural(it.zim.length, 'paquet'), it.zimPending?.length && `${it.zimPending.length} en attente`,
       it.capabilitiesBefore ? 'capacités' : ''].filter(Boolean).join(' · ');
     const un = V.uninstall === i.id;
@@ -523,11 +525,11 @@
       ${un ? `<div class="sv-confirm">${it.zim.length ? '<label class="sv-check"><input type="checkbox" id="svDelZim"><span>Effacer aussi les paquets .zim téléchargés pour ce kit</span></label>' : ''}
         <span>Ses compétences, collections${it.mcp.length ? ', outils connectés' : ''}${it.capabilitiesBefore ? ' et le réglage des capacités' : ''} seront retirés.</span>
         <button class="btn" data-a="un-cancel">Annuler</button><button class="btn danger" data-a="un-ok" data-id="${esc(i.id)}">Désinstaller</button></div>` : ''}</div>
-      ${un ? '' : `<button class="btn" data-a="un" data-id="${esc(i.id)}">Désinstaller</button>`}</div>`;
+      ${un ? '' : `${window.Plugins?.boutons(i) || ''}<button class="btn" data-a="un" data-id="${esc(i.id)}">Désinstaller</button>`}</div>`;
   }
   function previewHTML(p) {
     const sig = p.signature;
-    const sigTxt = sig.status === 'signé' ? `Signé · clé ${esc(sig.keyPretty)}${sig.own ? ' (la tienne)' : sig.trusted ? ' · éditeur de confiance' : ' · éditeur inconnu'}` : 'Non signé';
+    const sigTxt = p.valide ? esc(tr("Validé par l'équipe de Seydam")) : sig.status === 'signé' ? `Signé · clé ${esc(sig.keyPretty)}${sig.own ? ' (la tienne)' : sig.trusted ? ' · éditeur de confiance' : ' · éditeur inconnu'}` : 'Non signé';
     const zim = p.zim.map((z) => `<label class="sv-check"><input type="checkbox" name="pv-zim" value="${esc(z.id || z.name)}" ${z.installed || !isAdmin() ? 'disabled' : ''}>
       <span>${esc(z.title || z.name)}${z.size ? ` · ${size(z.size)}` : ''}${z.installed ? ' · déjà installé' : ` · téléchargé depuis ${esc(z.url ? host(z.url) : 'library.kiwix.org')}`}</span></label>`).join('');
     const mcp = p.mcp.map((m) => `<label class="sv-check sv-exec"><input type="checkbox" name="pv-mcp" value="${esc(m.name)}" ${isAdmin() ? '' : 'disabled'}>
@@ -536,10 +538,11 @@
     return `<div class="sv-preview"><div class="sv-pv-head"><span class="sv-ic">${icon('package')}</span><div class="grow"><b>${esc(p.name)} <small class="sv-ver">${esc(p.version)}</small></b>
       <small>${esc([p.author, p.license, p.created?.slice(0, 10)].filter(Boolean).join(' · '))}</small></div><button class="icon-btn" data-a="pv-close" aria-label="Fermer l'aperçu">${icon('x')}</button></div>
       ${p.description ? `<p>${esc(p.description)}</p>` : ''}
-      <p class="sv-fp"><span class="sv-tag ${sig.status === 'signé' && sig.trusted ? 'acc' : ''}">${icon('shield')}${sigTxt}</span> <small>Empreinte du kit : <code>${esc(p.fingerprintPretty)}</code></small></p>
+      <p class="sv-fp"><span class="sv-tag ${p.valide || (sig.status === 'signé' && sig.trusted) ? 'acc' : ''}">${icon('shield')}${sigTxt}</span> <small>Empreinte du kit : <code>${esc(p.fingerprintPretty)}</code></small></p>
       ${p.previous ? `<p class="sv-note">${icon('refresh')}Mise à jour : la version ${esc(p.previous.version)} installée sera remplacée.</p>` : ''}
       ${p.risks.map((r) => `<p class="sv-risk">${icon('info')}${esc(r)}</p>`).join('')}
       <div class="sv-pv-grid">
+        ${p.apps.length ? `<div><h5>${tr('Applications')}</h5>${p.apps.map((a) => `<p><b>${esc(a.name)}</b><small>${esc(a.description)}</small></p>`).join('')}</div>` : ''}
         ${p.skills.length ? `<div><h5>Compétences</h5>${p.skills.map((s) => `<p><b>@${esc(s.slug)}</b> ${esc(s.name)}<small>${esc(s.description)}${s.tools.length ? ` · outils : ${esc(s.tools.join(', '))}` : ''} · ${plural(s.examples, 'exemple')} · ${plural(s.tests, 'test')}${s.conflict ? ' · tu as déjà une compétence de ce nom : celle-ci recevra un nom d\'appel différent' : ''}</small></p>`).join('')}</div>` : ''}
         ${p.collections.length ? `<div><h5>Collections</h5>${p.collections.map((c) => `<p><b>${esc(c.name)}</b><small>${plural(c.files, 'fichier')} · ${fmtSize(c.bytes || 1)}</small></p>`).join('')}</div>` : ''}
       </div>
@@ -547,11 +550,12 @@
       ${p.capabilities?.length ? `<h5>Capacités</h5><label class="sv-check"><input type="checkbox" name="pv-caps" ${isAdmin() ? '' : 'disabled'}><span>Appliquer : ${esc(p.capabilities.map((c) => `${c.id} ${c.to ? 'activée' : 'désactivée'}`).join(', '))}</span></label>` : ''}
       ${p.mcp.length ? `<h5>Outils connectés (exécutent des programmes ou appellent des services)</h5>${mcp}` : ''}
       ${p.needsAdmin && !isAdmin() ? '<p class="sv-hint">Les outils connectés, paquets et capacités demandent un administrateur : seuls les compétences et collections seront installées.</p>' : ''}
-      <div class="sv-consent">${sig.status === 'signé' && !sig.trusted && isAdmin() ? '<label class="sv-check"><input type="checkbox" id="svTrust"><span>Faire confiance à cet éditeur pour la suite</span></label>' : ''}
-        <label class="sv-check"><input type="checkbox" id="svAccept"><span><b>J'ai lu l'aperçu et j'accepte d'installer ce kit</b> (seuls les éléments cochés ci-dessus en plus des compétences et collections)</span></label></div>
+      <div class="sv-consent">${sig.status === 'signé' && !sig.trusted && !p.valide && isAdmin() ? '<label class="sv-check"><input type="checkbox" id="svTrust"><span>Faire confiance à cet éditeur pour la suite</span></label>' : ''}
+        <label class="sv-check"><input type="checkbox" id="svAccept" ${p.refuse ? 'disabled' : ''}><span><b>J'ai lu l'aperçu et j'accepte d'installer ce kit</b> (seuls les éléments cochés ci-dessus en plus des compétences et collections)</span></label></div>
       <div class="sv-foot"><button class="btn" data-a="pv-close">Annuler</button><button class="btn primary" id="svInstall" data-a="install" disabled>Installer</button></div></div>`;
   }
   async function kitsClick(e) {
+    if (await window.Plugins?.clic(e, (p) => { V.preview = p; }, () => { render(); if (V.preview) $('#svPreview')?.scrollIntoView({ block: 'nearest' }); })) return;
     const b = e.target.closest('[data-a]'); if (!b || b.matches('input')) return;
     const a = b.dataset.a;
     if (a === 'pv-close') { V.preview = null; return render(); }

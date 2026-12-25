@@ -357,7 +357,8 @@ app.include_router(_ide.router)
 from . import depot  # noqa: E402
 app.include_router(depot.router)  # Git jusqu'à la demande de fusion, consignes et actions du dossier
 auth_web.install(app)  # comptes, sessions, CSRF, rôles et en-têtes de sécurité (voir auth.py / auth_web.py)
-from . import savoirs_web  # noqa: E402
+from . import plugins, savoirs_web  # noqa: E402
+app.include_router(plugins.router)  # plugins de la communauté, validés par l'équipe
 app.include_router(savoirs_web.router)  # connaissances, compétences, kits installables
 from . import atelier_web  # noqa: E402
 app.include_router(atelier_web.router)  # Atelier guidé / libre : mode par dossier, commandes « / », complétion « @ »

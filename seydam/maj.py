@@ -92,15 +92,20 @@ def empeche() -> str | None:
 
 
 # ── Chercher ─────────────────────────────────────────────────────────────────
+def signature_ok(brut: bytes, signature: bytes | None) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(CLE_EDITEUR)).verify(base64.b64decode(signature or b"", validate=True), brut)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
 def verifier(brut: bytes, signature: bytes | None) -> dict:
     """Manifeste valide, et signé par l'éditeur dès que sa clé est connue."""
-    if CLE_EDITEUR:
-        from cryptography.exceptions import InvalidSignature
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        try:
-            Ed25519PublicKey.from_public_bytes(base64.b64decode(CLE_EDITEUR)).verify(base64.b64decode(signature or b"", validate=True), brut)
-        except (InvalidSignature, ValueError):
-            raise MajError("La signature de cette version n'est pas celle de l'éditeur : elle n'est pas installée.") from None
+    if CLE_EDITEUR and not signature_ok(brut, signature):
+        raise MajError("La signature de cette version n'est pas celle de l'éditeur : elle n'est pas installée.")
     try:
         m = json.loads(brut)
         numero(m["version"])

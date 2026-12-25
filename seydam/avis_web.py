@@ -83,6 +83,12 @@ def _maj() -> list[dict]:
     return out
 
 
+def _plugins() -> list[dict]:
+    from . import plugins
+    e = plugins.etat()
+    return [{"id": f"plugin:retire:{r['id']}", "genre": "plugin", "ts": e["vu"] or 0, "nom": r["name"], "raison": r["raison"]} for r in e["retires"]]
+
+
 def _editeur() -> list[dict]:
     from . import editeur
     return [{"id": f"editeur:{c['id']}:{c['etat']}:{bool(c.get('erreur'))}", "genre": "editeur", "ts": (c.get("tests") or c)["date"], "nom": c["titre"],
@@ -105,6 +111,8 @@ def rassembler() -> list[dict]:
         out += _modeles()
     if auth_web.can("reglages.admin"):
         out += _failles() + _maj() + (_editeur() if fonctions.active("editeur") else [])
+    if auth_web.can("savoirs.admin") and fonctions.active("plugins"):
+        out += _plugins()
     if auth_web.can("sentinelle.use") and fonctions.active("sentinelle"):
         out += _sentinelle()
     return sorted(out, key=lambda x: -x["ts"])[:MAX_AVIS]

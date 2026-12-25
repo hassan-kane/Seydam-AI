@@ -434,5 +434,5 @@ async def kit_export(req: Request):
     if b.get("mcp") and not auth.can(me, "outils.admin"):
         raise HTTPException(403, "Seul un administrateur peut exporter des outils connectés.")
     name, data = await asyncio.to_thread(_err, kitpkg.export, b, b.get("skills") or [], b.get("collections") or [], b.get("zim") or [],
-                                         bool(b.get("capabilities")), b.get("mcp") or [], me, b.get("sign", True))
+                                         bool(b.get("capabilities")), b.get("mcp") or [], me, b.get("sign", True), b.get("apps") or None)
     return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})

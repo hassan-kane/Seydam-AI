@@ -364,7 +364,9 @@ def failles(client, comps: list[tuple[str, str]], ecosysteme: str = "PyPI", bila
 def lancer_veille() -> dict:
     import httpx
 
-    from . import maj
+    from . import fonctions, maj, plugins
+    if fonctions.active("plugins"):
+        plugins.suivre()
     maj.menage(time.time())
     try:
         maj.chercher()

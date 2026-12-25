@@ -316,7 +316,10 @@ def _security_headers(scope, ctype: str) -> list[tuple[bytes, bytes]]:
          (b"permissions-policy", b"camera=(), geolocation=(), payment=(), usb=(), microphone=(self)")]
     if scope.get("scheme") == "https":
         h.append((b"strict-transport-security", b"max-age=31536000"))
-    if ctype.startswith("text/html"):
+    if scope.get("path", "").startswith("/api/plugins/app/"):      # page venue d'un plugin : cadre isolé, sans réseau ni accès à Seydam
+        from . import plugins
+        h.append((b"content-security-policy", plugins.CADRE.encode()))
+    elif ctype.startswith("text/html"):
         csp = (f"default-src 'self'; script-src 'self' {_inline_hashes()}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                f"media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' ws://{host} wss://{host}; "
                "frame-src 'self' blob: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; object-src 'none'; "

@@ -26,6 +26,7 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "terminal": ("/api/terminal/",),
     "navigateur": ("/api/navigateur/",),
     "android": ("/api/android",),
+    "plugins": ("/api/plugins",),
     "editeur": ("/api/editeur",),
     "equipe": (),       # plusieurs agents en parallèle : vérifié à l'envoi (agent.py)
 }

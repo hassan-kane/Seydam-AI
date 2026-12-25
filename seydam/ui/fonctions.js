@@ -14,6 +14,7 @@
     ['assistant', 'mic', nt('Assistant vocal'), nt('Une bulle qui écoute, répond et agit dans Seydam (Ctrl+Maj+Espace).')],
     ['progres', 'grad', nt('Progrès'), nt('Seydam apprend de tes corrections, avec ton accord.')],
     ['connecteurs', 'plug', nt('Connecteurs'), nt('Relier ses comptes : Atlassian, GitHub, Notion, Figma…')],
+    ['plugins', 'package', nt('Plugins'), nt("Des ajouts de la communauté, validés par l'équipe de Seydam. Dans Kits.")],
     ['editeur', 'code', nt('Mode éditeur'), nt('Pour qui publie Seydam : préparer, tester et proposer une évolution de son code, depuis la Veille. En option.')],
     ['equipe', 'users', nt('Plusieurs agents'), nt('Partager un travail entre 2 à 4 agents, dans l\'Atelier et le Studio.')],
     ['voix', 'mic', nt('Voix'), nt('Dictée, conversation à voix haute et apprentissage des langues.')],

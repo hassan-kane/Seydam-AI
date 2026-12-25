@@ -62,3 +62,9 @@ def test_pastille_du_selecteur_suit_les_boutons():
     js = lire("app.js")
     corps = js[js.index("const ajusterBarre"):js.index("let prevu = 0")]
     assert corps.index("classList.add('s' + n)") < corps.index("placeModeThumb()")
+
+
+def test_page_de_connexion_sur_petit_telephone():
+    """Écran de 320 px : la colonne grandissait avec son contenu et la carte sortait de l'écran."""
+    bloc = next(blocs(lire("style.css"), ".auth-page {"))
+    assert "grid-template-columns: minmax(0, 1fr)" in bloc

@@ -92,7 +92,7 @@ try:
     docker("run", "-d", "--name", "espion", "--network", RESEAU, "--ip", IP["espion"], IMAGE, "python", "-u", "tests/reel/espion.py", IP["preteur"])
     attendre(lambda: "PRET" in docker("logs", "espion"), "espion en place", 30)
     r = lier(f"{IP['espion']}:8090", code["code"])
-    verifier("INTERCEPTE" in docker("logs", "espion") and r.status_code == 400 and "Code refusé" in r.text and not B.get("/api/machines").json()["clients"], "quelqu'un entre les deux machines : liaison refusée", r.json()["detail"])
+    verifier("INTERCEPTE" in docker("logs", "espion") and r.status_code == 400 and not A.get("/api/machines").json()["liens"] and not B.get("/api/machines").json()["clients"], "quelqu'un entre les deux machines : liaison refusée", r.json()["detail"])
     r = lier(code["adresses"][0], code["code"])
     verifier(r.status_code == 200, "machines reliées", r.text[:300])
     pid = r.json()["ajoute"]

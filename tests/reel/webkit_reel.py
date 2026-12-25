@@ -52,7 +52,7 @@ def montrer_echec():
         yield
     except BaseException:
         print("── relevé avant l'arrêt ──\n" + "\n".join(dict.fromkeys(souci)), flush=True)
-        if derniere:
+        if derniere and not derniere[0].is_closed():
             derniere[0].screenshot(path=VUES / "arret.png")
             print("── texte affiché ──\n" + derniere[0].inner_text("body")[:1500], flush=True)
         raise

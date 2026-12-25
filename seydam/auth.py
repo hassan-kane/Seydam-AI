@@ -322,6 +322,9 @@ def by_name(name: str, d: dict | None = None) -> dict | None:
     return next((u for u in (d or load())["users"].values() if u["name"] == name), None)
 
 
+SANS_ADMIN = "Crée d'abord le compte administrateur de Seydam (Réglages → Compte), puis connecte l'annuaire."
+
+
 def create_user(name: str, password: str | None, role: str = "membre", display: str = "", by: str | None = None, ip: str | None = None,
                 source: str = "local", email: str | None = None, extra: dict | None = None) -> dict:
     """Crée un compte. password=None : compte sans mot de passe local (connexion unique ou provisionnement SCIM).
@@ -336,6 +339,9 @@ def create_user(name: str, password: str | None, role: str = "membre", display: 
         d = load()
         if not iam.role_exists(d, role):
             raise AuthError("Rôle inconnu.")
+        if source != "local" and not iam.owners(d, active_only=False):
+            # sinon la première personne venue de l'annuaire prendrait la place de celle qui a installé Seydam
+            raise AuthError(SANS_ADMIN, 409)
         if role in iam.ADMIN_LIKE and not iam.owners(d, active_only=False):
             role = iam.OWNER
         if by_name(name, d):

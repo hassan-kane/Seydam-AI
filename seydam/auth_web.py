@@ -32,7 +32,8 @@ CLIENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("seydam_ip",
 
 PUBLIC = {"/login", "/favicon.ico", "/api/auth/state", "/api/auth/setup", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout",
           "/api/auth/passkey/login/options", "/api/auth/passkey/login/verify", "/api/auth/register",
-          "/api/auth/oidc/start", "/api/auth/oidc/callback", "/api/auth/ldap/login", "/api/connecteurs/retour",
+          "/api/auth/oidc/start", "/api/auth/oidc/callback", "/api/auth/ldap/login",
+          "/api/auth/saml/metadata", "/api/auth/saml/start", "/api/auth/saml/acs", "/api/auth/saml/fin", "/api/connecteurs/retour",
           "/api/auth/oubli", "/api/auth/oubli/code", "/api/auth/oubli/mot-de-passe",  # code affiché sur l'ordinateur (recuperation.py)
           "/api/auth/telephone/info", "/api/auth/telephone/connexion",  # jeton du QR code à usage unique (voir telephone.py)
           "/manifest.webmanifest", "/sw.js"}
@@ -389,7 +390,8 @@ class Guard:
             if cl.isdigit() and int(cl) > MAX_BODY:
                 return await JSONResponse(errors.body("Requête trop volumineuse (64 Mo max)."), 413)(scope, receive, send)
             public = path in PUBLIC or path in PUBLIC_UI or path.startswith(PUBLIC_PREFIX)
-            if how != "apikey" and m not in SAFE and not _same_origin(scope):
+            # réponse SAML : postée par le site de l'annuaire, vérifiée par sa signature, et n'ouvre aucune session à elle seule (saml.py)
+            if how != "apikey" and m not in SAFE and path != "/api/auth/saml/acs" and not _same_origin(scope):
                 auth.audit("csrf_refuse", u["id"] if u else None, ip, path=path)
                 return await JSONResponse(errors.body("Origine refusée."), 403)(scope, receive, send)
             if not public:
@@ -489,9 +491,10 @@ def state(req: Request):
 
 
 def _sso_state() -> dict:
-    from . import ldap, oidc
-    c = oidc.config()
+    from . import ldap, oidc, saml
+    c, s = oidc.config(), saml.config()
     return {"enabled": bool(c["enabled"]), "label": c["buttonLabel"] or None, "enforce": bool(c["enabled"] and c["enforce"]),
+            "saml": {"enabled": bool(s["enabled"]), "label": s["buttonLabel"] or None, "enforce": bool(s["enabled"] and s["enforce"])},
             "ldap": bool(ldap.config()["enabled"])}
 
 

@@ -87,6 +87,7 @@ def defaults(d: dict) -> None:
     d.setdefault("teams", {})
     d.setdefault("roles", {})
     d.setdefault("oidc", {})
+    d.setdefault("saml", {})
     d.setdefault("scim", {"tokens": {}})
     d["scim"].setdefault("tokens", {})
 

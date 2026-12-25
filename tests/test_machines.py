@@ -250,3 +250,28 @@ def test_equipe_repartie_sur_l_autre_machine(monkeypatch, tmp_path):
     ev = asyncio.run(tout())
     assert sorted(m for _t, m in vus) == ["@la-bas/m", "ici", "ici"] and time.time() - t0 < 5
     assert [f["etat"] for f in ev[-1][1]["equipe"]] == ["fini", "fini"] if isinstance(ev[-1], tuple) else ev
+
+
+def test_machine_debranchee_reperee_pendant_la_reponse(tmp_path, monkeypatch):
+    """Débranchée, une machine ne ferme pas la connexion : le système doit la sonder. Les autres serveurs gardent les réglages de httpx."""
+    import asyncio
+    import socket
+
+    from seydam import auth_web
+    monkeypatch.setattr(config.P, "home", tmp_path)
+    pem = Path(auth_web.ensure_cert()[0]).read_text("ascii")
+    assert providers.reseau({"port": 1}) == {"verify": True}
+    k = providers.reseau({"url": "https://192.168.1.2:1/pret/v1", "machine": {"cert": pem}})
+
+    async def essai():
+        vu = []
+
+        async def servir(r, w):
+            await r.readuntil(b"\r\n\r\n")
+            w.write(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"); await w.drain(); w.close()
+        s = await asyncio.start_server(servir, "127.0.0.1", 0)
+        async with s, httpx.AsyncClient(**k) as c:
+            async with c.stream("GET", f"http://127.0.0.1:{s.sockets[0].getsockname()[1]}/") as r:
+                vu.append(r.extensions["network_stream"].get_extra_info("socket").getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE))
+        return vu
+    assert asyncio.run(essai())[0]

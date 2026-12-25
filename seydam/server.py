@@ -2307,7 +2307,7 @@ async def openai_proxy(path: str, req: Request):
             content = json.dumps(body).encode()
         else:
             target = {"port": port, "id": mid, "gouv": {"uid": uid, "source": "relais"}}
-    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10), verify=providers.tls(target))
+    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=10), **providers.reseau(target))
     up = client.build_request(req.method, url, content=content,
                               headers={"Content-Type": req.headers.get("content-type", "application/json"), **headers})
     try:

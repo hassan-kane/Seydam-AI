@@ -987,7 +987,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         reflechir = reflechir or bool(remote)
     coupee = False
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
-    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir) if remote else httpx.Timeout(allure.patience(al, int(runtime["ctx"] * allure.CAR)), connect=10), verify=providers.tls(runtime)) as client:
+    async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir) if remote else httpx.Timeout(allure.patience(al, int(runtime["ctx"] * allure.CAR)), connect=10), **providers.reseau(runtime)) as client:
         suites, avant, amorce = 0, None, ""  # reprises faites ; fin déjà écrite et début de la suite, le temps du raccord
         for etape in range(rounds + SUITES + 2):
             if etape - suites >= rounds:

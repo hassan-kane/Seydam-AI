@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import socket
 import threading
 import time
 import unicodedata
@@ -387,6 +388,19 @@ def tls(x):
         x = server(config.load(), x["remote"])
     pem = ((x or {}).get("machine") or {}).get("cert") if isinstance(x, dict) else None
     return contexte_tls(pem) if pem else True
+
+
+def reseau(x) -> dict:
+    """Paramètres de httpx.AsyncClient pour joindre un modèle. Machine reliée : une machine débranchée ou en veille ne ferme pas la
+    connexion ; le système la sonde donc pendant la réponse et signale la coupure en une vingtaine de secondes, sans presser un modèle lent."""
+    v = tls(x)
+    if v is True:
+        return {"verify": True}
+    opts = [(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)]
+    for noms, valeur in ((("TCP_KEEPIDLE", "TCP_KEEPALIVE"), 8), (("TCP_KEEPINTVL",), 4), (("TCP_KEEPCNT",), 3)):       # TCP_KEEPALIVE : nom sur Mac
+        if n := next((n for n in noms if hasattr(socket, n)), None):
+            opts.append((socket.IPPROTO_TCP, getattr(socket, n), valeur))
+    return {"transport": httpx.AsyncHTTPTransport(verify=v, socket_options=opts)}
 
 
 def sanitize(body: dict, srv: dict) -> dict:

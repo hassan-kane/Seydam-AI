@@ -78,6 +78,9 @@ class Seydam:
     def administrateur(self) -> httpx.Client:
         r = self.c.post("/api/auth/setup", json={"name": "chef", "password": MDP})
         verifier(r.status_code == 200, "compte administrateur créé", r.text[:200] if r.status_code != 200 else "")
+        # sinon, tant qu'il n'y a qu'un compte, tout visiteur de cet ordinateur est connecté d'office
+        assert self.c.put("/api/auth/admin/policy", json={"autoLogin": False}).status_code == 200
+        verifier(self.client().get("/api/conversations").status_code == 401, "sans connexion : refusé")
         return self.c
 
     def journal(self, n: int = 3000) -> str:

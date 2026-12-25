@@ -27,15 +27,6 @@
   window.SeydamAuditLabel = (e) => (AUDIT[e] ? tr(AUDIT[e]) : null);   // pour le journal d'audit (org.js)
   const me = () => S.status?.user || {};
 
-  // ── onglets ──
-  function addTabs() {
-    const tabs = $('#tabs');
-    if (!tabs.querySelector('[data-tab="account"]')) {
-      const general = tabs.querySelector('[data-tab="general"]');   // « Général » reste en tête
-      (general || tabs).insertAdjacentHTML(general ? 'afterend' : 'afterbegin', `<button data-tab="account"><span>${icon('lock')}</span><span>${tr('Compte')}</span></button>`);
-    }
-  }
-
   // ── carte utilisateur et moteur partagé ──
   function sideCard() {
     const u = me(); let el = $('#userCard');
@@ -61,7 +52,7 @@
 
   const _refresh = refreshStatus;
   refreshStatus = async function () {
-    try { await _refresh(); } finally { try { addTabs(); sideCard(); } catch { /* interface pas encore prête */ } }
+    try { await _refresh(); } finally { try { sideCard(); } catch { /* interface pas encore prête */ } }
   };
 
   // ── Réglages → Compte ──
@@ -192,10 +183,8 @@
     if (currentTab === 'account') { const r = await renderAccount($('#tabBody')); window.Examen?.profil($('#tabBody')); return r; }
     return _render();
   };
-  // changement de langue : onglets et carte redessinés
+  // changement de langue : carte redessinée
   window.addEventListener('seydam:lang', () => {
-    const a = $('#tabs [data-tab="account"] span:last-child');
-    if (a) a.textContent = tr('Compte');
     try { sideCard(); } catch { /* statut pas encore connu */ }
   });
   // premier affichage : onglets et carte dès que le statut est connu

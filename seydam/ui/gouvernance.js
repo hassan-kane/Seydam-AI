@@ -80,20 +80,8 @@
   renderMessages = function (...a) { const r = _rm.apply(this, a); try { paintChip(); } catch { /* barre absente */ } return r; };
 
   // ── Onglets des Réglages ────────────────────────────────────────────────────
-  const tabsOk = { gouv: () => can('gouvernance.admin') || can('audit.read'), pilot: () => can('pilotage.read') || can('pilotage.admin') };
-  function syncTabs() {
-    const tabs = $('#tabs'); if (!tabs) return;
-    const after = tabs.querySelector('[data-tab="providers"]') || tabs.lastElementChild;
-    [['pilot', 'chart', nt('Pilotage')], ['gouv', 'shield', nt('Gouvernance')]].forEach(([id, ic, name]) => {
-      let b = tabs.querySelector(`[data-tab="${id}"]`);
-      if (!b) { after.insertAdjacentHTML('afterend', `<button data-tab="${id}"><span>${icon(ic)}</span><span>${tr(name)}</span></button>`); b = tabs.querySelector(`[data-tab="${id}"]`); }
-      b.hidden = !tabsOk[id]();
-    });
-  }
   const _refresh = refreshStatus;
-  refreshStatus = async function () { try { await _refresh(); } finally { try { syncTabs(); if (!G.moi && S.status?.user) loadMoi(); } catch { /* interface pas prête */ } } };
-  const _sel = selectTab;
-  selectTab = function (t) { return _sel(tabsOk[t] && !tabsOk[t]() ? 'general' : t); };
+  refreshStatus = async function () { try { await _refresh(); } finally { try { if (!G.moi && S.status?.user) loadMoi(); } catch { /* interface pas prête */ } } };
   const _render = renderTab;
   renderTab = async function () {
     if (currentTab === 'gouv') return renderGouv($('#tabBody'));
@@ -101,7 +89,6 @@
     return _render();
   };
   window.addEventListener('seydam:lang', () => {
-    [['gouv', nt('Gouvernance')], ['pilot', nt('Pilotage')]].forEach(([id, n]) => { const o = $(`#tabs [data-tab="${id}"] span:last-child`); if (o) o.textContent = tr(n); });
     paintChip();
   });
 

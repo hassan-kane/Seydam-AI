@@ -14,6 +14,7 @@
     ['assistant', 'mic', nt('Assistant vocal'), nt('Une bulle qui écoute, répond et agit dans Seydam (Ctrl+Maj+Espace).')],
     ['progres', 'grad', nt('Progrès'), nt('Seydam apprend de tes corrections, avec ton accord.')],
     ['connecteurs', 'plug', nt('Connecteurs'), nt('Relier ses comptes : Atlassian, GitHub, Notion, Figma…')],
+    ['editeur', 'code', nt('Mode éditeur'), nt('Pour qui publie Seydam : préparer, tester et proposer une évolution de son code, depuis la Veille. En option.')],
     ['equipe', 'users', nt('Plusieurs agents'), nt('Partager un travail entre 2 à 4 agents, dans l\'Atelier et le Studio.')],
     ['voix', 'mic', nt('Voix'), nt('Dictée, conversation à voix haute et apprentissage des langues.')],
     ['taches', 'clock', nt('Tâches programmées'), nt("Demandes lancées seules, à l'heure choisie.")],
@@ -21,7 +22,8 @@
   ];
   const admin = () => can('reglages.admin');
   const seul = () => !S.status?.user || !!S.status.user.implicit;
-  const pourTous = (id) => (S.status?.fonctions?.[id] ?? id !== 'android') !== false;
+  const pourTous = (id) => (S.status?.fonctions?.[id] ?? !['android', 'editeur'].includes(id)) !== false;
+  const existe = ([id]) => id !== 'editeur' || 'editeur' in (S.status?.fonctions || {});     // seulement là où Seydam tourne depuis ses sources
   const masquees = () => S.status?.user?.prefs?.masquees || [];
   /** fonction visible pour cette personne : active dans l'instance, et pas masquée par elle */
   const active = (id) => pourTous(id) && !masquees().includes(id);
@@ -31,7 +33,7 @@
     B.innerHTML = `<h3>${tr('Fonctions')}</h3>
       <p class="sub">${a ? tr("Désactive ce dont tu ne te sers pas : l'onglet disparaît et plus rien ne tourne pour cette fonction. Rien n'est effacé, tout revient quand tu la réactives.")
         : tr('Masque ce dont tu ne te sers pas. Ce choix ne concerne que ton compte.')}</p>
-      <div class="fn-list">${F.map(([id, ic, nom, desc]) => {
+      <div class="fn-list">${F.filter(existe).map(([id, ic, nom, desc]) => {
         const bloque = !a && !pourTous(id);
         return `<label class="fn-row${bloque ? ' off' : ''}"><span class="fn-ic">${icon(ic)}</span>
           <span class="fn-txt"><b>${tr(nom)}</b><small>${bloque ? tr('Désactivée par un administrateur') : tr(desc)}</small></span>
@@ -56,5 +58,5 @@
     const r = await api('/api/auth/prefs', { method: 'PUT', json: { masquees: l } });
     if (S.status?.user) S.status.user.prefs = r.prefs;
   }
-  window.Fonctions = { active, rendre, liste: () => F.map(([, ic, nom, desc]) => [ic, tr(nom), tr(desc)]) };
+  window.Fonctions = { active, rendre, liste: () => F.filter(existe).map(([, ic, nom, desc]) => [ic, tr(nom), tr(desc)]) };
 })();

@@ -5,6 +5,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'editeur', j: '2026-12-25', ico: 'code', f: 'editeur', t: nt('Seydam prépare ses propres évolutions'), d: nt('Une faille ou une idée devient un changement testé dans une copie, puis une demande de fusion si tu es d\'accord. À activer dans Réglages → Fonctions.'), go: reglage('fonctions') },
     { id: 'virtuelles', j: '2026-12-25', ico: 'server', f: 'studio', t: nt('Des ordinateurs à prendre en main'), d: nt("Linux, réseau, test d'intrusion, enquête, domaine Active Directory : de vraies machines virtuelles, isolées, dans le laboratoire."), go: studio('labo') },
     { id: 'paillasses', j: '2026-12-25', ico: 'flask', f: 'studio', t: nt('Un vrai laboratoire, sans écrire de code'), d: nt("Dosages, molécules, circuits, génétique, statistiques, réseaux de neurones : 38 expériences à manipuler, un cahier, et des leçons qui s'en servent."), go: studio('labo') },
     { id: 'maj', j: '2026-12-25', ico: 'download', t: nt('Seydam se met à jour'), d: nt("Un bouton pour installer la nouvelle version. Si elle ne démarre pas, l'ancienne revient seule."), go: () => Veille.ouvrir() },
@@ -27,6 +28,6 @@
     { id: 'video', j: '2026-12-24', ico: 'play', f: 'studio', t: nt('Images et vidéos'), d: nt('Crée des images et de courtes vidéos sur ta machine, puis monte-les.'), go: studio('images') },
     { id: 'fonctions', j: '2026-12-24', ico: 'sliders', t: nt('Garder seulement ce qui te sert'), d: nt('Chaque grande fonction peut être arrêtée ou cachée.'), go: reglage('fonctions') },
   ];
-  const visibles = () => LISTE.filter((n) => !n.f || S.status?.fonctions?.[n.f] !== false);
+  const visibles = () => LISTE.filter((n) => (n.f !== 'editeur' || 'editeur' in (S.status?.fonctions || {})) && (n.f === 'editeur' || !n.f || S.status?.fonctions?.[n.f] !== false));
   window.Nouveautes = { liste: visibles };
 })();

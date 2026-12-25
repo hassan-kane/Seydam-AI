@@ -83,6 +83,13 @@ def _maj() -> list[dict]:
     return out
 
 
+def _editeur() -> list[dict]:
+    from . import editeur
+    return [{"id": f"editeur:{c['id']}:{c['etat']}:{bool(c.get('erreur'))}", "genre": "editeur", "ts": (c.get("tests") or c)["date"], "nom": c["titre"],
+             "echec": bool(c.get("erreur") or (c.get("tests") or {}).get("neufs"))}
+            for c in editeur._lire() if c["etat"] in ("pret", "teste") or c.get("erreur")]
+
+
 def _sentinelle() -> list[dict]:
     from .sentinelle import centre, surveillance
     if not surveillance.nombre():
@@ -97,7 +104,7 @@ def rassembler() -> list[dict]:
     if auth_web.can("modeles.admin"):
         out += _modeles()
     if auth_web.can("reglages.admin"):
-        out += _failles() + _maj()
+        out += _failles() + _maj() + (_editeur() if fonctions.active("editeur") else [])
     if auth_web.can("sentinelle.use") and fonctions.active("sentinelle"):
         out += _sentinelle()
     return sorted(out, key=lambda x: -x["ts"])[:MAX_AVIS]

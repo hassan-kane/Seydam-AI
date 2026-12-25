@@ -911,7 +911,7 @@ pre.diff .d-hunk { color: var(--t-kw); } pre.diff .d-file { color: var(--muted);
 .pv-empty svg.i { width: 30px; height: 30px; color: var(--faint); } .pv-empty p { font-size: 13.5px; line-height: 1.5; }
 .ed-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-family: var(--mono); }
 .ed-name b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ed-name svg.i { width: 14px; height: 14px; color: var(--muted); }
-.dirty { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+.dirty:not(.ide-tab) { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
 kbd { font-family: var(--mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-inline-start: 4px; }
 .ed-host { min-height: 0; overflow: hidden; } .ed-host .cm-editor { height: 100%; }
 .doc-bar { flex-wrap: wrap; }

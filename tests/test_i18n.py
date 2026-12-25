@@ -59,6 +59,8 @@ def test_classement_des_messages():
     from seydam import errors
     assert errors.classify("Dossier introuvable : C:/x") == ("workspace.not_found", {"path": "C:/x"})
     assert errors.classify("Réservé aux administrateurs.") == ("auth.admin_only", None)
+    assert errors.classify("Existe déjà : src/a.py") == ("ide.exists", {"path": "src/a.py"})   # éditeur de code
+    assert errors.classify("Commit impossible : rien à valider.") == ("ide.nothing_to_commit", None)
     assert errors.classify("texte inconnu") == (None, None)
     b = errors.body("Connexion requise.", code="login")
     assert b["code"] == "login" and b["msgCode"] == "auth.login_required"

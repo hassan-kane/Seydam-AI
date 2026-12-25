@@ -40,3 +40,7 @@
 /* accueil : le logo est déjà en tête de la barre latérale ; icônes centrées sur leur texte */
 @media (min-width: 761px) { .app:not(.side-collapsed) .empty > .logo { display: none; } }
 :where(span[data-icon]) { display: inline-flex; }
+/* mode éditeur */
+#veEd { display: grid; gap: 10px; } #veEd > h3, #veEd > .sub, #veEd .pg-carte { margin: 0; } #veEd .pg-carte { min-width: 0; } #veEd .pg-note svg.i { width: 15px; height: 15px; vertical-align: -2px; }
+.ed-form, .ed-form label { display: grid; gap: 6px; min-width: 0; } .ed-form { gap: 10px; } .ed-form label { font-size: 13px; color: var(--ink-2); } .ed-form textarea { min-height: 60px; max-height: 260px; field-sizing: content; } .ed-form .pg-barre { margin: 0; }
+.ed-diff, .ed-journal { max-height: 420px; overflow: auto; margin: 8px 0 0; } .pg-carte pre.ed-diff { white-space: pre; } .pg-carte pre.ed-journal { font-size: 12px; }

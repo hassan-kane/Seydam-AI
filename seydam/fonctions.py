@@ -26,20 +26,27 @@ CHEMINS: dict[str, tuple[str, ...]] = {
     "terminal": ("/api/terminal/",),
     "navigateur": ("/api/navigateur/",),
     "android": ("/api/android",),
+    "editeur": ("/api/editeur",),
     "equipe": (),       # plusieurs agents en parallèle : vérifié à l'envoi (agent.py)
 }
 
 # lourde et réservée à un métier : désactivée tant qu'un administrateur ne l'a pas choisie
-EN_OPTION = {"android"}
+EN_OPTION = {"android", "editeur"}
 
 
 def etat(st: dict | None = None) -> dict[str, bool]:
     f = (st or config.load()).get("fonctions") or {}
-    return {k: f.get(k) is True if k in EN_OPTION else f.get(k) is not False for k in CHEMINS}
+    return {k: f.get(k) is True if k in EN_OPTION else f.get(k) is not False for k in CHEMINS if k != "editeur" or _sources()}
+
+
+def _sources() -> bool:
+    """Le mode éditeur n'existe que là où Seydam tourne depuis ses sources : ailleurs, il n'est même pas proposé."""
+    from . import editeur
+    return editeur.possible()
 
 
 def active(nom: str, st: dict | None = None) -> bool:
-    return etat(st).get(nom, True)
+    return etat(st).get(nom, nom not in EN_OPTION)
 
 
 def refusee(path: str) -> bool:
@@ -54,11 +61,11 @@ def modifier(changements: dict) -> dict[str, bool]:
     """Active ou désactive pour toute l'instance ; ce qui tournait pour une fonction désactivée est arrêté."""
     st = config.load()
     avant = etat(st)
-    st["fonctions"] = {**avant, **{k: bool(v) for k, v in changements.items() if k in CHEMINS}}
+    st["fonctions"] = {**avant, **{k: bool(v) for k, v in changements.items() if k in avant}}
     config.save(st)
     apres = etat(st)
     for nom in CHEMINS:
-        if avant[nom] and not apres[nom]:
+        if avant.get(nom) and not apres.get(nom):
             _arreter(nom)
     return apres
 
@@ -75,6 +82,9 @@ def _arreter(nom: str) -> None:
         elif nom == "navigateur":
             from . import navigateur
             navigateur.fermer_tout()
+        elif nom == "editeur":
+            from . import editeur
+            editeur.arreter()
         elif nom == "android":
             from . import android
             android.arreter()

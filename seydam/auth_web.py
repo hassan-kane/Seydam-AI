@@ -107,6 +107,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/connecteurs", False, None, ("outils.use", "outils.admin")),
     ("/api/veille", False, None, ("reglages.admin",)),
     ("/api/maj", False, None, ("reglages.admin",)),
+    ("/api/editeur", False, None, ("reglages.admin",)),
     ("/api/comparer", False, None, ("modeles.choose",)),
     ("/api/progres", False, None, ("savoirs.read",)),
     ("/api/workspace/", False, None, ("atelier.use", "studio.use")),

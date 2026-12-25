@@ -3,8 +3,8 @@
 (() => {
   const A = { avis: [], vues: new Set(), filtre: 'tout' };
   const FILTRES = [['tout', nt('Tout')], ['nouv', nt('Nouveautés')], ['veille', nt('Veille')], ['tache', nt('Tâches')], ['securite', nt('Sécurité')]];
-  const FAMILLE = { nouv: 'nouv', modele: 'veille', faille: 'securite', maj: 'veille', sentinelle: 'securite', tache: 'tache' };
-  const ICONE = { tache: 'clock', modele: 'telescope', faille: 'shield', maj: 'download', sentinelle: 'radar' };
+  const FAMILLE = { nouv: 'nouv', modele: 'veille', faille: 'securite', editeur: 'veille', maj: 'veille', sentinelle: 'securite', tache: 'tache' };
+  const ICONE = { tache: 'clock', modele: 'telescope', faille: 'shield', editeur: 'code', maj: 'download', sentinelle: 'radar' };
   const RECENTES = 3;   // une première installation ne présente pas toute l'histoire de Seydam comme « à lire »
   const TEXTE = {
     tache: (a) => ({ t: tr('Tâche « {name} » : {status}', { name: a.nom, status: tr(a.etat || '') }), d: a.texte, b: a.conv ? tr('Lire') : tr('Voir les tâches'),
@@ -12,6 +12,7 @@
     modele: (a) => ({ t: tr('Un nouveau modèle tient sur ta machine'), d: a.nom, b: tr('Voir'), go: () => Veille.ouvrir() }),
     maj: (a) => (a.echec ? { t: tr('Mise à jour annulée'), d: tr("La version {v} n'a pas démarré correctement. Seydam a remis la version {avant} avec tes données.", { v: a.nom, avant: a.echec }), b: tr('Voir'), go: () => Veille.ouvrir() }
       : { t: tr('Seydam {v} est disponible', { v: a.nom }), d: tr('Installe-la depuis la page Veille.'), b: tr('Voir'), go: () => Veille.ouvrir() }),
+    editeur: (a) => ({ t: a.echec ? tr('Une évolution de Seydam attend ton aide') : tr('Une évolution de Seydam attend ta relecture'), d: a.nom, b: tr('Voir'), go: () => Veille.ouvrir() }),
     faille: (a) => ({ t: tr('Faille connue dans un composant de Seydam'), d: `${a.nom} · ${a.corrige ? tr('Corrigée dans la version {v}', { v: a.corrige }) : tr('Pas encore de correction')}`, b: tr('Voir'), go: () => Veille.ouvrir() }),
     sentinelle: (a) => ({ t: tr('Sentinelle a vu du nouveau sur cet ordinateur'), d: tr('Alertes à regarder : {n}', { n: a.n }), b: tr('Voir'), go: () => setMode('sentinelle') }),
   };

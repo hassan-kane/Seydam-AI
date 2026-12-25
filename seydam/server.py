@@ -397,6 +397,8 @@ from . import maj  # noqa: E402
 app.include_router(maj.router)  # mises à jour de Seydam
 from . import comparaison  # noqa: E402
 app.include_router(comparaison.router)  # comparer deux modèles avant d'en changer
+from . import editeur  # noqa: E402
+app.include_router(editeur.router)  # mode éditeur : préparer, tester et proposer une évolution de Seydam
 
 app.include_router(direct.router)  # synchronisation entre appareils, « Continuer sur un autre appareil »
 
@@ -2578,7 +2580,7 @@ def serve(port: int | None = None, open_browser: bool = True, host: str | None =
     try:
         _ecouter(host=host, port=port, **ssl, **extra)
     finally:
-        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); android.arreter(); images.arreter(); video.arreter_tout()
+        RT.shutdown(); embedder.stop(); voice.stop(); studio.stop_all(); navigateur.fermer_tout(); android.arreter(); editeur.arreter(); images.arreter(); video.arreter_tout()
         from .kits import onnx_proc, voix_gpu; voix_gpu.arreter(); onnx_proc.arreter()
         from . import terminal; terminal.close_all()
         from . import mcp; mcp.MANAGER.close_all(); connecteurs.fermer()

@@ -81,7 +81,7 @@ RULES: list[tuple[str, bool, object, tuple[str, ...]]] = [
     ("/api/iam", True, None, ("iam.admin",)),
     ("/api/providers", False, None, ("fournisseurs.admin",)),
     ("/api/machines", False, None, ("fournisseurs.admin",)),
-    ("/api/dehors", False, None, ("reglages.admin",)),         # VPN de la box : ouvre une porte sur la maison
+    ("/api/dehors", False, None, ("reglages.admin",)),         # tunnel ou VPN de la box : ouvre une porte sur la maison
     ("/api/kits", True, WRITE, ("reglages.admin",)),
     ("/api/capabilities", True, WRITE, ("reglages.admin",)),
     ("/api/settings", True, WRITE, ("reglages.admin",)),
@@ -265,8 +265,11 @@ def _hostname(host: str) -> str:
     return urlsplit("//" + host).hostname or ""
 
 
-def _allowed_host(host: str) -> bool:
-    """Contre le « DNS rebinding » : en local, seules les adresses de la boucle locale sont acceptées dans l'en-tête Host."""
+def _allowed_host(host: str, par_tunnel: str | None = None) -> bool:
+    """Contre le « DNS rebinding » : en local, seules les adresses de la boucle locale sont acceptées dans l'en-tête Host.
+    Par le tunnel (tunnel.py), seule l'adresse de Seydam dans ce tunnel l'est."""
+    if par_tunnel:
+        return _hostname(host) == par_tunnel
     if auth.exposed():
         return True
     return auth.is_loopback(_hostname(host)) or _hostname(host) == "localhost"
@@ -374,7 +377,7 @@ class Guard:
             return await self.app(scope, receive, send)
         path = scope.get("path", "")
         ip = (scope.get("client") or (None,))[0]
-        if not _allowed_host(_hdr(scope, b"host")):
+        if not _allowed_host(_hdr(scope, b"host"), scope.get("seydam_tunnel")):
             if scope["type"] == "websocket":
                 await receive(); return await send({"type": "websocket.close", "code": 1008})
             return await JSONResponse(errors.body("Hôte non autorisé."), 421)(scope, receive, send)

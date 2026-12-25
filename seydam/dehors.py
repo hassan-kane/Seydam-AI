@@ -1,4 +1,4 @@
-"""Accès hors de chez soi par le serveur VPN de la Freebox (WireGuard).
+"""Accès hors de chez soi par le serveur VPN d'une Freebox : raccourci automatique parmi d'autres (cas général : tunnel.py).
 
 Seydam n'est jamais ouvert sur Internet : seul le port WireGuard de la box l'est, et c'est la box qui vérifie la clé du téléphone.
 Le téléphone retrouve ensuite Seydam à la même adresse qu'à la maison. Le fichier donné au téléphone ne fait passer dans le tunnel
@@ -386,13 +386,13 @@ def _noter(action: str, **k) -> None:
     auth.audit(action, auth_web.current()["id"], None, **k)
 
 
-@router.get("/api/dehors")
+@router.get("/api/dehors/freebox")
 def lire(req: Request):
     _personne(req)
     return _rendre(_faire(etat))
 
 
-@router.post("/api/dehors/relier")
+@router.post("/api/dehors/freebox/relier")
 def r_relier(req: Request):
     _personne(req)
     _faire(relier)
@@ -400,7 +400,7 @@ def r_relier(req: Request):
     return _rendre(_faire(etat))
 
 
-@router.delete("/api/dehors/relier")
+@router.delete("/api/dehors/freebox/relier")
 def r_oublier(req: Request):
     _personne(req)
     with _LOCK:
@@ -410,7 +410,7 @@ def r_oublier(req: Request):
     return _rendre(_faire(etat))
 
 
-@router.post("/api/dehors/acces")
+@router.post("/api/dehors/freebox/acces")
 def r_ajouter(req: Request, b: dict = Body(default={})):
     _personne(req)
     r = _faire(ajouter, str(b.get("nom") or "")[:60])
@@ -418,7 +418,7 @@ def r_ajouter(req: Request, b: dict = Body(default={})):
     return _rendre({**r, "etat": _faire(etat)})
 
 
-@router.post("/api/dehors/acces/{login}/code")
+@router.post("/api/dehors/freebox/acces/{login}/code")
 def r_montrer(login: str, req: Request):
     _personne(req)
     r = _faire(montrer, login)
@@ -426,7 +426,7 @@ def r_montrer(login: str, req: Request):
     return _rendre(r)
 
 
-@router.delete("/api/dehors/acces/{login}")
+@router.delete("/api/dehors/freebox/acces/{login}")
 def r_retirer(login: str, req: Request):
     _personne(req)
     _faire(retirer, login)
@@ -434,7 +434,7 @@ def r_retirer(login: str, req: Request):
     return _rendre(_faire(etat))
 
 
-@router.put("/api/dehors")
+@router.put("/api/dehors/freebox")
 def r_allumer(req: Request, b: dict = Body(default={})):
     _personne(req)
     _faire(allumer, bool(b.get("actif")))
@@ -442,7 +442,7 @@ def r_allumer(req: Request, b: dict = Body(default={})):
     return _rendre(_faire(etat))
 
 
-@router.post("/api/dehors/adresse")
+@router.post("/api/dehors/freebox/adresse")
 def r_fixer(req: Request):
     _personne(req)
     _faire(fixer)

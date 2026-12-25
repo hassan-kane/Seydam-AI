@@ -24,7 +24,7 @@
     charte: ['palette', nt('Charte graphique'), nt('Couleurs, polices et logo de tes documents'), [nt('Couleurs'), nt('Polices'), nt('Logo')]],
     learn: ['grad', nt('Apprentissage'), nt('Tes avis sur les réponses, à exporter'), []],
     machines: ['monitor', nt('Machines reliées'), nt('Partager la puissance de plusieurs ordinateurs'), [nt('Prêter cette machine'), nt('Utiliser une autre machine')]],
-    dehors: ['phone', nt('Accès hors de chez moi'), nt('Seydam sur ton téléphone, par le VPN de ta Freebox'), []],
+    dehors: ['phone', nt('Accès hors de chez moi'), nt('Seydam sur ton téléphone, où que tu sois'), []],
     org: ['users', nt('Organisation'), nt('Personnes, équipes, rôles et connexion'), [nt('Utilisateurs'), nt('Équipes'), nt('Rôles'), nt('Invitations'), nt('Connexion unique'), nt('Connexion SAML'), nt('Annuaire (LDAP)'), nt("Journal d'audit"), nt('Sécurité et réseau')]],
     gouv: ['shield', nt('Gouvernance'), nt('Ce qui peut sortir, et combien de temps on garde'), [nt('Règles de sortie'), nt('Données reconnues'), nt('Étiquette par défaut')]],
     pilot: ['chart', nt('Pilotage'), nt('Usage, coûts et énergie'), [nt('Énergie du moteur local')]],

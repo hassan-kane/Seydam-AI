@@ -79,10 +79,10 @@
         <small>${tr('Compte créé le {date} · accès à la machine hôte : {access}', { date: when(u.created), access: u.hostAccess ? tr('oui') : tr('non') })}</small></div></div>
 
       <h3 style="margin-top:18px">${tr('Mot de passe')}</h3>
-      <div class="field"><input type="password" id="pwOld" placeholder="${tr('Mot de passe actuel')}" autocomplete="current-password">
+      ${u.ldap && !u.localLogin ? `<p class="sub">${tr("Ton mot de passe se change dans l'annuaire de l'entreprise.")}</p>` : `<div class="field"><input type="password" id="pwOld" placeholder="${tr('Mot de passe actuel')}" autocomplete="current-password">
         <input type="password" id="pwNew" placeholder="${tr('Nouveau (12 caractères minimum)')}" autocomplete="new-password">
         <button class="btn" id="pwSave">${tr('Changer')}</button></div>
-      <p class="sub"><a href="/login#oubli">${tr('Mot de passe oublié ?')}</a></p>
+      <p class="sub"><a href="/login#oubli">${tr('Mot de passe oublié ?')}</a></p>`}
 
       <h3 style="margin-top:18px">${tr("Clés d'accès")}</h3>
       <p class="sub">${tr('Connecte-toi sans mot de passe avec Windows Hello, une clé de sécurité ou ton téléphone. Enrôle chaque appareil que tu utilises.')}</p>
@@ -116,7 +116,7 @@
 
     const act = async (fn, okMsg) => { try { await fn(); if (okMsg) toast(okMsg); renderTab(); } catch (e) { toast(e.message, { error: true }); } };
     window.Telephone?.bouton($('#telBox'));
-    $('#pwSave').onclick = () => act(() => api('/api/auth/password', { json: { old: $('#pwOld').value, new: $('#pwNew').value } }), tr('Mot de passe changé (les autres sessions sont fermées).'));
+    if ($('#pwSave')) $('#pwSave').onclick = () => act(() => api('/api/auth/password', { json: { old: $('#pwOld').value, new: $('#pwNew').value } }), tr('Mot de passe changé (les autres sessions sont fermées).'));
     if ($('#pkAdd')) $('#pkAdd').onclick = () => act(() => window.SeydamPasskey.register($('#pkName').value || tr("Clé d'accès")), tr('Appareil enrôlé.'));
     if ($('#totpOn')) $('#totpOn').onclick = async () => {
       const t = await api('/api/auth/totp/begin', { json: {} });

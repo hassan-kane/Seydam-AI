@@ -26,6 +26,7 @@
   <form id="fLogin" class="auth-form" hidden>
     <h1>Connexion</h1>
     <p class="sub">Ton IA, sur ta machine.</p>
+    <label id="lViaL" hidden>Compte<select id="lVia"><option value="annuaire">Compte de l'entreprise</option><option value="seydam">Compte Seydam</option></select></label>
     <label>Identifiant<input id="lName" name="username" autocomplete="username webauthn" required autofocus></label>
     <label>Mot de passe<input id="lPw" name="password" type="password" autocomplete="current-password" required></label>
     <button class="btn primary wide" type="submit">Se connecter</button>

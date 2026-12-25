@@ -1120,8 +1120,9 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
 .org-grid label { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 .org-grid label.org-chk { justify-content: flex-start; align-items: flex-start; }
 .org-chk input { margin-top: 2px; }
-.org-form label:not(.chk) input, .org-form label select { flex: 1; max-width: 360px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); }
+.org-form label:not(.chk) input, .org-form label select, .org-form textarea { flex: 1; max-width: 360px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); }
 .org-form code.secret { word-break: break-all; }
+.org-form textarea { font-family: var(--mono); font-size: 12px; resize: vertical; }
 
 /* ── Barre du haut : elle s'adapte à sa largeur réelle (barre latérale, panneau Capacités, IDE),
    pas seulement à celle de la fenêtre, pour que rien ne passe sous le sélecteur de mode ── */

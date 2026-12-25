@@ -1,7 +1,7 @@
 # Identités et accès (IAM)
 
 Seydam sait servir toute une entreprise : une organisation, des équipes, des rôles et des permissions fines, un modèle
-par personne, la connexion par l'annuaire de l'entreprise (OpenID Connect) et le provisionnement automatique des comptes
+par personne, la connexion par l'annuaire de l'entreprise (OpenID Connect ou LDAP) et le provisionnement automatique des comptes
 (SCIM 2.0). Tout se règle dans **Réglages → Organisation** ; seule la permission `iam.admin` y donne accès (le journal
 d'audit seul est visible avec `audit.read`).
 
@@ -115,6 +115,44 @@ alors refusés, sauf pour les propriétaires (compte de secours). Le secret clie
 Google Workspace (émetteur `https://accounts.google.com`, pas de claim de groupes) et Authentik (émetteur
 `https://<authentik>/application/o/<application>/`) fonctionnent de la même façon.
 
+## Compte d'annuaire (LDAP, Active Directory)
+
+Pour les annuaires sans OpenID Connect. La page de connexion propose alors deux sortes de compte : « Compte de l'entreprise »
+et « Compte Seydam ». Le mot de passe saisi ne part vers l'annuaire que si la personne choisit le premier. Désactivé par défaut.
+
+1. **Réglages → Organisation → Annuaire (LDAP)** → *Remplir pour Active Directory* ou *OpenLDAP*.
+2. **Adresse** : `ldaps://ad.example.com` (port 636), ou `ldap://…` (port 389) avec StartTLS. Sans chiffrement, l'adresse est
+   refusée, sauf si c'est cet ordinateur (`localhost`). Utilise le nom inscrit dans le certificat, pas l'adresse IP.
+3. **Certificat de l'autorité** : à coller si l'annuaire a un certificat délivré par l'entreprise. Seules les autorités
+   collées sont alors acceptées ; champ vide : celles du système. La vérification ne peut pas être coupée.
+4. **Base de recherche** (`DC=example,DC=com`) et **filtre** ; `{login}` est remplacé par l'identifiant saisi. Pour réserver
+   l'accès à un groupe : `(&(objectClass=user)(sAMAccountName={login})(memberOf=CN=seydam,OU=Groups,DC=example,DC=com))`.
+5. **Compte de lecture** : un compte ordinaire, sans droit d'écriture. Sans lui, règle la *forme du nom de connexion*
+   (`{login}@example.com` ou `uid={login},ou=people,dc=example,dc=com`) ; si les deux sont vides, la recherche est anonyme.
+6. **Tester** essaie les réglages affichés sans les enregistrer. Avec un identifiant, l'essai montre la personne trouvée,
+   ses groupes et les règles qui s'appliquent.
+
+Bon à savoir :
+
+- **Lien** : le compte Seydam est lié à l'identifiant stable de l'annuaire (`objectGUID`, `entryUUID`…). Un compte local du même
+  nom ou de la même adresse n'est jamais repris : la personne reçoit un nouveau compte (`alice2`). Un compte provisionné par SCIM
+  est repris si son `externalId` est ce même identifiant.
+- **Groupes** : lus dans `memberOf`, ou cherchés avec un filtre (`{dn}` = nom complet de la personne). Groupes imbriqués
+  d'Active Directory : `(member:1.2.840.113556.1.4.1941:={dn})`. Une règle accepte le nom complet du groupe ou son nom court ;
+  préfère le nom complet pour un rôle sensible. Rôle et équipes sont remis à jour à chaque connexion ; sorti du groupe, la
+  personne revient au rôle par défaut. Jamais le rôle propriétaire.
+- **Départ d'une personne** : retirée ou désactivée dans l'annuaire, elle ne peut plus se connecter, y compris avec une clé d'accès
+  ou un mot de passe local (sauf un propriétaire : accès de secours). Une session déjà ouverte dure jusqu'à sa limite (réglable dans
+  *Sécurité et réseau*) et une clé d'API reste valable : pour tout couper aussitôt, désactive aussi le compte dans Seydam, ou
+  utilise SCIM. Si l'annuaire marque le compte comme désactivé, un nouvel essai de connexion coupe aussi sessions et clés.
+- **Double authentification** : celle de Seydam s'applique aux comptes LDAP (l'annuaire ne vérifie que le mot de passe).
+- **Connexion unique obligatoire** (OpenID Connect) : elle ne ferme pas la connexion LDAP, qui se désactive à part.
+- **Tentatives** : mêmes limites que pour les comptes locaux. L'annuaire peut aussi verrouiller le compte de son côté.
+- **Panne** : l'annuaire a 20 secondes au plus pour répondre ; les comptes Seydam continuent de fonctionner.
+- **Secrets** : le mot de passe des personnes n'est ni enregistré ni journalisé. Celui du compte de lecture est dans
+  `ldap-secrets.json` (droits restreints), jamais renvoyé, et à ressaisir si l'adresse ou le compte change.
+- **Bibliothèque** : `ldap3` (LGPL v3), installée par pip avec les autres, chargée seulement si cette connexion sert.
+
 ## Provisionnement (SCIM 2.0)
 
 Adresse : `https://<seydam>/scim/v2`. Authentification par **jeton porteur** créé dans *Réglages → Organisation →
@@ -165,4 +203,4 @@ texte ; export CSV (protégé contre l'injection de formules dans un tableur) ou
 
 - **SAML 2.0** côté fournisseur de services, pour les annuaires sans OpenID Connect (ADFS ancien…).
 - **Seydam fournisseur d'identité** : connexion unique vers les applications internes branchées sur le relais `/v1`.
-- **Synchronisation LDAP / Active Directory** pour les entreprises sans SCIM.
+- **Synchronisation LDAP / Active Directory** en arrière-plan, pour les entreprises sans SCIM (la connexion LDAP existe déjà).

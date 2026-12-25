@@ -1,4 +1,4 @@
-// Réglages → Organisation : utilisateurs, équipes, rôles, invitations, connexion unique (OIDC), provisionnement (SCIM),
+// Réglages → Organisation : utilisateurs, équipes, rôles, invitations, connexion unique (OIDC), annuaire (LDAP), provisionnement (SCIM),
 // journal d'audit filtrable et exportable, politique et accès réseau. Visible avec iam.admin (tout) ou audit.read (journal).
 // Toute l'interface suit les permissions reçues dans /api/status (user.perms) : ce qui n'est pas permis n'est pas montré
 // (le serveur refuse de toute façon). Se branche sur app.js comme auth.js : renderTab et selectTab sont enveloppées.
@@ -33,6 +33,7 @@
     equipes_du_compte: nt("équipes d'un compte modifiées"), modeles_du_compte: nt("modèles d'un compte modifiés"), modele_choisi: nt('modèle choisi'),
     role_cree: nt('rôle créé'), role_modifie: nt('rôle modifié'), role_supprime: nt('rôle supprimé'),
     sso_configuree: nt('connexion unique configurée'), sso_connexion: nt("connexion par l'annuaire"), sso_echec: nt("échec de connexion par l'annuaire"),
+    ldap_configure: nt('annuaire (LDAP) réglé'), ldap_test: nt("essai de l'annuaire (LDAP)"),
     sso_refuse: nt("connexion par l'annuaire refusée"), scim_jeton_cree: nt('jeton de provisionnement créé'), scim_jeton_revoque: nt('jeton de provisionnement révoqué'),
     scim_refuse: nt('provisionnement refusé (jeton)'), scim_compte_cree: nt('compte provisionné'), scim_compte_modifie: nt('compte mis à jour par provisionnement'),
     scim_compte_desactive: nt('compte désactivé par provisionnement'), scim_compte_active: nt('compte réactivé par provisionnement'),
@@ -46,7 +47,7 @@
     consommation_exportee: nt('consommation exportée'), quota_bloque: nt('quota atteint (bloqué)'), quota_alerte: nt("quota : seuil d'alerte"),
   };
   const SECTIONS = [['users', nt('Utilisateurs'), 'iam.admin'], ['teams', nt('Équipes'), 'iam.admin'], ['roles', nt('Rôles'), 'iam.admin'],
-    ['invites', nt('Invitations'), 'iam.admin'], ['sso', nt('Connexion unique'), 'iam.admin'], ['scim', nt('Provisionnement'), 'iam.admin'],
+    ['invites', nt('Invitations'), 'iam.admin'], ['sso', nt('Connexion unique'), 'iam.admin'], ['ldap', nt('Annuaire (LDAP)'), 'iam.admin'], ['scim', nt('Provisionnement'), 'iam.admin'],
     ['audit', nt("Journal d'audit"), 'audit.read'], ['security', nt('Sécurité et réseau'), 'iam.admin']];
   let section = 'users', O = null, open = null;   // section affichée, données /api/iam, élément déplié
 
@@ -105,7 +106,7 @@
     B.querySelector('.org-nav').onclick = (e) => { const b = e.target.closest('[data-sec]'); if (b) { section = b.dataset.sec; open = null; draw(); } };
     if ($('#orgNameSave')) $('#orgNameSave').onclick = () => act(() => api('/api/iam/org', { method: 'PUT', json: { name: $('#orgNameIn').value } }), tr('Enregistré.'));
     const body = $('#orgBody');
-    ({ users: drawUsers, teams: drawTeams, roles: drawRoles, invites: drawInvites, sso: drawSso, scim: drawScim, audit: drawAudit, security: drawSecurity })[section](body);
+    ({ users: drawUsers, teams: drawTeams, roles: drawRoles, invites: drawInvites, sso: drawSso, ldap: drawLdap, scim: drawScim, audit: drawAudit, security: drawSecurity })[section](body);
   }
 
   // ── Utilisateurs ──
@@ -300,6 +301,71 @@
   const ruleRow = (r, i) => `<div class="sso-rule org-panel"><div class="field"><input name="rg" value="${esc(r.group)}" placeholder="${tr('Groupe (nom ou identifiant, ex. seydam-ingenieurs)')}" style="flex:2">
       <select name="rr" aria-label="${tr('Rôle')}">${roleOpts(r.role, { none: true })}</select><button class="btn danger" data-rmrule="${i}">${tr('Retirer')}</button></div>
       ${O.teams.length ? `<div class="org-grid">${checks('rt', O.teams.map((t) => [t.id, t.name]), r.teams || [])}</div>` : ''}</div>`;
+
+  // ── Annuaire (LDAP) ──
+  const LDAP_MODELES = {
+    'Active Directory': { userFilter: '(&(objectCategory=person)(objectClass=user)(sAMAccountName={login}))', idAttribute: 'objectGUID', nameAttribute: 'displayName', mailAttribute: 'mail', groupsAttribute: 'memberOf', groupFilter: '' },
+    OpenLDAP: { userFilter: '(&(objectClass=inetOrgPerson)(uid={login}))', idAttribute: 'entryUUID', nameAttribute: 'cn', mailAttribute: 'mail', groupsAttribute: 'memberOf', groupFilter: '(&(objectClass=groupOfNames)(member={dn}))' },
+  };
+  async function drawLdap(B) {
+    const c = await api('/api/iam/ldap');
+    const champ = (n, label, ph = '', attrs = '') => `<label>${label} <input name="${n}" value="${esc(c[n])}" placeholder="${esc(ph)}" dir="ltr" autocomplete="off" spellcheck="false" ${attrs}></label>`;
+    B.innerHTML = `<p class="sub">${tr("Chacun se connecte avec son compte d'entreprise (Active Directory, OpenLDAP…). L'annuaire vérifie le mot de passe ; Seydam ne l'enregistre jamais. Pas à pas : docs/iam.md.")}</p>
+      ${c.available ? '' : `<p class="auth-warn">${tr("La bibliothèque « ldap3 » manque : relance l'installation de Seydam.")}</p>`}
+      <div class="field">${Object.keys(LDAP_MODELES).map((m) => `<button class="btn" data-modele="${m}">${tr('Remplir pour {name}', { name: m })}</button>`).join('')}</div>
+      <div class="pol org-form">
+        <label class="chk"><input type="checkbox" name="enabled" ${c.enabled ? 'checked' : ''}> ${tr("Activer la connexion par l'annuaire")}</label>
+        ${champ('url', tr("Adresse de l'annuaire"), 'ldaps://ad.example.com')}
+        <label class="chk"><input type="checkbox" name="startTls" ${c.startTls ? 'checked' : ''}> ${tr('Chiffrer avec StartTLS (adresses ldap://)')}</label>
+        <label>${tr("Certificat de l'autorité de l'entreprise (PEM, facultatif)")} <textarea name="caPem" rows="3" dir="ltr" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">${esc(c.caPem)}</textarea></label>
+        ${champ('baseDn', tr('Base de recherche'), 'DC=example,DC=com')}
+        ${champ('userFilter', tr('Filtre pour trouver la personne'), '(uid={login})')}
+        ${champ('bindDn', tr('Compte de lecture (facultatif)'), 'CN=seydam,OU=Services,DC=example,DC=com')}
+        <label>${tr('Mot de passe du compte de lecture')} <input name="bindPassword" type="password" autocomplete="new-password" placeholder="${c.hasSecret ? tr('enregistré (laisser vide pour le garder)') : ''}"></label>
+        ${champ('userTemplate', tr('Sans compte de lecture : forme du nom de connexion'), '{login}@example.com')}
+        ${champ('idAttribute', tr('Identifiant stable'), 'objectGUID')}
+        ${champ('nameAttribute', tr('Attribut du nom'), 'displayName')}
+        ${champ('mailAttribute', tr("Attribut de l'adresse e-mail"), 'mail')}
+        ${champ('groupsAttribute', tr('Attribut des groupes'), 'memberOf')}
+        ${champ('groupFilter', tr('Filtre pour chercher les groupes (facultatif)'), '(member={dn})')}
+        ${champ('groupBase', tr('Base de recherche des groupes (facultatif)'), 'OU=Groups,DC=example,DC=com')}
+        <label class="chk"><input type="checkbox" name="jit" ${c.jit ? 'checked' : ''}> ${tr('Créer le compte à la première connexion')}</label>
+        <label>${tr('Rôle des comptes créés')} <select name="defaultRole">${roleOpts(c.defaultRole)}</select></label>
+      </div>
+      <h4>${tr("Groupes de l'annuaire → équipes et rôle")}</h4>
+      <p class="sub">${tr("Le nom complet d'un groupe (CN=…,OU=…) est plus sûr que son nom court.")}</p>
+      <div id="ldapRules">${(c.groupMap || []).map(ruleRow).join('')}</div>
+      <button class="btn" id="ldapRuleAdd">${tr('Ajouter une règle')}</button>
+      <div class="pol org-form" style="margin-top:14px"><label>${tr("Personne à chercher pendant l'essai (facultatif)")} <input id="ldapWho" autocomplete="off" placeholder="${tr('Identifiant')}"></label></div>
+      <div class="field"><button class="btn primary" id="ldapSave">${tr('Enregistrer')}</button><button class="btn" id="ldapTest">${tr('Tester')}</button></div><div id="ldapOut" role="status"></div>`;
+    const f = (n) => B.querySelector(`[name="${n}"]`);
+    const read = () => {
+      const out = { groupMap: [...B.querySelectorAll('.sso-rule')].map((r) => ({ group: r.querySelector('[name=rg]').value.trim(), role: r.querySelector('[name=rr]').value || null, teams: picked(r, 'rt') })).filter((r) => r.group) };
+      for (const n of ['enabled', 'startTls', 'jit']) out[n] = f(n).checked;
+      for (const n of ['url', 'caPem', 'baseDn', 'userFilter', 'bindDn', 'userTemplate', 'idAttribute', 'nameAttribute', 'mailAttribute', 'groupsAttribute', 'groupFilter', 'groupBase', 'defaultRole']) out[n] = f(n).value.trim();
+      if (f('bindPassword').value) out.bindPassword = f('bindPassword').value;
+      return out;
+    };
+    B.onclick = (e) => {
+      const m = e.target.closest('[data-modele]'); if (m) for (const [n, v] of Object.entries(LDAP_MODELES[m.dataset.modele])) f(n).value = v;
+      const b = e.target.closest('[data-rmrule]'); if (b) b.closest('.sso-rule').remove();
+    };
+    $('#ldapRuleAdd').onclick = () => $('#ldapRules').insertAdjacentHTML('beforeend', ruleRow({ group: '', role: null, teams: [] }, Date.now()));
+    $('#ldapSave').onclick = async () => {
+      try { await api('/api/iam/ldap', { method: 'PUT', json: read() }); toast(tr('Enregistré.')); drawLdap(B); } catch (e) { toast(e.message, { error: true }); }
+    };
+    $('#ldapTest').onclick = async () => {
+      const out = $('#ldapOut'); $('#ldapTest').disabled = true; out.innerHTML = `<p class="sub">${tr('Essai en cours…')}</p>`;
+      try {
+        const r = await api('/api/iam/ldap/test', { json: { config: read(), login: $('#ldapWho').value.trim() } }), p = r.person;
+        const lignes = !r.ok ? [] : r.limited ? [tr("Annuaire joignable. Sans compte de lecture, l'essai s'arrête ici : connecte-toi pour vérifier la suite.")]
+          : [tr('Annuaire joignable, recherche autorisée.'), ...(p ? [tr('Personne trouvée : {name}', { name: p.name + (p.email ? ` (${p.email})` : '') }), ...(p.disabled ? [tr("Ce compte est désactivé dans l'annuaire.")] : []),
+            tr('Groupes : {list}', { list: p.groups.join(' ; ') || tr('aucun') }), tr('Règles qui s\'appliquent : {list}', { list: p.rules.join(' ; ') || tr('aucune') })] : [])];
+        out.innerHTML = r.ok ? lignes.map((l) => `<p class="sub">${esc(l)}</p>`).join('') : `<p class="auth-warn">${esc(I18N.err(r.code, r.vars, r.detail))}</p>`;
+      } catch (e) { out.innerHTML = `<p class="auth-warn">${esc(e.message)}</p>`; }
+      $('#ldapTest').disabled = false;
+    };
+  }
 
   // ── Provisionnement (SCIM) ──
   function drawScim(B) {

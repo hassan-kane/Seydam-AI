@@ -108,6 +108,8 @@ def test_csharp_erreurs_saisie_et_fichiers(monkeypatch):
     r = labo.executer("csharp", ligne.split("'csharp', '")[1].rsplit("']", 1)[0].replace("\\n", "\n")); assert r["ok"] and labo.texte(r).startswith("Bamako   39"), labo.texte(r)
     r = labo.executer("csharp", "int x = 1;\nint y = \"a\";"); assert not r["ok"] and "essai.cs(2,9): error CS0029" in labo.texte(r)
     r = labo.executer("csharp", "Console.WriteLine(1); throw new InvalidOperationException(\"boum\");"); assert not r["ok"] and "System.InvalidOperationException: boum" in labo.texte(r) and "http" not in labo.texte(r)
+    r = labo.executer("csharp", 'try { int.Parse("a"); } catch { }\nfor (var i = 0; i < 700; i++) try { throw new Exception("n" + i); } catch { }\ntry { throw new ArgumentException("deux\\nlignes"); } finally { try { File.ReadAllText("rien"); } catch { } }')
+    assert not r["ok"] and "System.ArgumentException: deux\nlignes" in labo.texte(r), labo.texte(r)
 
 
 def test_droits_et_reglage():

@@ -192,13 +192,14 @@ const LANGUES = {
     g.Module.FS_createPath('/', 'ref', true, true); for (const n of biblio) ecrire(g, '/ref', n, octets(lib + n)); ecrire(g, '/ref', coeur, octets(nat + coeur));
     ecrire(g, '/essai', 'essai.cs', enc.encode(D.code));
     ecrire(g, '/essai', 'seydam.cs', enc.encode(`global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks;
-file static class Seydam { [System.Runtime.CompilerServices.ModuleInitializer] internal static void Debut() { Console.SetIn(new StringReader(${JSON.stringify(D.entree || '')})); Directory.SetCurrentDirectory("/essai"); string? vu = null; AppDomain.CurrentDomain.FirstChanceException += (_, e) => { var n = e.Exception.GetType().FullName; if (n != vu && e.Exception is not System.Reflection.TargetInvocationException) File.WriteAllText("/tmp/.exception", vu = n); }; } }`));
+file static class Seydam { [System.Runtime.CompilerServices.ModuleInitializer] internal static void Debut() { Console.SetIn(new StringReader(${JSON.stringify(D.entree || '')})); Directory.SetCurrentDirectory("/essai"); var vues = new HashSet<string>(); AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (e.Exception is System.Reflection.TargetInvocationException) return; if (vues.Count > 500) { vues.Clear(); File.Delete("/tmp/.exceptions"); } var n = e.Exception.GetType().FullName + "\\t" + e.Exception.Message.ReplaceLineEndings(" "); if (vues.Add(n)) File.AppendAllText("/tmp/.exceptions", n + "\\n"); }; } }`));
     voir = (_, x) => err(x.replace(/^essai\/(essai\.cs\(|seydam\.cs\()/, '$1'));
     if (await g.runMain('csc', ['/noconfig', '/nostdlib+', '/nologo', '/parallel-', '/warn:0', '/langversion:preview', '/nullable:annotations', '/unsafe+', '/optimize+', '/utf8output', ...[...biblio, coeur].map((n) => '/r:/ref/' + n), '/out:/essai/essai.dll', '/essai/essai.cs', '/essai/seydam.cs'])) return false;
     M.set('file:///essai.dll', Uint8Array.from(g.Module.FS.readFile('/essai/essai.dll'))); voir = (f, x) => f(x);
     g = await moteur(2, 'essai', [res('essai.dll', 'file:///essai.dll')]); const FS = g.Module.FS; for (const x of D.fichiers) ecrire(g, '/essai', x.nom, deb64(x.data));
     let r = 1; try { r = await g.runMain('essai', []); } catch (e) {
-      let n = 'Exception'; try { n = FS.readFile('/tmp/.exception', { encoding: 'utf8' }); } catch { /* type inconnu */ }
+      let n = 'Exception'; const m = String(e.message).replace(/\r\n|[\r\n\f\x85\u2028\u2029]/g, ' ');   // .NET en lève aussi pour lui-même : la bonne se reconnaît à son message
+      try { n = FS.readFile('/tmp/.exceptions', { encoding: 'utf8' }).split('\n').findLast((l) => l.endsWith('\t' + m))?.split('\t')[0] ?? n; } catch { /* type inconnu */ }
       err([`${n}: ${e.message}`, ...String(e.stack).split('\n').filter((l) => /^\s+at /.test(l) && !/at System\.Reflection\.|https?:|file:/.test(l))].join('\n'));
     }
     for (const f of [1, 2]) { const t = FS.streams[f]; t?.stream_ops.fsync?.(t); }   // la dernière ligne, même sans retour

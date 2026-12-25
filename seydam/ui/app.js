@@ -1581,6 +1581,7 @@ const ajusterBarre = () => {
   const bord = t.getBoundingClientRect();
   const deborde = () => [...t.children].some((c) => { const r = c.getBoundingClientRect(); return r.width && (r.left < bord.left + 3 || r.right > bord.right - 3); });
   for (let n = 1; n <= 9 && deborde(); n++) t.classList.add('s' + n);
+  placeModeThumb();  // les boutons ont changé de largeur : la pastille suit
 };
 {
   let prevu = 0;

@@ -176,3 +176,21 @@ def test_droits_et_refus(app, monkeypatch, tmp_path):  # noqa: F811
     assert a.post("/api/maj/revenir", json={"version": "1.0.0"}).status_code == 409
     monkeypatch.setattr(maj, "__version__", "9.0.0")
     assert a.get("/api/maj").json()["disponible"] is None        # déjà installée : plus proposée
+
+
+def test_paquet_garde_les_fins_de_ligne_du_depot(tmp_path, monkeypatch):
+    """Préparé sous Windows (core.autocrlf=true), install.sh doit rester lisible par sh sur Mac et Linux."""
+    import subprocess
+    sys.path.insert(0, str(Path(__file__).parent.parent / "outils"))
+    import publier
+    d = tmp_path / "depot"
+    (d / "seydam").mkdir(parents=True)
+    (d / "install.sh").write_bytes(b"#!/bin/sh\necho oui\n")
+    (d / "seydam/__init__.py").write_bytes(b'__version__ = "9.0.0"\n')
+    (d / "seydam/maj.py").write_bytes(b"FORMAT = 1\n")
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", str(d), *a], check=True, capture_output=True)  # noqa: E731
+    git("init", "-q"); git("add", "-A"); git("commit", "-qm", "x"); git("config", "core.autocrlf", "true")
+    monkeypatch.setattr(publier, "RACINE", d)
+    publier.paquet(tmp_path / "dist")
+    with zipfile.ZipFile(tmp_path / "dist/seydam-ai-9.0.0.zip") as z:
+        assert z.read("install.sh") == b"#!/bin/sh\necho oui\n"

@@ -1,0 +1,45 @@
+dn: dc=essai,dc=test
+objectClass: domain
+dc: essai
+
+dn: cn=regle,dc=essai,dc=test
+objectClass: device
+objectClass: pwdPolicy
+cn: regle
+pwdAttribute: userPassword
+pwdLockout: TRUE
+
+dn: cn=lecteur,dc=essai,dc=test
+objectClass: organizationalRole
+objectClass: simpleSecurityObject
+cn: lecteur
+userPassword: Lecteur-jetable-1
+
+dn: ou=gens,dc=essai,dc=test
+objectClass: organizationalUnit
+ou: gens
+
+dn: ou=groupes,dc=essai,dc=test
+objectClass: organizationalUnit
+ou: groupes
+
+dn: cn=Lefèvre\, Zoé (Paris),ou=gens,dc=essai,dc=test
+objectClass: inetOrgPerson
+cn: Lefèvre, Zoé (Paris)
+sn: Lefèvre
+displayName: Zoé Lefèvre
+uid: zoe
+mail: zoe@essai.test
+userPassword: Motdepasse d'annuaire 1
+
+dn: uid=yves,ou=gens,dc=essai,dc=test
+objectClass: inetOrgPerson
+uid: yves
+cn: Yves Petit
+sn: Petit
+userPassword: Motdepasse d'annuaire 1
+
+dn: cn=Ingénieurs,ou=groupes,dc=essai,dc=test
+objectClass: groupOfNames
+cn: Ingénieurs
+member: cn=Lefèvre\, Zoé (Paris),ou=gens,dc=essai,dc=test

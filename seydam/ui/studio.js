@@ -337,9 +337,9 @@
   }
 
   // ── panneau de droite ──
-  const TABS = [['preview', 'eye', nt('Aperçu')], ['nav', 'globe', nt('Navigateur')], ['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
+  const TABS = [['preview', 'eye', nt('Aperçu')], ['nav', 'globe', nt('Navigateur')], ['android', 'phone', nt('Téléphone')], ['code', 'code', nt('Code')], ['design', 'pencil', nt('Design')], ['docs', 'book', nt('Documents')], ['output', 'terminal', nt('Sortie')]];
   function renderTabs() {
-    $('#stTabs').innerHTML = TABS.filter(([k]) => (k !== 'nav' || (window.Fonctions?.active('navigateur') ?? true)) && (k !== 'design' || (avecDesign() && (ST.cur.designs || ST.tab === 'design'))) && (k !== 'docs' || !isFree() || Object.values(ST.cur.docs).some(Boolean))).map(([k, ic, l]) => `<button type="button" data-tab="${k}" title="${tr(l)}" aria-label="${tr(l)}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
+    $('#stTabs').innerHTML = TABS.filter(([k]) => (k !== 'nav' || (window.Fonctions?.active('navigateur') ?? true)) && (k !== 'android' || !!window.Android?.actif()) && (k !== 'design' || (avecDesign() && (ST.cur.designs || ST.tab === 'design'))) && (k !== 'docs' || !isFree() || Object.values(ST.cur.docs).some(Boolean))).map(([k, ic, l]) => `<button type="button" data-tab="${k}" title="${tr(l)}" aria-label="${tr(l)}" class="${ST.tab === k ? 'on' : ''}">${icon(ic)}<span>${tr(l)}</span>${k === 'preview' && ST.errors.length ? `<em>${ST.errors.length}</em>` : ''}${k === 'output' && ST.out?.running ? '<em class="live"></em>' : ''}</button>`).join('');
   }
   function pvBarHTML() {
     const st = ST.cur, mocks = st.mockups || [];
@@ -356,6 +356,8 @@
     if (ST.tab !== 'code' && ST.editor) { ST.editor.destroy(); ST.editor = null; }
     if (ST.tab !== 'code' && $('#stIde')) { window.IDE.unmount(); $('#studio').classList.remove('ide-wide'); }
     if (ST.tab !== 'nav' && window.Navigateur?.monte) Navigateur.unmount();
+    if (ST.tab !== 'android' && window.Android?.monte) Android.unmount();
+    if (ST.tab === 'android') { if (!B.querySelector(':scope > .an')) { B.innerHTML = ''; Android.mount(B, { projet: () => ({ path: P(), url: ST.out?.running ? ST.out.url : '' }), corriger: (t) => kickoff(tr("L'application s'est arrêtée dans le téléphone Android. Corrige le problème :") + `\n\n\`\`\`\n${t}\n\`\`\``) }); } return; }
     if (ST.tab === 'nav') { if (!B.querySelector(':scope > .nv')) { B.innerHTML = ''; Navigateur.mount(B); } return; }
     if (ST.tab !== 'design' && window.Design?.mounted) Design.unmount();  // espace Design (design.js)
     if (ST.tab === 'design' && window.Design) { if (Design.mounted && Design.root === P() && B.querySelector('#dz')) Design.update({ meta: st.meta }); else Design.mount(B, { path: P(), meta: st.meta, onWide: (on) => $('#studio').classList.toggle('design-wide', on) }); return; }

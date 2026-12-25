@@ -6,6 +6,7 @@
     ['design', 'pencil', nt('Design'), nt('Affiches, logos et maquettes, dans le Studio.')],
     ['terminal', 'terminal', nt('Terminal'), nt('Les terminaux du système dans Seydam.')],
     ['navigateur', 'globe', nt('Navigateur'), nt('Une page web dans Seydam, pour ouvrir et vérifier les projets.')],
+    ['android', 'phone', nt('Téléphone Android'), nt('Un téléphone virtuel dans le Studio, pour essayer des applications. En option : 1,2 Go à télécharger.')],
     ['images', 'image', nt('Images'), nt('Créer et retoucher des images, dans le Studio et les conversations.')],
     ['video', 'film', nt('Vidéo'), nt('Monter des vidéos, avec titres, musique et sous-titres.')],
     ['cours', 'grad', nt('Cours'), nt('Apprendre une matière dans une discussion : plan, leçons et exercices corrigés.')],
@@ -20,7 +21,7 @@
   ];
   const admin = () => can('reglages.admin');
   const seul = () => !S.status?.user || !!S.status.user.implicit;
-  const pourTous = (id) => S.status?.fonctions?.[id] !== false;
+  const pourTous = (id) => (S.status?.fonctions?.[id] ?? id !== 'android') !== false;
   const masquees = () => S.status?.user?.prefs?.masquees || [];
   /** fonction visible pour cette personne : active dans l'instance, et pas masquée par elle */
   const active = (id) => pourTous(id) && !masquees().includes(id);

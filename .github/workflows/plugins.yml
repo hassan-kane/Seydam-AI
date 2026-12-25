@@ -1,0 +1,29 @@
+# Contrôle automatique d'un plugin proposé. Lecture seule, aucun secret : la proposition n'est pas encore de confiance.
+# La décision reste humaine, et la signature se fait hors ligne (plugins/LISEZMOI.md).
+name: plugins
+
+on:
+  pull_request:
+    paths: ["plugins/sources/**", "outils/plugins.py", "seydam/plugins.py", "seydam/kitpkg.py", ".github/workflows/plugins.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  controle:
+    name: contrôle des plugins
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: "1"
+      SEYDAM_HOME: ${{ github.workspace }}/.ci-seydam-home
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python outils/plugins.py verifier

@@ -3886,5 +3886,13 @@
  "Tout revoir rapidement": "Alles kurz auffrischen",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "Was sollte ich vor diesem Kurs wissen? Biete mir eine kurze Auffrischung zu dem an, was mir fehlt.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "Gib mir vor dem Kurs eine kurze Auffrischung: {liste}",
- "error.cours.notion": "Thema nicht gefunden."
+ "error.cours.notion": "Thema nicht gefunden.",
+ "Conseillé": "Empfohlen",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name} wird in Werkstatt und Studio verwendet. Der Chat behält sein Modell.",
+ "conseillé": "empfohlen",
+ "Conseillé, selon ta demande": "Empfohlen, je nach Anfrage",
+ "Le bon modèle, sans envoi surprise": "Das richtige Modell, ohne überraschenden Versand",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam empfiehlt für jeden Zweck ein Modell auf deinem Gerät. Eine externe API wird nur genutzt, wenn du sie wählst.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "Ein: Diese Modelle werden nur dann von selbst genutzt, wenn auf diesem Gerät kein Modell installiert ist. Sonst musst du sie selbst wählen.",
+ "Secours : seulement si aucun modèle n'est installé ici": "Reserve: nur wenn hier kein Modell installiert ist"
 }

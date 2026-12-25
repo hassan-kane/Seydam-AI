@@ -3886,5 +3886,13 @@
  "Tout revoir rapidement": "Repasar todo rápido",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "¿Qué hay que saber antes de este curso? Propónme un repaso rápido de lo que me falta.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "Hazme un repaso rápido antes del curso: {liste}",
- "error.cours.notion": "Tema no encontrado."
+ "error.cours.notion": "Tema no encontrado.",
+ "Conseillé": "Recomendado",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name} se usará en el Taller y el Studio. La conversación conserva su modelo.",
+ "conseillé": "recomendado",
+ "Conseillé, selon ta demande": "Recomendado, según tu petición",
+ "Le bon modèle, sans envoi surprise": "El modelo adecuado, sin envíos sorpresa",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam recomienda un modelo de tu equipo para cada uso. Una API externa solo se usa si la eliges.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "Activado: sus modelos solo se usan por sí solos si no hay ningún modelo instalado en este equipo. Si no, hay que elegirlos a mano.",
+ "Secours : seulement si aucun modèle n'est installé ici": "Reserva: solo si no hay ningún modelo instalado aquí"
 }

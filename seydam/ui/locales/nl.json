@@ -3886,5 +3886,13 @@
  "Tout revoir rapidement": "Alles kort herhalen",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "Wat moet ik weten voor deze cursus? Bied me een korte opfrisser aan van wat ik mis.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "Geef me een korte opfrisser voor de cursus: {liste}",
- "error.cours.notion": "Onderwerp niet gevonden."
+ "error.cours.notion": "Onderwerp niet gevonden.",
+ "Conseillé": "Aanbevolen",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name} wordt gebruikt in Werkplaats en Studio. De chat houdt zijn eigen model.",
+ "conseillé": "aanbevolen",
+ "Conseillé, selon ta demande": "Aanbevolen, op basis van je vraag",
+ "Le bon modèle, sans envoi surprise": "Het juiste model, zonder onverwachte verzending",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam raadt voor elk gebruik een model op je machine aan. Een externe API wordt alleen gebruikt als je die kiest.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "Aan: deze modellen worden alleen vanzelf gebruikt als er op deze machine geen model is geïnstalleerd. Anders moet je ze zelf kiezen.",
+ "Secours : seulement si aucun modèle n'est installé ici": "Reserve: alleen als hier geen model is geïnstalleerd"
 }

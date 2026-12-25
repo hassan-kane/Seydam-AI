@@ -50,8 +50,11 @@ def _modele(mid: str | None = None) -> dict | None:
 
 def redacteurs() -> list[dict]:
     s = _srv()
-    charge = s.RT.loaded_local()
-    return [{"id": x["id"], "nom": x.get("name") or x["id"], "distant": bool(x.get("remote")), "charge": x["id"] == charge or bool(x.get("remote"))}
+    charge, st = s.RT.loaded_local(), s.config.load()
+    # conseillé : déjà en mémoire sur cette machine, sinon le modèle général retenu ; jamais une API externe d'office
+    vus = [x["id"] for x in s.allowed_models(st) if not x.get("remote")]
+    bon = charge if charge in vus else next((i for i in [((((st.get("choice") or {}).get("roles") or {}).get("general")) or {}).get("id"), *vus] if i in vus), None)
+    return [{"conseille": x["id"] == bon, "id": x["id"], "nom": x.get("name") or x["id"], "distant": bool(x.get("remote")), "charge": x["id"] == charge or bool(x.get("remote"))}
             for x in s.allowed_models(s.config.load())]
 
 
@@ -105,7 +108,7 @@ async def creer(req: Request):
     demande = str(b.get("prompt") or "").strip()
     if not demande:
         raise HTTPException(400, "Décris l'image à créer.")
-    mid = images.modele(b.get("modele"), bool(b.get("sources")))
+    mid = b["modele"] if b.get("modele") in images.IMAGES else images.conseil(demande, bool(b.get("sources")))
     if not images.installee(mid):
         raise HTTPException(400, "La création d'images n'est pas installée.")
     if b.get("sources") and not images.MODELES[mid]["retouche"]:

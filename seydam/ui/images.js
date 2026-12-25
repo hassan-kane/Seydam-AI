@@ -46,18 +46,19 @@
   const garder = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   function redacteur(etat) {
     const l = etat?.redacteurs || [], v = lu('seydam.redacteur');
-    const m = l.find((x) => x.id === v) || l.find((x) => x.nom === etat?.redacteur?.nom) || l.find((x) => x.charge) || l[0];
+    const m = l.find((x) => x.id === v) || l.find((x) => x.conseille) || l.find((x) => x.nom === etat?.redacteur?.nom) || l.find((x) => x.charge) || l[0];
     return m || null;
   }
   function redacteurHTML(etat) {
     const l = etat?.redacteurs || [], m = redacteur(etat); if (!m) return '';
-    return `<label class="im-choix"><span>${tr('Modèle qui aide')}</span><select data-redacteur>${l.map((x) => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.nom)}${x.distant ? ` · ${tr('distant')}` : x.charge ? '' : ` · ${tr('à charger')}`}</option>`).join('')}</select></label>`;
+    return `<label class="im-choix"><span>${tr('Modèle qui aide')}</span><select data-redacteur>${l.map((x) => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.nom)}${x.conseille ? ` · ${tr('conseillé')}` : ''}${x.distant ? ` · ${tr('distant')}` : x.charge ? '' : ` · ${tr('à charger')}`}</option>`).join('')}</select></label>`;
   }
+  const choisi = () => (I.etat.modeles || []).find((m) => m.installe && (!I.sources.length || m.retouche) && m.id === lu('seydam.dessinateur'));   // rien : Seydam prend le mieux adapté à la demande
   const dessinateur = () => { const l = I.etat.modeles || []; const p = l.filter((m) => m.installe && (!I.sources.length || m.retouche)); return p.find((m) => m.id === lu('seydam.dessinateur')) || p[0] || l[0]; };
   function dessinateurHTML() {
     const l = I.etat.modeles || [], m = dessinateur(), ret = I.sources.length > 0; if (l.length < 2) return '';
     const autres = l.filter((x) => !x.installe), enCours = I.etat.installation?.status === 'running';
-    return `<div class="im-choix"><label for="imModele">${tr("Modèle d'images")}</label><select id="imModele">${l.filter((x) => x.installe).map((x) => `<option value="${x.id}" ${x.id === m.id ? 'selected' : ''} ${ret && !x.retouche ? 'disabled' : ''}>${esc(x.nom)}${ret && !x.retouche ? ` · ${tr('sans retouche')}` : ''}</option>`).join('')}</select></div>
+    return `<div class="im-choix"><label for="imModele">${tr("Modèle d'images")}</label><select id="imModele">${l.filter((x) => x.installe).length > 1 ? `<option value="" ${choisi() ? '' : 'selected'}>${tr('Conseillé, selon ta demande')}</option>` : ''}${l.filter((x) => x.installe).map((x) => `<option value="${x.id}" ${x.id === (choisi() || (l.filter((y) => y.installe).length > 1 ? {} : m)).id ? 'selected' : ''} ${ret && !x.retouche ? 'disabled' : ''}>${esc(x.nom)}${ret && !x.retouche ? ` · ${tr('sans retouche')}` : ''}</option>`).join('')}</select></div>
       ${enCours ? '<div class="im-prog" id="imInst" role="status"></div>' : I.etat.peutInstaller ? autres.map((x) => `<button type="button" class="btn ghost im-ajout" data-im="installer" data-m="${x.id}">${icon('download')} ${tr('Ajouter {name} ({n} Go)', { name: esc(x.nom), n: go(x.octets) })}</button>`).join('') : ''}`;
   }
 
@@ -98,7 +99,7 @@
     if (!texte) { $('#imTexte').focus(); return; }
     I.travail = { etape: 'attente', fait: 0, total: 0, n: I.n, images: [] }; dessiner();
     try {
-      I.travail = await api('/api/images/creer', { json: { prompt: texte, format: actuel() || null, n: I.n, sources: I.sources, preciser: I.preciser, modele: dessinateur()?.id, redacteur: redacteur(I.etat)?.id } });
+      I.travail = await api('/api/images/creer', { json: { prompt: texte, format: actuel() || null, n: I.n, sources: I.sources, preciser: I.preciser, modele: choisi()?.id, redacteur: redacteur(I.etat)?.id } });
       suivre();
     } catch (e) { I.travail = null; dessiner(); toast(e.message, { error: true }); }
   }

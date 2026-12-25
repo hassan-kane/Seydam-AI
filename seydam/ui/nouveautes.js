@@ -6,6 +6,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'conseil', ico: 'sparkles', t: nt('Le bon modèle, sans envoi surprise'), d: nt("Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis."), go: reglage('models') },
     { id: 'machines', ico: 'server', t: nt('Partager la puissance de deux machines'), d: nt("Relie un autre ordinateur avec un code : quand l'un est occupé, l'autre répond."), go: reglage('machines') },
     { id: 'odf', ico: 'word', t: nt('Fichiers OpenDocument'), d: nt('Les fichiers .odt, .ods et .odp s\'ouvrent à côté de la conversation, se modifient et se créent.'), go: () => setMode('chat') },
     { id: 'git', ico: 'code', f: 'atelier', t: nt("Git jusqu'à la demande de fusion"), d: nt("Dans l'éditeur de code : branches, envoi, et une demande de fusion que Seydam peut rédiger. Rien ne part sans ton clic."), go: () => setMode('atelier') },

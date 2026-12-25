@@ -3974,5 +3974,13 @@
  "Tout revoir rapidement": "Быстро повторить всё",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "Что нужно знать перед этим курсом? Предложи быстрое повторение того, чего мне не хватает.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "Быстро напомни мне перед курсом: {liste}",
- "error.cours.notion": "Тема не найдена."
+ "error.cours.notion": "Тема не найдена.",
+ "Conseillé": "Рекомендуем",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "{name} будет работать в Мастерской и Студии. Беседа сохраняет свою модель.",
+ "conseillé": "рекомендуем",
+ "Conseillé, selon ta demande": "Рекомендуем, по твоему запросу",
+ "Le bon modèle, sans envoi surprise": "Подходящая модель без неожиданной отправки",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "Seydam советует модель на твоём компьютере для каждой задачи. Внешний API используется, только если ты его выберешь.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "Включено: эти модели используются сами, только если на этом компьютере нет ни одной модели. Иначе их нужно выбрать вручную.",
+ "Secours : seulement si aucun modèle n'est installé ici": "Резерв: только если здесь нет ни одной модели"
 }

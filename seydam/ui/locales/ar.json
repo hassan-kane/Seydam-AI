@@ -4062,5 +4062,13 @@
  "Tout revoir rapidement": "مراجعة سريعة للكل",
  "Que faut-il savoir avant de suivre ce cours ? Propose-moi un rappel rapide de ce qui me manque.": "ما الذي يجب معرفته قبل هذه الدورة؟ اقترح عليّ تذكيرًا سريعًا بما ينقصني.",
  "Fais-moi un rappel rapide avant le cours : {liste}": "ذكّرني سريعًا قبل الدورة بـ: {liste}",
- "error.cours.notion": "الموضوع غير موجود."
+ "error.cours.notion": "الموضوع غير موجود.",
+ "Conseillé": "موصى به",
+ "{name} servira dans l'Atelier et le Studio. La Discussion garde son modèle.": "سيستخدم {name} في الورشة والاستوديو. وتحتفظ المحادثة بنموذجها.",
+ "conseillé": "موصى به",
+ "Conseillé, selon ta demande": "موصى به حسب طلبك",
+ "Le bon modèle, sans envoi surprise": "النموذج المناسب دون إرسال مفاجئ",
+ "Seydam conseille un modèle de ta machine pour chaque usage. Une API externe ne sert que si tu la choisis.": "يوصي Seydam بنموذج على جهازك لكل استخدام. ولا تستخدم واجهة خارجية إلا إذا اخترتها.",
+ "Activé : ses modèles ne servent d'eux-mêmes que si aucun modèle n'est installé sur cette machine. Sinon, il faut les choisir à la main.": "مفعّل: لا تستخدم نماذجه تلقائيًا إلا إذا لم يكن أي نموذج مثبتًا على هذا الجهاز. وإلا فعليك اختيارها يدويًا.",
+ "Secours : seulement si aucun modèle n'est installé ici": "احتياطي: فقط إذا لم يكن أي نموذج مثبتًا هنا"
 }

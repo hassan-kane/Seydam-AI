@@ -89,6 +89,8 @@ def choose(text: str, has_image: bool, installed: list[dict], current_id: str | 
     pref = preferred.get(want) or {}
     pid = pref.get("id") if any(m["id"] == pref.get("id") for m in cands) else None
     if cur and want in roles(cur):
+        if pref.get("manual") and pid == cur["id"]:
+            return None, ""   # choisi à la main pour ce travail : jamais échangé contre un plus rapide
         if pid and pid != cur["id"] and pref.get("manual"):
             return pid, "modèle choisi pour ce rôle"
         if fastest and fastest["id"] != cur["id"] and speeds.get(fastest["id"], 0) >= SWITCH_GAIN * max(speeds.get(cur["id"], 0), 1):

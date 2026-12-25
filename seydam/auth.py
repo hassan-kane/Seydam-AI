@@ -257,7 +257,7 @@ def get_prefs(uid: str, d: dict | None = None) -> dict:
     return dict((d["users"].get(uid) or {}).get("prefs") or {})
 
 
-GUIDES = ("chat", "atelier", "studio", "sentinelle", "reglages")  # espaces dont le guide a été vu (voir ui/guides.js)
+GUIDES = ("chat", "atelier", "studio", "sentinelle", "veille", "competences", "connaissances", "progres", "reglages")  # espaces dont le guide a été vu (voir ui/guides.js)
 
 
 def set_prefs(uid: str, lang: str | None = None, guides: list | None = None, masquees: list | None = None, entourage: bool | None = None) -> dict:

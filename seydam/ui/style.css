@@ -549,6 +549,7 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
 .sheet { width: min(960px, 100%); height: min(700px, 100%); background: var(--panel); border-radius: 20px; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; box-shadow: var(--shadow-lg);
   border: 1px solid var(--line); animation: pop .22s var(--ease) both; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; padding-block: 14px 14px; padding-inline: 22px 14px; border-bottom: 1px solid var(--line); }
+.sheet-head .g-fen { margin-inline-start: auto; }
 .sheet-head h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
 .sheet-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 0; }
 .tabs { border-inline-end: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background: var(--side); overflow-y: auto; }

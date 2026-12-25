@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from commun import MDP, Seydam, dire, verifier  # noqa: E402
+from commun import MDP, Seydam, attendre, dire, verifier  # noqa: E402
 
 T = Path(sys.argv[1]).resolve()
 VUES = T / "captures"
@@ -72,7 +72,7 @@ with Seydam(T / "données") as S, sync_playwright() as jeu:
             page.fill("#lPw", MDP)
             page.tap("#fLogin button[type=submit]")
             page.wait_for_selector("#input")
-            page.wait_for_function("document.querySelector('#dot').classList.contains('ready')")
+            attendre(lambda: page.evaluate("document.querySelector('#dot').classList.contains('ready')"), "moteur prêt à l'écran", 30)
             for x in range(6):       # accueil et nouveautés du premier passage
                 if not (f := page.query_selector("dialog[open], .modal:not([hidden])")) or not f.is_visible():
                     break
@@ -85,7 +85,7 @@ with Seydam(T / "données") as S, sync_playwright() as jeu:
             voir("Discussion")
             page.fill("#input", "bonjour, explique une variable")
             page.tap("#sendBtn")
-            page.wait_for_function("document.querySelector('#messages').innerText.includes('print(age + 1)')")
+            attendre(lambda: page.evaluate("document.querySelector('#messages').innerText.includes('print(age + 1)')"), "réponse affichée", 30)
             page.wait_for_selector("#sendBtn:visible")
             voir("réponse")
             for bouton, menu in (("#plusBtn", "#plusMenu"), ("#modelBtn", "#modelMenu"), ("#voixBtn", "#voixMenu"), ("#avisBtn", None)):

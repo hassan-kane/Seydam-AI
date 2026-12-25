@@ -150,6 +150,8 @@ with Seydam(T / "données") as S, sync_playwright() as jeu:
         {"name": n, "protocol": "saml", "protocolMapper": "saml-user-property-mapper", "config": {"user.attribute": p, "attribute.name": n, "attribute.nameformat": "Basic"}}
         for n, p in (("username", "username"), ("email", "email"), ("displayName", "firstName"))] + [
         {"name": "groupes", "protocol": "saml", "protocolMapper": "saml-group-membership-mapper", "config": {"attribute.name": "groups", "full.path": "false", "single": "true", "attribute.nameformat": "Basic"}}]
+    # Keycloak attend des demandes signées, sauf si l'administrateur coupe « Client signature required » : Seydam ne signe pas les siennes
+    client.setdefault("attributes", {})["saml.client.signature"] = "false"
     kc("POST", "/essai/clients", json=client)
     print("  réglages du client SAML :", json.dumps(client.get("attributes")), flush=True)
     r = chef.put("/api/iam/saml", json={"enabled": True, "metadataUrl": KC + "/realms/essai/protocol/saml/descriptor", "relire": True, "groupMap": REGLES})

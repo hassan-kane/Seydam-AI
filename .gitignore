@@ -5,3 +5,6 @@ __pycache__/
 .maj/
 dist/
 *.egg-info/
+
+# clé privée de l éditeur : jamais dans le dépôt
+seydam-editeur.pem

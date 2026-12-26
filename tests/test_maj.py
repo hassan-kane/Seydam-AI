@@ -20,6 +20,7 @@ def test_signature_de_l_editeur(tmp_path, monkeypatch):
     sys.path.insert(0, str(Path(__file__).parent.parent / "outils"))
     import publier
     brut = json.dumps(M).encode()
+    monkeypatch.setattr(maj, "CLE_EDITEUR", "")
     assert maj.verifier(brut, None)["version"] == "9.0.0"       # tant qu'aucune clé n'est connue
     cle = publier.creer_cle(tmp_path / "a", "une phrase longue")
     autre = publier.creer_cle(tmp_path / "b", "une autre phrase")
@@ -36,8 +37,9 @@ def test_signature_de_l_editeur(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("mal", [{"version": "9.0"}, {"archive": "../s.zip"}, {"sha256": "x"}, {"octets": 10 ** 12}, {"python": "4"}, {"format": "1"}])
-def test_manifeste_refuse(mal):
-    with pytest.raises(maj.MajError):
+def test_manifeste_refuse(mal, monkeypatch):
+    monkeypatch.setattr(maj, "CLE_EDITEUR", "")     # sinon la signature absente suffirait à refuser
+    with pytest.raises(maj.MajError, match="mal décrite"):
         maj.verifier(json.dumps({**M, **mal}).encode(), None)
 
 
@@ -194,3 +196,15 @@ def test_paquet_garde_les_fins_de_ligne_du_depot(tmp_path, monkeypatch):
     publier.paquet(tmp_path / "dist")
     with zipfile.ZipFile(tmp_path / "dist/seydam-ai-9.0.0.zip") as z:
         assert z.read("install.sh") == b"#!/bin/sh\necho oui\n"
+
+
+def test_cle_de_l_editeur_livree():
+    """La vraie clé publique est là et bien formée : rien de non signé ne passe, ni version ni catalogue de plugins."""
+    import base64
+    from seydam import plugins
+    assert len(base64.b64decode(maj.CLE_EDITEUR, validate=True)) == 32
+    for signature in (None, b"", base64.b64encode(bytes(64))):
+        with pytest.raises(maj.MajError, match="signature"):
+            maj.verifier(b"{}", signature)
+        with pytest.raises(plugins.PluginError):
+            plugins.lire_catalogue(b"{}", signature or b"")

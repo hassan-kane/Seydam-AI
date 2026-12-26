@@ -333,3 +333,29 @@ def test_agent_asks_before_connected_tool(tmp_path):
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+def _outil(source, nom, poids=0):
+    return {"type": "function", "function": {"name": f"mcp__{source}__{nom}", "description": "x" * poids, "parameters": {"type": "object", "properties": {}}}}
+
+
+def test_les_outils_relies_ne_partent_que_s_ils_servent():
+    def conv(*textes, tools=()):
+        return {"messages": [*({"role": "user", "content": t} for t in textes[:-1]), {"role": "assistant", "content": "ok", "tools": list(tools)}, {"role": "user", "content": textes[-1]}]}
+    legers = [_outil("github", "a"), _outil("canva", "b")]
+    assert mcp.trier(legers, conv("salut", "ça va ?")) == (legers, None)                          # peu de texte : joints d'office
+    lourds = [_outil("github", f"g{i}", 900) for i in range(6)] + [_outil("compte-canva", "affiche", 900)]
+    joints, porte = mcp.trier(lourds, conv("bonjour", "Explique la photosynthèse"))
+    assert joints == [] and porte["function"]["parameters"]["properties"]["app"]["enum"] == ["canva", "github"]
+    assert len(json.dumps(porte)) < 1000 and porte == mcp.trier(lourds, conv("autre", "chose"))[1]   # toujours la même : rien à relire
+    joints, porte = mcp.trier(lourds, conv("Regarde mes projets GitHub", "et le dernier ?"))     # nommée plus haut : elle reste
+    assert len(joints) == 6 and porte["function"]["parameters"]["properties"]["app"]["enum"] == ["canva"]
+    joints, _ = mcp.trier(lourds, conv("a", "b", tools=[{"name": "mcp__compte-canva__affiche"}]))   # déjà servie dans la conversation
+    assert [t["function"]["name"] for t in joints] == ["mcp__compte-canva__affiche"]
+
+
+def test_le_modele_peut_demander_une_application(home, monkeypatch):
+    from seydam import agent
+    monkeypatch.setattr(mcp.MANAGER, "tools_for", lambda *a, **k: [_outil("github", "depots", 5000), _outil("canva", "affiche", 5000)])
+    neufs = agent._outils_relies({"app": "github", "need": "mes dépôts"}, None, {"fonctions": {"connecteurs": False}})
+    assert [t["function"]["name"] for t in neufs] == ["mcp__github__depots"]

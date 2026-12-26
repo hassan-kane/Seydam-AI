@@ -5893,5 +5893,12 @@
  "Conversations supprimées : {n}": "Usunięte rozmowy: {n}",
  "Supprimer plusieurs conversations": "Usuwanie wielu rozmów",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "„Zaznacz” nad listą: dzisiejsze, z tego tygodnia, z tego miesiąca, wszystkie lub pojedynczo.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Kilku agentów: dostępne, gdy Seydam pisze kod (tryb swobodny lub etap budowy projektu)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Kilku agentów: dostępne, gdy Seydam pisze kod (tryb swobodny lub etap budowy projektu)",
+ "Applications reliées": "Połączone aplikacje",
+ "Laisser Seydam choisir": "Niech Seydam wybierze",
+ "Choix du format…": "Wybieranie formatu…",
+ "Format choisi : {format}": "Wybrany format: {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "Twoje urządzenie dotarło do Seydam: dokończ na jego ekranie.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "Żadne urządzenie jeszcze tu nie dotarło. Sprawdź, czy telefon jest w tej samej sieci Wi-Fi (nie w sieci komórkowej ani dla gości), bez VPN, a potem zaakceptuj ostrzeżenie przeglądarki.",
+ "En attente de l'appareil…": "Oczekiwanie na urządzenie…"
 }

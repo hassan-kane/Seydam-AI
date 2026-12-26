@@ -426,6 +426,32 @@ async def design_ai(req: Request):
     return out
 
 
+@router.post("/api/design/format")
+async def design_format(req: Request):
+    """{prompt} → le format que Seydam retient pour cette demande (quand la personne lui a laissé le choix)."""
+    from . import gouvernance
+    b = await _body(req)
+    dctx = _Ctx(b, write=True)
+    prompt = (b.get("prompt") or "").strip()[:4000]
+    if not prompt:
+        raise HTTPException(400, "Décris ce que tu veux.")
+    server = _engine()
+    port, uid = server.RT.ctx(), auth_web.owner_id()
+    gouvernance.attacher(port, gouvernance.plus_stricte(gouvernance.defaut_utilisateur(uid), gouvernance.etiquette_espace(str(dctx.proot or dctx.droot))), uid, "design")
+    busy = auth_web.busy_enter()
+    server.ACTIVE["n"] += 1
+    try:
+        return await asyncio.to_thread(design.choisir_format, port, prompt)
+    except gouvernance.Refus as e:
+        raise HTTPException(403, str(e)) from e
+    except Exception as e:  # noqa: BLE001 — moteur injoignable, délai…
+        raise HTTPException(502, f"Moteur injoignable : {e}") from e
+    finally:
+        server.ACTIVE["n"] -= 1
+        server.ACTIVE["last"] = time.time()
+        auth_web.busy_exit(busy)
+
+
 # ── Plusieurs écrans en une demande ───────────────────────────────────────────
 @router.post("/api/design/ecrans")
 async def design_ecrans(req: Request):
@@ -600,7 +626,7 @@ async def solo_create(req: Request):
     b = await _body(req)
     name = (b.get("name") or "Design").strip()[:80] or "Design"
     mode = b.get("mode") if b.get("mode") in ("projet", "libre") else "libre"
-    preset = b.get("preset") if b.get("preset") in design.PRESET else "web"
+    preset = b.get("preset") if b.get("preset") in design.PRESET or b.get("preset") == design.AUTO else "web"
     sid = os.urandom(5).hex()
     root = solo_dir() / sid
     doc = design.new_doc(name, preset, mode)

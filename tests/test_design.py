@@ -358,3 +358,15 @@ def test_api_standalone_design_lifecycle(srv, tmp_path_factory):
     # corbeille
     assert sp("/api/design/solo/delete").json()["ok"]
     assert httpx.post(base + "/api/design/solo/list", json={}).json()["designs"] == []
+
+
+def test_format_laisse_a_seydam():
+    from seydam import design
+    doc = design.new_doc("Essai", design.AUTO)
+    assert doc["frames"][0]["preset"] == "auto" and (doc["frames"][0]["w"], doc["frames"][0]["name"]) == (1440, "Cadre")
+    assert design.validate(doc)[0]["frames"][0]["preset"] == "auto"                       # gardé à l'enregistrement
+    vus = []
+    assert design.choisir_format(0, "une affiche de concert", lambda m: vus.append(m) or '{"format": "affiche"}')["id"] == "affiche"
+    assert "une affiche de concert" in vus[0][0]["content"] and "story" in vus[0][0]["content"]
+    for illisible in ("", None, "je ne sais pas", '{"format": "inconnu"}'):
+        assert design.choisir_format(0, "x", lambda m, r=illisible: r)["id"] == "web"

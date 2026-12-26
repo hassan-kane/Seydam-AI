@@ -397,6 +397,9 @@ class Guard:
             if scope["type"] == "websocket":
                 await receive(); return await send({"type": "websocket.close", "code": 1008})
             return await JSONResponse(errors.body("Les applications du téléphone Android n'ont pas accès à Seydam."), 403)(scope, receive, send)
+        if path == "/login":
+            from . import telephone
+            telephone.arrive(ip)
         u, s, how = resolve(scope)
         tokens = [CURRENT.set(u), SESSION.set(s), PATH.set(path), CLIENT.set(ip)]
         try:

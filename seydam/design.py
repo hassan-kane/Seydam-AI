@@ -48,6 +48,7 @@ PRESETS = [
     {"id": "logo", "label": "Logo", "w": 800, "h": 800, "cat": "Identité"},
 ]
 PRESET = {p["id"]: p for p in PRESETS}
+AUTO = "auto"   # format laissé à Seydam : choisi d'après la première demande, le cadre a la taille d'un écran web en attendant
 
 # famille → (pile CSS, facteur de largeur par rapport à Arial)
 FONTS = {
@@ -482,6 +483,8 @@ def _clean_frame(ctx: _Ctx, f, where: str, components: set | None) -> dict | Non
     o = {"id": ctx.new_id(f.get("id"), "f"), "type": "frame", "name": _str(f, "name", 80) or (pre["label"] if pre else "Cadre")}
     if pre:
         o["preset"] = pre["id"]
+    elif f.get("preset") == AUTO:
+        o["preset"] = AUTO
     o["x"] = _num(ctx, where, f, "x", -1e6, 1e6, 0)
     o["y"] = _num(ctx, where, f, "y", -1e6, 1e6, 0)
     o["w"] = _num(ctx, where, f, "w" if "w" in f else "width", 1, 20000, pre["w"] if pre else 1440, not pre)
@@ -588,7 +591,7 @@ def check(doc) -> dict:
 def new_doc(name: str, preset: str = "web", mode: str = "libre") -> dict:
     p = PRESET.get(preset) or PRESET["web"]
     doc = {"name": name or "Design", "mode": mode, "created": time.time(),
-           "frames": [{"name": p["label"], "preset": p["id"], "x": 0, "y": 0, "w": p["w"], "h": p["h"], "fill": "#ffffff", "children": []}],
+           "frames": [{"name": "Cadre" if preset == AUTO else p["label"], "preset": AUTO if preset == AUTO else p["id"], "x": 0, "y": 0, "w": p["w"], "h": p["h"], "fill": "#ffffff", "children": []}],
            "styles": {"colors": [], "texts": []}, "components": [], "project": {"stage": "brief", "brief": {}, "pistes": []}}
     return validate(doc)[0]
 
@@ -1903,6 +1906,17 @@ def ask(port: int, user: str, history: list[dict] | None = None, max_tokens: int
                      {"role": "user", "content": f"ERREUR DE FORMAT : {last_err}. Renvoie uniquement l'objet JSON valide au format demandé, sans aucun texte autour."}]
     raise DesignError(f"La réponse du modèle n'a pas pu être lue comme un design ({last_err}), même après une seconde demande. "
                       "La toile n'a pas été modifiée : reformule la consigne ou réessaie.")
+
+
+def choisir_format(port, prompt: str, call=None) -> dict:
+    """Format le mieux adapté à la demande, choisi par le modèle. Une réponse illisible donne l'écran web, modifiable ensuite."""
+    call = call or (lambda msgs: _chat(port, msgs, 700))
+    q = ("Choisis le format le mieux adapté à ce design :\n" + prompt.strip()[:1500] + "\n\nFormats :\n" +
+         "\n".join(f"- {p['id']} : {p['label']}, {p['w']} × {p['h']} px ({p['cat']})" for p in PRESETS) +
+         "\n\nUne application se dessine en mobile, un site en web-long ou web, un événement à annoncer en affiche. Réponds par un objet JSON : {\"format\": \"id\"}")
+    out = call([{"role": "user", "content": q}]) or ""
+    m = re.search(r'"format"\s*:\s*"([\w-]+)"', out)
+    return PRESET.get(m[1] if m else "") or PRESET["web"]
 
 
 def generate_prompt(prompt: str, w: float, h: float, label: str, brief: dict | None = None, direction: str | None = None) -> str:

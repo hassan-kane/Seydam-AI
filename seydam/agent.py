@@ -90,6 +90,24 @@ def _lang_rule(lang: str | None) -> str:
     return base + (f" ; si elle n'est pas claire (message très court, code seul), réponds en {name}." if name else ".")
 
 
+def _outils_relies(args: dict, qui: str | None, state: dict) -> list[dict]:
+    """Outils d'une application reliée, demandés par le modèle (voir mcp.trier)."""
+    from . import mcp as mcpmod
+    app = str(args.get("app") or "").lower()
+    texte = f"{app} {args.get('need') or ''}"
+    outils = mcpmod.MANAGER.tools_for(texte)
+    if fonctions.active("connecteurs", state):
+        from . import connecteurs
+        outils += connecteurs.gerant(qui).tools_for(texte)
+    return [t for t in outils if mcpmod._source(t["function"]["name"]) == app]
+
+
+# Sans elle, les modèles locaux remplissent : introduction, redites, récapitulatif, propositions de suite.
+CONCISION = ("Longueur : réponds court, comme à quelqu'un de pressé. Commence par la réponse elle-même. Question simple, définition ou « c'est quoi » : 5 phrases au plus, une centaine de mots. "
+             "Pas d'introduction, pas de redite, pas de tableau ni de titres pour une question simple, pas de conclusion, pas de propositions de suite. "
+             "Développe seulement si la personne demande du détail ou un travail complet (cours, document, code, rapport) ; une autre consigne de longueur donnée plus bas l'emporte.")
+
+
 def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None,
             runtime: dict | None = None) -> str:
     from . import identite
@@ -102,6 +120,7 @@ def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, 
         f"Nous sommes le {now}. Du temps a passé depuis la fin de ton entraînement : pour ce qui change (dernier vainqueur, titulaire d'un poste, prix, version, actualité), cherche sur le web si tu as l'outil ; sinon réponds en précisant que l'information peut avoir changé et de quand elle date. L'heure du dernier message est notée à sa fin, entre crochets, par Seydam (ne la recopie pas ; n'en parle que si c'est utile). Réponds de façon exacte, claire et structurée (Markdown). Si un schéma aide vraiment, écris-le dans un bloc ```mermaid : Seydam le dessine. " + _lang_rule(lang) + " "
         "Quand tu t'appuies sur des sources (documents, web), cite-les avec leur numéro entre crochets, par ex. [1]. N'invente jamais de source ni de citation. "
         "Si tu ne sais pas, dis-le ou utilise un outil.",
+        CONCISION,
     ]
     on = [k for k in ("web", "docs", "code", "data", "memory") if kits.get(k)]
     if on:
@@ -871,7 +890,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         if skill:  # une compétence n'utilise que les outils connectés qu'elle autorise
             extra = [t for t in extra if skillsmod.mcp_allowed(skill, t["function"]["name"])]
         if extra:
-            tools = tools + extra
+            extra, porte = (extra, None) if skill else mcpmod.trier(extra, conv)
+            tools = tools + extra + ([porte] if porte else [])
             messages[0]["content"] += "\n\n" + mcpmod.SYSTEM_HINT
         if not settings.get("unattended"):
             from . import scheduler
@@ -1249,6 +1269,12 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                         ev = {"summary": "appel incomplet, relancé" if cut else "arguments invalides, relancé"}
                     elif blocked:
                         out, ev = f"Refusé : {blocked}", {"summary": "refusé à cette étape du Studio", "refused": True}
+                    elif name == "connected_tools" and any(t["function"]["name"] == name for t in tools):
+                        deja = {t["function"]["name"] for t in tools}
+                        neufs = [t for t in await asyncio.to_thread(_outils_relies, args, _proprietaire_outils(conv), state) if t["function"]["name"] not in deja]
+                        tools = tools + neufs
+                        out = ("Outils ajoutés, utilisables dès maintenant : " + ", ".join(t["function"]["name"] for t in neufs)) if neufs else "Aucun outil de plus pour cette application."
+                        ev = {"summary": str(args.get("app") or "")}
                     elif name.startswith(("mcp__", "api__")):
                         out, ev = None, None
                         async for item in _connected_tool(name, args, mcp_always, _proprietaire_outils(conv)):

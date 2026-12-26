@@ -25,6 +25,12 @@ METHODE = "téléphone (QR code)"
 _LIENS: dict[str, dict] = {}  # empreinte du jeton → compte, session d'origine, expiration
 _LOCK = threading.Lock()
 router = APIRouter()
+_ARRIVE = {"t": 0.0}   # dernière page demandée par un autre appareil : dit si le téléphone arrive jusqu'ici (aucune adresse gardée)
+
+
+def arrive(ip: str | None) -> None:
+    if ip and time.time() - _ARRIVE["t"] > 1 and not auth.is_loopback(ip) and not auth_web._adresse_d_ici(ip):
+        _ARRIVE["t"] = time.time()
 
 
 def adresses() -> list[str]:
@@ -97,6 +103,12 @@ def creer_lien(req: Request):
     liens = [f"{b}/login#tel={jeton}" for b in bases]
     return {"reseau": True, "duree": DUREE, "liens": [{"adresse": b, "lien": x, "svg": _svg(x), "loin": b == tunnel.adresse()} for b, x in zip(bases[:4], liens)],
             "certLocal": any(b.startswith("https:") for b in bases) and not auth.LISTEN.get("proxy") and auth_web.cert_is_self_signed()}
+
+
+@router.get("/api/auth/telephone/arrive")
+def arrivee(depuis: float = 0):
+    """Un autre appareil a-t-il atteint Seydam dans les `depuis` dernières secondes ?"""
+    return {"arrive": time.time() - _ARRIVE["t"] < min(max(depuis, 1), DUREE)}
 
 
 @router.post("/api/auth/telephone/info")

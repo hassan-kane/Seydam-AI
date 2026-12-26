@@ -5805,5 +5805,12 @@
  "Conversations supprimées : {n}": "Conversaciones eliminadas: {n}",
  "Supprimer plusieurs conversations": "Eliminar varias conversaciones",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Seleccionar», encima de la lista: las de hoy, de la semana, del mes, todas o una por una.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Varios agentes: disponible cuando Seydam escribe código (modo libre o etapa de construcción de un proyecto)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Varios agentes: disponible cuando Seydam escribe código (modo libre o etapa de construcción de un proyecto)",
+ "Applications reliées": "Aplicaciones conectadas",
+ "Laisser Seydam choisir": "Dejar que Seydam elija",
+ "Choix du format…": "Eligiendo el formato…",
+ "Format choisi : {format}": "Formato elegido: {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "Tu dispositivo ha llegado a Seydam: termina en su pantalla.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "Ningún dispositivo ha llegado hasta aquí todavía. Comprueba que el teléfono esté en la misma Wi-Fi (no en datos móviles ni en una red de invitados), sin VPN, y acepta el aviso del navegador.",
+ "En attente de l'appareil…": "Esperando el dispositivo…"
 }

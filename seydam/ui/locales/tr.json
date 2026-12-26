@@ -5805,5 +5805,12 @@
  "Conversations supprimées : {n}": "Silinen konuşmalar: {n}",
  "Supprimer plusieurs conversations": "Birden çok konuşmayı sil",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "Listenin üstündeki “Seç”: bugünküler, bu haftakiler, bu aydakiler, hepsi veya tek tek.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Birden çok ajan: Seydam kod yazarken kullanılabilir (serbest mod veya bir projenin yapım aşaması)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Birden çok ajan: Seydam kod yazarken kullanılabilir (serbest mod veya bir projenin yapım aşaması)",
+ "Applications reliées": "Bağlı uygulamalar",
+ "Laisser Seydam choisir": "Seydam seçsin",
+ "Choix du format…": "Biçim seçiliyor…",
+ "Format choisi : {format}": "Seçilen biçim: {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "Cihazın Seydam'a ulaştı: işlemi onun ekranında tamamla.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "Henüz hiçbir cihaz buraya ulaşmadı. Telefonun aynı Wi-Fi'de olduğunu (mobil veri veya misafir ağı değil) ve VPN kullanmadığını kontrol et, sonra tarayıcı uyarısını kabul et.",
+ "En attente de l'appareil…": "Cihaz bekleniyor…"
 }

@@ -962,6 +962,38 @@ def _content_text(res: dict) -> str:
 
 MANAGER = Manager()
 
+# Outils reliés : leurs définitions pèsent des milliers de jetons, relus par le moteur local dès qu'elles changent. Elles ne partent
+# donc que si une application est nommée ou a déjà servi dans la conversation ; sinon, un seul petit outil permet de les demander.
+POIDS_LIBRE = 4000     # caractères : en dessous, tout est joint d'office
+PORTE = "connected_tools"
+
+
+def _source(fname: str) -> str:
+    p = fname.split("__")
+    return p[1].lower().removeprefix("compte-") if len(p) > 2 else ""
+
+
+def trier(outils: list[dict], conv: dict) -> tuple[list[dict], dict | None]:
+    """(outils à joindre maintenant, outil « connected_tools » pour demander les autres ou None)."""
+    if len(json.dumps(outils, ensure_ascii=False)) <= POIDS_LIBRE:
+        return outils, None
+    msgs = conv.get("messages") or []
+    dit = " ".join(m.get("content") or "" for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)).lower()
+    servi = {_source(str(t.get("name") or "")) for m in msgs for t in m.get("tools") or [] if isinstance(t, dict)}
+    sources = list(dict.fromkeys(_source(t["function"]["name"]) for t in outils))
+    voulues = {s for s in sources if s in servi or re.search(rf"(?<!\w){re.escape(s)}(?!\w)", dit)}
+    reste = sorted(s for s in sources if s not in voulues)
+    return [t for t in outils if _source(t["function"]["name"]) in voulues], porte(reste) if reste else None
+
+
+def porte(sources: list[str]) -> dict:
+    return {"type": "function", "function": {"name": PORTE, "description":
+            "Donne accès aux outils des applications reliées par l'utilisateur : " + ", ".join(sources) + ". À appeler seulement si la demande porte sur l'une d'elles ; "
+            "ses outils deviennent alors utilisables à l'étape suivante.",
+            "parameters": {"type": "object", "properties": {"app": {"type": "string", "enum": sources},
+                                                            "need": {"type": "string", "description": "ce qu'il faut y faire, en quelques mots"}}, "required": ["app"]}}}
+
+
 SYSTEM_HINT = ("Outils connectés : les outils dont le nom commence par mcp__<source>__ ou api__<source>__ agissent dans des applications "
                "externes choisies par l'utilisateur. N'en appelle un que si la demande le justifie ; l'utilisateur peut devoir donner son accord. "
                "Annonce clairement ce que tu as fait avec, et ne présente jamais comme fait ce qui a été refusé ou a échoué.")

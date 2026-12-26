@@ -215,7 +215,7 @@
       <section class="dz-card"><h3>${icon('sparkles')} ${tr('Nouveau design')}</h3>
         <p class="fine">${esc(modeTxt)} ${tr('La façon de travailler se change dans la barre du projet.')}</p>
         <label class="fld"><span>${tr('Nom')}</span><input id="dzName" placeholder="${tr('ex. Page d\'accueil, Logo, Affiche du concert')}"></label>
-        <label class="fld"><span>${tr('Format')}</span><select id="dzPreset">${presetOptions()}</select></label>
+        <label class="fld"><span>${tr('Format')}</span><select id="dzPreset"><option value="auto" selected>${tr('Laisser Seydam choisir')}</option>${presetOptions('')}</select></label>
         <label class="fld"><span>${tr('Consigne pour l\'IA')} <small>(${tr('facultatif')})</small></span><textarea id="dzPrompt" rows="3" placeholder="${tr('ex. une page d\'accueil pour une boulangerie artisanale, chaleureuse')}"></textarea></label>
         <div class="row2"><button type="button" class="btn primary" id="dzCreate">${icon('sparkles')} ${tr('Créer le design')}</button></div></section>
       <section class="dz-card"><h3>${icon('image')} ${tr('Designs du projet')}</h3>
@@ -856,8 +856,22 @@
     if (on) { const t0 = Date.now(); D.busyTimer = setInterval(() => { const el = q('#dzBusyT'); if (el) el.textContent = `${Math.round((Date.now() - t0) / 1000)} s`; }, 1000); }
     if (D.right === 'ai') renderRight();
   }
+  // format laissé à Seydam : choisi d'après la première demande, tant que le cadre est vide
+  async function formatAuto(text) {
+    const f = curFrame(), doc = D.doc; if (f?.preset !== 'auto' || f.children.length) return;
+    D.right = 'ai'; busy(true, tr('Choix du format…'));
+    try {
+      const p = await api('/api/design/format', { json: J({ prompt: text }) });
+      if (D.doc !== doc) return;
+      Object.assign(f, { preset: p.id, name: tr(p.label), w: p.w, h: p.h }); changed(); fit();
+      toast(tr('Format choisi : {format}', { format: tr(p.label) }));
+    } finally { busy(false); }
+  }
   async function aiSend(text) {
     text = (text || '').trim(); if (!text || D.busy) return;
+    const la = D.doc;
+    try { await formatAuto(text); } catch (e) { return toast(e.message, { error: true }); }
+    if (D.doc !== la) return;
     if (Ecrans.veut(text)) return Ecrans.proposer(text);
     const hasContent = D.doc.frames.some((f) => f.children.length);
     const sel = D.aiScope === 'doc' ? [] : D.sel.filter((id) => get(id)?.type !== 'frame');
@@ -879,7 +893,9 @@
   async function makePistes() {
     const brief = {}; $$('[data-dz-brief]', D.host).forEach((el) => { if (el.value.trim()) brief[el.dataset.dzBrief] = el.value.trim(); });
     if (!brief.objectif) return toast(tr('Indique au moins l\'objectif du design.'), { error: true });
-    const n = parseInt(q('#dzNbPistes')?.value || '3', 10);
+    const n = parseInt(q('#dzNbPistes')?.value || '3', 10), la = D.doc;
+    try { await formatAuto(Object.values(brief).join('\n')); } catch (e) { return toast(e.message, { error: true }); }
+    if (D.doc !== la) return;
     D.doc.project.brief = brief; D.doc.project.stage = 'pistes'; D.doc.project.pistes = []; delete D.doc.project.chosen;
     const f = curFrame(), dirs = D.meta.directions.slice(0, n);
     for (let i = 0; i < dirs.length; i++) {

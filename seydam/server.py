@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, nomlocal, pilotage, profile, providers, router, scheduler, store, studio, taches, tunnel, workspace
+from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, nomlocal, pilotage, profile, providers, reprise, router, scheduler, store, studio, taches, tunnel, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -44,6 +44,7 @@ class Runtime:
         self.local: dict | None = None   # ce que contient le moteur local : {"model", "plan", "loadMs", "unifiedMemory", "notice"}
         self.last_error: str | None = None  # échec du dernier changement de modèle (le modèle actif reste alors utilisable)
         self._remember = True
+        self.replace_ts = 0.0   # dernier rechargement pour cause de lenteur
 
     def plan_for(self, state: dict, entry: dict) -> dict:
         p = state["plans"].get(entry["id"])
@@ -112,6 +113,7 @@ class Runtime:
             if entry.get("source") == "local" and not Path(entry["path"]).is_file():      # disque débranché, fichier déplacé ou supprimé
                 self.info.update(status="error", error=f"Le fichier de {entry['name']} n'est plus à sa place ({entry['path']}). Rebranche le disque ou remets-le, ou retire ce modèle dans Réglages → Modèles.")
                 return False
+            avant = self.proc
             stop(self.proc); self.proc = None; self.local = None
             from .kits import voix_gpu
             voix_gpu.ceder()
@@ -119,6 +121,7 @@ class Runtime:
                 plan = self.plan_for(state, entry)
             except RuntimeError as e:
                 self.info.update(status="error", error=str(e)); return False
+            prevu, plan = plan, self._selon_libre(state, entry, plan, bool(avant))
             self.info.update(status="loading", model=entry, plan=plan, error=None, notice=None, unifiedMemory=False)
             try:
                 from . import wsl
@@ -179,7 +182,8 @@ class Runtime:
             state = config.load()  # le chargement a pu durer : on relit l'état avant d'écrire
             if remember:
                 state["active"] = entry["id"]
-            saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan.items() if k not in ("mmprojPath", "parallel")})
+            plan_base = {**plan, **{k: prevu.get(k) for k in ("mode", "ngl", "nCpuMoe")}}   # l'ajustement du moment n'est pas retenu
+            saved = state["plans"].setdefault(entry["id"], {k: v for k, v in plan_base.items() if k not in ("mmprojPath", "parallel")})
             saved["loadS"] = round(r["ms"] / 1000, 1)  # sert au choix automatique (coût d'un changement, seuil du routeur)
             for k in ("loadMode", "loadProbe", "loadModeRefused"):  # mesure du disque et replis : retenus
                 if plan.get(k) is not None:
@@ -196,6 +200,50 @@ class Runtime:
             self.local = {k: self.info.get(k) for k in ("model", "plan", "loadMs", "unifiedMemory", "notice")}
             info(green(f"Prêt en {r['ms'] / 1000:.1f} s"))
             return True
+
+    @staticmethod
+    def _selon_libre(state: dict, entry: dict, plan: dict, decharge: bool) -> dict:
+        """Répartition carte/processeur selon la mémoire graphique libre maintenant (voir optimizer.selon_libre)."""
+        try:
+            from . import hardware
+            from .optimizer import selon_libre
+            gpu = next((g for g in (state.get("hardware") or {}).get("gpus", []) if not g.get("integrated")), None)
+            if not gpu or gpu.get("vendor") != "nvidia" or state["engine"].get("backend") == "cpu":
+                return plan
+            if decharge:
+                time.sleep(0.8)   # le pilote rend la mémoire du modèle précédent
+            mib = hardware.free_vram_mib()
+            neuf = selon_libre(as_candidate(entry), plan, mib * 1024 * 1024 if mib else None)
+            if neuf is not plan:
+                info(f"{mib} Mo libres sur la carte graphique : part confiée au processeur augmentée, pour garder une vitesse stable.")
+            return neuf
+        except Exception:  # noqa: BLE001 - jamais bloquant : plan prévu
+            return plan
+
+    def replacer(self, tps: float, jetons: int) -> bool:
+        """Une réponse locale bien trop lente, carte pleine : d'autres logiciels ont pris de la mémoire depuis le chargement.
+        Le modèle est rechargé à la bonne taille, seulement si personne n'attend, et au plus toutes les demi-heures."""
+        from . import hardware
+        loc = self.local or {}
+        plan, mid = loc.get("plan") or {}, self.loaded_local()
+        attendu = (plan.get("measured") or {}).get("tg") or (plan.get("estimates") or {}).get("tps") or 0
+        if not mid or not attendu or jetons < 80 or tps >= attendu * 0.4 or time.time() - self.replace_ts < 1800:
+            return False
+        libre = hardware.free_vram_mib()
+        if libre is None or libre >= 600:
+            return False
+        with moteur_a_soi(False) as pris:
+            if not pris:
+                return False
+            self.replace_ts = time.time()
+            warn(f"Réponse à {tps:.0f} tok/s au lieu d'environ {attendu:.0f}, carte graphique pleine : le modèle est replacé.")
+            actif = (self.info.get("model") or {}).get("id")
+            self.shutdown()
+            self.info["status"] = "ready" if providers.is_remote(actif) else "loading"
+            self.launch(mid, False)
+            if actif and actif != mid and providers.is_remote(actif):
+                self.launch(actif, False)
+        return True
 
     @staticmethod
     def _slots(state: dict, entry: dict, plan: dict) -> int:
@@ -1485,6 +1533,9 @@ def _recover_interrupted() -> int:
     return n
 
 
+_FOND: set = set()   # travaux lancés après une réponse, gardés jusqu'à leur fin
+
+
 async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why: str, studio_ctx: tuple, first: bool, t,
                    base: str | None = None):
     """Une réponse complète, en événements : choix du modèle, place dans la file du moteur local, agent, enregistrement
@@ -1495,6 +1546,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
     sroot, smeta, tasks_before = studio_ctx
     mot = taches.TACHES.moteur
     tid = t.id if t else None
+    stats: dict = {}
     slot = None  # "excl" pendant un changement de modèle local, "part" ensuite
     busy = auth_web.busy_enter()
     ACTIVE["n"] += 1
@@ -1636,6 +1688,7 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
                     coupee = bool(ev.get("coupee"))
                     tm = ev.get("timings") or {}
                     msg["stats"] = {"tps": round(tm.get("predicted_per_second") or 0, 1), "tokens": tm.get("predicted_n"), "pps": round(tm.get("prompt_per_second") or 0)}
+                    stats = msg["stats"] if not providers.is_remote(target) else {}
                     msg["kits"], msg["sources"] = ev["kits"], ev["sources"] or msg["sources"]
                     if ev.get("verif"):
                         msg["verif"] = ev["verif"]
@@ -1667,6 +1720,9 @@ async def _reponse(c: dict, st: dict, settings: dict, switch_to: str | None, why
     finally:
         if slot:
             mot.rendre(slot == "excl")
+            if stats.get("tps"):
+                _FOND.add(f := asyncio.create_task(asyncio.to_thread(RT.replacer, stats["tps"], stats.get("tokens") or 0)))
+                f.add_done_callback(_FOND.discard)
         auth_web.busy_exit(busy)
         ACTIVE["n"] -= 1; ACTIVE["last"] = time.time()
 
@@ -1700,6 +1756,46 @@ async def _enchainer(t, tour: SimpleNamespace, b: dict, me: dict):
             return
         yield {"type": "message", "id": m["id"], "content": m["content"], "attachments": m.get("attachments") or []}
         yield {"type": "attente", "liste": courrier.liste(tour.c["id"])}
+
+
+async def _notee(t, tour: SimpleNamespace, b: dict, me: dict, noter: bool = True):
+    """La réponse, notée sur le disque tant qu'elle n'est pas finie : un arrêt de Seydam ne la fait pas perdre."""
+    if noter and tour.kind == "chat":
+        await asyncio.to_thread(reprise.noter, tour.c["id"], me["id"], b.get("settings"))
+    try:
+        async with contextlib.aclosing(_enchainer(t, tour, b, me)) as suite:
+            async for ev in suite:
+                yield ev
+    finally:
+        if not t.shutdown:
+            reprise.oublier(tour.c["id"])
+
+
+async def _reprendre(cid: str, note: dict) -> bool:
+    """Relance la réponse perdue à l'arrêt, avec les droits du compte tels qu'ils sont maintenant."""
+    st = config.load()
+    c = store.get(cid)
+    if not reprise.possible(c):
+        return False
+    users = auth.load()["users"]
+    me = auth.get_user(note.get("uid")) if users else dict(auth.LOCAL)
+    if not me or me.get("disabled"):
+        return False
+    auth_web.CURRENT.set(me)
+    base = user_model(st, me)
+    if not base or providers.is_remote(base):   # jamais de demande à un service distant sans la personne
+        return False
+    c = auth_web.conv_access(c, "edit")
+    b = {"conversationId": cid, "content": "", "attachments": [], "regenerate": True, "settings": note.get("settings") or {}}
+    if c["messages"][-1]["role"] == "user":   # arrêt avant le moindre mot : la question est reposée telle quelle
+        q = c["messages"].pop()
+        b.update(content=q.get("content") or "", attachments=q.get("attachments") or [], regenerate=False)
+    tour = await _preparer(b, me, c, base)
+    if tour.switch_to and providers.is_remote(tour.switch_to):
+        tour.switch_to, tour.why = None, ""
+    t = taches.TACHES.lancer(cid, me["id"], tour.kind, tour.c["title"], lambda t: _notee(t, tour, b, me, noter=False))
+    t.depart = len(tour.c["messages"])
+    return True
 
 
 async def _suivre(t, start: int = 0):
@@ -1772,7 +1868,7 @@ async def chat(req: Request):
                 yield _sse(ev)
         return StreamingResponse(direct(), media_type="text/event-stream", headers=SSE_HEADERS)
     try:
-        t = taches.TACHES.lancer(tour.c["id"], me["id"], tour.kind, tour.c["title"], lambda t: _enchainer(t, tour, b, me))
+        t = taches.TACHES.lancer(tour.c["id"], me["id"], tour.kind, tour.c["title"], lambda t: _notee(t, tour, b, me))
     except taches.Refus as e:
         raise HTTPException(e.code, str(e)) from e
     t.depart = len(tour.c["messages"])
@@ -2263,6 +2359,12 @@ async def _taches_start():
     n = await asyncio.to_thread(_recover_interrupted)
     if n:
         warn(f"{n} réponse(s) interrompue(s) par l'arrêt précédent de Seydam : gardées et marquées interrompues.")
+    for cid, note in (await asyncio.to_thread(reprise.prendre)).items():
+        try:
+            if await asyncio.create_task(_reprendre(cid, note)):   # tâche à part : le compte posé ne déborde pas sur la suite
+                info("Réponse interrompue par l'arrêt : reprise.")
+        except (HTTPException, taches.Refus) as e:   # quota atteint, accès retiré… : « Continuer » reste proposé
+            warn(f"Réponse non reprise : {getattr(e, 'detail', e)}")
 
 
 async def _taches_stop():

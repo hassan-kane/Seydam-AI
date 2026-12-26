@@ -102,6 +102,30 @@ def fit(m: dict, size: float, ctx: int, backend: str, b: dict, ub: int = 512, kv
             "tps": 1 / (gpu_read / gbw + max(cpu_read, 0) / cbw + HYBRID_SYNC_S)}
 
 
+MARGE_LIBRE = 0.6 * GiB   # gardée pour le navigateur et les autres logiciels, qui prennent aussi de la mémoire graphique
+
+
+def selon_libre(m: dict, plan: dict, libre: float | None) -> dict:
+    """Le plan, ajusté à la mémoire graphique libre au moment du chargement. Un modèle qui dépasse ne provoque pas d'erreur
+    sous Windows : le pilote le fait déborder dans la mémoire du PC, et la vitesse est divisée par quatre ou cinq. Mieux vaut
+    confier d'avance quelques couches au processeur. Ne fait jamais que réduire la part de la carte."""
+    size, layers = plan.get("fileBytes") or m.get("fileBytes") or 0, m.get("layers") or 0
+    if not libre or not size or not layers or plan.get("mode") not in ("gpu", "hybrid", "moe-hybrid") or plan.get("unifiedMemory"):
+        return plan
+    kv, cb = kv_bytes(m, int(plan.get("ctx") or 8192), plan.get("kvType") or "q8_0"), _compute_buf(m, int(plan.get("ubatch") or 512))
+    mm = m.get("mmproj")
+    place = libre - cb - (mm["gb"] * 1e9 if plan.get("mmprojPath") and isinstance(mm, dict) and mm.get("gb") else 0)
+    if plan["mode"] == "gpu" and size + kv + 0.25 * GiB <= place:   # tout tient : rien à changer
+        return plan
+    place -= MARGE_LIBRE
+    if m.get("moe"):
+        par_couche = size * (1 - m["denseFraction"]) / layers
+        n = min(layers, max(int(plan.get("nCpuMoe") or 0), math.ceil((size + kv - place) / par_couche)))
+        return plan if n == (plan.get("nCpuMoe") or 0) else {**plan, "mode": "moe-hybrid", "ngl": 999, "nCpuMoe": n}
+    ngl = max(0, min(layers, int(plan["ngl"]), int(place // ((size * 0.95 + kv) / layers))))
+    return plan if ngl >= min(layers, int(plan["ngl"])) else {**plan, "mode": "hybrid", "ngl": ngl}
+
+
 MIN_CTX_SLOT = 8192   # contexte minimal d'une réponse : en dessous, pas de réponses en parallèle
 MAX_SLOTS = 4
 SLOT_MARGIN = 0.5 * GiB  # marge gardée libre en plus des emplacements

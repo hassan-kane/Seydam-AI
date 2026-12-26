@@ -472,7 +472,7 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .model-btn #modelBtnName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .model-btn > [data-icon] { flex: none; display: inline-flex; } .model-btn svg.i { width: 15px; height: 15px; transition: transform var(--med) var(--ease); }
 .model-btn[aria-expanded="true"] svg.i { transform: rotate(180deg); }
-.model-menu { position: absolute; inset-inline-end: 0; bottom: calc(100% + 10px); width: min(360px, 100%); max-height: min(70vh, 560px); overflow: auto; background: var(--elev); border: 1px solid var(--line);
+.model-menu { position: absolute; inset-inline-end: 0; bottom: calc(100% + 10px); width: min(360px, 100%); max-height: min(70vh, 560px, var(--place, 70vh)); overflow: auto; background: var(--elev); border: 1px solid var(--line);
   border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 6px; z-index: 15; transform-origin: bottom right; animation: pop .18s var(--ease) both; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
 .mm-title { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px 6px; }
@@ -481,7 +481,7 @@ details.tool.has-err .t-ic { color: var(--danger); }
 .mm-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-2); }
 .mm-item[aria-checked="true"] { background: var(--accent-soft); }
 .mm-item .txt { flex: 1; min-width: 0; }
-.mm-item b { display: flex; align-items: center; gap: 6px; font-weight: 550; font-size: 14px; }
+.mm-item b { display: flex; align-items: center; gap: 6px; font-weight: 550; font-size: 14px; overflow-wrap: anywhere; } .mm-item .tag-s { flex: none; white-space: nowrap; }
 .mm-item small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .mm-item .check { width: 18px; color: var(--accent-text); padding-top: 1px; flex: none; }
 .mm-item .check svg.i { width: 17px; height: 17px; stroke-width: 2.2; }
@@ -645,7 +645,7 @@ select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px va
   .box textarea { font-size: 16px; padding: 8px 10px 4px; }
   .toolbar .icon-btn, .toggle-chip, .model-btn, .send { height: 34px; }
   .toolbar .icon-btn, .send { width: 34px; }
-  .model-menu { inset-inline-start: 0; inset-inline-end: 0; width: auto; max-height: 62vh; transform-origin: bottom center; }
+  .model-menu { inset-inline-start: 0; inset-inline-end: 0; width: auto; max-height: min(62vh, var(--place, 62vh)); transform-origin: bottom center; }
   .chat.is-empty { grid-template-rows: minmax(0, 1fr) auto; align-content: stretch; padding-bottom: 0; }
   .chat.is-empty .messages { justify-content: center; }
   .suggestions { grid-template-columns: 1fr; gap: 8px; margin-top: 24px; }

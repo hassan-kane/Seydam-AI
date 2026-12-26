@@ -128,7 +128,13 @@
 
   // Application installable : le service worker ne garde rien en cache. Il est refusé par le navigateur tant que le certificat
   // de Seydam n'est pas reconnu par l'appareil ; l'ajout à l'écran d'accueil reste possible.
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // Page « Seydam ne répond pas » : seulement là où le certificat est reconnu. Avec une adresse en chiffres, le navigateur oublie
+  // l'avertissement accepté au bout de quelques jours ; cette page le cachait alors, et le téléphone ne pouvait plus entrer.
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    const chiffres = location.protocol === 'https:' && /^[\d.]+$|:/.test(location.hostname);
+    if (chiffres) navigator.serviceWorker.getRegistrations().then((l) => l.forEach((r) => r.unregister())).catch(() => {});
+    else navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
 
   window.Telephone = { distant, bouton, parNom, choisirDossier };
 })();

@@ -166,7 +166,10 @@ def test_router_picks_specialists_only_when_needed():
     assert router.choose("Que vois-tu ?", True, inst, coder["id"], load_s={"qwen3-vl-30b-a3b": 40})[0] == vl["id"]
     assert router.choose("Que vois-tu ?", True, inst, coder["id"])[0] == vl["id"]
     assert router.choose("Corrige ce bug", False, [vl], vl["id"]) == (None, "")  # un seul modèle : on ne change rien
-    assert router.reasoning_kwargs("gpt-oss-20b", True) == {"reasoning_effort": "high"}
+    assert router.reasoning_kwargs("gpt-oss-20b", True) == {"reasoning_effort": "medium"}
+    assert router.reasoning_kwargs("gpt-oss-20b", True, "high") == {"reasoning_effort": "high"} and router.reasoning_kwargs("gpt-oss-20b", False, "high") == {"reasoning_effort": "low"}
+    assert [router.effort(t) for t in ("Bonjour, ça va ?", "Écris une fonction Python", "Combien font 12 fois 13 ?", "Démontre le théorème de Pythagore", "x" * 500)] == ["low", "medium", "medium", "high", "medium"]
+    assert router.effort("ajoute un bouton", projet=True) == "medium"
     assert router.reasoning_kwargs("qwen3-8b", False) == {"enable_thinking": False}
     assert router.reasoning_kwargs("qwen3-vl-30b-a3b", True) == {}
 

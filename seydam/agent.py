@@ -1013,6 +1013,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     if ws:
         temperature = min(temperature, 0.3)
         reflechir = reflechir or bool(remote)
+    dose = router.effort(_last_user_text(conv), bool(ws or suivi))
     coupee = False
     place, abrege, serre = int(runtime["ctx"] * contexte.CAR) - max_tokens * 3, False, 0
     async with httpx.AsyncClient(timeout=providers.timeout_for(runtime, reflechir) if remote else httpx.Timeout(allure.patience(al, int(runtime["ctx"] * allure.CAR)), connect=10), **providers.reseau(runtime)) as client:
@@ -1034,7 +1035,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             if not remote and (s := allure.attente(al, conv.get("id"), runtime.get("model"), contexte.taille(messages, tools))):
                 yield {"type": "lecture", "s": s}
             body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
-                    "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), reflechir)}
+                    "top_p": 0.9, "chat_template_kwargs": router.reasoning_kwargs(runtime.get("model"), reflechir, dose)}
             # plus d'étape après celle-ci (ou le modèle tourne en rond) : une réponse, jamais un nouvel outil
             dernier = used_tool and (etape - suites >= rounds - 1 or ctx.get("boucle", 0) >= 2)
             if dernier and not ws:

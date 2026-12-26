@@ -59,6 +59,7 @@ def exiger(**versions) -> None:
 
 
 exiger(segno="1.6.1", zstandard="0.23.0")
+changer("seydam/maj.py", r'^CLE_EDITEUR = ".+?"', 'CLE_EDITEUR = ""')     # on part d'une version sans clé ; une clé jetable arrive plus loin
 git(src, "add", "-A")
 git(src, "commit", "-qm", "1.0.0")
 app.mkdir()

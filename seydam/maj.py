@@ -31,7 +31,7 @@ from .util import warn
 
 router = APIRouter()
 DEPOT = "https://github.com/hassan-kane/Seydam-AI/releases/latest/download/"
-CLE_EDITEUR = ""        # clé publique Ed25519 (base64) ; la clé privée reste hors ligne, chez l'éditeur (outils/publier.py)
+CLE_EDITEUR = "FEDMKiu9qq2cEnjrOjuzWt3+x3yigfneZc0Cj8lh6kw="  # clé publique Ed25519 (base64) ; la clé privée reste hors ligne, chez l'éditeur (outils/publier.py)
 FORMAT = 1              # format des données : à augmenter quand une ancienne version ne saurait plus les lire
 MAX_ARCHIVE, MAX_DEPLIE, MAX_FICHIERS = 200 << 20, 800 << 20, 20000
 GARDE_DONNEES_S = 3 * 86400

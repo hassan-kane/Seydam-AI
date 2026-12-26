@@ -29,6 +29,7 @@
       const m = [...(S.conv?.messages || [])].reverse().find((x) => x.role === 'assistant' && x.content);
       if (m) { navigator.clipboard.writeText(splitThink(m.feedback?.correction || m.content).answer); toast(tr('Dernière réponse copiée')); }
     }, true],
+    ['dictate', 'Alt+M', nt('Conversation'), nt('Dicter'), click('#micBtn'), true],
     ['voice', 'Alt+V', nt('Conversation'), nt('Mode conversation vocale'), () => startVoiceMode(), true],
     ['prev', 'Alt+ArrowUp', nt('Conversation'), nt('Conversation précédente'), () => stepConv(-1), true],
     ['next', 'Alt+ArrowDown', nt('Conversation'), nt('Conversation suivante'), () => stepConv(1), true],
@@ -56,6 +57,19 @@
   const pretty = (c) => c.split('+').map((p) => ({ Mod: MAC ? '⌘' : tr('Ctrl'), Shift: MAC ? '⇧' : tr('Maj'), Alt: MAC ? '⌥' : 'Alt', Escape: tr('Échap'), ArrowUp: '↑', ArrowDown: '↓', Space: tr('Espace'), Enter: tr('Entrée') }[p] || p))
     .map((p) => `<kbd>${p}</kbd>`).join('<span class="kb-plus">+</span>');
 
+  // ── Rappel des raccourcis sur les boutons : écrits en petit là où il y a la place, sinon dans l'infobulle ──
+  const texte = (c) => { const d = document.createElement('i'); d.innerHTML = pretty(c); return d.textContent; };
+  const BOUTONS = { new: '#newChat, #newChatTop', settings: '#settingsBtn', sidebar: '#sideOpen, #sideClose', chat: '#modeChat', atelier: '#modeAtelier', studio: '#modeStudio', sentinelle: '#modeSentinelle',
+    terminal: '#termBtn', voice: '#talkBtn', stop: '#stopBtn' };
+  const BULLES = { sidebar: nt('Afficher ou masquer la barre latérale'), terminal: nt('Terminal du système'), voice: nt('Discuter à voix haute'), stop: nt('Arrêter') };
+  function rappeler() {
+    document.querySelectorAll('[data-rac]').forEach((k) => { k.textContent = texte(comboOf(k.dataset.rac)); });
+    for (const [id, sel] of Object.entries(BOUTONS)) document.querySelectorAll(sel).forEach((b) => { b.title = `${tr(BULLES[id] || DEFS.find((d) => d[0] === id)[3])} (${texte(comboOf(id))})`; });
+    const m = $('#micBtn'); if (m && !m.classList.contains('rec')) m.title = `${tr("Dicter (le texte s'écrit pendant que tu parles)")} · ${texte(comboOf('dictate'))}`;
+    const o = $('#ordreBtn'); if (o) o.title = `${tr('Donner un ordre')} : ${tr('« Ouvre le Studio », « rappelle-moi… »')} (${texte('Mod+Shift+Space')})`;
+  }
+  const garder = () => { if (Object.keys(custom).length) localStorage.setItem(KEY, JSON.stringify(custom)); else localStorage.removeItem(KEY); rappeler(); };
+
   function stepConv(d) {
     const items = [...document.querySelectorAll('#convList .conv')]; if (!items.length) return;
     const i = items.findIndex((x) => x.classList.contains('active'));
@@ -73,7 +87,7 @@
       if (RESERVED.has(c)) { toast(tr('{keys} est réservé par le navigateur.', { keys: c.replace('Mod', MAC ? '⌘' : tr('Ctrl')) }), { error: true }); return; }
       const clash = DEFS.find((d) => d[0] !== capturing && comboOf(d[0]) === c);
       if (clash) { toast(tr('Déjà utilisé par « {name} ».', { name: tr(clash[3]) }), { error: true }); return; }
-      custom[capturing] = c; localStorage.setItem(KEY, JSON.stringify(custom)); capturing = null; renderHelp(); return;
+      custom[capturing] = c; garder(); capturing = null; renderHelp(); return;
     }
     if (typeof VM !== 'undefined' && VM.on) return; // le mode vocal gère ses propres touches
     const c = fromEvent(e); if (!c) return;
@@ -96,8 +110,8 @@
   box.addEventListener('click', (e) => {
     if (e.target === box || e.target.closest('[data-kb-close]')) return toggleHelp(false);
     const r = e.target.closest('[data-kb-edit]'); if (r) { capturing = r.dataset.kbEdit; renderHelp(); return; }
-    const x = e.target.closest('[data-kb-reset]'); if (x) { delete custom[x.dataset.kbReset]; localStorage.setItem(KEY, JSON.stringify(custom)); renderHelp(); return; }
-    if (e.target.closest('[data-kb-reset-all]')) { custom = {}; localStorage.removeItem(KEY); renderHelp(); }
+    const x = e.target.closest('[data-kb-reset]'); if (x) { delete custom[x.dataset.kbReset]; garder(); renderHelp(); return; }
+    if (e.target.closest('[data-kb-reset-all]')) { custom = {}; garder(); renderHelp(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.hidden && !capturing) { e.stopPropagation(); toggleHelp(false); } }, true);
   function renderHelp() {
@@ -110,6 +124,7 @@
       <div class="kb-foot"><span class="fine">${tr('Entrée envoie · Maj+Entrée va à la ligne')}</span>${Object.keys(custom).length ? `<button class="btn" data-kb-reset-all>${tr('Tout réinitialiser')}</button>` : ''}</div></div>`;
   }
   function toggleHelp(open = box.hidden) { capturing = null; box.hidden = !open; if (open) { renderHelp(); box.querySelector('[data-kb-close]')?.focus(); } }
-  window.addEventListener('seydam:lang', () => { if (!box.hidden) renderHelp(); });
-  window.Shortcuts = { open: () => toggleHelp(true), combo: (id) => comboOf(id), pretty };
+  window.addEventListener('seydam:lang', () => { rappeler(); if (!box.hidden) renderHelp(); });
+  rappeler();
+  window.Shortcuts = { open: () => toggleHelp(true), combo: (id) => comboOf(id), pretty, texte, rappeler };
 })();

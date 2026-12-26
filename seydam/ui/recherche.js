@@ -2,10 +2,10 @@
    Utilise les fonctions globales de app.js : $, $$, api, toast, icon, esc, tr, nt, refreshStatus. */
 const Recherche = (() => {
   // phrases composées par le serveur, traduites ici
-  nt("Ton moteur SearXNG n'a rien trouvé."); nt("Ton moteur SearXNG ne répond pas : vérifie qu'il est démarré."); nt("Brave Search n'a rien trouvé."); nt('Brave Search refuse ta clé.');
-  nt('Le crédit de ta clé Brave Search est épuisé.'); nt('Brave Search demande de ralentir, ou le quota de ta clé est atteint.'); nt('Brave Search ne répond pas.');
-  nt("Le moteur de recherche public (DuckDuckGo) refuse pour l'instant les demandes automatiques : seule Wikipédia a été consultée.");
-  nt('Le moteur de recherche public (DuckDuckGo) est injoignable : seule Wikipédia a été consultée.');
+  nt("Ton moteur SearXNG n'a rien trouvé."); nt("Ton moteur SearXNG ne répond pas : vérifie qu'il est démarré."); nt("{nom} n'a rien trouvé."); nt('{nom} refuse ta clé.');
+  nt('Le crédit de ta clé {nom} est épuisé.'); nt('{nom} demande de ralentir, ou le quota de ta clé est atteint.');
+  nt("Le moteur de recherche public (DuckDuckGo) refuse pour l'instant les demandes automatiques : Seydam a consulté les flux d'actualité et Wikipédia.");
+  nt("Le moteur de recherche public (DuckDuckGo) est injoignable : Seydam a consulté les flux d'actualité et Wikipédia.");
   nt('Wikipédia demande de ralentir : réessaie dans une minute.'); nt('Wikipédia est injoignable.'); nt('Recherche vide.'); nt('Aucun résultat.');
   nt("{nom} n'a pas cette information."); nt('{nom} ne répond pas.'); nt('Plusieurs pays portent ce nom : {noms}'); nt('Recherche déjà faite il y a {n} min, relue de mémoire.');
   nt('Pages trouvées mais illisibles : {n} sur {total}. Seul le résumé du moteur est utilisé pour elles.');
@@ -24,7 +24,7 @@ const Recherche = (() => {
     const v = !live && !m.feedback?.correction && m.verif;
     const bon = v && v.retrouves ? `<p class="rw-bon">${icon('check')}<span>${tr('Chiffres retrouvés dans les sources : {n}', { n: v.retrouves })}${v.recoupes ? ` · ${tr('confirmés par un autre site : {n}', { n: v.recoupes })}` : ''}</span></p>` : '';
     const mal = v && v.introuvables.length ? `<div class="rw-mal"><b>${tr('À vérifier : ces chiffres ne sont pas dans la source citée')}</b><ul>${v.introuvables.map((x) => `<li>${esc(x.phrase)} <small>${esc(x.chiffres.join(', '))} · [${x.sources.join('] [')}]</small></li>`).join('')}</ul></div>` : '';
-    return avis.length || bon || mal ? `<div class="rw-bilan">${avis.map((a) => `<p class="rw-avis">${icon('globe')}<span>${esc(a)}</span></p>`).join('')}${mal}${bon}</div>` : '';
+    return avis.length || bon || mal ? `<div class="rw-bilan">${avis.map((a) => `<p class="rw-avis">${icon('globe')}<span>${esc(a)}</span></p>`).join('')}${avis.some((a) => a.includes('DuckDuckGo')) && !live && (window.can?.('reglages.admin') ?? true) ? `<p><button type="button" class="btn" data-rw-regler>${tr('Rendre la recherche plus fiable')}</button></p>` : ''}${mal}${bon}</div>` : '';
   }
   const jour = (d) => { const x = /^\d{4}-\d{2}-\d{2}/.test(d || '') ? new Date(d.slice(0, 10) + 'T12:00') : null; return x && !isNaN(x) ? x.toLocaleDateString(I18N.lang, { day: 'numeric', month: 'short', year: 'numeric' }) : d || ''; };
   const sourceHTML = (s) => s.preuve ? `<q class="src-q">${esc(s.preuve)}</q>` : '';
@@ -33,12 +33,17 @@ const Recherche = (() => {
   async function rendre(B) {
     const r = await api('/api/recherche/reglages');
     const choix = (id, nom, texte) => `<label class="rw-choix"><input type="radio" name="rwMoteur" value="${id}" ${r.moteur === id ? 'checked' : ''}><span><b>${nom}</b><small>${texte}</small></span></label>`;
+    const champCle = (id, nom, lien) => { const la = r.cles.includes(id), dit = tr('Clé {nom}', { nom });
+      return `<div class="field rw-sous" data-pour="${id}"><input data-cle="${id}" type="password" autocomplete="off" data-voix="non" aria-label="${dit}" placeholder="${la ? tr('Clé enregistrée. Colle-en une autre pour la remplacer.') : dit}">${
+        la ? `<button type="button" class="btn" data-rw="retirer" data-id="${id}">${tr('Retirer la clé')}</button>` : `<a class="btn" href="${lien}" target="_blank" rel="noopener noreferrer">${tr('Obtenir une clé')}</a>`}</div>`; };
     B.innerHTML = `<h3>${tr('Recherche web')}</h3>
       <p class="sub">${tr("Seydam demande d'abord la donnée à qui la publie, puis à un moteur de recherche. Seuls les mots cherchés sont envoyés, jamais tes conversations ni tes documents. Les pages sont lues ici.")}</p>
       <h4>${tr('Moteur de recherche')}</h4>
-      ${choix('public', tr('Moteur public, sans clé'), r.repos ? tr("DuckDuckGo refuse les demandes automatiques en ce moment. Seydam le laisse tranquille quelques minutes et consulte Wikipédia.") : tr('DuckDuckGo, puis Wikipédia. DuckDuckGo refuse souvent les demandes automatiques : Seydam te le dit quand cela arrive.'))}
+      ${choix('public', tr('Moteur public, sans clé'), r.repos ? tr("DuckDuckGo refuse les demandes automatiques en ce moment. Seydam le laisse tranquille quelques minutes et consulte les flux d'actualité et Wikipédia.") : tr("DuckDuckGo, les flux d'actualité de grands médias et Wikipédia. DuckDuckGo refuse souvent les demandes automatiques : Seydam te le dit quand cela arrive."))}
+      ${choix('tavily', 'Tavily', tr("Le plus sûr pour chercher sur tout le web : un service fait pour les programmes. Clé gratuite pour 1 000 recherches par mois, sans carte bancaire, d'après leur site. Leurs conditions les autorisent à garder les mots cherchés et à s'en servir."))}
+      ${champCle('tavily', 'Tavily', 'https://app.tavily.com')}
       ${choix('brave', 'Brave Search', tr('Service en ligne, avec ta propre clé. Son usage peut être payant selon ton abonnement chez eux.'))}
-      <div class="field rw-sous" data-pour="brave"><input id="rwCle" type="password" autocomplete="off" data-voix="non" aria-label="${tr('Clé Brave Search')}" placeholder="${r.cle ? tr('Clé enregistrée. Colle-en une autre pour la remplacer.') : tr('Clé Brave Search')}">${r.cle ? `<button type="button" class="btn" data-rw="retirer">${tr('Retirer la clé')}</button>` : ''}</div>
+      ${champCle('brave', 'Brave Search', 'https://api-dashboard.search.brave.com')}
       ${choix('searxng', 'SearXNG', tr('Ton propre moteur, sur cette machine ou dans ton entreprise.'))}
       <div class="field rw-sous" data-pour="searxng"><input id="rwSearx" aria-label="${tr('Adresse de SearXNG')}" placeholder="http://localhost:8888" value="${esc(r.searxng)}"></div>
       <div class="field"><button type="button" class="btn primary" data-rw="garder">${tr('Enregistrer')}</button></div>
@@ -65,9 +70,9 @@ const Recherche = (() => {
     B.onclick = async (e) => {
       const b = e.target.closest('[data-rw]'); if (!b) return;
       const a = b.dataset.rw;
-      if (a === 'garder') { const m = $('[name=rwMoteur]:checked', B).value, c = $('#rwCle').value.trim();
-        if (await mettre({ moteur: m, ...(m === 'searxng' ? { searxng: $('#rwSearx').value } : {}), ...(m === 'brave' && c ? { cle: c } : {}) }, tr('Enregistré'))) rendre(B); }
-      if (a === 'retirer' && await mettre({ cle: '' }, tr('Clé retirée'))) rendre(B);
+      if (a === 'garder') { const m = $('[name=rwMoteur]:checked', B).value, c = $(`[data-cle="${m}"]`, B)?.value.trim();
+        if (await mettre({ moteur: m, ...(m === 'searxng' ? { searxng: $('#rwSearx').value } : {}), ...(c ? { cle: c } : {}) }, tr('Enregistré'))) rendre(B); }
+      if (a === 'retirer' && await mettre({ cle: '', pour: b.dataset.id }, tr('Clé retirée'))) rendre(B);
       if (a === 'oter' && await mettre({ ajoutees: r.ajoutees.filter((_, i) => i !== +b.dataset.i) }, tr('Source retirée'))) rendre(B);
       if (a === 'vider') { try { await api('/api/recherche/memoire', { method: 'DELETE' }); toast(tr('Mémoire vidée')); } catch (x) { toast(x.message, { error: true }); } }
     };
@@ -80,6 +85,7 @@ const Recherche = (() => {
       } catch (x) { z.innerHTML = `<p class="rw-note">${esc(x.message)}</p>`; }
     };
   }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-rw-regler]')) openSettings('web'); });
   return { etapeHTML, messageHTML, sourceHTML, jour, rendre };
 })();
 window.Recherche = Recherche;

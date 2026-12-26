@@ -76,4 +76,10 @@ def cle(moteur: str) -> str | None:
 
 def garder_cle(moteur: str, valeur: str | None) -> None:
     from .mcp import _write_json   # même écriture privée que les autres secrets
-    _write_json(_fichier(), {moteur: valeur} if valeur else {}, private=True)
+    try:
+        tout = json.loads(_fichier().read_text(encoding="utf-8"))
+        tout = tout if isinstance(tout, dict) else {}
+    except (OSError, ValueError):
+        tout = {}
+    tout.pop(moteur, None)
+    _write_json(_fichier(), {**tout, moteur: valeur} if valeur else tout, private=True)

@@ -5,7 +5,8 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
-    { id: 'locaux', j: '2026-12-26', ico: 'folder', t: nt('Tes modèles déjà téléchargés'), d: nt("Un modèle GGUF est déjà sur ton ordinateur ? Choisis son dossier : Seydam l'utilise sans le télécharger à nouveau."), go: reglage('models') },
+    { id: 'essais1', j: '2026-12-26', ico: 'globe', t: nt('Une recherche web plus fiable'), d: nt("Quand le moteur public refuse, Seydam lit les flux d'actualité de grands médias. Avec une clé gratuite, il cherche sur tout le web. Réglages → Web."), go: reglage('web') },
+    { id: 'locaux', j: '2026-12-26', ico: 'folder', t: nt('Tes modèles déjà téléchargés'), d: nt("Un modèle GGUF est déjà sur ton ordinateur ? Choisis son dossier, ou envoie-le depuis ton téléphone : Seydam l'utilise sans le télécharger à nouveau."), go: reglage('models') },
     { id: 'empreinte', j: '2026-12-26', ico: 'lock', t: nt('Empreinte ou visage sur téléphone'), d: nt("Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement."), go: reglage('account') },
     { id: 'plugins', j: '2026-12-25', ico: 'package', f: 'plugins', t: nt('Des plugins validés'), d: nt("La communauté pourra proposer des ajouts. Seuls ceux relus et signés par l'équipe s'installent, et leurs applications restent isolées."), go: () => Savoirs.open('kits') },
     { id: 'appel', j: '2026-12-25', ico: 'mic', f: 'assistant', t: nt("Appelle l'assistant par son nom"), d: nt("Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte."), go: reglage('voice') },

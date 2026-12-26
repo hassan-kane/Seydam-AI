@@ -110,7 +110,7 @@ with Seydam(T / "données") as S, sync_playwright() as jeu, montrer_echec():
             attendre(lambda: page.evaluate("document.querySelector('#messages').innerText.includes('Réponse de test')"), "réponse affichée", 30)
             page.wait_for_selector("#sendBtn:visible")
             voir("réponse")
-            for bouton, menu in (("#plusBtn", "#plusMenu"), ("#modelBtn", "#modelMenu"), ("#voixBtn", "#voixMenu"), ("#avisBtn", None)):
+            for bouton, menu in (("#plusBtn", "#plusMenu"), ("#modelBtn", "#modelMenu"), ("#avisBtn", None)):
                 ou[0] = f"{nom}, menu {bouton}"
                 if not page.locator(bouton).is_visible():
                     print(f"  {nom} : {bouton} absent de l'écran", flush=True)

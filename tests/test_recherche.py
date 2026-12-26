@@ -66,6 +66,49 @@ def test_blocage_annonce_et_respecte(reseau):
     assert reseau.hotes.count("html.duckduckgo.com") == 2
 
 
+def test_deux_cles_se_relaient(reseau):
+    webmemoire.garder_cle("brave", "b"); webmemoire.garder_cle("tavily", "t")
+    assert webmemoire.cle("brave") == "b" and webmemoire.cle("tavily") == "t"          # l'une n'efface pas l'autre
+    reseau.regles.update({"api.tavily.com": lambda q: {"results": [{"title": "T", "url": "https://musee.example/t", "content": "x", "published_date": "Tue, 11 Mar 2025 17:00:00 GMT"}]} if q.headers["authorization"] == "Bearer t" else httpx.Response(401),
+                          "api.search.brave": {"web": {"results": [{"title": "B", "url": "https://musee.example/b"}]}}})
+    r = chercher("musée", web={"moteur": "tavily"})
+    assert r[0]["engine"] == "tavily" and r[0]["date"] == "2025-03-11" and not any("brave" in h for h in reseau.hotes)
+    webmemoire.garder_cle("tavily", "x")
+    r = chercher("musée bis", web={"moteur": "tavily"})
+    assert r[0]["engine"] == "brave" and r.notes[0] == "Tavily refuse ta clé."
+    assert chercher("musée ter", web={"moteur": "public"}) == [] and sum("brave" in h for h in reseau.hotes) == 1       # moteur public choisi : aucune clé ne sert
+
+
+FLUX = """<?xml version="1.0"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>x</title>
+<item><title>Les énergies renouvelables battent un record</title><link>https://media.example/record</link><description>&lt;p&gt;Le solaire et l'éolien &amp;amp; plus&lt;/p&gt;</description><pubDate>{t}</pubDate></item>
+<item><title>Football : la finale</title><link>https://media.example/foot</link><description>Un but</description><pubDate>{t}</pubDate></item>
+<item><title>Piège</title><link>javascript:alert(1)</link></item></channel></rss>"""
+
+
+def test_actualite_sans_moteur(reseau):
+    """Le moteur refuse : les flux des médias répondent, avec la page lue, et ne sont pas redemandés à chaque question."""
+    from email.utils import formatdate
+    reseau.regles.update({"duckduckgo": httpx.Response(202, html="anomaly"), "wikipedia": WIKI, "francetvinfo.fr/environnement": lambda q: httpx.Response(200, text=FLUX.replace("{t}", formatdate())),
+                          "media.example/record": "<html><title>Record</title><body>" + "<p>Les énergies renouvelables ont fourni 61 % du courant en décembre.</p>" * 6 + "</body></html>"})
+    r = chercher("développements récents énergies renouvelables décembre 2026")
+    assert r[0]["url"] == "https://media.example/record" and r[0]["engine"] == "franceinfo" and "61 %" in r[0]["excerpt"] and r[0]["date"] == time.strftime("%Y-%m-%d")
+    assert not any("foot" in x["url"] or "javascript" in x["url"] for x in r)
+    assert "flux d'actualité" in r.notes[0]
+    n = sum("francetvinfo" in h for h in reseau.hotes)
+    assert chercher("actualités du jour")[0]["url"].startswith("https://media.example/") and sum("francetvinfo" in h for h in reseau.hotes) == n
+    assert not any("renouvelable" in str(q.url) for q in reseau.vus if "francetvinfo" in q.url.host)      # les mots cherchés ne partent pas
+
+
+def test_actualite_seulement_quand_il_faut():
+    from seydam import actualites as A
+    assert all(map(A.recente, ("dernières nouvelles du Mali", "latest AI news", "énergie renouvelable décembre " + time.strftime("%Y"), "que se passe-t-il aujourd'hui", "noticias de hoy")))
+    assert not any(map(A.recente, ("dernière version de Python", "horaires du musée", "théorème de Pythagore", "dernière version stable de Node", "J'ai une question", "capitale du Mali 2026")))
+    assert A.lire_flux(b"<!DOCTYPE x [<!ENTITY a 'b'>]><rss/>", "x") == [] and A.lire_flux(b"pas du xml", "x") == []
+    assert "ai" not in A._mots("J'ai testé") and "ai" in A._mots("L'AI Act") and A._flux_pays("Que se passe-t-il au Mali ?") and not A._flux_pays("le malien")
+    atom = b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>T</title><link href="https://a.example/1"/><updated>2026-01-02T03:04:05Z</updated></entry></feed>'
+    assert A.lire_flux(atom, "x")[0][:3] == ("https://a.example/1", "x", "T")
+
+
 def test_rien_ne_repond_cest_dit(reseau):
     reseau.regles.update({"duckduckgo": httpx.Response(202, html="anomaly"), "wikipedia": httpx.Response(429)})
     r = chercher("musée")
@@ -198,8 +241,8 @@ def test_reglages(client, reseau):
     assert client.get(u).json()["moteur"] == "public"
     assert client.put(u, json={"moteur": "brave"}).status_code == 400 and client.put(u, json={"moteur": "searxng"}).status_code == 400
     r = client.put(u, json={"moteur": "brave", "cle": "abc123secret"})
-    assert r.json()["moteur"] == "brave" and r.json()["cle"] is True and "abc123secret" not in r.text + client.get("/api/status").text + (config.P.state.read_text() if config.P.state.exists() else "")
-    assert client.put(u, json={"cle": ""}).json()["moteur"] == "public"
+    assert r.json()["moteur"] == "brave" and r.json()["cles"] == ["brave"] and "abc123secret" not in r.text + client.get("/api/status").text + (config.P.state.read_text() if config.P.state.exists() else "")
+    assert client.put(u, json={"cle": ""}).status_code == 400 and client.put(u, json={"cle": "", "pour": "brave"}).json()["moteur"] == "public"
     assert client.put(u, json={"ajoutees": [{"nom": "x", "adresse": "https://a.org/"}]}).status_code == 400
     r = client.put(u, json={"ajoutees": [{"nom": "Wiki", "adresse": "https://a.org/?q={q}"}], "navigateur": False}).json()
     assert r["ajoutees"][0]["nom"] == "Wiki" and r["navigateur"] is False

@@ -52,12 +52,12 @@
       </div>
       <button class="icon-btn" id="sideClose" title="Masquer la barre latérale" aria-label="Masquer la barre latérale" data-icon="sidebar"></button>
     </div>
-    <button class="new-chat" id="newChat" title="Nouvelle conversation (Ctrl+Maj+O)"><span data-icon="new"></span><span id="newChatLbl">Nouvelle discussion</span></button>
-    <label class="search-wrap"><span data-icon="search"></span><input class="search" id="search" type="search" placeholder="Rechercher" aria-label="Rechercher dans l'historique"></label>
+    <button class="new-chat" id="newChat" title="Nouvelle conversation (Ctrl+Maj+O)"><span data-icon="new"></span><span id="newChatLbl">Nouvelle discussion</span><kbd class="rac" data-rac="new" data-i18n-skip></kbd></button>
+    <label class="search-wrap"><span data-icon="search"></span><input class="search" id="search" type="search" placeholder="Rechercher" aria-label="Rechercher dans l'historique"><kbd class="rac" data-rac="search" data-i18n-skip></kbd></label>
     <nav id="convList" class="conv-list" data-i18n-skip></nav>
     <div class="side-foot">
       <button class="side-item g-cote" data-ouvrir-guide><span data-icon="aide"></span><span>Guide</span></button>
-      <button class="side-item" id="settingsBtn"><span data-icon="settings"></span><span>Réglages</span></button>
+      <button class="side-item" id="settingsBtn"><span data-icon="settings"></span><span>Réglages</span><kbd class="rac" data-rac="settings" data-i18n-skip></kbd></button>
       <div class="local-note" id="localNote"><span data-icon="lock"></span>100 % local · rien ne quitte ta machine</div>
       <div class="group-note signature" title="Seydam AI, une société de Seydam Group">by Seydam Group</div>
     </div>
@@ -116,10 +116,9 @@
               <button type="button" class="model-btn" id="modelBtn" title="Choisir le modèle" aria-haspopup="menu" aria-expanded="false"><span id="modelBtnName">…</span><span data-icon="chevron"></span></button>
               <div class="model-menu" id="modelMenu" role="menu" hidden data-i18n-skip></div>
             </div>
-            <button type="button" class="icon-btn mic en-menu" id="micBtn" title="Dicter (le texte s'écrit pendant que tu parles)" aria-label="Dicter" data-icon="mic"></button>
-            <div class="menu-pick" id="voixPick"><button type="button" class="icon-btn" id="voixBtn" title="Voix" aria-label="Voix" aria-haspopup="menu" aria-expanded="false" data-icon="mic"></button>
-              <div class="model-menu" id="voixMenu" role="menu" hidden data-i18n-skip></div></div>
-            <button type="button" class="toggle-chip talk en-menu" id="talkBtn" title="Mode conversation : parle à Seydam à voix haute, il te répond dès que tu fais une pause" aria-label="Mode conversation vocale"><span data-icon="waves"></span><span class="lbl">Conversation</span></button>
+            <button type="button" class="icon-btn mic" id="micBtn" title="Dicter (le texte s'écrit pendant que tu parles)" aria-label="Dicter" data-icon="mic"></button>
+            <button type="button" class="icon-btn talk" id="talkBtn" title="Mode conversation : parle à Seydam à voix haute, il te répond dès que tu fais une pause" aria-label="Mode conversation vocale" data-icon="waves"></button>
+            <button type="button" class="icon-btn" id="ordreBtn" title="Donner un ordre" aria-label="Donner un ordre" data-icon="sparkles"></button>
             <button type="button" class="send stop" id="stopBtn" title="Arrêter" aria-label="Arrêter" data-icon="stop" hidden></button>
             <button type="submit" class="send" id="sendBtn" title="Envoyer" aria-label="Envoyer" data-icon="arrow-up"></button>
           </div>

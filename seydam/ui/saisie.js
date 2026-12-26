@@ -1,4 +1,4 @@
-/* Seydam AI — Barre de saisie : un « + » pour les options, un micro pour les trois façons de parler.
+/* Seydam AI — Barre de saisie : un « + » pour les options, et trois boutons pour parler.
    Les menus actionnent les boutons d'origine (.en-menu), qui ne se montrent que lorsqu'ils sont en marche. */
 (() => {
   const dispo = (b) => b && !b.hidden && b.style.display !== 'none';
@@ -10,14 +10,9 @@
       ['#labelBtn', 'lock', tr('Confidentialité : {label}', { label: $('#labelName')?.textContent || '' }), tr('Jusqu\'où peuvent partir tes messages')],
       [() => setKits(true), 'sliders', tr('Capacités : {n}', { n: S.outils || '' }), tr('Web, mémoire, documents, code…')],
     ],
-    voix: () => [
-      ['#micBtn', 'mic', tr('Dicter'), tr("Écrit pendant que tu parles")],
-      ['#talkBtn', 'waves', tr('Discuter à voix haute'), tr('Une vraie conversation, mains libres')],
-      ['#asBtn', 'sparkles', tr('Donner un ordre'), tr('« Ouvre le Studio », « rappelle-moi… »')],
-    ],
   };
   const M = {};
-  for (const k of ['plus', 'voix']) {
+  for (const k of ['plus']) {
     const b = $(`#${k}Btn`), m = $(`#${k}Menu`);
     const lignes = () => LIGNES[k]().filter(([c]) => typeof c === 'function' || dispo($(c)));
     const montrer = (o) => {
@@ -26,7 +21,7 @@
       if (!o) return;
       m.innerHTML = lignes().map(([c, ic, t, s]) => {
         const x = typeof c === 'string' ? $(c) : null, option = x?.hasAttribute('aria-pressed');
-        return `<button type="button" class="mm-item" role="${option ? 'menuitemcheckbox' : 'menuitem'}" ${option ? `aria-checked="${x.classList.contains('on')}"` : ''} data-cible="${x ? c : ''}" ${x?.disabled ? 'disabled' : ''}>${icon(ic)}<span class="txt"><b>${esc(t)}</b><small>${esc(x?.disabled ? x.title : s)}</small></span></button>`;
+        return `<button type="button" class="mm-item" role="${option ? 'menuitemcheckbox' : 'menuitem'}" ${option ? `aria-checked="${x.classList.contains('on')}"` : ''} data-cible="${x ? c : ''}" ${x?.disabled ? 'disabled' : ''}>${icon(ic)}<span class="txt"><b>${esc(t)}</b><small>${esc(x?.disabled ? x.title : s)}</small></span>${c === '#attachBtn' && window.Shortcuts ? `<kbd class="rac">${esc(Shortcuts.texte(Shortcuts.combo('attach')))}</kbd>` : ''}</button>`;
       }).join('');
     };
     M[k] = { montrer, m, b };
@@ -45,10 +40,12 @@
   const fermer = () => Object.values(M).forEach((x) => x.montrer(false));
   document.addEventListener('click', fermer);
   document.addEventListener('keydown', (e) => { const o = Object.values(M).find((x) => !x.m.hidden); if (e.key === 'Escape' && o) { e.stopPropagation(); fermer(); o.b.focus(); } }, true);
-  // sans micro ni assistant (capacité coupée ou fonction retirée), le bouton de la voix disparaît
-  const sync = () => { $('#voixPick').hidden = !LIGNES.voix().some(([c]) => dispo($(c))); };
-  const nommer = () => { for (const [k, t] of [['plus', tr('Ajouter')], ['voix', tr('Voix')]]) { M[k].b.title = t; M[k].b.setAttribute('aria-label', t); } };
-  for (const c of ['#micBtn', '#talkBtn', '#asBtn']) { const x = $(c); if (x) new MutationObserver(sync).observe(x, { attributes: true, attributeFilter: ['hidden', 'style'] }); }
+  // les trois façons de parler sont côte à côte : dicter, discuter, donner un ordre. Le dernier suit la fonction « Assistant vocal ».
+  const ordre = $('#ordreBtn'), assistant = $('#asBtn');
+  ordre.onclick = () => assistant?.click();
+  const sync = () => { ordre.hidden = !dispo(assistant); };
+  if (assistant) new MutationObserver(sync).observe(assistant, { attributes: true, attributeFilter: ['hidden', 'style'] });
+  const nommer = () => { M.plus.b.title = tr('Ajouter'); M.plus.b.setAttribute('aria-label', tr('Ajouter')); };
   window.addEventListener('seydam:lang', nommer);
   nommer(); sync();
   window.Saisie = { fermer };

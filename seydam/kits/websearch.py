@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 
 import httpx
 
-from .. import sources, webmemoire
+from .. import actualites, sources, webmemoire
 from .docs import html_to_text
 from .retrieval import tokenize
 
@@ -102,6 +102,21 @@ async def brave(cle: str, query: str, n: int = 6) -> list[dict]:
         r.raise_for_status()
         return [{"title": _clean(x.get("title", "")), "url": x["url"], "snippet": _clean(x.get("description", "")), "date": str(x.get("page_age") or "")[:10]}
                 for x in ((r.json().get("web") or {}).get("results") or [])[:n]]
+
+
+async def tavily(cle: str, query: str, n: int = 6) -> list[dict]:
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.post("https://api.tavily.com/search", json={"query": query[:400], "max_results": n, "search_depth": "basic", "include_published_date": True}, headers={"Authorization": f"Bearer {cle}"})
+        r.raise_for_status()
+        return [{"title": _clean(x.get("title") or ""), "url": x["url"], "snippet": _clean(x.get("content") or "")[:600], "date": _jour(x.get("published_date"))} for x in (r.json().get("results") or [])[:n]]
+
+
+def _jour(d) -> str:
+    t = actualites._quand(str(d or ""))
+    return time.strftime("%Y-%m-%d", time.gmtime(t)) if t else ""
+
+
+A_CLE = {"tavily": ("Tavily", tavily), "brave": ("Brave Search", brave)}
 
 
 async def wikipedia(query: str, n: int = 4) -> list[dict]:
@@ -283,8 +298,16 @@ async def _par_navigateur(url: str) -> dict | None:
 
 
 # ── Recherche ─────────────────────────────────────────────────────────────────
+def _echec_cle(nom: str, code: int) -> Note:
+    if code in (401, 403, 422):
+        return Note("{nom} refuse ta clé.", nom=nom)
+    if code in (402, 432, 433):
+        return Note("Le crédit de ta clé {nom} est épuisé.", nom=nom)
+    return Note("{nom} demande de ralentir, ou le quota de ta clé est atteint.", nom=nom) if code == 429 else Note("{nom} ne répond pas.", nom=nom)
+
+
 async def _chercher(query: str, web: dict, notes: list[Note]) -> tuple[list[dict], str]:
-    """(résultats, moteur) : le moteur choisi, sinon le moteur public, sinon l'encyclopédie. Chaque repli est annoncé."""
+    """(résultats, moteur) : le moteur choisi, puis les autres dont la clé est donnée, puis le moteur public, puis l'encyclopédie. Chaque repli est annoncé."""
     choix = web.get("moteur") or ("searxng" if web.get("searxng") else "public")
     if choix == "searxng" and web.get("searxng"):
         try:
@@ -293,26 +316,29 @@ async def _chercher(query: str, web: dict, notes: list[Note]) -> tuple[list[dict
             notes.append(Note("Ton moteur SearXNG n'a rien trouvé."))
         except (httpx.HTTPError, ValueError, KeyError):
             notes.append(Note("Ton moteur SearXNG ne répond pas : vérifie qu'il est démarré."))
-    elif choix == "brave" and (cle := webmemoire.cle("brave")):
+    for m in [] if choix == "public" else sorted(A_CLE, key=lambda m: m != choix):
+        if not (cle := webmemoire.cle(m)):
+            continue
+        nom, fonction = A_CLE[m]
         try:
-            if r := await brave(cle, query):
-                return r, "brave"
-            notes.append(Note("Brave Search n'a rien trouvé."))
+            if r := await fonction(cle, query):
+                return r, m
+            notes.append(Note("{nom} n'a rien trouvé.", nom=nom))
         except httpx.HTTPStatusError as e:
-            notes.append(Note({401: "Brave Search refuse ta clé.", 403: "Brave Search refuse ta clé.", 422: "Brave Search refuse ta clé.", 402: "Le crédit de ta clé Brave Search est épuisé.",
-                          429: "Brave Search demande de ralentir, ou le quota de ta clé est atteint."}.get(e.response.status_code, "Brave Search ne répond pas.")))
-        except (httpx.HTTPError, ValueError, KeyError):
-            notes.append(Note("Brave Search ne répond pas."))
+            notes.append(_echec_cle(nom, e.response.status_code))
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            notes.append(Note("{nom} ne répond pas.", nom=nom))
     try:
         if r := await ddg(query):
             return r, "duckduckgo"
     except Refus:
-        notes.append(Note("Le moteur de recherche public (DuckDuckGo) refuse pour l'instant les demandes automatiques : seule Wikipédia a été consultée."))
+        notes.append(Note("Le moteur de recherche public (DuckDuckGo) refuse pour l'instant les demandes automatiques : Seydam a consulté les flux d'actualité et Wikipédia."))
     except httpx.HTTPError:
-        notes.append(Note("Le moteur de recherche public (DuckDuckGo) est injoignable : seule Wikipédia a été consultée."))
+        notes.append(Note("Le moteur de recherche public (DuckDuckGo) est injoignable : Seydam a consulté les flux d'actualité et Wikipédia."))
     try:
         # l'année en cours, que les modèles ajoutent à tout, ne ferait remonter que des pages d'actualité
-        return await wikipedia(re.sub(rf"\b{time.strftime('%Y')}(?:-\d\d){{0,2}}\b", " ", query).strip() or query), "wikipedia"
+        q = " ".join(actualites._utiles(query)) if actualites.recente(query) else ""
+        return await wikipedia(q or re.sub(rf"\b{time.strftime('%Y')}(?:-\d\d){{0,2}}\b", " ", query).strip() or query), "wikipedia"
     except Refus:
         notes.append(Note("Wikipédia demande de ralentir : réessaie dans une minute."))
     except (httpx.HTTPError, ValueError, KeyError):
@@ -344,6 +370,8 @@ async def web_search(query: str, read: int = 3, web: dict | None = None, source:
                 notes.append(Note("Plusieurs pays portent ce nom : {noms}", False, noms=str(e).split(" : ", 1)[1]) if str(e).startswith("Plusieurs") else Note("{nom} n'a pas cette information.", False, nom=nom))
         except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
             notes.append(Note("{nom} ne répond pas.", nom=nom))
+    # ce qui vient de se passer : les flux des médias, en même temps que le moteur
+    flux = asyncio.create_task(actualites.chercher(query)) if actualites.recente(query) else None
     cle = f"{web.get('moteur')}|{web.get('searxng')}|{query}"
     vu = await asyncio.to_thread(webmemoire.lire, "recherche", cle, HEURE)
     if vu:
@@ -351,15 +379,25 @@ async def web_search(query: str, read: int = 3, web: dict | None = None, source:
         notes.append(Note("Recherche déjà faite il y a {n} min, relue de mémoire.", False, n=max(1, int((time.time() - vu[1]) / 60))))
     else:
         results, engine = await _chercher(query, web, notes)
-        if results and engine in ("duckduckgo", "searxng"):
+        if results and engine in ("duckduckgo", "searxng"):       # les services à clé n'autorisent pas tous à garder leurs résultats
             await asyncio.to_thread(webmemoire.garder, "recherche", cle, [results, engine])
+    results = [{**r, "engine": engine} for r in results]
+    if flux or engine == "wikipedia":
+        articles = await (flux or actualites.chercher(query))
+        vues = {r["url"] for r in results}
+        articles = [a for a in articles if a["url"] not in vues]
+        if engine == "wikipedia":          # sans moteur, l'actualité passe devant l'encyclopédie
+            results = [*articles, *results[:0 if len(articles) > 2 else 2 if articles else None]]
+        elif articles:
+            results, read = [*results[:4], *articles[:3]], read + 2
     if not results:
         return Resultats(notes=[*notes, Note("Aucun résultat.")])
-    if engine != "wikipedia":
+    a_lire = [r for r in results if r["engine"] != "wikipedia"][:read]
+    if a_lire:
         async with httpx.AsyncClient(headers={"User-Agent": sources.MOI, "Accept-Language": "fr,en;q=0.8"}, timeout=8) as c:
-            pages = await asyncio.gather(*[lire_page(c, r["url"]) for r in results[:read]])
+            pages = await asyncio.gather(*[lire_page(c, r["url"]) for r in a_lire])
         fermees = 0
-        for r, p in zip(results, pages):
+        for r, p in zip(a_lire, pages):
             if p["vide"] and navigateur:     # au plus une page à la fois, et seulement si la lecture simple n'a rien donné
                 if vue := await _par_navigateur(r["url"]):
                     p, r["navigateur"] = {**p, **vue}, True
@@ -370,7 +408,7 @@ async def web_search(query: str, read: int = 3, web: dict | None = None, source:
             fermees += not p["texte"]
         if fermees:
             notes.append(Note("Pages trouvées mais illisibles : {n} sur {total}. Seul le résumé du moteur est utilisé pour elles.", False, n=fermees, total=len(pages)))
-    return Resultats([{**r, "engine": engine} for r in results], notes)
+    return Resultats(results, notes)
 
 
 async def ouvrir(url: str, question: str, navigateur: bool = False) -> Resultats:

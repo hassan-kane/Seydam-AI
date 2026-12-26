@@ -1250,3 +1250,8 @@ pre, code, kbd, samp, .katex, .xterm, .monaco-editor, .cm-editor, .diff, .dz, in
 .cs-liste { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 24px; } .cs-liste li { display: flex; align-items: center; gap: 9px; min-height: 42px; border-block-end: 1px solid var(--line); } .cs-liste span { flex: 1; min-width: 0; } .cs-liste svg.i { width: 16px; height: 16px; flex: none; color: var(--muted); } .cs-pret svg.i { color: var(--ok, #2E8B57); } .cs-liste small { color: var(--muted); text-align: end; }
 
 /* Nouveautés (Réglages → À propos) */
+/* raccourcis rappelés sur les boutons : seulement avec un clavier */
+kbd.rac { margin-inline-start: auto; padding: 0; border: 0; font: 500 11px/1 inherit; font-family: inherit; color: var(--muted); white-space: nowrap; opacity: .85; pointer-events: none; }
+.new-chat > span:last-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .search-wrap:focus-within kbd.rac { display: none; }
+@media (hover: none), (pointer: coarse) { kbd.rac { display: none; } }
+.md li > p { margin: .4em 0; } .md li > :is(ul, ol) { margin: .25em 0; }

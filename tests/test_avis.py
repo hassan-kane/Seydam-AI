@@ -73,7 +73,7 @@ def test_alerte_de_sentinelle(app, monkeypatch):
 
 def test_ecran_principal():
     page = (UI / "index.html").read_text(encoding="utf-8")
-    for i in ("avisBtn", "plusBtn", "plusMenu", "voixBtn", "voixMenu"):
+    for i in ("avisBtn", "plusBtn", "plusMenu", "micBtn", "talkBtn", "ordreBtn"):
         assert page.count(f'id="{i}"') == 1
     js = "".join((UI / f).read_text(encoding="utf-8") for f in ("app.js", "saisie.js", "assistant.js", "conscience.js", "schedule.js", "savoirs.js", "nouveautes.js"))
     for i in ("kitsBtn", "kitsSideBtn", "themeBtn", "modelPill", "scBadge"):      # retirés : plus rien ne doit les chercher

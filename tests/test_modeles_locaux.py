@@ -4,6 +4,8 @@ Uniquement des dossiers jetables : ni le vrai dossier personnel ni le réseau ne
 import hashlib
 import json
 import os
+import time
+from pathlib import Path
 
 import pytest
 from test_hub import HW, gguf_bytes, home  # noqa: F401  (fixture réutilisée)
@@ -133,3 +135,74 @@ def test_fichier_disparu_dit_clairement(etat, tmp_path, monkeypatch):
     rt = server.Runtime() if hasattr(server, "Runtime") else type(server.RT)()
     assert rt.launch(e["id"]) is False
     assert errors.classify(rt.info["error"])[0] == "model.fichier_absent"
+
+
+# ── envoi depuis un autre appareil ──
+@pytest.fixture()
+def client(etat, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from seydam import __main__, autopick, config, server
+    monkeypatch.setattr(config.P, "state", config.P.home / "state.json")
+    monkeypatch.setattr(config.P, "models", config.P.home / "models")
+    monkeypatch.setattr(__main__, "tune_installed", lambda *a, **k: None)
+    monkeypatch.setattr(autopick, "apply", lambda s: None)
+    config.save(etat)
+    return TestClient(server.app, client=("127.0.0.1", 5555), base_url="http://localhost", headers={"Origin": "http://localhost"})
+
+
+def _envoyer(cl, nom, octets, coupe=None):
+    u = "/api/models/locaux/envoi"
+    r = cl.post(u, json={"fichiers": [{"nom": nom, "taille": len(octets), "date": 1}]})
+    if r.status_code != 200:
+        return r
+    lot, recu = r.json()["lot"], r.json()["fichiers"][0]["recu"]
+    while recu < len(octets):
+        r = cl.put(f"{u}/{lot}", params={"nom": nom, "debut": recu}, content=octets[recu:recu + 9000])
+        if r.status_code != 200:
+            return r
+        recu = r.json()["recu"]
+        if coupe and recu >= coupe:
+            return lot, recu
+    return cl.post(f"{u}/{lot}/fin")
+
+
+def test_envoi_par_morceaux_reprise_et_retrait(client, home):
+    from seydam import config, models
+    octets = gguf_bytes()
+    lot, recu = _envoyer(client, "Perso-7B-Q4_K_M.gguf", octets, coupe=1)
+    assert 0 < recu < len(octets)
+    # réponse perdue : le même morceau renvoyé n'est pas écrit deux fois
+    assert client.put(f"/api/models/locaux/envoi/{lot}", params={"nom": "Perso-7B-Q4_K_M.gguf", "debut": 0}, content=octets[:9000]).json()["recu"] == recu
+    assert client.post(f"/api/models/locaux/envoi/{lot}/fin").status_code == 400                     # pas terminé
+    r = _envoyer(client, "Perso-7B-Q4_K_M.gguf", octets)                                            # même fichier : reprise
+    assert r.status_code == 200, r.text
+    for _ in range(100):
+        m = config.load()["models"]
+        if m:
+            break
+        time.sleep(.05)
+    f = Path(m[0]["path"])
+    assert f.read_bytes() == octets and f.parent == config.P.models / "envois" / lot
+    client.delete(f"/api/models/locaux/envoi/{lot}")
+    assert f.is_file()                                                                               # un modèle ajouté ne s'annule pas
+    s = config.load()
+    models.uninstall(s, m[0]["id"])
+    assert not f.exists()                                                                            # envoyé à Seydam : retiré avec le modèle
+
+
+def test_envoi_refuse(client, home):
+    from seydam import config
+    d = config.P.models / "envois"
+    assert _envoyer(client, "film.mp4", b"GGUF").status_code == 400
+    assert _envoyer(client, "faux.gguf", b"MZ" + b"x" * 50).status_code == 400
+    assert _envoyer(client, "abime.gguf", b"GGUF" + b"x" * 50).status_code == 400
+    assert _envoyer(client, "sens.gguf", gguf_bytes(arch="nomic-bert")).status_code == 400
+    u = "/api/models/locaux/envoi"
+    assert client.post(u, json={"fichiers": [{"nom": "a.gguf", "taille": 2 ** 41, "date": 1}]}).status_code == 400      # disque trop petit
+    r = client.post(u, json={"fichiers": [{"nom": "../../b.gguf", "taille": 9, "date": 1}]}).json()
+    assert r["fichiers"][0]["nom"] == "b.gguf"
+    assert client.put(f"{u}/{r['lot']}", params={"nom": "../b.gguf", "debut": 0}, content=b"GGUF").status_code == 400
+    assert client.put(f"{u}/{r['lot']}", params={"nom": "b.gguf", "debut": 0}, content=b"GGUF" * 9).status_code == 400  # plus long qu'annoncé
+    assert client.delete(f"{u}/{r['lot']}").json()["ok"] and not (d / r["lot"]).exists()
+    assert client.delete(f"{u}/..").status_code in (400, 404, 405) and not [x for x in d.rglob("*.gguf*") if "faux" not in x.name]

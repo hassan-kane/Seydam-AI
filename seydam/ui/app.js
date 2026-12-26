@@ -156,20 +156,21 @@ function codeBlock(code, lang) {
   return `<div class="codeblock"><div class="code-head"><span class="lang">${esc(R.langLabel(lang))}</span>${window.Labo?.bouton(lang) || ''}<button type="button" class="copy" title="${tr('Copier le code')}">${icon('copy')}<span>${tr('Copier')}</span></button></div>`
     + `<pre><code>${R.highlight(code, lang)}</code></pre></div>`;
 }
+const PUCE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/, MIS_DE_COTE = /^[\u0000\u0002]\d+[\u0000\u0002]$/;
 function md(src, cites = new Set()) {
   const codes = [], maths = [];
   src = String(src || '').replace(/```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(?:```|$)/g, (t, l, c) => { codes.push({ lang: l, code: c.replace(/\n$/, ''), fini: t.length > 5 && t.endsWith('```') }); return `\n\u0000${codes.length - 1}\u0000\n`; });
   src = src.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, b) => { maths.push(a ?? b); return `\n\u0002${maths.length - 1}\u0002\n`; });
   src = R.sansHtml(src);
-  const L = src.split('\n');
-  let h = '', i = 0;
+  const blocs = (L) => {
+  let h = '', i = 0, seul = 0;
   const isBlock = (l) => /^\s*([-*+]\s|\d+[.)]\s|>|#{1,6}\s|\|)/.test(l) || /^[\u0000\u0002]\d+[\u0000\u0002]$/.test(l.trim());
   while (i < L.length) {
     const l = L[i];
     if (/^\u0000\d+\u0000$/.test(l.trim())) { const c = codes[+l.trim().slice(1, -1)]; h += c.fini && window.Diagrammes?.est(c.lang) ? Diagrammes.bloc(c.code) : c.fini && window.Paillasses?.est(c.lang, c.code) ? Paillasses.bloc(c.code) : codeBlock(c.code, c.lang); i++; continue; }
     if (/^\u0002\d+\u0002$/.test(l.trim())) { h += `<div class="math-wrap">${R.math(maths[+l.trim().slice(1, -1)], true)}</div>`; i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { h += '<hr>'; i++; continue; }
-    if (/^#{1,6}\s/.test(l)) { const t = l.match(/^#+/)[0].length <= 2 ? 'h3' : 'h4'; h += `<${t}>${inline(l.replace(/^#+\s*/, ''), cites)}</${t}>`; i++; continue; }
+    if (/^#{1,6}\s/.test(l)) { seul = 0; const t = l.match(/^#+/)[0].length <= 2 ? 'h3' : 'h4'; h += `<${t}>${inline(l.replace(/^#+\s*/, ''), cites)}</${t}>`; i++; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}/.test(L[i + 1] || '')) {
       const row = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
       h += '<table dir="auto"><thead><tr>' + row(l).map((c) => `<th>${inline(c, cites)}</th>`).join('') + '</tr></thead><tbody>';
@@ -178,14 +179,27 @@ function md(src, cites = new Set()) {
       h += '</tbody></table>'; continue;
     }
     if (/^\s*>/.test(l)) { const b = []; while (i < L.length && /^\s*>/.test(L[i])) b.push(L[i++].replace(/^\s*>\s?/, '')); h += `<blockquote dir="auto">${inline(b.join(' '), cites)}</blockquote>`; continue; }
-    if (/^\s*[-*+]\s+/.test(l) || /^\s*\d+[.)]\s+/.test(l)) {
-      const ordered = /^\s*\d/.test(l), re = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/;
-      const items = [];
-      while (i < L.length && (re.test(L[i]) || (/^\s{2,}\S/.test(L[i]) && items.length))) {
-        if (re.test(L[i])) items.push(L[i].replace(re, '')); else items[items.length - 1] += ' ' + L[i].trim();
+    const puce = l.match(PUCE);
+    if (puce) {
+      // un point garde ce qui le suit en retrait (paragraphe, sous-points, code) : la liste continue après une ligne vide, et la numérotation aussi
+      const marge = puce[1].length, ordre = /\d/.test(puce[2]), items = [];
+      const frere = (x) => { const m = x.match(PUCE); return m && m[1].length < marge + 2 && /\d/.test(m[2]) === ordre ? m : null; };
+      const dedans = (x) => x.match(/^\s*/)[0].length >= marge + 2;
+      while (i < L.length) {
+        let k = i; while (k < L.length && (!L[k].trim() || MIS_DE_COTE.test(L[k].trim()))) k++;
+        if (k > i && !(items.length && k < L.length && (frere(L[k]) || dedans(L[k])))) break;
+        for (; i < k; i++) items.at(-1).push(L[i]);
+        if (i >= L.length) break;
+        const m = frere(L[i]);
+        if (m) items.push([m[3]]);
+        else if (items.length && dedans(L[i])) items.at(-1).push(L[i].slice(Math.min(L[i].match(/^\s*/)[0].length, marge + puce[2].length + 1)));
+        else break;
         i++;
       }
-      h += `<${ordered ? 'ol' : 'ul'} dir="auto">` + items.map((t) => `<li>${inline(t, cites)}</li>`).join('') + `</${ordered ? 'ol' : 'ul'}>`; continue;
+      let n = ordre ? parseInt(puce[2], 10) : 0;
+      if (ordre && n === 1 && items.length === 1 && seul) n = seul + 1;      // « 1. » écrit devant chaque point : on compte à sa place
+      if (ordre) seul = items.length === 1 ? n : 0;
+      h += `<${ordre ? 'ol' : 'ul'} dir="auto"${ordre && n !== 1 ? ` start="${n}"` : ''}>` + items.map((t) => `<li>${blocs(t).replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</li>`).join('') + `</${ordre ? 'ol' : 'ul'}>`; continue;
     }
     if (!l.trim()) { i++; continue; }
     const p = [];
@@ -193,6 +207,8 @@ function md(src, cites = new Set()) {
     h += `<p>${p.map((x) => inline(x, cites)).join('<br>')}</p>`;
   }
   return h;
+  };
+  return blocs(src.split('\n'));
 }
 function splitThink(text, reasoning = '') {
   let think = reasoning || '', answer = text || '';

@@ -223,6 +223,7 @@ function dictUi(state) {
   b.title = state === 'off' ? tr('Dicter (le texte s\'écrit pendant que tu parles)') : tr('Terminer la dictée');
   box?.classList.toggle('dictating', state !== 'off');
   if (!st) return;
+  if (state === 'off') window.Shortcuts?.rappeler();
   st.hidden = state === 'off';
   st.textContent = state === 'transcribing' ? tr('Finalisation du texte…')
     : state === 'hearing' ? tr('Je t\'écoute… le texte s\'écrit pendant que tu parles')

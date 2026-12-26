@@ -31,7 +31,7 @@
 .menu-pick { position: static; display: inline-flex; flex: none; } .menu-pick[hidden] { display: none; }
 #plusMenu, #voixMenu { width: min(320px, 100%); } #plusMenu { inset-inline: 0 auto; } #voixMenu { inset-inline: auto 0; }
 .menu-pick .mm-item > svg.i { flex: none; width: 18px; height: 18px; margin-block-start: 1px; color: var(--muted); } .menu-pick .mm-item[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-text); } .menu-pick .mm-item:disabled { opacity: .5; }
-.toolbar .en-menu:not(.on):not(.rec) { display: none; } .toolbar .mic.rec + .menu-pick { display: none; }
+.toolbar .en-menu:not(.on):not(.rec) { display: none; }
 .label-chip:is([data-level="public"], [data-level="interne"]) { display: none; }
 .side-foot #asBtn { display: none; }
 @media (min-width: 700px) { #plusMenu:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; width: min(540px, 100%); } }

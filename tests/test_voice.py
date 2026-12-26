@@ -480,6 +480,7 @@ def test_finale_automatique_transcrit_dans_la_langue_parlee(home, monkeypatch):
                         seen.append((lang, prompt)) or {"text": "hello there", "lang": lang, "ms": 10})
     det = {"lang": "en", "p": 0.6, "probs": {"fr": 0.2, "en": 0.8}, "ms": 40}
     monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: calls.append(1) or dict(det))
+    monkeypatch.setattr(whisper, "tour_precis", lambda *a: (_ for _ in ()).throw(RuntimeError("pas de grand modèle")))
     c = _client()
     q = {"lang": "fr", "final": "1", "allowed": "fr,en", "auto": "1", "ctx": "Quentin parle du projet."}
     r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
@@ -501,6 +502,32 @@ def test_finale_automatique_transcrit_dans_la_langue_parlee(home, monkeypatch):
     speech["v"] = 2.4
     r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
     assert r["text"] == "hello there" and r["lang"] == "fr" and r["switch"] is None
+
+
+def test_accent_le_grand_modele_tranche(home, monkeypatch):
+    """« Hello Seydam, how are you? » avec un accent français : le petit modèle croyait entendre du français."""
+    tours, avis = [], []
+    petit = {"lang": "fr", "p": 0.2, "probs": {"fr": 0.97, "en": 0.03}, "ms": 40}
+    grand = {"text": "Hello Seydam, how are you?", "ecrit": "en", "lu": "en", "probs": {"fr": 0.8, "en": 0.2}, "ms": 2400}
+    monkeypatch.setattr(vad, "analyse", lambda wav: {"ok": True, "speech": 1.5, "trimmed": wav})
+    monkeypatch.setattr(whisper, "transcribe_turn", lambda wav, lang, prompt=None, conv=True, final=False, speech=None:
+                        tours.append((lang, conv)) or {"text": "hello", "lang": lang, "ms": 10, "logprob": -0.73})
+    monkeypatch.setattr(whisper, "detect_language", lambda wav, allowed: avis.append(False) or dict(petit))
+    monkeypatch.setattr(whisper, "tour_precis", lambda wav, allowed, prompt, speech: avis.append(True) or dict(grand))
+    c = _client()
+    q = {"lang": "fr", "final": "1", "allowed": "fr,en", "auto": "1"}
+    r = c.post("/api/voice/turn", params=q, content=b"RIFF").json()
+    assert r["switch"] == "en" and r["text"] == grand["text"] and avis == [False, True] and tours == [("fr", True)]
+    # conversation déjà en anglais : gardée sans refaire l'avis, tant que l'autre langue n'est pas nette
+    r = c.post("/api/voice/turn", params={**q, "lang": "en", "sur": "1", "hint": "fr:0.6,en:0.4"}, content=b"RIFF").json()
+    assert r["lang"] == "en" and avis == [False, True, False, True]
+    petit.update(p=0.5, probs={"fr": 0.6, "en": 0.4})
+    r = c.post("/api/voice/turn", params={**q, "lang": "en", "sur": "1"}, content=b"RIFF").json()
+    assert r["lang"] == "en" and avis[4:] == [False] and tours[-1] == ("en", False)
+    # retour net au français : ni grand modèle ni attente
+    petit.update(p=0.98, probs={"fr": 0.99, "en": 0.01})
+    r = c.post("/api/voice/turn", params={**q, "lang": "en", "sur": "1"}, content=b"RIFF").json()
+    assert r["lang"] == "fr" and avis[5:] == [False] and tours[-1] == ("fr", True)
 
 
 def test_prononciation_britannique():

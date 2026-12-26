@@ -227,7 +227,6 @@ MESSAGES: dict[str, str] = {
     "odf.mot_de_passe": "Ce document est protégé par un mot de passe : enlève-le, puis rouvre-le.",
     "cours.notion": "Notion introuvable.",
     "voix.seance": "Séance introuvable.",
-    "bambara.installer": "La dictée en bambara n'est pas installée (Réglages → Voix).",
     "prononciation.installer": "Installe d'abord l'aide à la prononciation.",
     "prononciation.long": "Enregistrement trop long : vingt secondes au plus.",
     "prononciation.illisible": "Enregistrement illisible.",

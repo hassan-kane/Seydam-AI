@@ -4228,9 +4228,6 @@
  "error.ide.outside": "Path outside the working folder refused: {path}",
  "error.ide.not_found": "Not found: {path}",
  "error.ide.target_exists": "The destination already exists: {path}",
- "Dictée en bambara": "Dictation in Bambara",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "A first draft to proofread: about one word in three needs correcting, and there is no punctuation. For dictation only: Seydam has no Bambara voice. Model by RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "Bambara dictation is not installed (Settings → Voice).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "The directory encrypts its responses: an administrator must turn off assertion encryption for Seydam.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "The directory does not send a fixed identifier: an administrator must choose an attribute in the settings.",
  "Connexion SAML": "SAML sign-in",
@@ -5807,5 +5804,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Permanently delete {n} conversations? You will not be able to get them back.",
  "Conversations supprimées : {n}": "Conversations deleted: {n}",
  "Supprimer plusieurs conversations": "Delete several conversations",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "“Select”, above the list: today's, this week's, this month's, all of them, or one by one."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "“Select”, above the list: today's, this week's, this month's, all of them, or one by one.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Several agents: available when Seydam writes code (free mode, or the build step of a project)"
 }

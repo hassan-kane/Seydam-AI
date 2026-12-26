@@ -181,13 +181,12 @@ const DICT_MAX = 300;        // secondes de parole au plus dans une dictée
 const DICT_FINAL_MAX = 25;   // au-delà, pas de transcription finale d'un bloc (whisper travaille par fenêtres de 30 s)
 $('#micBtn').onclick = () => {
   if (DICT.on) return dictFinish('click');
-  if (!S.status?.voice?.installed && !(dictLang() === 'bm' && S.status?.voice?.bambara)) { toast(tr("Installe d'abord la dictée : Réglages → Voix.")); openSettings('voice'); return; }
+  if (!S.status?.voice?.installed) { toast(tr("Installe d'abord la dictée : Réglages → Voix.")); openSettings('voice'); return; }
   if (VM.on) return;
   dictStart();
 };
 /** Langue de départ de la dictée : la dernière reconnue, sinon celle des réglages (Réglages → Voix), sinon celle de l'interface */
-// Bambara : dictée seulement. L'assistant vocal, qui attend des ordres, garde la langue de l'interface.
-const dictLang = () => { const l = DICT.lastLang || S.status?.voice?.lang || I18N.lang; return l === 'bm' && DICT.opt?.cible === 'assistant' ? I18N.lang : l; };
+const dictLang = () => DICT.lastLang || S.status?.voice?.lang || I18N.lang;
 // opt : écoute pour une autre zone que la saisie (assistant vocal) : {cible, voir(texte provisoire), pause, attente, fin(texte)}
 const dictChamp = () => (DICT.opt ? DICT.opt.champ : $('#input'));
 async function dictStart(src = null, opt = null) {
@@ -252,7 +251,7 @@ function dictAsr(wav, U, mode = 'chunk') {
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
   // finale : langue reconnue automatiquement parmi tes langues, jamais forcée (pas de traduction involontaire)
   const allowed = [...new Set([dictLang(), ...spokenLangs()])].filter((l) => VOICE_LANGS[l]);
-  if (mode === 'final' && allowed.length > 1 && !['auto', 'bm'].includes(dictLang())) { q.set('allowed', allowed.join(',')); q.set('auto', '1'); }
+  if (mode === 'final' && allowed.length > 1 && dictLang() !== 'auto') { q.set('allowed', allowed.join(',')); q.set('auto', '1'); }
   return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
 }
 const dictWav = (U, from, to) => encodeWav(U.frames.slice(from, to), U.rate);
@@ -571,6 +570,7 @@ async function vmAsr(wav, U, mode = 'chunk') {
   if (mode === 'chunk' && U.text) q.set('prev', U.text.slice(-200));
   if (auto) {   // jamais de langue forcée : whisper transcrit dans la langue que l'audio parle (voice_web._turn_auto)
     q.set('allowed', vmAllowed().join(',')); q.set('auto', '1');
+    if (VM.convLang && VM.convLang !== I18N.lang) q.set('sur', '1');   // langue déjà adoptée : gardée malgré un accent
     if (U.hint) q.set('hint', U.hint);   // probabilités de la détection anticipée : la finale ne la refait pas
   }
   return api('/api/voice/turn?' + q, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
@@ -596,7 +596,7 @@ function vmDetect(U) {
       const r = await api(`/api/voice/detect?allowed=${allowed.join(',')}&lang=${vmAsrLang(U)}`, { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } });
       const probs = r?.probs || {}, best = Object.keys(probs).sort((a, b) => probs[b] - probs[a])[0];
       if (VM.utt !== U) return;
-      if (Object.keys(probs).length > 1) U.hint = Object.entries(probs).map(([k, v]) => `${k}:${v}`).join(',');
+      if (Object.keys(probs).length > 1 && r.p >= 0.5) U.hint = Object.entries(probs).map(([k, v]) => `${k}:${v}`).join(',');
       if (best && probs[best] >= 0.9) U.lang = best;   // aperçu en direct dans la langue reconnue (la finale tranche)
     } catch {}
   })();
@@ -973,9 +973,7 @@ async function renderVoiceSettings(B, s) {
     <div class="row"><div class="grow"><b>${s.voice?.installed ? tr('Installée') : tr('Non installée')}</b><small>${s.voice?.installed ? tr('Micro : dicter un message (le texte s\'écrit pendant que tu parles). Bouton Conversation : parler à Seydam à voix haute, mains libres.') : tr('Télécharge whisper.cpp (~10 Mo) et un modèle de reconnaissance (~200 à 600 Mo selon ton processeur).')}</small>${jobBar(jobFor('voice'))}</div>
       ${s.voice?.installed ? '' : `<button class="btn primary" id="instVoice">${tr('Installer')}</button>`}</div>
     <div class="field"><label class="sub" style="align-self:center;margin:0">${tr('Langue de la dictée')}</label><select id="voiceLang" style="flex:1">
-      ${[...Object.entries(VOICE_LANGS), ...(s.voice?.bambara ? [['bm', 'Bamanankan']] : []), ['auto', tr('Détection automatique (plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="row"><div class="grow"><b>${tr('Dictée en bambara')}</b><small>${tr('Premier jet à relire : environ un mot sur trois est à corriger, et il n\'y a pas de ponctuation. Pour la dictée seulement : Seydam n\'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).')}</small>${jobBar(jobFor('bambara'))}</div>
-      ${s.voice?.bambara ? `<button class="icon-btn" id="bmDel" title="${tr('Supprimer')}">${icon('trash')}</button>` : jobFor('bambara') ? '' : `<button class="btn" id="bmInst">${tr('Installer')} · ${I18N.size(456e6)}</button>`}</div>
+      ${[...Object.entries(VOICE_LANGS), ['auto', tr('Détection automatique (plus lent)')]].map(([v, l]) => `<option value="${v}" ${(s.voice?.lang || 'fr') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="vt-speed">${tr('Fin de la dictée après un silence de')} <b id="vtDictSilV">${sec(VPREF.dictPause * 1000)}</b><input type="range" id="vtDictSil" min="1" max="20" step="1" value="${VPREF.dictPause}"></label>
     <div class="field"><label class="sub" style="align-self:center;margin:0" for="vtPatience">${tr('En conversation, temps laissé pour réfléchir')}</label><select id="vtPatience" style="flex:1">${[['court', tr('Court : réponses rapides')], ['normal', tr('Normal')], ['long', tr('Long : je prends mon temps')]].map(([v, l]) => `<option value="${v}" ${VPREF.patience === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="switch-row"><span class="switch"><input type="checkbox" id="vtDictSend" ${VPREF.dictSend ? 'checked' : ''}><i></i></span> ${tr('Envoyer automatiquement le message à la fin de la dictée')}</label>
@@ -1005,8 +1003,6 @@ async function renderVoiceSettings(B, s) {
   B.onclick = async (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'instVoice') { await api('/api/voice/install', { json: {} }); toast(tr('Installation de la dictée…')); refreshStatus(); setTimeout(renderTab, 500); }
-    if (t.id === 'bmInst') { await api('/api/voice/bambara/installer', { json: {} }).catch((er) => toast(er.message, { error: true })); refreshStatus(); setTimeout(renderTab, 500); }
-    if (t.id === 'bmDel') { await api('/api/voice/bambara', { method: 'DELETE' }).catch((er) => toast(er.message, { error: true })); DICT.lastLang = null; await refreshStatus(); renderTab(); }
     if (t.id === 'vtProno') return Prononciation.ouvrir({});
     if (t.id === 'ttsInstAll' || t.dataset.ttsInst) {
       await api('/api/voice/tts/install', { json: { langs: t.dataset.ttsInst ? [t.dataset.ttsInst] : ['fr', 'en', 'es', 'de'] } }).catch((er) => toast(er.message, { error: true }));

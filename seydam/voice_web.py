@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
 from . import appel, auth_web, config, cours, cours_web, fonctions, gouvernance, store
-from .kits import bambara, langlearn, prononciation, tts, vad, voice, voix_gpu
+from .kits import langlearn, prononciation, tts, vad, voice, voix_gpu
 
 router = APIRouter()
 SESSION = {"open": False, "beat": 0.0, "since": 0.0, "langs": [], "warm": {}, "dictBeat": 0.0}
@@ -51,9 +51,7 @@ def _warm_asr() -> None:
     with _warm_lock:
         try:
             v = config.load()["voice"]
-            if v.get("lang") == bambara.LANGUE and bambara.pret():
-                bambara.precharger()
-            elif v.get("installed"):
+            if v.get("installed"):
                 voice.preload()
         except Exception:  # noqa: BLE001 - la transcription relancera whisper au besoin
             pass
@@ -68,7 +66,7 @@ def _ensure_watch() -> None:
 def status_extra() -> dict:
     """Ajouté à /api/status → voice."""
     langs = tts.installed_langs() if tts.deps_ok() else []
-    return {"bambara": bambara.pret(), "tts": langs, "ttsEngine": "piper" if langs else None, "session": session_open()}
+    return {"tts": langs, "ttsEngine": "piper" if langs else None, "session": session_open()}
 
 
 def _warm(langs: list[str]) -> None:
@@ -101,8 +99,6 @@ def warm_import() -> None:
     if tts.deps_ok() and not tts.fake() and tts.installed_langs():
         threading.Thread(target=lambda: _safe(tts.preload, [x for x in tts.installed_langs() if not tts.VOICES[x].get("gpu")][:2]), daemon=True).start()
     st = config.load()
-    if st["voice"].get("lang") == bambara.LANGUE and bambara.pret():
-        threading.Thread(target=lambda: _safe(bambara.precharger), daemon=True).start()
     if st["voice"].get("installed") and st["kits"].get("voice", True) and not tts.fake() and not (tts.deps_ok() and tts.installed_langs()):
         _start_tts_job([tts.norm_lang(st["voice"].get("lang")) if tts.norm_lang(st["voice"].get("lang")) in set(tts.VOICES) - {"ar"} else "fr"])
 
@@ -147,7 +143,6 @@ def _watch() -> None:
         time.sleep(5)
         if not asr_wanted():
             voice.stop_conv()
-            bambara.liberer()
             SESSION["watch"] = False
             return
 
@@ -283,6 +278,14 @@ def decide_switch(cur: str | None, lang: str | None, p: float, speech: float | N
 AUTO_SHORT = 0.6      # secondes de voix en dessous desquelles la langue de la conversation est avantagée
 AUTO_PRIOR = 0.45     # poids de cet avantage (mélange avec les probabilités de whisper)
 AUTO_HINT = 0.9       # détection anticipée (début de phrase) au-delà : pas de nouvelle détection sur la phrase entière
+# Accent : le petit modèle prend l'anglais d'un francophone pour du français (« Hello Seydam, how are you? » → « Il nous ciede
+# un parrain »). Mesuré sur 30 phrases : avec un accent, il hésite entre les langues parlées, ou n'est sûr ni de la langue ni
+# du texte qu'il écrit (10 sur 10) ; sans accent, jamais (20 sur 20). Dans ce seul cas, le grand modèle tranche et écrit.
+DOUTE_REL = 0.9       # part de la langue la plus probable parmi les langues parlées
+DOUTE_COURT = 0.8     # même seuil pour une phrase de moins d'une seconde dans la langue de la conversation (« Oui, vas-y. »)
+DOUTE_ABS = 0.5       # probabilité brute : en dessous, whisper pensait aussi à une langue que la personne ne parle pas
+DOUTE_TEXTE = -0.6   # vraisemblance du texte (log-probabilité moyenne) : en dessous, il a écrit au hasard
+GARDE = 0.2           # langue déjà adoptée dans la conversation : gardée sans nouvelle vérification au-dessus de ce seuil
 REPLY_MIN = 0.6       # en dessous : la langue de réponse reste celle de la conversation
 
 
@@ -293,6 +296,14 @@ def asr_lang(cur: str, probs: dict, speech: float | None) -> str:
     w = AUTO_PRIOR if (speech or 0) < AUTO_SHORT else 0.0
     score = {k: (1 - w) * v + (w if k == cur else 0.0) for k, v in probs.items()}
     return max(score, key=lambda k: (score[k], k == cur))
+
+
+def hesite(cur: str, probs: dict, speech: float | None) -> bool:
+    """Le petit modèle hésite entre les langues parlées : souvent un accent."""
+    if not probs:
+        return False
+    court = (speech or 0) < 1 and max(probs, key=probs.get) == cur
+    return max(probs.values()) < (DOUTE_COURT if court else DOUTE_REL)
 
 
 def reply_lang(cur: str, lang: str, speech: float | None) -> str:
@@ -327,19 +338,13 @@ async def voice_turn(req: Request):
     wav = await req.body()
     q = req.query_params
     lang = q.get("lang") or "auto"
-    lang = lang if lang in ("auto", bambara.LANGUE) or tts.norm_lang(lang) else "auto"
+    lang = lang if lang == "auto" or tts.norm_lang(lang) else "auto"
     t0 = time.perf_counter()
     chunk = q.get("chunk") == "1"
     a = await asyncio.to_thread(vad.analyse, wav) if not chunk else {"ok": True, "speech": None, "trimmed": wav}
     vad_ms = round((time.perf_counter() - t0) * 1000)
     if not a["ok"]:
         return {"text": "", "lang": None, "speech": a["speech"], "vadMs": vad_ms, "ms": 0, "skipped": True, "dropped": "silence"}
-    if lang == bambara.LANGUE:   # choisi à la main : ni détection ni invite, whisper ne connaît pas cette langue
-        try:
-            r = await asyncio.to_thread(bambara.transcrire, a["trimmed"])
-        except RuntimeError as e:
-            raise HTTPException(503, str(e)) from e
-        return {**r, "speech": a["speech"], "vadMs": vad_ms, "switch": None, "detect": None}
     # ctx : jusqu'à ~4 derniers échanges ; les noms propres sont pris dans tout ce contexte.
     # Morceau en direct : seulement les noms et le début de la phrase (prev). Mesuré : avec la fin des échanges dans l'invite,
     # whisper recopiait l'invite sur les morceaux (« D'accord. Et ensuite ? D'accord ») et mettait ~0,85 s au lieu de ~0,15 s.
@@ -381,12 +386,30 @@ async def _turn_auto(a: dict, cur: str, allowed: list[str], ctx: str, prev: str,
         except (RuntimeError, httpx.HTTPError):
             probs = probs or {}   # détection impossible : la détection anticipée, sinon la langue de la conversation
     cur = cur if cur in allowed else allowed[0]
-    lg = asr_lang(cur, probs, a["speech"])
+    lg, precis, r = asr_lang(cur, probs, a["speech"]), False, None
     # derniers échanges dans l'invite seulement s'ils sont dans la langue de la phrase : sinon ils tireraient whisper vers
     # leur langue (traduction) ; les noms propres restent (build_prompt les prend dans ctx)
-    prompt = voice.build_prompt(lg, [x for x in ((ctx if lg == cur else ""), prev) if x], [ctx] if ctx else None)
+    invite = lambda x: voice.build_prompt(x, [y for y in ((ctx if x == cur else ""), prev) if y], [ctx] if ctx else None)
+    doute = (a["speech"] or 0) >= AUTO_SHORT and hesite(cur, probs, a["speech"])
+    if not doute and (a["speech"] or 0) >= AUTO_SHORT and det and (det.get("p") or 0) < DOUTE_ABS:
+        try:
+            r = await asyncio.to_thread(voice.transcribe_turn, a["trimmed"], lg, invite(lg), True, True, a["speech"])
+        except (RuntimeError, httpx.HTTPError) as e:
+            raise HTTPException(503, str(e)) from e
+        doute = (r.get("logprob") or 0) < DOUTE_TEXTE
+    if doute:
+        if q.get("sur") == "1" and probs.get(cur, 0) >= GARDE:
+            lg, precis, r = cur, True, None
+        else:
+            try:
+                sur = await asyncio.to_thread(voice.tour_precis, a["trimmed"], allowed, None, a["speech"])   # sans invite : elle l'égare
+                probs = sur["probs"]
+                lg, precis = sur["lu"] or asr_lang(cur, probs, a["speech"]), True
+                r = sur if sur["text"] and sur["ecrit"] == lg else None
+            except (RuntimeError, httpx.HTTPError):
+                pass   # grand modèle indisponible : l'avis du petit
     try:
-        r = await asyncio.to_thread(voice.transcribe_turn, a["trimmed"], lg, prompt, True, True, a["speech"])
+        r = r or await asyncio.to_thread(voice.transcribe_turn, a["trimmed"], lg, invite(lg), not precis, True, a["speech"])
     except (RuntimeError, httpx.HTTPError) as e:
         raise HTTPException(503, str(e)) from e
     rl = reply_lang(cur, lg, a["speech"]) if r.get("text") else cur
@@ -561,25 +584,6 @@ def learn_sessions(lang: str = ""):
 @router.get("/api/voice/learn/review")
 def learn_review(lang: str = ""):
     return langlearn.review(auth_web.owner_id(), lang or None)
-
-
-# ── Bambara ──────────────────────────────────────────────────────────────────
-@router.post("/api/voice/bambara/installer")
-def bambara_installer():
-    if auth_web.current().get("role") == "invite":
-        raise HTTPException(403, "Réservé aux administrateurs.")
-    return _job_running("bambara") or _srv().job("bambara", "Dictée en bambara", lambda progress, _j: bambara.installer(progress))
-
-
-@router.delete("/api/voice/bambara")
-def bambara_retirer():
-    auth_web.require_admin()
-    st = config.load()
-    if st["voice"].get("lang") == bambara.LANGUE:   # sinon la dictée resterait réglée sur un modèle absent
-        st["voice"]["lang"] = "fr"
-        config.save(st)
-    bambara.retirer()
-    return {"pret": bambara.pret()}
 
 
 # ── Prononciation ────────────────────────────────────────────────────────────

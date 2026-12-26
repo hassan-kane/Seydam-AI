@@ -594,7 +594,10 @@ function renderMessages(scroll = true) {
     return;
   }
   if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) scroll = true;  // déjà en bas : on y reste
+  const memeConv = box.dataset.conv === String(S.conv.id || ''), ouverts = memeConv ? [...box.querySelectorAll('.msg')].map((x) => [...x.querySelectorAll('details[data-main]')].map((d) => [d.className.split(' ')[0], [...x.querySelectorAll('details.' + d.className.split(' ')[0])].indexOf(d), d.open])) : [];
+  box.dataset.conv = S.conv.id || '';
   box.innerHTML = `<div class="thread">${S.conv.messages.map((m, i) => `<div class="msg ${m.role}${i === S.conv.messages.length - 1 ? ' last' : ''}" data-i="${i}">${m.role === 'user' ? userHTML(m) : assistantHTML(m, i)}</div>`).join('')}</div>`;
+  ouverts.forEach((l, i) => l.forEach(([c, n, o]) => { const d = box.querySelectorAll('.msg')[i]?.querySelectorAll('details.' + c)[n]; if (d) { d.open = o; d.dataset.main = '1'; } }));
   box.classList.toggle('longue', S.conv?.messages?.length > 40);  // vieux messages en veille (style.css)
   if (scroll) box.scrollTop = box.scrollHeight;
   updateToBottom(); window.Cours?.sync();
@@ -602,6 +605,8 @@ function renderMessages(scroll = true) {
 // Bouton « aller en bas » quand on remonte dans la conversation
 function updateToBottom() { const b = $('#messages'); $('#toBottom').hidden = b.scrollHeight - b.scrollTop - b.clientHeight < 160; }
 $('#messages').addEventListener('scroll', updateToBottom, { passive: true });
+// panneau (raisonnement, étapes…) ouvert ou fermé à la main : la suite de la réponse n'y touche plus
+$('#messages').addEventListener('click', (e) => { const d = e.target.closest('summary')?.parentElement; if (d?.className) d.dataset.main = '1'; }, true);
 $('#toBottom').onclick = () => $('#messages').scrollTo({ top: $('#messages').scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 $('#messages').addEventListener('click', async (e) => {
   const apb = e.target.closest('.approval [data-ok]');
@@ -829,8 +834,23 @@ async function streamInto(live, m, open) {
   const conv = live.conv;
   let el = $('#messages .thread').lastElementChild;
   let raf = 0, fini = false, essais = 0, rejeu = live.replay > 0;
-  const paint = () => { if (raf || live.detached || rejeu) return; raf = requestAnimationFrame(() => { raf = 0; if (live.detached) return; const box = $('#messages'); const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    el.innerHTML = assistantHTML(m, conv.messages.length - 1, true); if (stick) box.scrollTop = box.scrollHeight; }); };
+  // Affichage au fil de l'eau : une réponse longue coûte plus cher à mettre en forme, on la redessine donc moins souvent
+  // (au plus un cinquième du temps) et la page répond toujours aux clics. Remonter dans la réponse arrête le suivi du bas.
+  let suivre = null, haut = 0, prochain = 0;
+  const dessiner = () => {
+    raf = 0; if (live.detached || fini && !el.isConnected) return;
+    const t = performance.now(), box = $('#messages'), reste = box.scrollHeight - box.scrollTop - box.clientHeight;
+    if (suivre === null) suivre = reste < 80; else if (box.scrollTop < haut - 2) suivre = false; else if (reste < 40) suivre = true;
+    const neuf = document.createElement('template'); neuf.innerHTML = assistantHTML(m, conv.messages.length - 1, true);
+    R.fusionner(el, neuf.content);
+    if (suivre) box.scrollTop = box.scrollHeight;
+    haut = box.scrollTop; prochain = performance.now() + Math.min(1500, 4 * (performance.now() - t));
+  };
+  const paint = () => {
+    if (raf || live.detached || rejeu) return;
+    const attente = prochain - performance.now();
+    raf = attente > 16 ? -setTimeout(() => { raf = requestAnimationFrame(dessiner); }, attente) : requestAnimationFrame(dessiner);
+  };
   const sp = { t0: performance.now(), n: 0 };
   let streamed = false;
   const lire = async () => {
@@ -887,7 +907,7 @@ async function streamInto(live, m, open) {
     }
     m.waiting = '';
   } finally {
-    cancelAnimationFrame(raf);
+    if (raf < 0) clearTimeout(-raf); else cancelAnimationFrame(raf);
     m.tools.forEach((t) => (t.running = false));
     if (!live.detached) {
       if (S.streaming === live) { S.streaming = null; setSendState(); }
@@ -1201,7 +1221,9 @@ const equipePossible = () => {
 const equipeActive = () => S.equipe && !VM.on && equipePossible();
 function renderEquipe() {
   const b = $('#equipeBtn'), on = equipeActive();
-  b.hidden = !equipePossible();
+  const possible = equipePossible(), pourquoi = tr("Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)");
+  b.hidden = !(window.Fonctions?.active('equipe') ?? true) || S.mode === 'studio' && !window.Studio?.cur;
+  b.disabled = !possible; b.title = possible ? tr('Plusieurs agents : le travail est partagé entre 2 à 4 agents, chacun dans sa copie du dossier') : pourquoi;
   b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
 }
 $('#equipeBtn').onclick = () => { S.equipe = !S.equipe; renderEquipe(); if (S.equipe) toast(tr('Seydam partagera le travail entre plusieurs agents quand il peut se découper.')); $('#input').focus(); };

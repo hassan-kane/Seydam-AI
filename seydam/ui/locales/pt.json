@@ -4228,9 +4228,6 @@
  "error.ide.outside": "Caminho fora da pasta de trabalho recusado: {path}",
  "error.ide.not_found": "Não encontrado: {path}",
  "error.ide.target_exists": "O destino já existe: {path}",
- "Dictée en bambara": "Ditado em bambara",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Um primeiro rascunho a rever: cerca de uma palavra em cada três precisa de correção e não há pontuação. Só para ditado: o Seydam não tem voz em bambara. Modelo da RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "O ditado em bambara não está instalado (Definições → Voz).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "O diretório cifra as suas respostas: um administrador deve desativar a cifragem das asserções para o Seydam.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "O diretório não envia um identificador fixo: um administrador deve escolher um atributo nas definições.",
  "Connexion SAML": "Início de sessão SAML",
@@ -5807,5 +5804,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Eliminar definitivamente {n} conversas? Não as poderás recuperar.",
  "Conversations supprimées : {n}": "Conversas eliminadas: {n}",
  "Supprimer plusieurs conversations": "Eliminar várias conversas",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Selecionar», por cima da lista: as de hoje, da semana, do mês, todas ou uma a uma."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Selecionar», por cima da lista: as de hoje, da semana, do mês, todas ou uma a uma.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Vários agentes: disponível quando o Seydam escreve código (modo livre ou etapa de construção de um projeto)"
 }

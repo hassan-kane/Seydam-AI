@@ -1324,7 +1324,7 @@ async def set_settings(req: Request):
         st["voice"]["autoRead"] = bool(b["autoRead"])
     if "autoModel" in b:
         st["autoModel"] = bool(b["autoModel"])
-    if b.get("voiceLang") in ("fr", "en", "es", "de", "it", "pt", "ar", "bm", "auto"):
+    if b.get("voiceLang") in ("fr", "en", "es", "de", "it", "pt", "ar", "auto"):
         st["voice"]["lang"] = b["voiceLang"]
     config.save(st)
     return {"ok": True}
@@ -2136,7 +2136,7 @@ def voice_install():
 async def voice_transcribe(req: Request):
     wav = await req.body()
     lang = req.query_params.get("lang")
-    lang = lang if lang in ("fr", "en", "es", "de", "it", "pt", "ar", "bm", "auto") else None
+    lang = lang if lang in ("fr", "en", "es", "de", "it", "pt", "ar", "auto") else None
     try:
         return {"text": await asyncio.to_thread(voice.transcribe, wav, lang)}
     except (RuntimeError, httpx.HTTPError) as e:

@@ -15,7 +15,7 @@
     providers: ['server', nt('Fournisseurs de modèles'), nt("Serveur de l'entreprise et API externes"), [nt("Serveur de l'entreprise"), nt('API externe')]],
     gen: ['sliders', nt('Génération'), nt('Style, longueur et consignes des réponses'), [nt('Instructions personnelles'), nt('Longueur max (tokens)'), nt('Température :'), nt('Raisonnement visible (modèles « thinking »)')]],
     machine: ['sparkles', nt('Ta machine'), nt('Ce que tu peux faire avec, et à quelle vitesse'), []],
-    voice: ['mic', nt('Voix'), nt('Dictée, lecture, conversation et langues'), [nt('Dictée'), nt('Lecture'), nt('Mode conversation'), nt('Voix neuronales'), nt('Apprendre une langue'), nt('Dictée en bambara')]],
+    voice: ['mic', nt('Voix'), nt('Dictée, lecture, conversation et langues'), [nt('Dictée'), nt('Lecture'), nt('Mode conversation'), nt('Voix neuronales'), nt('Apprendre une langue')]],
     capacites: ['steps', nt('Capacités'), nt('Couper ou activer le web, la mémoire, le code…'), [], () => setKits(true)],
     docs: ['book', nt('Documents'), nt('Dossiers et fichiers que Seydam consulte'), [nt('Dossiers suivis'), nt('Bibliothèque'), nt('Recherche par le sens')]],
     memory: ['database', nt('Ce que Seydam sait'), nt('Tes souvenirs, et ce que Seydam sait faire'), [nt('Retenir aussi mon entourage'), nt('Tout oublier')]],

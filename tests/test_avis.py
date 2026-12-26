@@ -78,6 +78,7 @@ def test_ecran_principal():
     js = "".join((UI / f).read_text(encoding="utf-8") for f in ("app.js", "saisie.js", "assistant.js", "conscience.js", "schedule.js", "savoirs.js", "nouveautes.js"))
     for i in ("kitsBtn", "kitsSideBtn", "themeBtn", "modelPill", "scBadge"):      # retirés : plus rien ne doit les chercher
         assert f'id="{i}"' not in page and f"#{i}" not in js
+    assert 'class="toggle-chip" id="equipeBtn"' in page and "#equipeBtn" not in (UI / "saisie.js").read_text(encoding="utf-8")   # à portée de main, pas dans « + »
     # chaque ligne des menus actionne un bouton qui existe toujours (les raccourcis clavier s'en servent aussi)
     partout = page + js + (UI / "gouvernance.js").read_text(encoding="utf-8")
     for cible in re.findall(r"\['#(\w+)'", (UI / "saisie.js").read_text(encoding="utf-8")):

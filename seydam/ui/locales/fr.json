@@ -4228,9 +4228,6 @@
  "error.ide.outside": "Chemin hors du dossier de travail refusé : {path}",
  "error.ide.not_found": "Introuvable : {path}",
  "error.ide.target_exists": "La destination existe déjà : {path}",
- "Dictée en bambara": "Dictée en bambara",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "La dictée en bambara n'est pas installée (Réglages → Voix).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.",
  "Connexion SAML": "Connexion SAML",
@@ -5807,5 +5804,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.",
  "Conversations supprimées : {n}": "Conversations supprimées : {n}",
  "Supprimer plusieurs conversations": "Supprimer plusieurs conversations",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)"
 }

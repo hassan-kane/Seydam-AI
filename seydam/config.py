@@ -66,6 +66,8 @@ def load() -> dict:
         out.update(data)
         for k in ("kits", "docs", "voice", "code", "server", "providers"):
             out[k] = {**copy.deepcopy(DEFAULT[k]), **(data.get(k) or {})}  # copie : les listes par défaut ne sont jamais partagées
+        if out["voice"].get("lang") == "bm":  # dictée en bambara, retirée : trop peu fiable
+            out["voice"]["lang"] = "fr"
         return out
     except (OSError, ValueError):
         return copy.deepcopy(DEFAULT)

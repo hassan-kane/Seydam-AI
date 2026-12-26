@@ -324,10 +324,7 @@ def transcribe_turn(wav: bytes, language: str | None = None, prompt: str | None 
     """Un tour (ou un morceau) de parole → {text, lang, ms, model, logprob, dropped, seconds}.
     `language` : code de langue (verrouillée), « auto » (dictée seulement) ou None (réglage).
     conv=True : modèle rapide de conversation s'il est prêt, sinon le modèle de dictée.
-    Le texte passe par le filtre anti-hallucination (clean_transcript). Bambara : modèle à part (bambara.py)."""
-    if (language or load()["voice"].get("lang")) == "bm":
-        from . import bambara
-        return bambara.transcrire(wav)
+    Le texte passe par le filtre anti-hallucination (clean_transcript)."""
     use_conv = conv and _launch(True)
     if not use_conv and not _start():
         raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
@@ -366,6 +363,28 @@ def detect_language(wav: bytes, allowed: list[str]) -> dict:
     tot = sum(float(probs.get(k) or 0) for k in allowed) or 1.0
     rel = {k: round(float(probs.get(k) or 0) / tot, 4) for k in allowed}
     return {"lang": best[0], "p": round(float(best[1]), 3), "probs": rel, "ms": round((time.perf_counter() - t0) * 1000)}
+
+
+def tour_precis(wav: bytes, allowed: list[str], prompt: str | None = None, speech: float | None = None) -> dict:
+    """Langue ET texte en un seul passage du modèle de dictée, plus grand et plus lent (~2,5 s), qui comprend une langue
+    parlée avec accent. ecrit : langue dans laquelle il a écrit, None si ce n'est pas une des langues parlées."""
+    if not _start():
+        raise RuntimeError("La dictée n'est pas installée (Réglages → Voix).")
+    t0 = time.perf_counter()
+    r = httpx.post(f"http://127.0.0.1:{PORT}/inference", files={"file": ("audio.wav", wav, "audio/wav")},
+                   data={"response_format": "verbose_json", "language": "auto", "temperature": "0", "temperature_inc": "0",
+                         "no_timestamps": "true", "audio_ctx": str(min(1500, audio_ctx(wav) * 3 // 2)),
+                         **({"prompt": prompt[-220:]} if prompt else {})}, timeout=60)
+    r.raise_for_status()
+    j = r.json()
+    probs = j.get("language_probabilities") or {}
+    tot = sum(float(probs.get(k) or 0) for k in allowed) or 1.0
+    c, brut = clean_transcript(j, None, prompt, speech), max(probs, key=probs.get, default=None)
+    from .tts import detect_lang
+    lu = detect_lang(c["text"])   # il écrit parfois en anglais tout en croyant entendre du français : le texte l'emporte
+    return {**c, "ecrit": lu if lu in allowed else brut if brut in allowed and not lu else None, "lu": lu if lu in allowed else None,
+            "probs": {k: round(float(probs.get(k) or 0) / tot, 4) for k in allowed}, "model": "dictee",
+            "seconds": round(max(0, len(wav) - 44) / 32000, 2), "ms": round((time.perf_counter() - t0) * 1000)}
 
 
 def _warm(port: int) -> None:

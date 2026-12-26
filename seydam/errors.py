@@ -516,6 +516,8 @@ MESSAGES: dict[str, str] = {
     "recover.none": "Aucun compte de cet ordinateur n'a de mot de passe à récupérer.",
     "recover.no_screen": "Impossible d'afficher le code : cet ordinateur n'a pas d'écran disponible. Demande à l'administrateur un lien de réinitialisation.",
     # ── téléphone et autres appareils (telephone.py, workspace.py) ──
+    "nom.impossible": "Cet ordinateur ne peut pas proposer de nom sur le réseau.",
+    "nom.absent": "Certificat pas encore préparé.",
     "tel.expired": "Ce QR code a expiré ou a déjà servi. Affiche-en un nouveau sur l'ordinateur.",
     "direct.need_session": "Connecte-toi dans un navigateur pour suivre tes appareils.",
     "direct.gone": "Cet appareil n'est plus connecté à ton compte.",

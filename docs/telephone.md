@@ -14,6 +14,21 @@ Règles de sécurité (`seydam/telephone.py`) :
 
 Le QR code propose d'abord l'adresse de la carte réseau réellement utilisée, puis les autres (machines virtuelles, WSL).
 
+## Empreinte ou visage (clés d'accès)
+
+Un navigateur refuse les clés d'accès sur une adresse chiffrée (`192.168.…`) ou avec un certificat qu'il ne reconnaît pas. Depuis
+le téléphone, Réglages → Mon compte → Clés d'accès guide en quatre étapes : télécharger le certificat, l'installer dans les
+réglages du téléphone, ouvrir `https://nom-de-l-ordinateur.local:8090`, puis enrôler l'appareil.
+
+Règles de sécurité (`seydam/nomlocal.py`) :
+- la clé de l'autorité installée est détruite dès qu'elle a signé : elle ne peut plus rien signer, même si l'ordinateur est volé ;
+- cette autorité est limitée au nom de l'ordinateur : le téléphone la refuse pour tout autre site ;
+- le certificat habituel reste servi aux adresses chiffrées et aux machines reliées ; le nouveau, seulement à qui demande ce nom ;
+- renommer l'ordinateur oblige à refaire les étapes.
+
+Limites : le nom se trouve par le réseau local (mDNS), que certaines box ou certains téléphones anciens bloquent ; il ne marche pas
+hors de chez soi. Derrière un proxy ou avec un vrai certificat, rien n'est proposé : l'entreprise a déjà son nom.
+
 ## Synchronisation en direct
 
 Une conversation modifiée sur un appareil se met à jour sur les autres : liste, messages, titre, suppression. Une réponse lancée

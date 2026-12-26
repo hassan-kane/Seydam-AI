@@ -5722,5 +5722,21 @@
  "Manuels": "Manuels",
  "Médecine": "Médecine",
  "Questions-réponses": "Questions-réponses",
- "Identifiant du kit": "Identifiant du kit"
+ "Identifiant du kit": "Identifiant du kit",
+ "certificat pour téléphone préparé": "certificat pour téléphone préparé",
+ "Empreinte ou visage sur téléphone": "Empreinte ou visage sur téléphone",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.",
+ "Télécharger le certificat": "Télécharger le certificat",
+ "Ouvrir {adresse}": "Ouvrir {adresse}",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "Reviens dans cette page de réglages et choisis « {bouton} ».",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.",
+ "Préparer cet appareil": "Préparer cet appareil",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.",
+ "error.nom.impossible": "Cet ordinateur ne peut pas proposer de nom sur le réseau.",
+ "error.nom.absent": "Certificat pas encore préparé."
 }

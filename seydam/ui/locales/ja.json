@@ -5678,5 +5678,21 @@
  "Manuels": "教科書",
  "Médecine": "医学",
  "Questions-réponses": "質問と回答",
- "Identifiant du kit": "キットの識別子"
+ "Identifiant du kit": "キットの識別子",
+ "certificat pour téléphone préparé": "スマートフォン用の証明書を準備",
+ "Empreinte ou visage sur téléphone": "スマートフォンで指紋や顔認証",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "スマートフォンで 設定 → マイアカウント → パスキー を開き、手順に従ってください。以後はパスワードも警告も不要です。",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "iPhone または iPad：設定 →「プロファイルがダウンロード済み」→ インストール。次に 一般 → 情報 → 証明書信頼設定 で Seydam をオンにします。",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "Android：スマートフォンの設定で「CA 証明書」を検索し、「インストールする」を選んで、ファイル seydam.crt を指定します。",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "ファイル seydam.crt を開き、このデバイスの信頼された認証局に追加します。",
+ "Télécharger le certificat": "証明書をダウンロード",
+ "Ouvrir {adresse}": "{adresse} を開く",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "この設定ページに戻り、「{bouton}」を選びます。",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "この証明書はこのコンピューター専用で、署名に使った鍵は破棄済みです。ほかのサイトになりすますことはできません。それでもスマートフォンには一般的な警告が表示されます。",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "ページが開きませんか？この名前を見つけられないネットワークもあります。その場合はいつものアドレスを使ってください。外出先ではこの名前は使えません。",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "指紋や顔でログインするには、まずこのデバイスが Seydam を認識する必要があります。コンピューターと同じネットワークで一度だけ行います。",
+ "Préparer cet appareil": "このデバイスを準備",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "このデバイスはまだ Seydam の証明書を認識していません。手順 2 をやり直してから、ページを開き直してください。",
+ "error.nom.impossible": "このコンピューターはネットワーク上で名前を提供できません。",
+ "error.nom.absent": "証明書はまだ準備されていません。"
 }

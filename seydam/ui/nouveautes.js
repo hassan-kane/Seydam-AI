@@ -5,6 +5,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'empreinte', j: '2026-12-26', ico: 'lock', t: nt('Empreinte ou visage sur téléphone'), d: nt("Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement."), go: reglage('account') },
     { id: 'plugins', j: '2026-12-25', ico: 'package', f: 'plugins', t: nt('Des plugins validés'), d: nt("La communauté pourra proposer des ajouts. Seuls ceux relus et signés par l'équipe s'installent, et leurs applications restent isolées."), go: () => Savoirs.open('kits') },
     { id: 'appel', j: '2026-12-25', ico: 'mic', f: 'assistant', t: nt("Appelle l'assistant par son nom"), d: nt("Dis « Dis Seydam » et parle, sans toucher à rien. À activer dans Réglages → Voix : le micro reste alors ouvert tant que la page est ouverte."), go: reglage('voice') },
     { id: 'oral', j: '2026-12-25', ico: 'mic', t: nt('Épreuve orale'), d: nt("Lis trois phrases, puis réponds à trois questions. Il en faut deux sur trois dans chaque partie. On vérifie que tu te fais comprendre, pas ton accent."), go: () => window.Cours?.dialogue() },

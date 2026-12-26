@@ -5722,5 +5722,21 @@
  "Manuels": "Leerboeken",
  "Médecine": "Geneeskunde",
  "Questions-réponses": "Vragen en antwoorden",
- "Identifiant du kit": "ID van de kit"
+ "Identifiant du kit": "ID van de kit",
+ "certificat pour téléphone préparé": "telefooncertificaat voorbereid",
+ "Empreinte ou visage sur téléphone": "Vingerafdruk of gezicht op je telefoon",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "Open op je telefoon Instellingen → Mijn account → Toegangssleutels en volg de stappen. Daarna geen wachtwoord of waarschuwing meer.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "Op iPhone of iPad: Instellingen → “Profiel gedownload” → Installeer. Daarna Algemeen → Info → Instellingen vertrouwen certificaat, en zet Seydam aan.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "Op Android: open de telefooninstellingen, zoek “CA-certificaat”, kies “Toch installeren” en daarna het bestand seydam.crt.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "Open het bestand seydam.crt en voeg het toe aan de vertrouwde certificeringsinstanties van dit apparaat.",
+ "Télécharger le certificat": "Certificaat downloaden",
+ "Ouvrir {adresse}": "{adresse} openen",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "Ga terug naar deze instellingenpagina en kies “{bouton}”.",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "Dit certificaat geldt alleen voor deze computer en de sleutel die het ondertekende is vernietigd: het kan geen andere site nabootsen. De telefoon toont toch een algemene waarschuwing.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "Gaat de pagina niet open? Sommige netwerken vinden deze naam niet. Houd dan het gewone adres aan. Buitenshuis werkt deze naam niet.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "Om in te loggen met je vingerafdruk of gezicht moet dit apparaat Seydam eerst herkennen. Dat doe je één keer, op hetzelfde netwerk als de computer.",
+ "Préparer cet appareil": "Dit apparaat voorbereiden",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Dit apparaat herkent het certificaat van Seydam nog niet: doe stap 2 opnieuw en open de pagina weer.",
+ "error.nom.impossible": "Deze computer kan geen naam op het netwerk aanbieden.",
+ "error.nom.absent": "Certificaat nog niet voorbereid."
 }

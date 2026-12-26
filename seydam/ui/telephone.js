@@ -42,6 +42,33 @@
     box.querySelector('[data-tel-code]').onclick = () => creer(box);
   }
 
+  // ── Clés d'accès sur téléphone : un nom (ordinateur.local) et un certificat que l'appareil reconnaît (nomlocal.py) ──
+  async function parNom(p) {
+    let r;
+    try { r = await api('/api/auth/telephone/nom'); } catch { return; }
+    if (!r.possible || !document.contains(p)) return;      // le message habituel reste
+    const box = document.createElement('div'), ua = navigator.userAgent;
+    p.replaceWith(box);
+    const mode = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+      ? tr("Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.")
+      : /Android/.test(ua) ? tr("Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.")
+        : tr("Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.");
+    const act = async (fn) => { try { await fn(); } catch (e) { toast(e.message, { error: true }); } };
+    const etapes = () => {
+      box.innerHTML = `<ol class="tel-etapes"><li><a class="btn sm" href="/api/auth/telephone/seydam.crt" download="seydam.crt">${tr('Télécharger le certificat')}</a></li>
+        <li>${mode}</li>
+        <li><button type="button" class="btn sm" data-nom-ouvrir>${tr('Ouvrir {adresse}', { adresse: esc(r.adresse) })}</button></li>
+        <li>${tr('Reviens dans cette page de réglages et choisis « {bouton} ».', { bouton: tr('Enrôler cet appareil') })}</li></ol>
+        <p class="sub">${tr("Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.")}</p>
+        <p class="sub">${tr("La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.")}</p>`;
+      box.querySelector('[data-nom-ouvrir]').onclick = () => act(async () => { location.href = (await api('/api/auth/telephone/passer', { json: {} })).lien; });
+    };
+    if (r.actif) return etapes();
+    box.innerHTML = `<p class="sub">${tr("Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.")}</p>
+      <button type="button" class="btn primary" data-nom-creer>${tr('Préparer cet appareil')}</button>`;
+    box.querySelector('[data-nom-creer]').onclick = () => act(async () => { r = await api('/api/auth/telephone/nom', { json: {} }); etapes(); });
+  }
+
   // ── Dossier de travail ──
   // Devant l'ordinateur : la fenêtre du système. Depuis un autre appareil : la liste des dossiers, dans la page.
   async function choisirDossier(initial) {
@@ -95,5 +122,5 @@
   // de Seydam n'est pas reconnu par l'appareil ; l'ajout à l'écran d'accueil reste possible.
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-  window.Telephone = { distant, bouton, choisirDossier };
+  window.Telephone = { distant, bouton, parNom, choisirDossier };
 })();

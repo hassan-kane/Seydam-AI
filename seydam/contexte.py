@@ -195,12 +195,16 @@ def taille(messages: list[dict], outils: list | None = None) -> int:
     for m in messages:
         c = m.get("content")
         n += len(c) if isinstance(c, str) else sum(len(x.get("text") or "") if x.get("type") == "text" else 1500 for x in c or [])
+        n += len(m.get("reasoning_content") or "")
         n += sum(len(t["function"].get("arguments") or "") for t in m.get("tool_calls") or [])
     return n
 
 
 def _court(t: str, n: int, note: str) -> str:
     return t if len(t) <= n + 80 else t[: n * 2 // 3] + f"\n[… {note}]\n" + t[-n // 3:]
+
+
+court = _court
 
 
 def alleger(messages: list[dict], place: int, outils: list | None = None) -> int:

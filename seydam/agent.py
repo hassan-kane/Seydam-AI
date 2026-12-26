@@ -63,7 +63,7 @@ TOOLS = {
                       "query_en": {"type": "string", "description": "la même recherche en anglais (termes techniques), pour les sources anglaises"}}, "required": ["query"]}}},
     "memory": {"type": "function", "function": {"name": "remember", "description":
                "Mémorise durablement une préférence ou un fait utile sur l'utilisateur (nom, métier, préférences de réponse…). "
-               "À utiliser quand l'utilisateur le demande ou exprime une préférence durable.",
+               "À utiliser quand l'utilisateur le demande ou exprime une préférence durable. Jamais une consigne donnée pour cette conversation seulement.",
                "parameters": {"type": "object", "properties": {"fact": {"type": "string", "description": "le fait, formulé à la 3e personne"},
                    "about": {"type": "string", "enum": ["self", "relative", "place", "project"], "description": "self : la personne ; relative : un proche ou un collègue ; place : un lieu ; project : un projet"}}, "required": ["fact"]}}},
 }
@@ -103,9 +103,9 @@ def _outils_relies(args: dict, qui: str | None, state: dict) -> list[dict]:
 
 
 # Sans elle, les modèles locaux remplissent : introduction, redites, récapitulatif, propositions de suite.
-CONCISION = ("Longueur : réponds court, comme à quelqu'un de pressé. Commence par la réponse elle-même. Question simple, définition ou « c'est quoi » : 5 phrases au plus, une centaine de mots. "
-             "Pas d'introduction, pas de redite, pas de tableau ni de titres pour une question simple, pas de conclusion, pas de propositions de suite. "
-             "Développe seulement si la personne demande du détail ou un travail complet (cours, document, code, rapport) ; une autre consigne de longueur donnée plus bas l'emporte.")
+CONCISION = ("Longueur : adapte-la à la demande. Question simple ou définition : la réponse d'abord, en un ou deux courts paragraphes, sans tableau ni titres. "
+             "Guide, cours, article, histoire, rapport, code ou demande de détail : un contenu complet et développé, avec des explications et des exemples entiers, jamais un simple plan. "
+             "Dans tous les cas : pas d'introduction, pas de redite, pas de propositions de suite. Une autre consigne de longueur donnée plus bas l'emporte.")
 
 
 def _system(kits: dict, mems: list[str], corrections: list[dict], vision: bool, custom: str, lang: str | None = None,
@@ -348,6 +348,29 @@ def ajouter_appel(calls: dict, tc: dict) -> None:
     c["function"]["arguments"] += fn.get("arguments") or ""
     if tc.get("extra_content"):
         c["extra_content"] = tc["extra_content"]
+
+
+def emballe(s: str, fin: int = 1200) -> bool:
+    """Le modèle répète sans fin le même court motif : inutile d'attendre la limite de longueur."""
+    return len(s) > fin + 60 and any(s[-fin:] == s[-fin - p:-p] for p in range(1, 61))
+
+
+def appel_lisible(tc: dict, args: dict | None) -> None:
+    """Remet d'aplomb les arguments gardés dans l'échange : le moteur refuse toute la suite (HTTP 500) s'il y trouve un JSON abîmé."""
+    try:
+        json.loads(tc["function"]["arguments"] or "")
+    except ValueError:
+        tc["function"]["arguments"] = json.dumps(args or {}, ensure_ascii=False)
+
+
+def raisonnement_garde(reasoning: str, tool_calls: list[dict], body: dict) -> str:
+    """Raisonnement rendu au modèle local avec son appel d'outil. Sans lui, GPT-OSS perd le fil dès le deuxième outil et remplit
+    l'en-tête de l'appel suivant de « …???… » que le moteur n'affiche pas : l'écran reste figé jusqu'à une minute."""
+    from . import contexte
+    pense = contexte.court(reasoning.strip(), 1500, "…")
+    if not pense and (body.get("chat_template_kwargs") or {}).get("reasoning_effort"):
+        pense = "Next: " + ", ".join(t["function"]["name"] for t in tool_calls) + "."
+    return pense
 
 
 def _parse_inline_tool_calls(content: str) -> list[dict]:
@@ -633,6 +656,7 @@ async def _run_tool(name: str, args: dict, ctx: dict, state: dict) -> tuple[str,
         if ctx.get("docConv") and fname.endswith((".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".pdf", ".md")):  # ouvert à côté de la conversation
             from . import tableur
             f = await asyncio.to_thread(documents.creer, ctx["docConv"], outputs[0]["name"], data, outputs[0]["id"])
+            ctx.update(docId=f["id"], docNeuf=f["ext"]); ctx["docRevs"][f["id"]] = f["rev"]   # corrigeable dès l'étape suivante
             return (f"Document « {f['name']} » créé et ouvert à côté de la conversation : l'utilisateur le voit. "
                     "Ne recopie pas son contenu : résume-le en une ou deux phrases. Pour le changer ensuite : edit_document."
                     + (tableur.A_VERIFIER + await asyncio.to_thread(documents.pour_modele, f, 1, None, min(6000, ctx["docLimite"])) if f["ext"] == ".xlsx" else "")), \
@@ -695,8 +719,8 @@ _MEM_RE = re.compile(r"^\s*(?:s'il te pla[iî]t,?\s*)?(?:retiens|m[ée]morise|so
 def explicit_memory(text: str) -> str | None:
     """Détecte une demande explicite de mémorisation et renvoie le fait à retenir, à la 3e personne quand c'est simple."""
     m = _MEM_RE.match(text or "")
-    if not m or "?" in m[1]:
-        return None
+    if not m or "?" in m[1] or re.search(r"\b(cette|la présente) (conversation|discussion|réponse|fois)\b|\bpour l'instant\b|\bici seulement\b", m[1], re.I):
+        return None   # valable ici seulement : déjà dans la conversation, rien à garder pour les autres
     fact = m[1].strip().rstrip(".")
     swaps = [(r"\bmon\b", "son"), (r"\bma\b", "sa"), (r"\bmes\b", "ses"), (r"\bje suis\b", "est"), (r"\bj'ai\b", "a"),
              (r"\bje préfère\b", "préfère"), (r"\bj'aime\b", "aime"), (r"\bje\b", ""), (r"\bmoi\b", "lui")]
@@ -830,7 +854,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
             yield {"type": "tool_end", "name": "resume_contexte", "summary": dit}
     messages, ctx = await asyncio.to_thread(build_messages, conv, kits, vision, runtime["ctx"], max_tokens, custom, skill, settings.get("uiLang"), runtime,
                                             {doc["name"]} if doc else set(), al["morceau"])
-    if docs_ok and fonctions.active("labo", state):   # expériences à manipuler qui vont avec cette demande ou cette leçon
+    if docs_ok and (lecon or not (settings.get("workspace") or conv.get("workspace") or {}).get("path")) and fonctions.active("labo", state):   # expériences à manipuler qui vont avec cette demande ou cette leçon
         from . import paillasses
         titre_lecon = dict(cours._lecons(suivi)).get(suivi.get("courante"), {}).get("titre", "") if lecon else ""
         if dit := paillasses.pour_modele(f"{titre_lecon} {suivi['matiere'] if lecon else _last_user_text(conv)}", bool(lecon)):
@@ -943,7 +967,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
         if (fonctions.active("equipe", state) and policy != "readonly" and not (plan_only or settings.get("unattended") or settings.get("equipier"))
                 and (settings.get("equipe") or equipe.demandee(_last_user_text(conv))) and (not smeta or smeta.get("mode") == "libre" or smeta["step"] == "construction")):
             tools = tools + [equipe.OUTIL]
-            messages[0]["content"] += equipe.CONSIGNE
+            messages[0]["content"] += equipe.CONSIGNE + (equipe.VOULUE if settings.get("equipe") else "")
         if fonctions.active("navigateur", state) and not settings.get("equipier") and not settings.get("unattended") and policy != "readonly" and navigateur.disponible():
             tools = tools + [navigateur.OUTIL]
             messages[0]["content"] += CONSIGNE_NAVIGATEUR
@@ -999,6 +1023,7 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
     timings, mesure, answer = None, None, ""  # answer : le texte tel que l'interface l'affiche (même logique que delta/replace/round)
     clock = {"first": None, "last": None, "n": 0, "usage": None}  # vitesse mesurée côté client (un serveur distant n'envoie pas « timings »)
     nudged, wrote, used_tool, vides = False, False, False, 0
+    equipe_due = 3 if settings.get("equipe") and any(t is equipe.OUTIL for t in tools) else 0   # rappels restants
     courrier = settings.get("courrier")  # messages écrits pendant le travail (posé par le serveur, voir courrier.py)
     nav_permis = False  # « Autoriser le navigateur » : pour la suite de cette réponse
     a_controler, relances = False, 0  # actions automatiques de fin de tâche (depot.py)
@@ -1028,6 +1053,8 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 answer = ""  # la suite est une nouvelle réponse, sous ce message
                 messages.append(courriermod.pour_modele(m))
                 yield {"type": "message", "id": m["id"], "content": m["content"], "attachments": m.get("attachments") or []}
+            if ext := ctx.pop("docNeuf", None):   # document créé à l'étape d'avant : ses outils de correction, au lieu d'en créer un autre
+                tools = [t for t in tools if t["function"]["name"] not in ("edit_document", "read_document")] + documents.outils(ext)
             if contexte.alleger(messages, place, tools) and not abrege:
                 abrege = True
                 yield {"type": "tool_start", "name": "resume_contexte", "args": {}}
@@ -1138,6 +1165,9 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                             for tc in d.get("tool_calls") or []:
                                 ajouter_appel(calls, tc)
                             finish = ch.get("finish_reason") or finish
+                            if d.get("tool_calls") and round_n % 40 == 0 and any(emballe(c["function"]["arguments"]) for c in calls.values()):
+                                finish = "length"
+                                break
                     break
                 except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectTimeout) as e:
                     if content and not calls and suites < SUITES:  # connexion perdue en pleine réponse : la suite est demandée
@@ -1209,6 +1239,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                     reflechir = False  # toute la place est partie en réflexion : la réponse, directement
                 continue
             if not tool_calls:
+                if not content.strip() and not answer.strip() and not coupee and vides < 2:   # il a réfléchi puis s'est arrêté sans rien écrire
+                    vides += 1
+                    suites += 1
+                    messages.append({"role": "user", "content": "Tu n'as encore rien écrit. Réponds maintenant à ma dernière demande, en entier : appelle l'outil dont tu as besoin, ou écris directement ta réponse."})
+                    continue
                 shown = re.search(r"```(?:html|css|js|javascript|ts|typescript|python|py|json|gd|cs|lua|md|markdown)?\s*\n.{80,}?```", content, re.S)
                 # construction : une tâche « terminée » sans aucun outil appelé n'a en réalité rien produit
                 claimed = (smeta_step == "construction" and not used_tool
@@ -1251,11 +1286,14 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 answer = re.sub(r"<tool_call>.*?</tool_call>", "", answer, flags=re.S).strip()   # les étapes déjà écrites restent
                 yield {"type": "replace", "text": answer}
             messages.append({"role": "assistant", "content": content or None, "tool_calls": tool_calls})
+            if not remote and (pense := raisonnement_garde(reasoning, tool_calls, body)):
+                messages[-1]["reasoning_content"] = pense
             photos: list[bytes] = []         # captures du navigateur, montrées au modèle après les réponses des outils
             for i, tc in enumerate(tool_calls):
                 tc["id"] = tc["id"] or f"call{i}"
                 name = tc["function"]["name"]
                 args = _loads_args(tc["function"]["arguments"])
+                appel_lisible(tc, args)
                 yield {"type": "tool_start", "name": name, "args": args or {}}
                 plan_done = set()
                 if smeta_step == "construction" and ws and name in ("edit_file", "write_file"):
@@ -1441,6 +1479,11 @@ async def run(conv: dict, state: dict, runtime: dict, settings: dict) -> AsyncIt
                 yield {"type": "tool_end", "name": name, **ev}
                 yield {"type": "kits", "kits": [KIT_LABEL[k] for k in ctx["kits"]]}
                 messages.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:al["outil"]]})
+            if equipe_due and any(tc["function"]["name"] == equipe.NOM for tc in tool_calls):
+                equipe_due = 0
+            elif equipe_due:   # rappelé au plus près de sa prochaine décision, trois fois au plus
+                equipe_due -= 1
+                messages[-1]["content"] += equipe.RAPPEL
             if photos:
                 import base64
                 messages.append({"role": "user", "content": [{"type": "text", "text": "Capture de la page demandée avec l'outil navigateur :"},

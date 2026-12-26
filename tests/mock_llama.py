@@ -120,7 +120,22 @@ class H(BaseHTTPRequestHandler):
             cas, texte = coupe[1], " ".join(f"mot{i:03d}" for i in range(120))
             faits = "".join(m["content"] or "" for m in msgs if m["role"] == "assistant")
             debut = len(faits)
-            if cas == "pense" and body["max_tokens"] <= 4096:
+            relance = msgs[-1]["role"] == "tool" or "encore rien écrit" in str(msgs[-1].get("content"))
+            if cas == "vide" and not relance:       # il réfléchit, puis s'arrête sans rien écrire
+                chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Il faut chercher."}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+            elif cas == "boucle" and not relance:   # appel d'outil qui répète sans fin le même motif
+                for k in range(400):
+                    morceau = {"index": 0, "function": {"arguments": "ab" * 40}} if k else {"index": 0, "id": "c1", "function": {"name": "run_python", "arguments": '{"code": "'}}
+                    chunk(self.wfile, {"choices": [{"delta": {"tool_calls": [morceau]}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "length"}]})
+            elif cas in ("vide", "boucle"):
+                for m in msgs:                      # le vrai moteur refuse tout échange qui contient un appel au JSON abîmé
+                    for tc in m.get("tool_calls") or []:
+                        json.loads(tc["function"]["arguments"])
+                chunk(self.wfile, {"choices": [{"delta": {"content": texte}}]})
+                chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "stop"}]})
+            elif cas == "pense" and body["max_tokens"] <= 4096:
                 chunk(self.wfile, {"choices": [{"delta": {"reasoning_content": "Je réfléchis trop."}}]})
                 chunk(self.wfile, {"choices": [{"delta": {}, "finish_reason": "length"}]})
             else:

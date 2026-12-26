@@ -363,6 +363,8 @@ class Workspace:
             if n > 500:
                 lines.append("… (liste tronquée à 500 entrées)"); break
             lines.append(f"{self.rel(p)}/" if p.is_dir() else f"{self.rel(p)}  ({_size(p.stat().st_size)})")
+        if recursive and not pattern:   # un dossier vide ne contient aucun fichier à lister : sans cette ligne, le modèle croit qu'il n'existe pas
+            lines += [f"{self.rel(p)}/  (vide)" for p in sorted(base.iterdir()) if p.is_dir() and p.name not in SKIP_DIRS and not any(p.iterdir())][:50]
         if base == self.root and not pattern:
             lines += [f"@{x}/  (autre dossier ouvert)" for x in self.autres]
         return ("\n".join(lines) or "(dossier vide)"), {"summary": f"{min(n, 500)} élément{'s' if n > 1 else ''}"}
@@ -429,6 +431,11 @@ class Workspace:
         n = text.count(old_text) if old_text else 0
         if n != 1:
             # tolérance : fins de ligne Windows
+            sans = lambda t: re.sub(r"^ *\d+│", "", t, flags=re.M)   # numéros de ligne de read_file recopiés par le modèle
+            if old_text and sans(old_text) != old_text and text.replace("\r\n", "\n").count(sans(old_text)) == 1:
+                old_text, new_text = sans(old_text), sans(new_text)
+                if text.count(old_text) == 1:
+                    return self.t_edit_file(path, old_text, new_text)
             alt = old_text.replace("\n", "\r\n")
             if old_text and text.count(alt) == 1:
                 old_text, new_text = alt, new_text.replace("\n", "\r\n")

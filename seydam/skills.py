@@ -200,6 +200,9 @@ def score(question: str, s: dict) -> float:
     q = set(tokenize(question))
     if len(q) < 2:
         return 0.0
+    nom, dit = tokenize(s.get("name") or "")[:2], tokenize(question)
+    if len(nom) == 2 and any(dit[i:i + 2] == nom for i in range(len(dit))):   # « Fais le compte rendu… » et la compétence « Compte rendu en trois parties »
+        return 0.9
     texts = _keywords(s)
     lex = max((len(q & set(tokenize(t))) / len(q) for t in texts), default=0.0)
     common = max((len(q & set(tokenize(t))) for t in texts), default=0)

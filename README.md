@@ -398,3 +398,10 @@ Pour les développeurs :
 ```powershell
 $env:PYTHONPATH = "."; & "$env:USERPROFILE\.seydam-ai\venv\Scripts\python.exe" -m pytest tests
 ```
+
+## Licence
+
+Seydam est sous [licence Apache 2.0](LICENSE), Copyright 2026 Seydam Group. Les composants tiers et leurs licences sont
+listés dans [licences-tiers.txt](seydam/ui/licences-tiers.txt), aussi accessible depuis Réglages → À propos. La licence ne
+donne pas le droit d'utiliser le nom ni les logos Seydam pour un autre produit. Sauf mention contraire, une contribution
+proposée à ce dépôt est placée sous la même licence.

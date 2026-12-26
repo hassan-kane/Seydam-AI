@@ -5694,5 +5694,7 @@
  "Préparer cet appareil": "このデバイスを準備",
  "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "このデバイスはまだ Seydam の証明書を認識していません。手順 2 をやり直してから、ページを開き直してください。",
  "error.nom.impossible": "このコンピューターはネットワーク上で名前を提供できません。",
- "error.nom.absent": "証明書はまだ準備されていません。"
+ "error.nom.absent": "証明書はまだ準備されていません。",
+ "Licence de Seydam (Apache 2.0)": "Seydam のライセンス（Apache 2.0）",
+ "Composants tiers et leurs licences": "サードパーティ製コンポーネントとライセンス"
 }

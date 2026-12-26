@@ -5914,5 +5914,7 @@
  "Préparer cet appareil": "تجهيز هذا الجهاز",
  "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "لا يتعرف هذا الجهاز بعد على شهادة Seydam: أعد الخطوة 2 ثم افتح الصفحة من جديد.",
  "error.nom.impossible": "لا يستطيع هذا الحاسوب توفير اسم على الشبكة.",
- "error.nom.absent": "لم تجهز الشهادة بعد."
+ "error.nom.absent": "لم تجهز الشهادة بعد.",
+ "Licence de Seydam (Apache 2.0)": "رخصة Seydam ‏(Apache 2.0)",
+ "Composants tiers et leurs licences": "مكونات الجهات الخارجية وتراخيصها"
 }

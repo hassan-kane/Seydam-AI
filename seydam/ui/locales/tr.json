@@ -5738,5 +5738,7 @@
  "Préparer cet appareil": "Bu cihazı hazırla",
  "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Bu cihaz Seydam'ın sertifikasını henüz tanımıyor: 2. adımı yinele, sonra sayfayı yeniden aç.",
  "error.nom.impossible": "Bu bilgisayar ağda bir ad sunamıyor.",
- "error.nom.absent": "Sertifika henüz hazırlanmadı."
+ "error.nom.absent": "Sertifika henüz hazırlanmadı.",
+ "Licence de Seydam (Apache 2.0)": "Seydam lisansı (Apache 2.0)",
+ "Composants tiers et leurs licences": "Üçüncü taraf bileşenler ve lisansları"
 }

@@ -5826,5 +5826,7 @@
  "Préparer cet appareil": "Подготовить это устройство",
  "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Это устройство ещё не узнаёт сертификат Seydam: повтори шаг 2 и открой страницу снова.",
  "error.nom.impossible": "Этот компьютер не может предложить имя в сети.",
- "error.nom.absent": "Сертификат ещё не подготовлен."
+ "error.nom.absent": "Сертификат ещё не подготовлен.",
+ "Licence de Seydam (Apache 2.0)": "Лицензия Seydam (Apache 2.0)",
+ "Composants tiers et leurs licences": "Сторонние компоненты и их лицензии"
 }

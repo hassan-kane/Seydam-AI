@@ -500,6 +500,11 @@ def ui_asset(folder: str, name: str, req: Request):
     return fichiers_ui.servir(req, f, "no-cache" if folder == "locales" else "max-age=86400")
 
 
+@app.get("/ui/licence.txt")
+def licence(req: Request):
+    return fichiers_ui.servir(req, UI.parents[1] / "LICENSE")
+
+
 @app.get("/ui/{name}")
 def ui_file(name: str, req: Request):
     f = (UI / name).resolve()

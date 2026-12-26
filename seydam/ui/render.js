@@ -252,7 +252,30 @@
     return s.replace(/\n{3,}/g, '\n\n').replace(/\u0004(\d+)\u0004/g, (_, k) => codes[+k]);
   }
 
-  const api = { highlight, langLabel, math, esc, sansHtml };
+  // Réponse en cours d'écriture : ne touche que ce qui a changé. Reconstruire tout l'affichage à chaque mot perdait les clics
+  // (le bouton visé n'existait déjà plus) et refermait les panneaux que la personne venait d'ouvrir.
+  function fusionner(cible, neuf) {
+    let a = cible.firstChild, b = neuf.firstChild;
+    while (b) {
+      const suite = b.nextSibling;
+      if (!a) cible.appendChild(b);
+      else {
+        const apres = a.nextSibling;
+        if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) cible.replaceChild(b, a);
+        else if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; }
+        else if (!a.isEqualNode(b)) {
+          const main = a.nodeName === 'DETAILS' && a.dataset.main;   // ouvert ou fermé à la main : reste ainsi
+          for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(main && (name === 'open' || name === 'data-main'))) a.removeAttribute(name);
+          for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value && !(main && name === 'open')) a.setAttribute(name, value);
+          fusionner(a, b);
+        }
+        a = apres;
+      }
+      b = suite;
+    }
+    while (a) { const apres = a.nextSibling; a.remove(); a = apres; }
+  }
+  const api = { fusionner, highlight, langLabel, math, esc, sansHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.SeydamRender = api;
 })();

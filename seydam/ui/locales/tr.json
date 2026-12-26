@@ -4228,9 +4228,6 @@
  "error.ide.outside": "Çalışma klasörünün dışındaki yol reddedildi: {path}",
  "error.ide.not_found": "Bulunamadı: {path}",
  "error.ide.target_exists": "Hedef zaten var: {path}",
- "Dictée en bambara": "Bambara dilinde dikte",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Gözden geçirilecek bir ilk taslak: yaklaşık her üç kelimeden biri düzeltilmeli ve noktalama yok. Yalnızca dikte için: Seydam'ın Bambara sesi yok. Model: RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "Bambara diktesi yüklü değil (Ayarlar → Ses).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "Dizin yanıtlarını şifreliyor: bir yönetici Seydam için onay belgesi (assertion) şifrelemesini kapatmalı.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "Dizin sabit bir kimlik göndermiyor: bir yönetici ayarlardan bir öznitelik seçmeli.",
  "Connexion SAML": "SAML ile oturum açma",
@@ -5807,5 +5804,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "{n} konuşma kalıcı olarak silinsin mi? Geri getiremezsin.",
  "Conversations supprimées : {n}": "Silinen konuşmalar: {n}",
  "Supprimer plusieurs conversations": "Birden çok konuşmayı sil",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "Listenin üstündeki “Seç”: bugünküler, bu haftakiler, bu aydakiler, hepsi veya tek tek."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "Listenin üstündeki “Seç”: bugünküler, bu haftakiler, bu aydakiler, hepsi veya tek tek.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Birden çok ajan: Seydam kod yazarken kullanılabilir (serbest mod veya bir projenin yapım aşaması)"
 }

@@ -4184,9 +4184,6 @@
  "error.ide.outside": "已拒绝工作文件夹之外的路径：{path}",
  "error.ide.not_found": "未找到：{path}",
  "error.ide.target_exists": "目标已存在：{path}",
- "Dictée en bambara": "班巴拉语听写",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "需要校对的初稿：大约三分之一的词需要修改，且没有标点。仅用于听写：Seydam 没有班巴拉语语音。模型来自 RobotsMali（CC-BY-4.0）。",
- "error.bambara.installer": "班巴拉语听写尚未安装（设置 → 语音）。",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "目录加密了响应：管理员需要为 Seydam 关闭断言加密。",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "目录未发送固定标识符：管理员需要在设置中选择一个属性。",
  "Connexion SAML": "SAML 登录",
@@ -5763,5 +5760,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "永久删除 {n} 个对话？删除后无法恢复。",
  "Conversations supprimées : {n}": "已删除对话：{n}",
  "Supprimer plusieurs conversations": "删除多个对话",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "列表上方的“选择”：今天、本周、本月、全部，或逐个选择。"
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "列表上方的“选择”：今天、本周、本月、全部，或逐个选择。",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "多个智能体：Seydam 编写代码时可用（自由模式或项目的构建阶段）"
 }

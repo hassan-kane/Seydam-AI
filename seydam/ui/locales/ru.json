@@ -4316,9 +4316,6 @@
  "error.ide.outside": "Путь вне рабочей папки отклонён: {path}",
  "error.ide.not_found": "Не найдено: {path}",
  "error.ide.target_exists": "Место назначения уже существует: {path}",
- "Dictée en bambara": "Диктовка на бамбара",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Черновик, который нужно перечитать: примерно каждое третье слово требует правки, знаков препинания нет. Только для диктовки: у Seydam нет голоса на бамбара. Модель RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "Диктовка на бамбара не установлена (Настройки → Голос).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "Каталог шифрует ответы: администратор должен отключить шифрование утверждений для Seydam.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "Каталог не отправляет постоянный идентификатор: администратор должен выбрать атрибут в настройках.",
  "Connexion SAML": "Вход через SAML",
@@ -5895,5 +5892,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Удалить беседы навсегда ({n})? Восстановить их будет нельзя.",
  "Conversations supprimées : {n}": "Удалено бесед: {n}",
  "Supprimer plusieurs conversations": "Удалить несколько бесед",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Выбрать» над списком: за сегодня, за неделю, за месяц, все или по одной."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Выбрать» над списком: за сегодня, за неделю, за месяц, все или по одной.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Несколько агентов: доступно, когда Seydam пишет код (свободный режим или этап сборки проекта)"
 }

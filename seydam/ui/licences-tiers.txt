@@ -42,10 +42,6 @@ Polices Caveat et Poppins
     SIL Open Font License 1.1. Textes : seydam/ui/fonts/OFL-Caveat.txt et OFL-Poppins.txt
 Dictionnaire de prononciation anglais (polyg2p et CMU Pronouncing Dictionary)
     Apache-2.0 et BSD. Texte : seydam/kits/g2p/LICENCES.txt
-Structure du modèle de dictée en bambara (seydam/kits/bambara.onnx.gz)
-    Tirée de soloni-114m-tdt-ctc-v3, de RobotsMali, CC-BY-4.0
-    https://huggingface.co/RobotsMali/soloni-114m-tdt-ctc-v3
-    https://creativecommons.org/licenses/by/4.0/
 
 ==============================================================================
 2. Bibliothèques Python installées à côté
@@ -102,7 +98,6 @@ de recherche EmbeddingGemma, ont leurs propres conditions d'utilisation.
 
 Images et vidéo      FLUX.2 klein 4B, Z-Image Turbo, Wan 2.2 (FastWan), UMT5 : Apache-2.0
 Dictée               Whisper : MIT
-Dictée en bambara    soloni-114m-tdt-ctc-v3, RobotsMali : CC-BY-4.0
 Prononciation        wav2vec2-lv-60-espeak-cv-ft : Apache-2.0
 Voix                 Piper : MIT. Voix française : jeu de données SIWIS, CC-BY-4.0.
                      VoxCPM2 (arabe) : Apache-2.0

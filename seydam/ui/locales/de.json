@@ -4228,9 +4228,6 @@
  "error.ide.outside": "Pfad außerhalb des Arbeitsordners abgelehnt: {path}",
  "error.ide.not_found": "Nicht gefunden: {path}",
  "error.ide.target_exists": "Das Ziel existiert bereits: {path}",
- "Dictée en bambara": "Diktat auf Bambara",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Ein Rohentwurf zum Durchlesen: Etwa jedes dritte Wort muss korrigiert werden, und es gibt keine Satzzeichen. Nur zum Diktieren: Seydam hat keine Stimme auf Bambara. Modell von RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "Das Diktat auf Bambara ist nicht installiert (Einstellungen → Stimme).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "Das Verzeichnis verschlüsselt seine Antworten: Ein Administrator muss die Verschlüsselung der Assertions für Seydam ausschalten.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "Das Verzeichnis sendet keine feste Kennung: Ein Administrator muss in den Einstellungen ein Attribut auswählen.",
  "Connexion SAML": "SAML-Anmeldung",
@@ -5807,5 +5804,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "{n} Unterhaltungen endgültig löschen? Du kannst sie nicht wiederherstellen.",
  "Conversations supprimées : {n}": "Gelöschte Unterhaltungen: {n}",
  "Supprimer plusieurs conversations": "Mehrere Unterhaltungen löschen",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "„Auswählen“ über der Liste: die von heute, dieser Woche, diesem Monat, alle oder einzeln."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "„Auswählen“ über der Liste: die von heute, dieser Woche, diesem Monat, alle oder einzeln.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Mehrere Agenten: verfügbar, wenn Seydam Code schreibt (freier Modus oder Bauphase eines Projekts)"
 }

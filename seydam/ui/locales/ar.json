@@ -4404,9 +4404,6 @@
  "error.ide.outside": "رفض مسار خارج مجلد العمل: {path}",
  "error.ide.not_found": "غير موجود: {path}",
  "error.ide.target_exists": "الوجهة موجودة من قبل: {path}",
- "Dictée en bambara": "الإملاء بلغة البمبارا",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "مسودة أولى تحتاج إلى مراجعة: نحو كلمة من كل ثلاث كلمات تحتاج إلى تصحيح، ولا توجد علامات ترقيم. للإملاء فقط: لا يملك سيدام صوتا بلغة البمبارا. نموذج من RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "الإملاء بلغة البمبارا غير مثبت (الإعدادات ← الصوت).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "الدليل يشفر ردوده: يجب أن يوقف مسؤول تشفير التأكيدات لسيدام.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "الدليل لا يرسل معرفا ثابتا: يجب أن يختار مسؤول سمة في الإعدادات.",
  "Connexion SAML": "تسجيل الدخول عبر SAML",
@@ -5983,5 +5980,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "هل تريد حذف {n} من المحادثات نهائيا؟ لن تتمكن من استعادتها.",
  "Conversations supprimées : {n}": "المحادثات المحذوفة: {n}",
  "Supprimer plusieurs conversations": "حذف عدة محادثات",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«تحديد» أعلى القائمة: محادثات اليوم أو الأسبوع أو الشهر أو كلها أو واحدة واحدة."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«تحديد» أعلى القائمة: محادثات اليوم أو الأسبوع أو الشهر أو كلها أو واحدة واحدة.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "عدة وكلاء: متاح عندما يكتب Seydam الشيفرة (الوضع الحر أو مرحلة البناء في مشروع)"
 }

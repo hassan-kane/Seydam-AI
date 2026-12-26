@@ -4228,9 +4228,6 @@
  "error.ide.outside": "Percorso fuori dalla cartella di lavoro rifiutato: {path}",
  "error.ide.not_found": "Non trovato: {path}",
  "error.ide.target_exists": "La destinazione esiste già: {path}",
- "Dictée en bambara": "Dettatura in bambara",
- "Premier jet à relire : environ un mot sur trois est à corriger, et il n'y a pas de ponctuation. Pour la dictée seulement : Seydam n'a pas de voix en bambara. Modèle de RobotsMali (CC-BY-4.0).": "Una prima bozza da rileggere: circa una parola su tre va corretta e non c'è punteggiatura. Solo per la dettatura: Seydam non ha una voce in bambara. Modello di RobotsMali (CC-BY-4.0).",
- "error.bambara.installer": "La dettatura in bambara non è installata (Impostazioni → Voce).",
  "L'annuaire chiffre ses réponses : un administrateur doit désactiver le chiffrement des assertions pour Seydam.": "La directory cifra le sue risposte: un amministratore deve disattivare la cifratura delle asserzioni per Seydam.",
  "L'annuaire n'envoie pas d'identifiant fixe : un administrateur doit choisir un attribut dans les réglages.": "La directory non invia un identificativo fisso: un amministratore deve scegliere un attributo nelle impostazioni.",
  "Connexion SAML": "Accesso SAML",
@@ -5807,5 +5804,6 @@
  "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Eliminare definitivamente {n} conversazioni? Non potrai recuperarle.",
  "Conversations supprimées : {n}": "Conversazioni eliminate: {n}",
  "Supprimer plusieurs conversations": "Elimina più conversazioni",
- "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Seleziona», sopra l'elenco: quelle di oggi, della settimana, del mese, tutte o una per una."
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Seleziona», sopra l'elenco: quelle di oggi, della settimana, del mese, tutte o una per una.",
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Più agenti: disponibile quando Seydam scrive codice (modalità libera o fase di costruzione di un progetto)"
 }

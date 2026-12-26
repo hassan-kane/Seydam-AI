@@ -5805,5 +5805,12 @@
  "Conversations supprimées : {n}": "Conversations supprimées : {n}",
  "Supprimer plusieurs conversations": "Supprimer plusieurs conversations",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)",
+ "Applications reliées": "Applications reliées",
+ "Laisser Seydam choisir": "Laisser Seydam choisir",
+ "Choix du format…": "Choix du format…",
+ "Format choisi : {format}": "Format choisi : {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.",
+ "En attente de l'appareil…": "En attente de l'appareil…"
 }

@@ -24,7 +24,15 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(e.request).catch(() => {
     const l = (self.navigator.language || 'fr').slice(0, 2), t = TEXTES[l] || TEXTES.en;
     return new Response(`<!doctype html><html lang="${TEXTES[l] ? l : 'en'}" dir="${l === 'ar' ? 'rtl' : 'ltr'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-<title>Seydam AI</title><body style="font:16px/1.5 system-ui;display:grid;place-content:center;min-height:90vh;padding:24px;text-align:center">${LOGO}<h1 style="font-size:22px">${t[0]}</h1><p>${t[1]}</p><p><a href="/">${t[2]}</a></p></body></html>`,
+<title>Seydam AI</title><body style="font:16px/1.5 system-ui;display:grid;place-content:center;min-height:90vh;padding:24px;text-align:center">${LOGO}<h1 style="font-size:22px">${t[0]}</h1><p>${t[1]}</p><p><a href="/" id="r">${t[2]}</a></p>
+<script>
+// « Réessayer » passe par le navigateur lui-même : un certificat à accepter de nouveau s'affiche alors, au lieu de cette page.
+document.getElementById('r').onclick = async (e) => {
+  e.preventDefault();
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch {}
+  location.replace('/');
+};
+</script></body></html>`,
       { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }));
 });

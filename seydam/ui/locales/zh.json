@@ -5761,5 +5761,12 @@
  "Conversations supprimées : {n}": "已删除对话：{n}",
  "Supprimer plusieurs conversations": "删除多个对话",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "列表上方的“选择”：今天、本周、本月、全部，或逐个选择。",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "多个智能体：Seydam 编写代码时可用（自由模式或项目的构建阶段）"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "多个智能体：Seydam 编写代码时可用（自由模式或项目的构建阶段）",
+ "Applications reliées": "已连接的应用",
+ "Laisser Seydam choisir": "让 Seydam 选择",
+ "Choix du format…": "正在选择格式…",
+ "Format choisi : {format}": "已选择格式：{format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "你的设备已连接到 Seydam：请在该设备的屏幕上完成操作。",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "还没有设备连接到这里。请确认手机使用同一个 Wi-Fi（不是移动数据或访客网络），且未开启 VPN，然后接受浏览器的警告。",
+ "En attente de l'appareil…": "正在等待设备…"
 }

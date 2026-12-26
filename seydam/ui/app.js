@@ -412,7 +412,7 @@ const KIT_BADGES = [nt('web'), nt('bibliothèque'), nt('code'), nt('données'), 
 const KIT_ICON = { web: 'globe', 'bibliothèque': 'book', code: 'code', 'données': 'chart', 'mémoire': 'database', vision: 'eye', apprentissage: 'grad', 'encyclopédie': 'book' };
 const TOOL_LABEL = { research_plan: ['sparkles', nt('Plan de recherche')], research_gaps: ['sparkles', nt('Ce qui manque')], research_rank: ['book', nt('Tri des passages')], switch_model: ['refresh', nt('Changement de modèle')],
   web_search: ['globe', nt('Recherche web')], search_documents: ['book', nt('Recherche dans tes documents')], run_python: ['code', nt('Exécution de code')], run_code: ['flask', nt('Laboratoire')], create_course: ['grad', nt('Plan du cours')], create_exercise: ['grad', nt('Préparation d\'un exercice')],
-  make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')], about_seydam: ['info', nt('Ce que Seydam sait')],
+  make_chart: ['chart', nt('Graphique')], remember: ['database', nt('Mémorisation')], about_seydam: ['info', nt('Ce que Seydam sait')], connected_tools: ['link', nt('Applications reliées')],
   list_files: ['folder', nt('Exploration du dossier')], read_file: ['file', nt('Lecture')], search_files: ['book', nt('Recherche dans le dossier')],
   write_file: ['pencil', nt('Écriture')], edit_file: ['pencil', nt('Modification')], move_path: ['folder', nt('Déplacement')],
   delete_path: ['trash', nt('Mise à la corbeille')], run_command: ['terminal', nt('Commande')], actions_auto: ['check', nt('Actions automatiques du projet')], create_document: ['word', nt('Création de document')], edit_document: ['pencil', nt('Modification du document')], read_document: ['file', nt('Lecture du document')],

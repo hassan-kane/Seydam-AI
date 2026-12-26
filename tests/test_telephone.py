@@ -143,3 +143,20 @@ def test_explorateur_de_dossiers(home, monkeypatch):
         with pytest.raises(workspace.WorkspaceError):
             workspace.explorer(interdit)
     assert workspace._disques()
+
+
+def test_l_ordinateur_sait_si_un_telephone_arrive(app):
+    from seydam import telephone
+    telephone._ARRIVE["t"] = 0
+    pc = _pc(app)
+    pc.get("/login")
+    assert pc.get("/api/auth/telephone/arrive?depuis=60").json() == {"arrive": False}      # l'ordinateur lui-même ne compte pas
+    tel = _tel(app); tel.get("/login")
+    assert pc.get("/api/auth/telephone/arrive?depuis=60").json() == {"arrive": True}
+    assert tel.get("/api/auth/telephone/arrive").status_code == 401                        # réservé à une personne connectée
+
+
+def test_reessayer_laisse_le_navigateur_montrer_son_avertissement():
+    from pathlib import Path
+    sw = (Path(__file__).parent.parent / "seydam/ui/sw.js").read_text(encoding="utf-8")
+    assert "unregister()" in sw and sw.index("unregister()") < sw.index("location.replace('/')")

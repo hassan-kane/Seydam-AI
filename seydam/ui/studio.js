@@ -165,7 +165,7 @@
   function solosHTML() {
     const L = ST.solos, M = ST.dmeta;
     const cats = M ? [...new Set(M.presets.map((p) => p.cat))] : [];
-    const presets = cats.map((c) => `<optgroup label="${esc(tr(c))}">${M.presets.filter((p) => p.cat === c).map((p) => `<option value="${p.id}" ${p.id === 'affiche' ? 'selected' : ''}>${esc(tr(p.label))} · ${p.w} × ${p.h}</option>`).join('')}</optgroup>`).join('');
+    const presets = `<option value="auto" selected>${tr('Laisser Seydam choisir')}</option>` + cats.map((c) => `<optgroup label="${esc(tr(c))}">${M.presets.filter((p) => p.cat === c).map((p) => `<option value="${p.id}">${esc(tr(p.label))} · ${p.w} × ${p.h}</option>`).join('')}</optgroup>`).join('');
     const row = (d) => `<div class="sd-row"><button type="button" class="recent-row" data-solo="${esc(d.id)}">${icon(d.project ? 'link' : 'pencil')}<span><b>${esc(d.name)}</b>
       <small>${d.project ? (d.broken ? tr('Projet lié introuvable') : tr('Front-end de « {name} »', { name: esc(d.projectName || '') })) : tr('Design autonome')} · ${d.mode === 'libre' ? tr('Libre') : tr('Projet')} · ${tr('{n} cadres', { n: d.frames })}</small></span></button>
       <button type="button" class="icon-btn" data-solo-del="${esc(d.id)}" title="${tr('Mettre à la corbeille')}">${icon('trash')}</button></div>`;

@@ -5981,5 +5981,12 @@
  "Conversations supprimées : {n}": "المحادثات المحذوفة: {n}",
  "Supprimer plusieurs conversations": "حذف عدة محادثات",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«تحديد» أعلى القائمة: محادثات اليوم أو الأسبوع أو الشهر أو كلها أو واحدة واحدة.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "عدة وكلاء: متاح عندما يكتب Seydam الشيفرة (الوضع الحر أو مرحلة البناء في مشروع)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "عدة وكلاء: متاح عندما يكتب Seydam الشيفرة (الوضع الحر أو مرحلة البناء في مشروع)",
+ "Applications reliées": "التطبيقات المرتبطة",
+ "Laisser Seydam choisir": "دع Seydam يختار",
+ "Choix du format…": "جار اختيار التنسيق…",
+ "Format choisi : {format}": "التنسيق المختار: {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "وصل جهازك إلى Seydam: أكمل العملية على شاشته.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "لم يصل أي جهاز إلى هنا بعد. تأكد من أن الهاتف على شبكة Wi-Fi نفسها (لا بيانات الجوال ولا شبكة الضيوف) ومن دون VPN، ثم اقبل تحذير المتصفح.",
+ "En attente de l'appareil…": "في انتظار الجهاز…"
 }

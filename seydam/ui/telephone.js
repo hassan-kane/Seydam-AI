@@ -14,8 +14,14 @@
       box.innerHTML = `<p class="auth-warn">${tr("Seydam n'est ouvert que sur cet ordinateur. Active l'accès depuis le réseau (Réglages → Organisation), puis redémarre Seydam.")}</p>`;
       return;
     }
-    const fin = Date.now() + r.duree * 1000;
-    let i = 0;
+    const debut = Date.now(), fin = debut + r.duree * 1000;
+    let i = 0, vu = false;
+    const voir = async () => {   // dit où ça bloque : le téléphone n'arrive pas jusqu'ici, ou il est arrivé et il reste à confirmer
+      try { vu ||= (await api('/api/auth/telephone/arrive?depuis=' + Math.ceil((Date.now() - debut) / 1000))).arrive; } catch { return; }
+      const el = box.querySelector('.tel-vu'); if (!el) return;
+      el.textContent = vu ? tr('Ton appareil est arrivé jusqu\'à Seydam : termine sur son écran.')
+        : Date.now() - debut > 20000 ? tr("Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.") : tr("En attente de l'appareil…");
+    };
     const dessiner = () => {
       const l = r.liens[i];
       box.innerHTML = `<div class="totp tel">${l.svg}<div>
@@ -24,6 +30,7 @@
           ${r.certLocal ? `<li>${tr("Le navigateur affiche un avertissement : le certificat est créé par Seydam lui-même. Vérifie que l'adresse est bien {adresse}, puis continue.", { adresse: `<code>${esc(l.adresse)}</code>` })}</li>` : ''}
           <li>${tr('Confirme le compte sur le téléphone.')}</li></ol>
         <p class="sub">${tr('Ce code donne accès à ton compte : ne le montre à personne.')} <span class="tel-reste"></span></p>
+        <p class="tel-vu" role="status"></p>
         ${r.liens.length > 1 ? `<label class="sub">${tr("Le téléphone n'y arrive pas ? Essaie une autre adresse :")} <select class="tel-adr">${r.liens.map((x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${esc(x.adresse)}</option>`).join('')}</select></label>` : ''}
       </div></div>`;
       const s = box.querySelector('.tel-adr'); if (s) s.onchange = () => { i = +s.value; dessiner(); tic(); };
@@ -33,6 +40,7 @@
       if (!el || !document.contains(el)) return clearInterval(minuteur);
       const n = Math.max(0, Math.round((fin - Date.now()) / 1000));
       if (!n) { clearInterval(minuteur); bouton(box, tr('Ce code a expiré.')); return; }
+      if (n % 3 === 0) voir();
       el.textContent = tr('Valable encore {t}.', { t: `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` });
     };
     dessiner(); tic(); minuteur = setInterval(tic, 1000);

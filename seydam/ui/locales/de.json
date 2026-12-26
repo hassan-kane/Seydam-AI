@@ -5805,5 +5805,12 @@
  "Conversations supprimées : {n}": "Gelöschte Unterhaltungen: {n}",
  "Supprimer plusieurs conversations": "Mehrere Unterhaltungen löschen",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "„Auswählen“ über der Liste: die von heute, dieser Woche, diesem Monat, alle oder einzeln.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Mehrere Agenten: verfügbar, wenn Seydam Code schreibt (freier Modus oder Bauphase eines Projekts)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Mehrere Agenten: verfügbar, wenn Seydam Code schreibt (freier Modus oder Bauphase eines Projekts)",
+ "Applications reliées": "Verbundene Apps",
+ "Laisser Seydam choisir": "Seydam wählen lassen",
+ "Choix du format…": "Format wird gewählt…",
+ "Format choisi : {format}": "Gewähltes Format: {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "Dein Gerät hat Seydam erreicht: Schließe den Vorgang auf seinem Bildschirm ab.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "Noch kein Gerät ist bis hierher gekommen. Prüfe, ob das Telefon im selben WLAN ist (nicht im Mobilfunk- oder Gastnetz) und kein VPN nutzt, und akzeptiere dann die Browserwarnung.",
+ "En attente de l'appareil…": "Warten auf das Gerät…"
 }

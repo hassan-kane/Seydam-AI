@@ -5805,5 +5805,12 @@
  "Conversations supprimées : {n}": "Conversations deleted: {n}",
  "Supprimer plusieurs conversations": "Delete several conversations",
  "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "“Select”, above the list: today's, this week's, this month's, all of them, or one by one.",
- "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Several agents: available when Seydam writes code (free mode, or the build step of a project)"
+ "Plusieurs agents : disponible quand Seydam écrit du code (mode libre, ou étape de construction d'un projet)": "Several agents: available when Seydam writes code (free mode, or the build step of a project)",
+ "Applications reliées": "Connected apps",
+ "Laisser Seydam choisir": "Let Seydam choose",
+ "Choix du format…": "Choosing the format…",
+ "Format choisi : {format}": "Format chosen: {format}",
+ "Ton appareil est arrivé jusqu'à Seydam : termine sur son écran.": "Your device has reached Seydam: finish on its screen.",
+ "Aucun appareil n'est encore arrivé jusqu'ici. Vérifie que le téléphone est sur le même Wi-Fi (pas en 4G ni sur un réseau invité), sans VPN, puis accepte l'avertissement du navigateur.": "No device has got this far yet. Check that the phone is on the same Wi-Fi (not on mobile data or a guest network), without a VPN, then accept the browser warning.",
+ "En attente de l'appareil…": "Waiting for the device…"
 }

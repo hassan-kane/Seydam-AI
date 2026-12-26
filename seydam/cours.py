@@ -432,6 +432,14 @@ def _sans_lettres(a: dict) -> None:
             a["statement"] = "\n".join(x for i, x in enumerate(lignes) if i not in copie).strip()
 
 
+def _sans_reponse(enonce: str) -> str:
+    """Retire de l'énoncé la ligne « Réponse attendue : 60 % (arrondi à l'entier) » : seule la précision entre parenthèses reste."""
+    def un(m):
+        p = re.search(r"\(([^()]*)\)", m[0].split(":", 1)[1])
+        return f"Réponse : {p[1].strip()}." if p and not re.fullmatch(r"[\d\s.,%€$/=+-]*", p[1]) else ""
+    return re.sub(r"(?im)^[\W_]*(?:réponse|solution(?=[ \t]+(?:attendue|correcte|exacte|finale))|answer|expected answer|respuesta|lösung)(?:[ \t]+(?:attendue|correcte|exacte|finale))?[\W_]*?:.*\d.*$", un, enonce).strip()
+
+
 def exercice(cid: str, a: dict, garder: bool = True, lecon: str | None = None) -> dict:
     """Vérifie l'exercice proposé par le modèle, puis le range. Une erreur revient au modèle, qui le corrige."""
     c = lire(cid)
@@ -439,7 +447,7 @@ def exercice(cid: str, a: dict, garder: bool = True, lecon: str | None = None) -
         raise CoursError("Il n'y a pas encore de cours dans cette conversation.")
     genre = {"code": "code", "calculation": "calcul", "choice": "choix"}.get(a.get("kind"))
     _sans_lettres(a)
-    enonce = _md(a.get("statement"), 6000)
+    enonce = _sans_reponse(_md(a.get("statement"), 6000))
     if not genre or not enonce:
         raise CoursError("Exercice incomplet : donne kind (code, calculation ou choice) et statement.")
     e = {"id": uuid.uuid4().hex[:10], "genre": genre, "titre": _t(a.get("title"), 120), "enonce": enonce, "indice": _md(a.get("hint"), 1500),

@@ -52,6 +52,10 @@ OUTIL = {"type": "function", "function": {
             "required": ["titre", "consigne"]}}},
         "required": ["agents"]}}}
 
+RAPPEL = "\n\n[« Plusieurs agents » est activé par la personne : ton prochain appel est equipe, avec une part indépendante par agent. Donne à chacun ce que tu viens de lire d'utile. Pour une analyse, personne ne crée, ne modifie ni ne déplace de fichier : le résultat est ta réponse.]"
+# Bouton « Plusieurs agents » activé : la personne a choisi, le modèle ne décide plus à sa place.
+VOULUE = ("\nLa personne a activé « Plusieurs agents » pour cette demande : après un seul coup d'œil au dossier, appelle equipe avec une part par agent, "
+          "au lieu de faire le travail toi-même. Seule exception : une question à laquelle tu réponds sans outil.")
 CONSIGNE = (
     "\n\n## Plusieurs agents\nL'utilisateur veut faire travailler plusieurs agents en même temps. Lis d'abord ce qu'il faut pour découper, "
     "puis appelle l'outil equipe UNE fois avec 2 à 4 parties indépendantes, chacune avec ses propres fichiers : deux agents ne doivent pas "
@@ -66,6 +70,7 @@ ROLE = (
     "- Les autres parties sont faites en ce moment par d'autres : {autres}. Ne les fais pas, même si leurs fichiers te manquent.\n"
     "- Les dépendances installées (node_modules, environnements Python) ne sont pas dans ta copie : n'en installe pas ; vérifie ce qui peut l'être sans elles.\n"
     "- Personne ne peut te répondre : décide, et note tes choix.\n"
+    "- S'il s'agit d'analyser, de comparer ou de proposer : ne crée, ne modifie et ne déplace aucun fichier, donne tes constats dans ton résumé.\n"
     "- Termine par un résumé court : ce qui est fait, ce que les autres parties doivent savoir (noms, formats), ce qui reste."
 )
 
@@ -251,6 +256,15 @@ class _Places:
         self.pris = 0
 
 
+ANALYSE = re.compile(r"^\W*(?:/\w+\s+)?(?:peux-tu |pourrais-tu |s'il te pla[iî]t,? )?(?:analyse|analyser|compare|comparer|explique|résume|examine|audite|évalue|étudie|décris|inspecte|analy[sz]e|compare|explain|review|summari[sz]e)\b", re.I)
+ECRIRE = re.compile(r"\b(?:corrige|modifie|cré[ée]|écris|range|renomme|déplace|supprime|ajoute|applique|refais|répare|rédige|génère|enregistre|fix|write|create|edit|move|add|apply)", re.I)
+
+
+def lecture_seule(texte: str) -> bool:
+    """La personne demande un avis sur le dossier, pas des changements : les agents lisent, ils ne touchent à rien."""
+    return bool(ANALYSE.search(texte or "")) and not ECRIRE.search(texte or "")
+
+
 async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str, contexte: str, conv: dict, state: dict, runtime: dict,
                     settings: dict, policy: str, feu: asyncio.Semaphore, fiche: dict, sortie: asyncio.Queue, pool: list) -> None:
     """Un agent complet dans sa copie. Sa fiche est tenue à jour ; ses demandes d'accord remontent telles quelles."""
@@ -266,7 +280,7 @@ async def _equipier(i: int, p: dict, parties: list[dict], copie: Path, uid: str,
                "messages": [{"role": "user", "content": _message(p, contexte)}]}
         reg = {k: settings.get(k) for k in ("temperature", "thinking", "maxTokens", "uiLang") if settings.get(k) is not None}
         reg |= {"equipier": True, "noConnectedTools": True, "system": role,
-                "workspace": {"path": str(copie), "policy": "all" if policy == "all" else "edits", "mode": "libre"}}
+                "workspace": {"path": str(copie), "policy": "readonly" if lecture_seule(agent._last_user_text(conv)) else "all" if policy == "all" else "edits", "mode": "libre"}}
         kits = {k: bool(v) and k in ("web", "knowledge") for k, v in (state.get("kits") or {}).items()}
         rt = {**ici, "gouv": dict(runtime.get("gouv") or {})}  # suivi d'envoi à soi, table de masquage partagée
         texte, erreur, coupe = "", None, False

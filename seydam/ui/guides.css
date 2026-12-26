@@ -24,4 +24,10 @@ button.g-pas { cursor: pointer; } button.g-pas:hover { background: var(--hover);
 .main:has(> .g-invite) > .studio.home, .main:has(> .g-invite) .sn-wrap { padding-bottom: 150px; }
 .g-cote { display: none; }
 #settings .sheet-head .spacer { flex: 1; }
-@media (max-width: 760px) { .g-haut { display: none; } .g-cote { display: flex; } .g-invite { top: 60px; inset-inline-end: 12px; } .g-corps { padding-inline: 16px; } }
+@media (max-width: 760px) { .g-haut { display: none; } .g-cote { display: flex; } .g-corps { padding-inline: 16px; } }
+/* fenêtre réduite : une bande sous la page, qui ne recouvre aucun bouton */
+@media (max-width: 1000px), (max-height: 700px) {
+  .main .g-invite.g-invite { position: static; grid-row: 4; width: auto; margin: 0 12px 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; box-shadow: none; }
+  .g-invite p { display: none; }
+  .main:has(> .g-invite) > .studio.home, .main:has(> .g-invite) .sn-wrap { padding-bottom: 24px; }
+}

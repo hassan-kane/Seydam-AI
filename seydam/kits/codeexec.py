@@ -29,6 +29,7 @@ MAX_OUT_FILES = 12
 PRELOAD = {
     "numpy": (r"\bnumpy\b|\bnp\.", "import numpy as np"),
     "pandas": (r"\bpandas\b|\bpd\.|read_csv|read_excel|DataFrame", "import numpy as np\nimport pandas as pd"),
+    "openpyxl": (r"\bopenpyxl\b", "import openpyxl"),
     "matplotlib": (r"\bmatplotlib\b|\bplt\.", "import matplotlib\nmatplotlib.use('Agg')\nimport matplotlib.pyplot as plt\nimport PIL.Image"),
 }
 

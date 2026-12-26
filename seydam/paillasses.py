@@ -41,11 +41,11 @@ CATALOGUE: dict[str, tuple[str, str, dict]] = {
     "orbite": ("satellite en orbite", "orbit satellite gravitation kepler liberation planete astronom", {"altitude": (150, 36000), "vitesse": (0.5, 15)}),
     "radioactivite": ("décroissance radioactive et datation", "radioactiv demi-vie datation isotope carbone nucleaire decroissance", {"isotope": ("c14", "i131", "tc99", "u238", "cs137"), "reste": (0.1, 100)}),
     "incertitude": ("mesures répétées et incertitude", "incertitude mesure erreur ecart-type precision metrolog", {"mesures": None, "unite": None, "instrument": (0, 100)}),
-    "fonction": ("étudier une fonction : courbe, tangente, dérivée, primitive", "fonction deriv integral primitive tangente courbe limite polynom racine analyse calculus derivative", {"f": None, "a": (-50, 50), "de": (-100, 100), "ax": (-100, 100)}),
+    "fonction": ("étudier une fonction : courbe, tangente, dérivée, primitive", "fonction etude-de-fonction etude-d-une-fonction fonction-affine fonctions-affines fonctions-usuelles deriv integral primitive tangente courbe limite polynom racine analyse calculus derivative", {"f": None, "a": (-50, 50), "de": (-100, 100), "ax": (-100, 100)}),
     "matrice": ("matrices, systèmes linéaires", "matri determinant vecteur lineaire systeme inverse propre matrix", {"m": None, "b": None}),
-    "hasard": ("lancer des dés, loi des grands nombres", "probabilit hasard des aleatoire dice", {"des": (1, 10), "faces": (2, 20), "lancers": (10, 100000)}),
+    "hasard": ("lancer des dés, loi des grands nombres", "probabilit hasard lancer-de-des lancer-des-des lance-des-des aleatoire dice", {"des": (1, 10), "faces": (2, 20), "lancers": (10, 100000)}),
     "binomiale": ("loi binomiale", "binomial bernoulli probabilit succes", {"n": (1, 200), "p": (0, 1), "k": (0, 200)}),
-    "tableau": ("analyser un tableau : résumé, corrélation, régression, test t", "statisti regression correlation moyenne mediane histogramme donnees student variance", {"donnees": None, "analyse": ("resume", "relation", "comparer")}),
+    "tableau": ("analyser un tableau : résumé, corrélation, régression, test t", "statisti calculer-une-moyenne regression correlation moyenne mediane histogramme donnees student variance", {"donnees": None, "analyse": ("resume", "relation", "comparer")}),
     "apprentissage": ("entraîner une IA sur un tableau", "apprentissage-automatique machine-learning classif foret entrain predi supervis dataset", {"donnees": None}),
     "neurones": ("réseau de neurones à entraîner sur des points", "neurone neural reseau-de perceptron deep-learning gradient retropropag apprentissage-profond", {"caches": (1, 16), "pas": (0.01, 1), "figure": ("cercle", "croix", "spirale", "vide")}),
     "logique": ("table de vérité", "logique verite booleen algebre-de-boole porte xor", {"expr": None}),
@@ -61,6 +61,13 @@ _VERROU = threading.RLock()
 MAX_NOTES, MAX_NOTE = 500, 60_000
 
 
+# Mots de tous les jours : ils comptent en plus d'un vrai mot du sujet, jamais seuls (« utilisation courante » n'est pas un circuit électrique)
+FAIBLES = set("solution formule structure population image chute vitesse element configuration mesure erreur precision analyse limite fonction systeme moyenne donnees "
+              "conversion propre inverse base port porte portee separation traduction transcription incident bit serie parallele courant tension resistance charge foret son "
+              "wave base-2 culture croissance succes periode equilibr reaction liaison restriction fragment selection indicateur rayon amplitude classif entrain predi verite "
+              "journaux samba lens spring sir acide logique tangente courbe liberation gas gaz pression".split()) - {"acide", "gaz", "pression", "reaction", "tangente"}
+
+
 def _mots(t: str) -> str:
     t = "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if unicodedata.category(c) != "Mn")
     return " " + re.sub(r"[^a-z0-9]+", " ", t) + " "
@@ -70,9 +77,9 @@ def choisir(texte: str, n: int = 3) -> list[tuple[str, int]]:
     """Paillasses qui vont avec un texte, la meilleure d'abord → [(id, points)]. Un mot court doit être entier, un long peut continuer."""
     t, r = _mots(texte), []
     for k, (_quoi, mots, _r) in CATALOGUE.items():
-        p = sum(1 for m in mots.split() if (f" {m.replace('-', ' ')}" + (" " if len(m) < 5 else "")) in t)
-        if p:
-            r.append((k, p))
+        vus = [m for m in mots.split() if (f" {m.replace('-', ' ')}" + (" " if len(m) < 5 else "")) in t]
+        if any(m not in FAIBLES for m in vus):
+            r.append((k, len(vus)))
     return sorted(r, key=lambda x: -x[1])[:n]
 
 

@@ -134,7 +134,7 @@
 
   // ── Compétences : création et édition ──────────────────────────────────────
   async function edit(s) {
-    V.draft = s ? JSON.parse(JSON.stringify(s)) : { id: null, name: '', slug: '', description: '', instructions: '', examples: [], tools: [], sources: [], tests: [], auto: false, visibility: 'privé' };
+    V.draft = s ? JSON.parse(JSON.stringify(s)) : { id: null, name: '', slug: '', description: '', instructions: '', examples: [], tools: [], sources: [], tests: [], auto: true, visibility: 'privé' };
     V.learned = [];
     V.view = 'form';
     try { await load('competences'); if (s?.id) V.learned = (await api(`/api/skills/${s.id}/learned`)).items; } catch (e) { err(e); }

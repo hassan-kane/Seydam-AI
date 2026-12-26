@@ -302,10 +302,10 @@ function renderConvs() {
     const g = groupOf(c.updated);
     if (g !== last) { html += `<div class="group"><span>${g}</span>${!last && !tri && vues.filter((x) => !x.shared).length > 1 ? `<button type="button" data-tri="ouvrir">${tr('Sélectionner')}</button>` : ''}</div>`; last = g; }
     if (tri) {
-      html += `<label class="conv tri-l${c.shared ? ' non' : ''}" title="${esc(c.shared ? tr('Partagée avec toi : seule la personne qui l\'a créée peut la supprimer.') : c.title)}"><input type="checkbox" data-tri-id="${c.id}" ${tri.has(c.id) ? 'checked' : ''} ${c.shared ? 'disabled' : ''}><span class="t">${esc(c.title)}</span></label>`;
+      html += `<label class="conv tri-l${c.shared ? ' non' : ''}" title="${esc(c.shared ? tr('Partagée avec toi : seule la personne qui l\'a créée peut la supprimer.') : c.title)}"><input type="checkbox" data-tri-id="${c.id}" ${tri.has(c.id) ? 'checked' : ''} ${c.shared ? 'disabled' : ''}><span class="t" dir="auto">${esc(c.title)}</span></label>`;
       continue;
     }
-    html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}">${taskBadge(c.id)}<span class="t">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
+    html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}">${taskBadge(c.id)}<span class="t" dir="auto">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
       <span class="acts"><button data-act="rename" title="${tr('Renommer')}" aria-label="${tr('Renommer')}">${icon('pencil')}</button><button data-act="del" title="${tr('Supprimer')}" aria-label="${tr('Supprimer')}">${icon('trash')}</button></span></div>`;
   }
   $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? tr('Aucun résultat') : S.mode === 'atelier' ? tr("Tes tâches d'atelier apparaîtront ici") : S.mode === 'studio' ? tr('Les conversations du projet ouvert apparaîtront ici') : S.mode === 'sentinelle' ? tr('Tes analyses par l\'IA apparaîtront ici') : tr('Tes discussions apparaîtront ici')}</div>`;

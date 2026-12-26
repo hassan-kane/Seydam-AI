@@ -218,6 +218,7 @@ def test_roles_and_conversation_sharing(app):
     assert cb.get("/api/conversations").json() == []
     assert cb.get(f"/api/conversations/{conv['id']}").status_code == 404
     assert cb.delete(f"/api/conversations/{conv['id']}").status_code == 404
+    assert cb.post("/api/conversations/supprimer", json={"ids": [conv["id"]]}).json() == {"supprimees": [], "gardees": 1}  # ni en lot
     assert ca.post("/api/auth/share", json={"kind": "conversation", "id": conv["id"], "user": b["id"], "level": "read"}).status_code == 200
     assert cb.get(f"/api/conversations/{conv['id']}").json()["access"] == "read"
     assert cb.patch(f"/api/conversations/{conv['id']}", json={"title": "piraté"}).status_code == 403

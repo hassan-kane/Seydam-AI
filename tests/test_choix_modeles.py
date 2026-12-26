@@ -46,3 +46,9 @@ def test_modele_d_images_conseille(monkeypatch):
     assert images.conseil("Un chat sur un mur") == images.DEFAUT == images.conseil("Ajoute le texte « Bonjour »", True)
     monkeypatch.setattr(images, "installee", lambda m=None: m == images.DEFAUT)
     assert images.conseil("Une affiche avec un slogan") == images.DEFAUT
+
+
+def test_un_fichier_apporte_n_est_pas_conseille_sur_sa_seule_taille():
+    from seydam import autopick
+    gros = {"id": "local-x", "name": "x", "source": "local", "meta": {"quality": 64.9}}
+    assert autopick._quality(gros) == autopick.INCONNU_MAX and autopick._quality({**gros, "source": "hub"}) == 64.9

@@ -5973,5 +5973,15 @@
  "error.envoi.illisible": "هذا الملف تالف أو غير مقروء.",
  "error.envoi.memoire": "هذا النموذج أكبر من ذاكرة الحاسوب الذي يعمل عليه Seydam.",
  "error.envoi.moteur": "يتطلب هذا النموذج محركا أحدث: حدثه ثم أرسل الملف نفسه من جديد (لن يبدأ الإرسال من الصفر).",
- "error.envoi.architecture": "هذا النموذج غير مدعوم بعد من المحرك."
+ "error.envoi.architecture": "هذا النموذج غير مدعوم بعد من المحرك.",
+ "Sélectionner": "تحديد",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "تمت مشاركتها معك: لا يمكن حذفها إلا لمن أنشأها.",
+ "Cette semaine": "هذا الأسبوع",
+ "Ce mois-ci": "هذا الشهر",
+ "Sélectionner des conversations": "تحديد المحادثات",
+ "Supprimer ({n})": "حذف ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "هل تريد حذف {n} من المحادثات نهائيا؟ لن تتمكن من استعادتها.",
+ "Conversations supprimées : {n}": "المحادثات المحذوفة: {n}",
+ "Supprimer plusieurs conversations": "حذف عدة محادثات",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«تحديد» أعلى القائمة: محادثات اليوم أو الأسبوع أو الشهر أو كلها أو واحدة واحدة."
 }

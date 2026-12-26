@@ -5797,5 +5797,15 @@
  "error.envoi.illisible": "Dit bestand is beschadigd of onleesbaar.",
  "error.envoi.memoire": "Dit model is te groot voor het geheugen van de computer waarop Seydam draait.",
  "error.envoi.moteur": "Dit model vereist een nieuwere engine: werk die bij en verstuur hetzelfde bestand opnieuw (de overdracht begint niet van voren af aan).",
- "error.envoi.architecture": "Dit model wordt nog niet ondersteund door de engine."
+ "error.envoi.architecture": "Dit model wordt nog niet ondersteund door de engine.",
+ "Sélectionner": "Selecteren",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Met jou gedeeld: alleen wie het gemaakt heeft, kan het verwijderen.",
+ "Cette semaine": "Deze week",
+ "Ce mois-ci": "Deze maand",
+ "Sélectionner des conversations": "Gesprekken selecteren",
+ "Supprimer ({n})": "Verwijderen ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "{n} gesprekken definitief verwijderen? Je kunt ze niet terughalen.",
+ "Conversations supprimées : {n}": "Verwijderde gesprekken: {n}",
+ "Supprimer plusieurs conversations": "Meerdere gesprekken verwijderen",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "‘Selecteren’, boven de lijst: die van vandaag, deze week, deze maand, alles of een voor een."
 }

@@ -5797,5 +5797,15 @@
  "error.envoi.illisible": "Bu dosya bozuk veya okunamıyor.",
  "error.envoi.memoire": "Bu model, Seydam’ın çalıştığı bilgisayarın belleği için çok büyük.",
  "error.envoi.moteur": "Bu model daha yeni bir motor gerektiriyor: güncelle, sonra aynı dosyayı yeniden gönder (gönderim baştan başlamaz).",
- "error.envoi.architecture": "Bu model motor tarafından henüz desteklenmiyor."
+ "error.envoi.architecture": "Bu model motor tarafından henüz desteklenmiyor.",
+ "Sélectionner": "Seç",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Seninle paylaşıldı: yalnızca oluşturan kişi silebilir.",
+ "Cette semaine": "Bu hafta",
+ "Ce mois-ci": "Bu ay",
+ "Sélectionner des conversations": "Konuşmaları seç",
+ "Supprimer ({n})": "Sil ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "{n} konuşma kalıcı olarak silinsin mi? Geri getiremezsin.",
+ "Conversations supprimées : {n}": "Silinen konuşmalar: {n}",
+ "Supprimer plusieurs conversations": "Birden çok konuşmayı sil",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "Listenin üstündeki “Seç”: bugünküler, bu haftakiler, bu aydakiler, hepsi veya tek tek."
 }

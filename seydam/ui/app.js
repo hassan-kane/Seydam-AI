@@ -296,17 +296,65 @@ function renderConvs() {
   let html = '', last = '';
   const inMode = (x) => S.mode === 'sentinelle' ? !!x.sentinelle : x.sentinelle ? false   // analyses Sentinelle : dans leur espace seulement
     : S.mode === 'studio' ? !!x.studio && (!window.Studio?.cur || x.studio === Studio.cur.meta.id) : !x.studio && (S.mode === 'atelier') === !!x.workspace;
-  for (const c of S.convs.filter(inMode)) {
+  const vues = S.convs.filter(inMode), tri = S.tri;
+  if (tri) html = triHTML(vues);
+  for (const c of vues) {
     const g = groupOf(c.updated);
-    if (g !== last) { html += `<div class="group">${g}</div>`; last = g; }
+    if (g !== last) { html += `<div class="group"><span>${g}</span>${!last && !tri && vues.filter((x) => !x.shared).length > 1 ? `<button type="button" data-tri="ouvrir">${tr('Sélectionner')}</button>` : ''}</div>`; last = g; }
+    if (tri) {
+      html += `<label class="conv tri-l${c.shared ? ' non' : ''}" title="${esc(c.shared ? tr('Partagée avec toi : seule la personne qui l\'a créée peut la supprimer.') : c.title)}"><input type="checkbox" data-tri-id="${c.id}" ${tri.has(c.id) ? 'checked' : ''} ${c.shared ? 'disabled' : ''}><span class="t">${esc(c.title)}</span></label>`;
+      continue;
+    }
     html += `<div class="conv ${S.conv?.id === c.id ? 'on' : ''}" data-id="${c.id}" tabindex="0" title="${esc(c.title)}">${taskBadge(c.id)}<span class="t">${esc(c.title)}${c.workspace ? `<small class="conv-ws">${icon('folder')}${esc(c.workspace.split(/[\\/]/).pop())}</small>` : ''}</span>
       <span class="acts"><button data-act="rename" title="${tr('Renommer')}" aria-label="${tr('Renommer')}">${icon('pencil')}</button><button data-act="del" title="${tr('Supprimer')}" aria-label="${tr('Supprimer')}">${icon('trash')}</button></span></div>`;
   }
   $('#convList').innerHTML = html || `<div class="conv-empty">${$('#search').value ? tr('Aucun résultat') : S.mode === 'atelier' ? tr("Tes tâches d'atelier apparaîtront ici") : S.mode === 'studio' ? tr('Les conversations du projet ouvert apparaîtront ici') : S.mode === 'sentinelle' ? tr('Tes analyses par l\'IA apparaîtront ici') : tr('Tes discussions apparaîtront ici')}</div>`;
 }
+// ── Sélection de plusieurs conversations : celles de la liste affichée (espace en cours, recherche comprise) ──
+function triPeriodes(vues) {
+  const j = new Date(); j.setHours(0, 0, 0, 0);
+  const lundi = new Date(j); lundi.setDate(j.getDate() - (j.getDay() + 6) % 7);
+  const depuis = (d) => vues.filter((c) => !c.shared && c.updated * 1000 >= d).map((c) => c.id);
+  return [['jour', tr("Aujourd'hui"), depuis(j)], ['semaine', tr('Cette semaine'), depuis(lundi)], ['mois', tr('Ce mois-ci'), depuis(new Date(j.getFullYear(), j.getMonth(), 1))], ['tout', tr('Tout'), depuis(0)]];
+}
+function triHTML(vues) {
+  const la = new Set(vues.filter((c) => !c.shared).map((c) => c.id));
+  for (const id of S.tri) if (!la.has(id)) S.tri.delete(id);   // jamais une conversation qu'on ne voit pas
+  const n = S.tri.size;
+  return `<div class="tri" role="group" aria-label="${tr('Sélectionner des conversations')}"><div class="tri-p">${triPeriodes(vues).map(([k, nom, ids]) => `<button type="button" data-tri="${k}" aria-pressed="${ids.length > 0 && ids.length === n && ids.every((i) => S.tri.has(i))}" ${ids.length ? '' : 'disabled'}>${nom} <small>${ids.length}</small></button>`).join('')}</div>
+    <div class="tri-a"><button type="button" class="btn sm danger" data-tri="supprimer" ${n ? '' : 'disabled'}>${icon('trash')} ${tr('Supprimer ({n})', { n })}</button><button type="button" class="btn sm" data-tri="fermer">${tr('Annuler')}</button></div></div>`;
+}
+function triRendre(foyer) { renderConvs(); $('#convList').querySelector(foyer)?.focus({ preventScroll: true }); }
+async function triAction(a) {
+  if (a === 'ouvrir') { S.tri = new Set(); return triRendre('[data-tri="jour"]:not(:disabled), [data-tri="tout"]'); }
+  if (a === 'fermer') { S.tri = null; return triRendre('[data-tri="ouvrir"]'); }
+  if (a !== 'supprimer') {   // une période remplace la sélection ; la choisir de nouveau la retire
+    const b = $(`#convList [data-tri="${a}"]`), deja = b.getAttribute('aria-pressed') === 'true';
+    await loadConvs();
+    const vues = [...$$('#convList [data-tri-id]')].map((x) => S.convs.find((c) => c.id === x.dataset.triId));
+    S.tri = new Set(deja ? [] : triPeriodes(vues).find((p) => p[0] === a)[2]);
+    return triRendre(`[data-tri="${a}"]`);
+  }
+  const ids = [...S.tri];
+  if (!ids.length || !confirm(ids.length === 1 ? tr('Supprimer cette conversation ?') : tr('Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.', { n: ids.length }))) return;
+  try {
+    const r = await api('/api/conversations/supprimer', { json: { ids } });
+    S.tri = null;
+    if (S.conv && r.supprimees.includes(S.conv.id)) newChat();
+    toast(tr('Conversations supprimées : {n}', { n: r.supprimees.length }));
+  } catch (e) { toast(e.message, { error: true }); }
+  loadConvs();
+}
+$('#convList').addEventListener('change', (e) => {
+  const id = e.target.dataset.triId; if (!id || !S.tri) return;
+  S.tri[e.target.checked ? 'add' : 'delete'](id);
+  triRendre(`[data-tri-id="${id}"]`);
+});
+$('#convList').addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.tri) { e.stopPropagation(); triAction('fermer'); } });
 $('#convList').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('conv')) { e.preventDefault(); e.target.click(); } });
 $('#convList').addEventListener('click', async (e) => {
-  const row = e.target.closest('.conv'); if (!row) return;
+  const a = e.target.closest('[data-tri]'); if (a) return triAction(a.dataset.tri);
+  const row = e.target.closest('.conv'); if (!row || S.tri) return;
   const act = e.target.closest('[data-act]')?.dataset.act, id = row.dataset.id;
   if (act === 'del') {
     if (!confirm(tr('Supprimer cette conversation ?'))) return;

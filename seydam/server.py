@@ -1353,13 +1353,33 @@ async def conversation(cid: str):
 async def delete_conversation(cid: str):
     if store.get(cid):
         auth_web.conv_access(store.get(cid), "owner")
+    _supprimer_conv(cid)
+    return {"ok": True}
+
+
+@app.post("/api/conversations/supprimer")
+async def delete_conversations(req: Request):
+    """Plusieurs conversations d'un coup. Celles des autres comptes ne sont jamais touchées, même partagées."""
+    ids = (await req.json()).get("ids")
+    if not isinstance(ids, list) or not ids or len(ids) > 5000 or not all(isinstance(i, str) for i in ids):
+        raise HTTPException(400, "Choisis au moins une conversation.")
+    me, faites = auth_web.current(), []
+    for cid in dict.fromkeys(ids):
+        c = store.get(cid)
+        if c and auth.access(c, me) == "owner":
+            _supprimer_conv(cid)
+            faites.append(cid)
+        await asyncio.sleep(0)   # une longue liste ne bloque pas les réponses en cours
+    return {"supprimees": faites, "gardees": len(set(ids)) - len(faites)}
+
+
+def _supprimer_conv(cid: str) -> None:
     t = taches.TACHES.of_conv(cid)
     if t:  # conversation supprimée : sa réponse en cours s'arrête
         taches.TACHES.arreter(t)
     store.delete(cid)
     cours.supprimer(cid)
     examen.supprimer(cid)   # les notions acquises restent au profil
-    return {"ok": True}
 
 
 @app.patch("/api/conversations/{cid}")

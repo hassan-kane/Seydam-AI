@@ -5885,5 +5885,15 @@
  "error.envoi.illisible": "Ten plik jest uszkodzony lub nieczytelny.",
  "error.envoi.memoire": "Ten model jest za duży na pamięć komputera, na którym działa Seydam.",
  "error.envoi.moteur": "Ten model wymaga nowszego silnika: zaktualizuj go i wyślij ten sam plik ponownie (wysyłanie nie zacznie się od zera).",
- "error.envoi.architecture": "Ten model nie jest jeszcze obsługiwany przez silnik."
+ "error.envoi.architecture": "Ten model nie jest jeszcze obsługiwany przez silnik.",
+ "Sélectionner": "Zaznacz",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Udostępniona tobie: może ją usunąć tylko osoba, która ją utworzyła.",
+ "Cette semaine": "W tym tygodniu",
+ "Ce mois-ci": "W tym miesiącu",
+ "Sélectionner des conversations": "Zaznacz rozmowy",
+ "Supprimer ({n})": "Usuń ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Trwale usunąć rozmowy ({n})? Nie będzie można ich odzyskać.",
+ "Conversations supprimées : {n}": "Usunięte rozmowy: {n}",
+ "Supprimer plusieurs conversations": "Usuwanie wielu rozmów",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "„Zaznacz” nad listą: dzisiejsze, z tego tygodnia, z tego miesiąca, wszystkie lub pojedynczo."
 }

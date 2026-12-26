@@ -5797,5 +5797,15 @@
  "error.envoi.illisible": "Ce fichier est abîmé ou illisible.",
  "error.envoi.memoire": "Ce modèle est trop gros pour la mémoire de l'ordinateur où tourne Seydam.",
  "error.envoi.moteur": "Ce modèle demande un moteur plus récent : mets-le à jour, puis renvoie le même fichier (l'envoi ne recommencera pas).",
- "error.envoi.architecture": "Ce modèle n'est pas encore pris en charge par le moteur."
+ "error.envoi.architecture": "Ce modèle n'est pas encore pris en charge par le moteur.",
+ "Sélectionner": "Sélectionner",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.",
+ "Cette semaine": "Cette semaine",
+ "Ce mois-ci": "Ce mois-ci",
+ "Sélectionner des conversations": "Sélectionner des conversations",
+ "Supprimer ({n})": "Supprimer ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.",
+ "Conversations supprimées : {n}": "Conversations supprimées : {n}",
+ "Supprimer plusieurs conversations": "Supprimer plusieurs conversations",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une."
 }

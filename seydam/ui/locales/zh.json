@@ -5753,5 +5753,15 @@
  "error.envoi.illisible": "此文件已损坏或无法读取。",
  "error.envoi.memoire": "此模型超出了运行 Seydam 的电脑的内存。",
  "error.envoi.moteur": "此模型需要更新的引擎：请先更新，再重新发送同一文件（无需从头传输）。",
- "error.envoi.architecture": "引擎尚不支持此模型。"
+ "error.envoi.architecture": "引擎尚不支持此模型。",
+ "Sélectionner": "选择",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "与你共享：只有创建者才能删除。",
+ "Cette semaine": "本周",
+ "Ce mois-ci": "本月",
+ "Sélectionner des conversations": "选择对话",
+ "Supprimer ({n})": "删除 ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "永久删除 {n} 个对话？删除后无法恢复。",
+ "Conversations supprimées : {n}": "已删除对话：{n}",
+ "Supprimer plusieurs conversations": "删除多个对话",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "列表上方的“选择”：今天、本周、本月、全部，或逐个选择。"
 }

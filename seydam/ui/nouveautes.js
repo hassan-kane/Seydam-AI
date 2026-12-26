@@ -5,6 +5,7 @@
   const reglage = (t) => () => openSettings(t);
   // la plus récente d'abord ; f : fonction qu'un administrateur peut arrêter
   const LISTE = [
+    { id: 'tri', j: '2026-12-26', ico: 'trash', t: nt('Supprimer plusieurs conversations'), d: nt("« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une."), go: () => { setMode('chat'); $('#convList [data-tri="ouvrir"]')?.click(); } },
     { id: 'essais1', j: '2026-12-26', ico: 'globe', t: nt('Une recherche web plus fiable'), d: nt("Quand le moteur public refuse, Seydam lit les flux d'actualité de grands médias. Avec une clé gratuite, il cherche sur tout le web. Réglages → Web."), go: reglage('web') },
     { id: 'locaux', j: '2026-12-26', ico: 'folder', t: nt('Tes modèles déjà téléchargés'), d: nt("Un modèle GGUF est déjà sur ton ordinateur ? Choisis son dossier, ou envoie-le depuis ton téléphone : Seydam l'utilise sans le télécharger à nouveau."), go: reglage('models') },
     { id: 'empreinte', j: '2026-12-26', ico: 'lock', t: nt('Empreinte ou visage sur téléphone'), d: nt("Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement."), go: reglage('account') },

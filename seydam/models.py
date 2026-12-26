@@ -1,4 +1,4 @@
-"""Téléchargement des modèles GGUF (Hugging Face) et import de fichiers locaux."""
+"""Téléchargement des modèles GGUF (Hugging Face) et modèles installés. Fichiers déjà présents : modeles_locaux.py."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,6 @@ from urllib.parse import quote
 
 from .catalog import by_id
 from .config import P
-from .gguf import read_gguf
 from .util import download, get_json
 
 
@@ -57,12 +56,6 @@ def pull_model(state: dict, mid: str, quant: str, on_progress=None) -> dict:
                              "vision": bool(mmproj), "fileBytes": dest.stat().st_size, "catalog": True})
 
 
-def import_model(state: dict, file: str, mmproj: str | None = None) -> dict:
-    meta = read_gguf(file)
-    return _register(state, {"id": meta["id"], "name": meta["name"], "quant": meta["quant"], "path": meta["path"], "fileBytes": meta["fileBytes"],
-                             "mmproj": str(Path(mmproj).resolve()) if mmproj else None, "vision": bool(mmproj), "meta": meta})
-
-
 def _register(state: dict, entry: dict) -> dict:
     state["models"] = [x for x in state["models"] if x["id"] != entry["id"]] + [entry]
     return entry
@@ -108,6 +101,8 @@ def uninstall(state: dict, mid: str, engine: dict | None = None) -> dict:
             continue
         if not _managed(f):
             kept.append({"path": f, "why": "external"})
+            if wsl.on_windows_drive(wsl.linux_path(f)) and Path(f).name.lower() not in used_names:
+                linux.append(Path(f).name)      # le fichier reste ; seule la copie faite pour le moteur Linux est supprimée
             continue
         lp = wsl.linux_path(f)
         if wsl.linux_managed(f) and not wsl.on_windows_drive(lp):

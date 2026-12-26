@@ -429,8 +429,11 @@ def main(argv=None) -> None:
             e = pull_model(state, a.arg, p["quant"]); config.save(state)
             tune_installed(state, e, a.no_tune)
         elif a.cmd == "import":
-            from .models import import_model
-            e = import_model(state, a.arg, a.mmproj); config.save(state)
+            from . import modeles_locaux
+            d = modeles_locaux.decrire(a.arg, a.mmproj)
+            if d["raison"]:
+                raise RuntimeError(f"Ce fichier ne peut pas servir de modèle ({d['raison']}).")
+            e = modeles_locaux.ajouter(state, d); config.save(state)
             info(f"Importé : {e['name']} ({e['quant']}, {e['meta']['layers']} couches, {e['meta']['ctxMax']} tokens max)")
             if state.get("engine"):
                 tune_installed(state, e, a.no_tune)

@@ -109,6 +109,9 @@ class Runtime:
                                  unifiedMemory=loc.get("unifiedMemory", False), loadMs=loc.get("loadMs", 0))
                 self._remember_active(entry["id"])
                 return True
+            if entry.get("source") == "local" and not Path(entry["path"]).is_file():      # disque débranché, fichier déplacé ou supprimé
+                self.info.update(status="error", error=f"Le fichier de {entry['name']} n'est plus à sa place ({entry['path']}). Rebranche le disque ou remets-le, ou retire ce modèle dans Réglages → Modèles.")
+                return False
             stop(self.proc); self.proc = None; self.local = None
             from .kits import voix_gpu
             voix_gpu.ceder()
@@ -369,6 +372,8 @@ from . import voice_web  # noqa: E402
 app.include_router(voice_web.router)  # mode vocal : voix neuronales, tours de parole, apprentissage des langues
 from . import hub_web  # noqa: E402
 app.include_router(hub_web.router)  # explorateur Hugging Face, veille des modèles, désinstallation, mise à jour du moteur
+from . import modeles_locaux  # noqa: E402
+app.include_router(modeles_locaux.router)  # modèles déjà présents sur l'ordinateur
 from . import gouvernance_web  # noqa: E402
 app.include_router(gouvernance_web.router)  # gouvernance de la donnée, pilotage (consommation, coûts, quotas), conseiller de modèles
 from . import recherche_web, sentinelle_web  # noqa: E402

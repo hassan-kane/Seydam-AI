@@ -289,11 +289,31 @@ def test_queue_when_engine_is_busy(srv):
     assert httpx.get(f"{b}/api/conversations/{c2}").json()["messages"][-1]["content"].strip() == FULL
 
 
+def test_reponse_a_peine_commencee_reprend_apres_un_redemarrage(srv):
+    b = srv["base"]
+    _evs, cid, _tid = _open(b, LONG)
+    time.sleep(1.2)
+    srv["proc"].kill(); srv["proc"].wait(10)
+    time.sleep(1)
+    srv["proc"], srv["base"] = _start(srv["home"], free_port())
+    b, fin = srv["base"], time.time() + 40
+    while time.time() < fin:
+        conv = httpx.get(f"{b}/api/conversations/{cid}").json()
+        if not conv["liveTask"] and not conv["messages"][-1].get("interrupted") and conv["messages"][-1]["role"] == "assistant":
+            break
+        time.sleep(0.3)
+    assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]   # la question n'est pas répétée
+    assert conv["messages"][-1]["content"].strip() == FULL and "partial" not in conv["messages"][-1]
+    assert not (srv["home"] / "reprises.json").exists()
+
+
 def test_restart_during_answer_keeps_partial_marked_interrupted(srv):
     b = srv["base"]
     _evs, cid, tid = _open(b, LONG)
     time.sleep(1.2)  # quelques mots écrits et enregistrés
     srv["proc"].kill(); srv["proc"].wait(10)  # arrêt brutal pendant la réponse
+    for f in srv["home"].rglob("reprises.json"):
+        f.unlink()   # reprise impossible (délai passé, modèle distant…) : « Continuer » reste proposé
     time.sleep(1)
     port = free_port()
     srv["proc"], srv["base"] = _start(srv["home"], port)

@@ -124,6 +124,20 @@ function toast(text, { error = false, ms = 3500 } = {}) {
   new MutationObserver(ajuster).observe(barre, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 }
 
+// ── Menus au-dessus de la barre de saisie : jamais plus hauts que la place qui reste sous la barre du haut ──
+{
+  const menus = $$('.model-menu'), haut = $('.topbar');
+  const borner = () => menus.forEach((m) => {
+    if (m.hidden || !m.offsetParent) return;
+    const bas = m.offsetParent.getBoundingClientRect().bottom - parseFloat(getComputedStyle(m).bottom || 0);
+    m.style.setProperty('--place', `${Math.max(140, Math.floor(bas - haut.getBoundingClientRect().bottom - 8))}px`);
+  });
+  const vue = new MutationObserver(borner);
+  menus.forEach((m) => vue.observe(m, { attributes: true, attributeFilter: ['hidden'] }));
+  addEventListener('resize', borner);
+  new ResizeObserver(borner).observe($('.box'));
+}
+
 // ── État ──────────────────────────────────────────────────────────────────────
 const S = {
   status: null, convs: [], conv: null, pending: [], streaming: null, jobs: new Map(),
@@ -581,6 +595,7 @@ $('#messages').addEventListener('click', async (e) => {
   if (a === 'copy') { navigator.clipboard.writeText(splitThink(m.feedback?.correction || m.content).answer); toast(tr('Copié')); }
   else if (a === 'speak') speak(m.feedback?.correction || m.content, btn);
   else if (a === 'regen') send({ regenerate: true });
+  else if (a === 'suite' && !(m.content || '').trim() && !m.tools?.length) send({ regenerate: true });   // rien d'écrit : la question est reprise
   else if (a === 'suite') send({ message: { content: tr('Continue ta réponse exactement là où elle s\'est arrêtée.'), attachments: [] } });
   else if (a === 'up' || a === 'down') {
     const rating = m.feedback?.rating === a ? null : a;
@@ -1162,7 +1177,7 @@ function renderModelMenu() {
     const tags = (m.tags || []).filter((t) => t !== 'vision').slice(0, 2);
     const desc = [m.tps ? `${m.measured ? '' : '~'}${I18N.number(m.tps)} tok/s` : null, m.ctx ? tr('{k}k de contexte', { k: Math.round(m.ctx / 1024) }) : null, m.quant, ...tags.map((x) => tr(x))].filter(Boolean).join(' · ');
     return `<button type="button" class="mm-item" role="menuitemradio" aria-checked="${on}" data-mid="${m.id}" ${(busy || !choose) && !on ? 'disabled' : ''}>
-      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.name))}${m.id === bon ? `<span class="tag-s acc">${tr('Conseillé')}</span>` : ''}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
+      <span class="check">${on ? icon('check') : ''}</span><span class="txt"><b>${esc(shortName(m.remote && m.quant ? m.name.replace(` · ${m.quant}`, '') : m.name))}${m.id === bon ? `<span class="tag-s acc">${tr('Conseillé')}</span>` : ''}${m.vision ? `<span class="tag-s acc">${tr('vision')}</span>` : ''}${m.remote ? `<span class="tag-s${m.kind === 'external' ? ' warn' : ''}">${m.kind === 'external' ? tr('API externe') : tr('distant')}</span>` : ''}</b><small>${esc(desc)}</small></span></button>`;
   }).join('') || `<div class="mm-row"><span class="txt">${tr('Aucun modèle installé')}</span></div>`;
   const think = s.models?.find((m) => m.id === s.model?.id)?.thinking
     ? `<label class="mm-row"><span class="txt">${tr('Réflexion approfondie')}<small>${tr('Raisonne avant de répondre : plus juste, plus lent')}</small></span><span class="switch"><input type="checkbox" id="mmThink" ${reflexion() ? 'checked' : ''}><i></i></span></label>`

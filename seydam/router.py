@@ -111,12 +111,24 @@ def voice_pick(loaded: list[str], speeds: dict | None = None) -> str | None:
     return max(loaded, key=lambda m: speeds.get(m, 0), default=None)
 
 
-def reasoning_kwargs(model_id: str | None, thinking: bool) -> dict:
+FORT_RE = re.compile(r"\b(réfléchis|raisonne|étape par étape|step by step|think (hard|carefully)|démontre|démonstration|prouve|prove|theorem|théorème|olympiade)\b", re.I)
+
+
+def effort(text: str, projet: bool = False) -> str:
+    """Dose de réflexion d'un modèle qui sait la régler. Réfléchir au maximum à chaque message multipliait l'attente par trois ou
+    quatre sans rien gagner sur les questions courantes : on ne le fait que si la personne le demande ou pour une démonstration."""
+    t = text or ""
+    if FORT_RE.search(t):
+        return "high"
+    return "medium" if projet or need(t, False) != "general" or len(t) > 400 or re.search(r"\d", t) else "low"
+
+
+def reasoning_kwargs(model_id: str | None, thinking: bool, dose: str = "medium") -> dict:
     """Paramètres du gabarit de conversation selon la manière dont le modèle réfléchit."""
     cat = by_id(model_id or "") or {}
     kind = cat.get("reasoning") or ("toggle" if (model_id or "").startswith("qwen3") and "-vl" not in (model_id or "") else None)
     if kind == "effort":
-        return {"reasoning_effort": "high" if thinking else "low"}
+        return {"reasoning_effort": dose if thinking else "low"}
     if kind == "toggle":
         return {"enable_thinking": bool(thinking)}
     return {}

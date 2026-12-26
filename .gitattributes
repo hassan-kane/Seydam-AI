@@ -4,3 +4,5 @@ seydam/kits/g2p/en.g2p binary
 seydam/ui/vendor/pdfjs/** -text
 # plugins : l'empreinte signee est celle de ces octets exacts
 plugins/** -text
+LICENSE text eol=lf
+NOTICE text eol=lf

@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import Response
 
-TEXTE = {".js", ".mjs", ".css", ".html", ".json", ".svg", ".webmanifest"}
+TEXTE = {".js", ".mjs", ".css", ".html", ".json", ".svg", ".webmanifest", ".txt"}
 _vus: dict[Path, tuple] = {}   # chemin → (date, taille, empreinte, contenu, compressé ou None)
 
 
@@ -36,5 +36,5 @@ def servir(req: Request, f: Path, cache: str = "no-cache") -> Response:
         return Response(status_code=304, headers=h)
     if zip_ and "gzip" in req.headers.get("accept-encoding", ""):
         brut, h["Content-Encoding"] = zip_, "gzip"
-    genre = {".js": "text/javascript", ".mjs": "text/javascript", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2"}.get(f.suffix)
+    genre = {".js": "text/javascript", ".mjs": "text/javascript", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".txt": "text/plain", "": "text/plain"}.get(f.suffix)
     return Response(brut, headers=h, media_type=genre or mimetypes.guess_type(f.name)[0] or "application/octet-stream")

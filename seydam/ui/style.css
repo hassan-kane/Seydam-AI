@@ -1030,6 +1030,8 @@ pre.out .good { color: var(--ok); } pre.out .bad { color: var(--danger); font-we
 .group-note { padding-block: 0 8px; padding-inline: 12px 10px; font-size: 16px !important; color: var(--muted); }
 .about-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .about-head h3 { margin: 0; }
+.about-lic { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.about-lic a { padding: 8px 0; }
 .about-logo { width: 52px; height: 52px; border-radius: 15px; }
 .about-logo svg { width: 36px; height: 36px; }
 /* signature manuscrite « by Seydam Group » (Caveat), soulignée d'un trait bleu ondulé */

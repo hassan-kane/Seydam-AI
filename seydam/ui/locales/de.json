@@ -5738,5 +5738,7 @@
  "Préparer cet appareil": "Dieses Gerät vorbereiten",
  "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Dieses Gerät erkennt das Zertifikat von Seydam noch nicht: Wiederhole Schritt 2 und öffne die Seite erneut.",
  "error.nom.impossible": "Dieser Computer kann keinen Namen im Netzwerk anbieten.",
- "error.nom.absent": "Zertifikat noch nicht vorbereitet."
+ "error.nom.absent": "Zertifikat noch nicht vorbereitet.",
+ "Licence de Seydam (Apache 2.0)": "Seydam-Lizenz (Apache 2.0)",
+ "Composants tiers et leurs licences": "Komponenten von Drittanbietern und ihre Lizenzen"
 }

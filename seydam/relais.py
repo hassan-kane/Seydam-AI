@@ -21,7 +21,7 @@ from pathlib import Path
 CODE = 75                       # « relance-moi » : le serveur a laissé un ordre
 ATTENTE_S = 240                 # première réponse de la nouvelle version (premier import, antivirus, disque lent)
 RACINE = Path(__file__).resolve().parents[1]
-GERES = ("seydam", "docs", "tests", "outils", "README.md", "requirements.txt", "install.ps1", "install.sh", "seydam.cmd", "manifeste.json")
+GERES = ("seydam", "docs", "tests", "outils", "README.md", "LICENSE", "NOTICE", "requirements.txt", "install.ps1", "install.sh", "seydam.cmd", "manifeste.json")
 # données qu'une nouvelle version peut réécrire au démarrage ; ni modèles, ni moteurs, ni fichiers déposés par les personnes
 DOSSIERS = ("conversations", "keys", "designs", "documents", "cours", "examens", "kits", "charte", "sentinelle", "labo", "tls", "knowledge")
 MAX_FICHIER = 60 * 1024 * 1024

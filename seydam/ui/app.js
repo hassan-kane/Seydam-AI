@@ -1384,7 +1384,8 @@ async function renderTab() {
       <p class="sub">${tr('Version {version} · une société de Seydam Group', { version: esc(s.version || '—') })}</p><div class="signature">by Seydam Group</div></div></div>
       <p>${!s.egress || s.egress.local ? tr("Assistant d'intelligence artificielle <b>100 % local</b> : les modèles tournent sur ta machine, tes conversations, documents et projets ne la quittent pas.")
         : tr("Assistant d'intelligence artificielle : les modèles installés tournent sur ta machine, mais les conversations qui utilisent un modèle distant (messages, pièces jointes, extraits de documents) sont envoyées à : {targets}.", { targets: esc(egressTargets(s.egress)) })}</p>
-      <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p></div>`;
+      <p class="sub">${tr('Seydam AI est la filiale intelligence artificielle de Seydam Group. Moteur : llama.cpp · modèles ouverts (licences affichées dans Modèles). Polices Caveat et Poppins (licence SIL OFL).')}</p>
+      <p class="about-lic"><a href="/ui/licence.txt" target="_blank" rel="noopener">${tr('Licence de Seydam (Apache 2.0)')}</a><a href="/ui/licences-tiers.txt" target="_blank" rel="noopener">${tr('Composants tiers et leurs licences')}</a></p></div>`;
     return;
   }
   if (currentTab === 'models') {

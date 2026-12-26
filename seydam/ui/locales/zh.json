@@ -5694,5 +5694,7 @@
  "Préparer cet appareil": "准备此设备",
  "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "此设备尚未识别 Seydam 的证书：请重做第 2 步，然后重新打开页面。",
  "error.nom.impossible": "这台电脑无法在网络上提供名称。",
- "error.nom.absent": "证书尚未准备好。"
+ "error.nom.absent": "证书尚未准备好。",
+ "Licence de Seydam (Apache 2.0)": "Seydam 许可证（Apache 2.0）",
+ "Composants tiers et leurs licences": "第三方组件及其许可证"
 }

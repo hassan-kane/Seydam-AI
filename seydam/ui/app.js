@@ -1410,6 +1410,8 @@ async function renderTab() {
       ${jobBar(jobFor('tune'))}${jobBar(jobFor('measure'))}
       <div class="field" style="margin-top:18px"><button class="btn primary" id="hubOpen">${icon('search')} ${tr('Explorer Hugging Face')}</button>
         <span class="sub" style="align-self:center">${tr('Tous les modèles GGUF publiés, avec le verdict pour ta machine.')}</span></div>
+      <div class="field">${window.ModelesLocaux?.html() || ''}</div>
+      ${window.ModelesLocaux?.panneau() || ''}
       ${jobBar(jobFor('model'))}
       ${advice}
       ${window.Veille ? `<h3 style="margin-top:22px">${icon('telescope')} ${tr('Modèles à découvrir')}</h3><p class="sub">${tr('Les nouveaux modèles qui conviennent à ta machine sont dans la Veille.')}</p><button type="button" class="btn" id="versVeille">${tr('Ouvrir la Veille')}</button>` : ''}
@@ -1424,6 +1426,7 @@ async function renderTab() {
     B.onclick = async (e) => {
       const t = e.target.closest('button'); if (!t) return;
       if (e.target.closest('#versVeille')) { $('#settings').hidden = true; return Veille.ouvrir(); }
+      if (window.ModelesLocaux && await ModelesLocaux.onClick(e, renderTab)) return;
       if (window.Hub && await Hub.onClick(e, B)) return;
       if (window.Conseiller && await Conseiller.onClick(e, B)) return;
       try {

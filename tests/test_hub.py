@@ -403,6 +403,8 @@ def test_desinstallation(home, monkeypatch):
     removed_wsl.clear()
     r = uninstall(st, "o2")  # GGUF importé d'ailleurs : reste à sa place ; projecteur partagé : gardé
     assert external.exists() and shared.exists() and {k["why"] for k in r["kept"]} == {"external", "shared"} and r["removed"] == []
+    assert removed_wsl == ["perso.gguf"]  # seule sa copie pour le moteur Linux est supprimée
+    removed_wsl.clear()
     r = uninstall(st, "w")  # déjà sur le disque Linux : supprimé par WSL, chemin Linux complet (les deux parties)
     assert removed_wsl == ["/home/user/seydam-models/qwen4/Q-00001-of-00002.gguf", "/home/user/seydam-models/qwen4/Q-00002-of-00002.gguf"]
 

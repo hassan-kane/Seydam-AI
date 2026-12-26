@@ -1168,6 +1168,8 @@ code.secret { display: inline-block; user-select: all; word-break: break-all; pa
 .hub-roles { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0 2px; font-size: 13px; }
 .hub-roles label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .hub-v.acc { color: var(--accent-text); } .hub-v.err { color: var(--danger); }
+.ml-panneau { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
+.ml-choix { flex-wrap: wrap; } .ml-ou { overflow-wrap: anywhere; color: var(--muted); }
 .hub-orgs { margin-top: 8px; font-size: 13.5px; } .hub-orgs summary { cursor: pointer; color: var(--ink-2); }
 .hub form.field select, .hub #hubSort { padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); color: var(--ink); }
 /* ── Gouvernance et pilotage (gouvernance.js) ── */

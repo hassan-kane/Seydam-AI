@@ -141,6 +141,11 @@ MESSAGES: dict[str, str] = {
     "status.unified_memory": "Ce modèle dépasse la mémoire graphique : il déborde dans la mémoire du PC, les réponses seront plus lentes. "
                              "Un modèle plus petit ou une quantification plus légère serait plus rapide.",
     "job.download": "Téléchargement de {name}",
+    "job.ajout": "Ajout de {name}",
+    "model.dossier": "Ce dossier est introuvable.",
+    "model.reserve": "Ce dossier est réservé au système ou à Seydam : choisis celui où sont tes modèles.",
+    "model.parti": "Ce fichier n'est plus là : relance la recherche.",
+    "model.fichier_absent": "Le fichier de {name} n'est plus à sa place ({path}). Rebranche le disque ou remets-le, ou retire ce modèle dans Réglages → Modèles.",
     "job.tune": "Optimisation mesurée (rechargements successifs)",
     "job.embedder": "Modèle d'embeddings (330 Mo)",
     "job.voice": "Dictée locale (whisper.cpp)",

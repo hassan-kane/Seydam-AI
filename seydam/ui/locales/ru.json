@@ -5810,5 +5810,21 @@
  "Manuels": "Учебники",
  "Médecine": "Медицина",
  "Questions-réponses": "Вопросы и ответы",
- "Identifiant du kit": "Идентификатор набора"
+ "Identifiant du kit": "Идентификатор набора",
+ "certificat pour téléphone préparé": "сертификат для телефона подготовлен",
+ "Empreinte ou visage sur téléphone": "Отпечаток или лицо на телефоне",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "На телефоне открой Настройки → Моя учётная запись → Ключи доступа и выполни шаги. После этого ни пароля, ни предупреждений.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "На iPhone или iPad: Настройки → «Профиль загружен» → Установить. Затем Основные → Об этом устройстве → Доверие сертификатам и включи Seydam.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "На Android: открой настройки телефона, найди «Сертификат ЦС», выбери «Всё равно установить», затем файл seydam.crt.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "Открой файл seydam.crt и добавь его в доверенные центры сертификации этого устройства.",
+ "Télécharger le certificat": "Скачать сертификат",
+ "Ouvrir {adresse}": "Открыть {adresse}",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "Вернись на эту страницу настроек и выбери «{bouton}».",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "Этот сертификат действует только для этого компьютера, а подписавший его ключ уничтожен: выдать себя за другой сайт он не может. Телефон всё равно покажет общее предупреждение.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "Страница не открывается? Некоторые сети не находят это имя. Тогда оставь обычный адрес. Вне дома это имя не работает.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "Чтобы входить по отпечатку или лицу, это устройство должно сначала узнать Seydam. Это делается один раз, в той же сети, что и компьютер.",
+ "Préparer cet appareil": "Подготовить это устройство",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Это устройство ещё не узнаёт сертификат Seydam: повтори шаг 2 и открой страницу снова.",
+ "error.nom.impossible": "Этот компьютер не может предложить имя в сети.",
+ "error.nom.absent": "Сертификат ещё не подготовлен."
 }

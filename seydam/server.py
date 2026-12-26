@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import WebSocket, WebSocketDisconnect, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 
-from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, pilotage, profile, providers, router, scheduler, store, studio, taches, tunnel, workspace
+from . import agent, allure, auth, auth_web, config, courrier, dehors, ecoute, errors, fonctions, gouvernance, iam, machines, masquage, nomlocal, pilotage, profile, providers, router, scheduler, store, studio, taches, tunnel, workspace
 from .catalog import CATALOG, by_id
 from .config import P
 from .engine import last_error, start_server, stop, wait_ready
@@ -2490,6 +2490,7 @@ class _Serveur(uvicorn.Server):
     async def _demarrer(self, sockets) -> None:
         if not self.config.is_ssl:
             return await super().startup(sockets)
+        nomlocal.brancher(self.config.ssl)
         # HTTPS : la même adresse sans « https:// » est renvoyée vers la bonne (voir ecoute.py)
         boucle, d_origine = asyncio.get_running_loop(), asyncio.get_running_loop().create_server
 

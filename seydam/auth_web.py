@@ -508,7 +508,15 @@ def state(req: Request):
             # visiteur non connecté : seulement « les données restent-elles ici ? », jamais le nom ni l'adresse des serveurs
             "dataLocal": __import__("seydam.providers", fromlist=["x"]).egress(st)["local"],
             "oubliIci": client_local(),  # « Mot de passe oublié ? » : possible d'ici, ou à faire devant l'ordinateur
+            "nomUrl": _nom_url(req),  # adresse où les clés d'accès fonctionnent depuis un téléphone
             "sso": _sso_state()}
+
+
+def _nom_url(req: Request) -> str | None:
+    from . import nomlocal
+    if auth.is_loopback(req.url.hostname) or not nomlocal.possible() or not (n := nomlocal.actif()):
+        return None
+    return f"https://{n}:{req.url.port or 443}"
 
 
 def _sso_state() -> dict:

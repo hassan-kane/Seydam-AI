@@ -5678,5 +5678,21 @@
  "Manuels": "教材",
  "Médecine": "医学",
  "Questions-réponses": "问答",
- "Identifiant du kit": "套件标识符"
+ "Identifiant du kit": "套件标识符",
+ "certificat pour téléphone préparé": "已准备手机证书",
+ "Empreinte ou visage sur téléphone": "在手机上用指纹或面容",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "在手机上打开 设置 → 我的账户 → 通行密钥 并按步骤操作。之后不再需要密码，也不再有警告。",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "在 iPhone 或 iPad 上：设置 →“已下载描述文件”→ 安装。然后进入 通用 → 关于本机 → 证书信任设置，启用 Seydam。",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "在 Android 上：打开手机设置，搜索“CA 证书”，选择“仍然安装”，然后选择文件 seydam.crt。",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "打开文件 seydam.crt，并将其添加到此设备的受信任证书颁发机构。",
+ "Télécharger le certificat": "下载证书",
+ "Ouvrir {adresse}": "打开 {adresse}",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "回到此设置页面，选择“{bouton}”。",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "此证书仅对这台电脑有效，签署它的密钥已被销毁：它无法冒充任何其他网站。手机仍会显示一条通用警告。",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "页面打不开？有些网络找不到这个名称，此时请继续使用平常的地址。这个名称在外面无法使用。",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "要用指纹或面容登录，此设备必须先识别 Seydam。只需操作一次，并与电脑处于同一网络。",
+ "Préparer cet appareil": "准备此设备",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "此设备尚未识别 Seydam 的证书：请重做第 2 步，然后重新打开页面。",
+ "error.nom.impossible": "这台电脑无法在网络上提供名称。",
+ "error.nom.absent": "证书尚未准备好。"
 }

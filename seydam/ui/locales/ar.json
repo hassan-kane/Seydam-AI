@@ -5898,5 +5898,21 @@
  "Manuels": "كتب تعليمية",
  "Médecine": "طب",
  "Questions-réponses": "أسئلة وأجوبة",
- "Identifiant du kit": "معرف الحزمة"
+ "Identifiant du kit": "معرف الحزمة",
+ "certificat pour téléphone préparé": "تم تجهيز شهادة الهاتف",
+ "Empreinte ou visage sur téléphone": "البصمة أو الوجه على الهاتف",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "من هاتفك افتح الإعدادات ← حسابي ← مفاتيح المرور واتبع الخطوات. بعدها لا كلمة مرور ولا تحذير.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "على iPhone أو iPad: الإعدادات ← «تم تنزيل ملف التعريف» ← تثبيت. ثم عام ← حول ← إعدادات الثقة بالشهادات، وفعل Seydam.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "على Android: افتح إعدادات الهاتف، وابحث عن «شهادة CA»، واختر «التثبيت على أي حال»، ثم الملف seydam.crt.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "افتح الملف seydam.crt وأضفه إلى مراجع التصديق الموثوقة على هذا الجهاز.",
+ "Télécharger le certificat": "تنزيل الشهادة",
+ "Ouvrir {adresse}": "فتح {adresse}",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "عد إلى صفحة الإعدادات هذه واختر «{bouton}».",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "هذه الشهادة صالحة لهذا الحاسوب فقط، والمفتاح الذي وقعها أتلف: لا يمكنها انتحال أي موقع آخر. ومع ذلك يعرض الهاتف تحذيرا عاما.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "لا تفتح الصفحة؟ بعض الشبكات لا تعثر على هذا الاسم. استخدم عندها العنوان المعتاد. لا يعمل هذا الاسم خارج المنزل.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "لتسجيل الدخول ببصمتك أو وجهك، يجب أن يتعرف هذا الجهاز أولا على Seydam. يتم ذلك مرة واحدة، على شبكة الحاسوب نفسها.",
+ "Préparer cet appareil": "تجهيز هذا الجهاز",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "لا يتعرف هذا الجهاز بعد على شهادة Seydam: أعد الخطوة 2 ثم افتح الصفحة من جديد.",
+ "error.nom.impossible": "لا يستطيع هذا الحاسوب توفير اسم على الشبكة.",
+ "error.nom.absent": "لم تجهز الشهادة بعد."
 }

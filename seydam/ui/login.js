@@ -126,7 +126,7 @@
     if (!pk || state.ipHost) {
       $('#bPasskey').disabled = true;
       $('#pkHint').hidden = false;
-      $('#pkHint').innerHTML = state.ipHost ? tr("Les clés d'accès ont besoin d'un nom d'hôte : {link}.", { link: `<a href="${state.localUrl}/login">${tr('ouvre {url}', { url: state.localUrl })}</a>` })
+      $('#pkHint').innerHTML = state.ipHost ? tr("Les clés d'accès ont besoin d'un nom d'hôte : {link}.", { link: `<a href="${state.nomUrl || state.localUrl}/login">${tr('ouvre {url}', { url: state.nomUrl || state.localUrl })}</a>` })
         : tr("Les clés d'accès demandent une connexion sécurisée (localhost ou HTTPS).");
     }
     // compte d'annuaire (LDAP) : même formulaire, la personne dit de quel compte il s'agit (dernier choix retenu)

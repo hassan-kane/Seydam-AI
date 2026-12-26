@@ -15,9 +15,9 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import auth, auth_web
+from . import auth, auth_web, nomlocal
 
 UI = Path(__file__).parent / "ui"
 DUREE = 300
@@ -73,6 +73,16 @@ def _valide(jeton: str, consommer: bool) -> dict:
     raise HTTPException(403, "Ce QR code a expiré ou a déjà servi. Affiche-en un nouveau sur l'ordinateur.")
 
 
+def _jeton(u: dict, s: dict) -> str:
+    jeton, now = secrets.token_urlsafe(24), time.time()
+    with _LOCK:
+        _purge(now)
+        for k in [k for k, v in _LIENS.items() if v["session"] == s["key"]]:  # un seul QR code valable par session
+            _LIENS.pop(k)
+        _LIENS[auth._h(jeton)] = {"uid": u["id"], "session": s["key"], "fin": now + DUREE}
+    return jeton
+
+
 @router.post("/api/auth/telephone/lien")
 def creer_lien(req: Request):
     from . import tunnel
@@ -82,12 +92,7 @@ def creer_lien(req: Request):
         return {"reseau": False}
     if not s:
         raise HTTPException(400, "Connecte-toi dans un navigateur pour relier un téléphone.")
-    jeton, now = secrets.token_urlsafe(24), time.time()
-    with _LOCK:
-        _purge(now)
-        for k in [k for k, v in _LIENS.items() if v["session"] == s["key"]]:  # un seul QR code valable par session
-            _LIENS.pop(k)
-        _LIENS[auth._h(jeton)] = {"uid": u["id"], "session": s["key"], "fin": now + DUREE}
+    jeton = _jeton(u, s)
     auth.audit("telephone_lien", u["id"], auth_web._ip(req))
     liens = [f"{b}/login#tel={jeton}" for b in bases]
     return {"reseau": True, "duree": DUREE, "liens": [{"adresse": b, "lien": x, "svg": _svg(x), "loin": b == tunnel.adresse()} for b, x in zip(bases[:4], liens)],
@@ -108,6 +113,43 @@ async def connexion(req: Request):
         auth.audit("telephone_refuse", None, auth_web._ip(req))
         raise
     return auth_web._start_session(req, u, METHODE)
+
+
+# ── Nom et certificat reconnus par le téléphone (nomlocal.py) : clés d'accès, plus d'avertissement ──
+def _adresse_nom(req: Request) -> str:
+    return f"https://{nomlocal.nom()}:{req.url.port or 443}"
+
+
+@router.get("/api/auth/telephone/nom")
+def nom_etat(req: Request):
+    ok = nomlocal.possible()
+    return {"possible": ok, "actif": bool(ok and nomlocal.actif()), "adresse": _adresse_nom(req) if ok else None}
+
+
+@router.post("/api/auth/telephone/nom")
+def nom_creer(req: Request):
+    if not nomlocal.possible():
+        raise HTTPException(400, "Cet ordinateur ne peut pas proposer de nom sur le réseau.")
+    if nomlocal.creer():
+        auth.audit("nom_local_cree", auth_web._me()["id"], auth_web._ip(req))
+    return nom_etat(req)
+
+
+@router.get("/api/auth/telephone/seydam.crt")
+def nom_autorite():
+    b = nomlocal.autorite()
+    if not b:
+        raise HTTPException(404, "Certificat pas encore préparé.")
+    return Response(b, media_type="application/x-x509-ca-cert", headers={"Content-Disposition": 'attachment; filename="seydam.crt"', "Cache-Control": "no-store"})
+
+
+@router.post("/api/auth/telephone/passer")
+def nom_passer(req: Request):
+    """Depuis un téléphone déjà connecté par l'adresse chiffrée : lien à usage unique vers le nom, sans retaper le mot de passe."""
+    u, s = auth_web._me(), auth_web.SESSION.get()
+    if not s or not (nomlocal.possible() and nomlocal.actif()):
+        raise HTTPException(400, "Certificat pas encore préparé.")
+    return {"lien": f"{_adresse_nom(req)}/login#tel={_jeton(u, s)}"}
 
 
 # ── Application installable ───────────────────────────────────────────────────

@@ -5722,5 +5722,21 @@
  "Manuels": "Manuais",
  "Médecine": "Medicina",
  "Questions-réponses": "Perguntas e respostas",
- "Identifiant du kit": "Identificador do kit"
+ "Identifiant du kit": "Identificador do kit",
+ "certificat pour téléphone préparé": "certificado para o telefone preparado",
+ "Empreinte ou visage sur téléphone": "Impressão digital ou rosto no telefone",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "No teu telefone, abre Configurações → A minha conta → Chaves de acesso e segue os passos. Depois, nem palavra-passe nem aviso.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "No iPhone ou iPad: Definições → “Perfil descarregado” → Instalar. Depois Geral → Informações → Definições de confiança de certificados, e ativa Seydam.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "No Android: abre as definições do telefone, procura “Certificado da AC”, escolhe “Instalar mesmo assim” e depois o ficheiro seydam.crt.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "Abre o ficheiro seydam.crt e adiciona-o às autoridades de certificação de confiança deste dispositivo.",
+ "Télécharger le certificat": "Transferir o certificado",
+ "Ouvrir {adresse}": "Abrir {adresse}",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "Volta a esta página de definições e escolhe “{bouton}”.",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "Este certificado só vale para este computador e a chave que o assinou foi destruída: não pode imitar nenhum outro site. Mesmo assim, o telefone mostra um aviso geral.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "A página não abre? Algumas redes não encontram este nome. Nesse caso, mantém o endereço habitual. Este nome não funciona fora de casa.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "Para entrares com a impressão digital ou o rosto, este dispositivo tem primeiro de reconhecer o Seydam. Só se faz uma vez, na mesma rede que o computador.",
+ "Préparer cet appareil": "Preparar este dispositivo",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Este dispositivo ainda não reconhece o certificado do Seydam: repete o passo 2 e reabre a página.",
+ "error.nom.impossible": "Este computador não pode oferecer um nome na rede.",
+ "error.nom.absent": "Certificado ainda não preparado."
 }

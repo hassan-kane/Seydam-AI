@@ -5722,5 +5722,21 @@
  "Manuels": "Textbooks",
  "Médecine": "Medicine",
  "Questions-réponses": "Questions and answers",
- "Identifiant du kit": "Kit identifier"
+ "Identifiant du kit": "Kit identifier",
+ "certificat pour téléphone préparé": "phone certificate prepared",
+ "Empreinte ou visage sur téléphone": "Fingerprint or face on your phone",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "On your phone, open Settings → My account → Passkeys and follow the steps. After that, no more password or warning.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "On iPhone or iPad: Settings → “Profile Downloaded” → Install. Then General → About → Certificate Trust Settings, and turn on Seydam.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "On Android: open the phone's settings, search for “CA certificate”, choose “Install anyway”, then the file seydam.crt.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "Open the file seydam.crt and add it to this device's trusted certificate authorities.",
+ "Télécharger le certificat": "Download the certificate",
+ "Ouvrir {adresse}": "Open {adresse}",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "Come back to this settings page and choose “{bouton}”.",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "This certificate is only valid for this computer, and the key that signed it has been destroyed: it can't impersonate any other site. The phone still shows a general warning.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "The page doesn't open? Some networks can't find this name. In that case keep the usual address. This name doesn't work away from home.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "To sign in with your fingerprint or face, this device must first recognise Seydam. You only do this once, on the same network as the computer.",
+ "Préparer cet appareil": "Prepare this device",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "This device doesn't recognise Seydam's certificate yet: redo step 2, then reopen the page.",
+ "error.nom.impossible": "This computer can't offer a name on the network.",
+ "error.nom.absent": "Certificate not prepared yet."
 }

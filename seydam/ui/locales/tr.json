@@ -5722,5 +5722,21 @@
  "Manuels": "Ders kitapları",
  "Médecine": "Tıp",
  "Questions-réponses": "Sorular ve yanıtlar",
- "Identifiant du kit": "Kit kimliği"
+ "Identifiant du kit": "Kit kimliği",
+ "certificat pour téléphone préparé": "telefon sertifikası hazırlandı",
+ "Empreinte ou visage sur téléphone": "Telefonda parmak izi veya yüz",
+ "Depuis ton téléphone, ouvre Réglages → Mon compte → Clés d'accès et suis les étapes. Ensuite, plus de mot de passe ni d'avertissement.": "Telefonunda Ayarlar → Hesabım → Geçiş anahtarları bölümünü aç ve adımları izle. Sonrasında parola da uyarı da yok.",
+ "Sur iPhone ou iPad : Réglages → « Profil téléchargé » → Installer. Puis Général → Informations → Réglages de confiance des certificats, et active Seydam.": "iPhone veya iPad'de: Ayarlar → “Profil İndirildi” → Yükle. Sonra Genel → Hakkında → Sertifika Güven Ayarları bölümünde Seydam'ı aç.",
+ "Sur Android : ouvre les réglages du téléphone, cherche « Certificat CA », choisis « Installer quand même », puis le fichier seydam.crt.": "Android'de: telefon ayarlarını aç, “CA sertifikası” ara, “Yine de yükle” seçeneğini, ardından seydam.crt dosyasını seç.",
+ "Ouvre le fichier seydam.crt et ajoute-le aux autorités de certification de confiance de cet appareil.": "seydam.crt dosyasını aç ve bu cihazın güvenilir sertifika yetkililerine ekle.",
+ "Télécharger le certificat": "Sertifikayı indir",
+ "Ouvrir {adresse}": "{adresse} adresini aç",
+ "Reviens dans cette page de réglages et choisis « {bouton} ».": "Bu ayar sayfasına dön ve “{bouton}” seçeneğini seç.",
+ "Ce certificat ne vaut que pour cet ordinateur, et la clé qui l'a signé a été détruite : il ne peut imiter aucun autre site. Le téléphone affiche quand même un avertissement général.": "Bu sertifika yalnızca bu bilgisayar için geçerlidir ve onu imzalayan anahtar yok edildi: başka hiçbir siteyi taklit edemez. Telefon yine de genel bir uyarı gösterir.",
+ "La page ne s'ouvre pas ? Certains réseaux ne savent pas trouver ce nom. Garde alors l'adresse habituelle. Ce nom ne marche pas hors de chez toi.": "Sayfa açılmıyor mu? Bazı ağlar bu adı bulamaz. O zaman her zamanki adresi kullan. Bu ad ev dışında çalışmaz.",
+ "Pour te connecter avec ton empreinte ou ton visage, cet appareil doit d'abord reconnaître Seydam. C'est à faire une seule fois, sur le même réseau que l'ordinateur.": "Parmak izin veya yüzünle giriş yapmak için bu cihazın önce Seydam'ı tanıması gerekir. Bir kez, bilgisayarla aynı ağda yapılır.",
+ "Préparer cet appareil": "Bu cihazı hazırla",
+ "Cet appareil ne reconnaît pas encore le certificat de Seydam : reprends l'étape 2, puis rouvre la page.": "Bu cihaz Seydam'ın sertifikasını henüz tanımıyor: 2. adımı yinele, sonra sayfayı yeniden aç.",
+ "error.nom.impossible": "Bu bilgisayar ağda bir ad sunamıyor.",
+ "error.nom.absent": "Sertifika henüz hazırlanmadı."
 }

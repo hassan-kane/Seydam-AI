@@ -44,9 +44,13 @@ def _hw(state: dict) -> dict:
     return {**hw, "gpus": []} if (state.get("engine") or {}).get("backend") == "cpu" else hw
 
 
+INCONNU_MAX = 45.0    # fichier apporté par la personne : sa taille ne dit ni son âge, ni sa langue, ni son entraînement
+
+
 def _quality(entry: dict) -> float:
     cat = by_id(entry["id"]) if entry.get("catalog") else None
-    return float((cat or entry.get("meta") or {}).get("quality") or 40)
+    q = float((cat or entry.get("meta") or {}).get("quality") or 40)
+    return min(q, INCONNU_MAX) if entry.get("source") == "local" and not cat else q
 
 
 def _declared(entry: dict) -> list:

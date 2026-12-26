@@ -5797,5 +5797,15 @@
  "error.envoi.illisible": "This file is damaged or unreadable.",
  "error.envoi.memoire": "This model is too large for the memory of the computer running Seydam.",
  "error.envoi.moteur": "This model needs a newer engine: update it, then send the same file again (the transfer will not start over).",
- "error.envoi.architecture": "This model is not yet supported by the engine."
+ "error.envoi.architecture": "This model is not yet supported by the engine.",
+ "Sélectionner": "Select",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Shared with you: only the person who created it can delete it.",
+ "Cette semaine": "This week",
+ "Ce mois-ci": "This month",
+ "Sélectionner des conversations": "Select conversations",
+ "Supprimer ({n})": "Delete ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Permanently delete {n} conversations? You will not be able to get them back.",
+ "Conversations supprimées : {n}": "Conversations deleted: {n}",
+ "Supprimer plusieurs conversations": "Delete several conversations",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "“Select”, above the list: today's, this week's, this month's, all of them, or one by one."
 }

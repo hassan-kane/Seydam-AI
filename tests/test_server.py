@@ -171,6 +171,21 @@ def test_feedback_stats_and_export(srv):
     assert "Meilleure réponse." in httpx.get(f"{b}/api/learn/export", params={"kind": "dpo"}).text
 
 
+def test_supprimer_plusieurs_conversations(srv):
+    b, ids = srv["base"], []
+    for i in range(3):
+        with httpx.stream("POST", f"{b}/api/chat", json={"content": f"Bonjour {i}", "settings": {}}, timeout=60) as r:
+            evs = [json.loads(x[6:]) for x in r.iter_lines() if x.startswith("data: ")]
+        ids.append(of(evs, "conversation")[0]["id"])
+    r = httpx.post(f"{b}/api/conversations/supprimer", json={"ids": [ids[0], ids[1], ids[0], "inconnue"]}).json()
+    assert r == {"supprimees": ids[:2], "gardees": 1}
+    reste = {c["id"] for c in httpx.get(f"{b}/api/conversations").json()}
+    assert ids[2] in reste and not reste & set(ids[:2])
+    for mauvais in ({}, {"ids": []}, {"ids": [1]}, {"ids": "tout"}):
+        assert httpx.post(f"{b}/api/conversations/supprimer", json=mauvais).status_code == 400
+    httpx.delete(f"{b}/api/conversations/{ids[2]}")
+
+
 def test_history_rename_search_delete(srv):
     b = srv["base"]
     cid = of(chat(b, "Bonjour"), "conversation")[0]["id"]

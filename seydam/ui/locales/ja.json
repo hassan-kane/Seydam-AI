@@ -5753,5 +5753,15 @@
  "error.envoi.illisible": "このファイルは破損しているか、読み取れません。",
  "error.envoi.memoire": "このモデルは、Seydam が動いているコンピューターのメモリには大きすぎます。",
  "error.envoi.moteur": "このモデルには新しいエンジンが必要です。更新してから同じファイルをもう一度送ってください（最初からにはなりません）。",
- "error.envoi.architecture": "このモデルはエンジンがまだ対応していません。"
+ "error.envoi.architecture": "このモデルはエンジンがまだ対応していません。",
+ "Sélectionner": "選択",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "共有された会話です。削除できるのは作成した人だけです。",
+ "Cette semaine": "今週",
+ "Ce mois-ci": "今月",
+ "Sélectionner des conversations": "会話を選択",
+ "Supprimer ({n})": "削除 ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "{n} 件の会話を完全に削除しますか？元に戻せません。",
+ "Conversations supprimées : {n}": "削除した会話：{n}",
+ "Supprimer plusieurs conversations": "複数の会話を削除",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "一覧の上の「選択」：今日、今週、今月、すべて、または一つずつ。"
 }

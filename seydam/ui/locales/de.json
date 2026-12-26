@@ -5797,5 +5797,15 @@
  "error.envoi.illisible": "Diese Datei ist beschädigt oder unlesbar.",
  "error.envoi.memoire": "Dieses Modell ist zu groß für den Speicher des Computers, auf dem Seydam läuft.",
  "error.envoi.moteur": "Dieses Modell braucht eine neuere Engine: Aktualisiere sie und sende dieselbe Datei noch einmal (die Übertragung beginnt nicht von vorn).",
- "error.envoi.architecture": "Dieses Modell wird von der Engine noch nicht unterstützt."
+ "error.envoi.architecture": "Dieses Modell wird von der Engine noch nicht unterstützt.",
+ "Sélectionner": "Auswählen",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Mit dir geteilt: Nur die Person, die sie erstellt hat, kann sie löschen.",
+ "Cette semaine": "Diese Woche",
+ "Ce mois-ci": "Diesen Monat",
+ "Sélectionner des conversations": "Unterhaltungen auswählen",
+ "Supprimer ({n})": "Löschen ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "{n} Unterhaltungen endgültig löschen? Du kannst sie nicht wiederherstellen.",
+ "Conversations supprimées : {n}": "Gelöschte Unterhaltungen: {n}",
+ "Supprimer plusieurs conversations": "Mehrere Unterhaltungen löschen",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "„Auswählen“ über der Liste: die von heute, dieser Woche, diesem Monat, alle oder einzeln."
 }

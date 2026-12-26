@@ -5885,5 +5885,15 @@
  "error.envoi.illisible": "Этот файл повреждён или не читается.",
  "error.envoi.memoire": "Эта модель слишком велика для памяти компьютера, где работает Seydam.",
  "error.envoi.moteur": "Этой модели нужен более новый движок: обнови его и отправь тот же файл снова (отправка не начнётся с нуля).",
- "error.envoi.architecture": "Эта модель пока не поддерживается движком."
+ "error.envoi.architecture": "Эта модель пока не поддерживается движком.",
+ "Sélectionner": "Выбрать",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "С тобой поделились: удалить может только тот, кто её создал.",
+ "Cette semaine": "На этой неделе",
+ "Ce mois-ci": "В этом месяце",
+ "Sélectionner des conversations": "Выбрать беседы",
+ "Supprimer ({n})": "Удалить ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Удалить беседы навсегда ({n})? Восстановить их будет нельзя.",
+ "Conversations supprimées : {n}": "Удалено бесед: {n}",
+ "Supprimer plusieurs conversations": "Удалить несколько бесед",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Выбрать» над списком: за сегодня, за неделю, за месяц, все или по одной."
 }

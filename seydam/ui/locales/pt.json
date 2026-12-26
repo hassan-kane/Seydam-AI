@@ -5797,5 +5797,15 @@
  "error.envoi.illisible": "Este ficheiro está danificado ou ilegível.",
  "error.envoi.memoire": "Este modelo é demasiado grande para a memória do computador onde o Seydam funciona.",
  "error.envoi.moteur": "Este modelo precisa de um motor mais recente: atualiza-o e envia de novo o mesmo ficheiro (o envio não recomeçará do zero).",
- "error.envoi.architecture": "Este modelo ainda não é suportado pelo motor."
+ "error.envoi.architecture": "Este modelo ainda não é suportado pelo motor.",
+ "Sélectionner": "Selecionar",
+ "Partagée avec toi : seule la personne qui l'a créée peut la supprimer.": "Partilhada contigo: só quem a criou a pode eliminar.",
+ "Cette semaine": "Esta semana",
+ "Ce mois-ci": "Este mês",
+ "Sélectionner des conversations": "Selecionar conversas",
+ "Supprimer ({n})": "Eliminar ({n})",
+ "Supprimer définitivement {n} conversations ? Tu ne pourras pas les récupérer.": "Eliminar definitivamente {n} conversas? Não as poderás recuperar.",
+ "Conversations supprimées : {n}": "Conversas eliminadas: {n}",
+ "Supprimer plusieurs conversations": "Eliminar várias conversas",
+ "« Sélectionner », au-dessus de la liste : celles d'aujourd'hui, de la semaine, du mois, toutes, ou une par une.": "«Selecionar», por cima da lista: as de hoje, da semana, do mês, todas ou uma a uma."
 }

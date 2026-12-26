@@ -184,7 +184,7 @@ def test_appareils(box, seul, tmp_path):
     r = tunnel.ajouter("Téléphone d'Awa")
     d = json.loads((tmp_path / "tunnel.json").read_text("utf-8"))
     x = tunnel.lire_reglage(r["texte"])
-    assert x["bout"] == f"203.0.113.7:{d['port']}" and x["permis"] == [f"{d['reseau']}.1/32"] and "DNS" not in r["texte"]
+    assert x["bout"] == f"203.0.113.7:{d['port']}" and x["permis"] == [f"{d['reseau']}.1/32"] and "\nDNS" not in r["texte"]      # une clé au hasard peut contenir ces lettres
     assert x["cle"] not in json.dumps(d) and d["cle"] not in r["texte"]            # la clé de l'appareil n'est pas gardée, celle de Seydam ne sort pas
     assert list(b.ouverts) == [d["port"]] and r["svg"].startswith("<svg")
     r2 = tunnel.ajouter("Tablette")
